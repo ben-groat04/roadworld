@@ -76,7 +76,7 @@ struct GradingParams {
     double toe_ditch_width = 1.5;  // m (the ditch is dug into the verge-to-slope hinge; the slope itself does not move)
     double end_taper_batter = 4.0; // horizontal : vertical run-out beyond a free road end
     double side_bound_run = 15.0;  // m, hard bound: ground changed beyond a solid (road / wall) edge is within verge + this + roll-over of it (0 = off)
-    double end_run_out = 10.0;     // m, ground changed beyond a free road end fades to natural within this distance of the end cap
+    double end_run_out = 12.0;     // m, ground changed beyond a free road end fades to natural within this distance of the end cap
     double corridor_max = 90.0;    // m beyond the footprint edge up to which two-tier walls / rock cuts may extend
     double wall_vis_min = 0.35;    // m, a terraced wall lower than this is not built
     double relax_strength = 0.8;   // blend per smoothing pass (g' = (1 - s) g + s * mean of the 4 neighbours)

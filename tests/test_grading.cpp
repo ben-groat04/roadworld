@@ -1141,7 +1141,7 @@ TEST_CASE("grading: an embankment ends in a run-out along the road, not a steep 
     const RoadSample& end = r.samples.back();
     auto fill_at = [&](double d) { return g.at(end.x + d, end.y) - c->ground(end.x + d, end.y); };
     CHECK(end.z - 20 > 5.5);                // a ~6 m embankment at the end
-    CHECK(fill_at(24) > 1.0);               // a 1:2 cone dies out 13.5 m beyond the footprint edge (19 m from the end)
+    CHECK(fill_at(5) > 1.0);                // round 9: the run-out is bounded (end_run_out 12 m beyond the end plane), a 6 m bank still stands 5 m beyond the end
     double prev = 1e9;
     bool monotone = true;
     for (double d = 3; d <= 50; d += 1) {
@@ -1159,6 +1159,7 @@ TEST_CASE("grading: an embankment ends in a run-out along the road, not a steep 
     Graded g2 = g;
     g2.h = h2;
     CHECK(g2.at(end.x + 24, end.y) - c->ground(end.x + 24, end.y) < 0.2);
+    CHECK(std::abs(fill_at(14)) < 0.1);   // and is gone 14 m beyond the end plane (end_run_out 12 + rounding)
 }
 
 TEST_CASE("grading: a cutting has a shallow ditch at its toe; width / depth 0 disables it") {

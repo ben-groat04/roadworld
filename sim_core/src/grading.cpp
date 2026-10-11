@@ -1942,7 +1942,7 @@ void grade_tile_smooth_into(const std::vector<GradingRoad>& roads, const Grading
     grade_tile_into(roads, p, e, nat.data(), g0.data(), fp.data(), ws);
     std::vector<std::uint8_t> fix(NE), solid(NE);
     std::vector<std::uint8_t> keep(NE);
-    for (std::size_t o = 0; o < NE; ++o) { fix[o] = fp[o] || (ws.fix[o] & (4 | 8)) ? 1 : 0; solid[o] = fp[o] == 1 ? 1 : 0; keep[o] = fp[o] == 1 || (ws.fix[o] & 4) ? 1 : 0; }  // the bound clamps rock-cut faces and the toe ditch too; only solids and structure ground are exempt
+    for (std::size_t o = 0; o < NE; ++o) { fix[o] = fp[o] || (ws.fix[o] & (4 | 8)) ? 1 : 0; solid[o] = fp[o] == 1 ? 1 : 0; keep[o] = fp[o] == 1 || (ws.fix[o] & (4 | 8)) ? 1 : 0; }  // the bound clamps rock-cut faces and the toe ditch too; only solids and structure ground are exempt
     std::vector<double> e2;
     std::vector<float> bwd;
     if (p.side_bound_run > 0) {

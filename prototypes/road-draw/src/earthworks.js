@@ -28,7 +28,7 @@ const SAMPLE_STEP = 2.0;    // m: nominal station spacing (adds one step to a ru
 const DITCH_D = 0.4;        // m: depth of the shallow ditch at the toe of a cutting slope (toe_ditch_depth; 0 disables)
 const DITCH_W = 1.5;        // m: width of that ditch (toe_ditch_width)
 const END_BATTER = 4.0;     // horizontal : vertical of the run-out beyond a free road end (end_taper_batter); gentler than the side batter so an embankment / cutting eases into the ground along the road
-const END_RUN_OUT = 10.0;   // m: ground changed beyond a free road end fades to natural within this distance of the end plane (end_run_out_m, round 9 hard bound)
+const END_RUN_OUT = 12.0;   // m: ground changed beyond a free road end fades to natural within this distance of the end plane (end_run_out_m, round 9 hard bound)
 const REACH_FADE = 8;       // m: a plain slope that has not met the natural ground by the end of the road's reach fades into it over this run (grading reach_fade)
 const MAX_TIERS = 2;        // stacked walls per side at most (max_tiers): two tiers separated by a real berm, or the shared structure between two roads (ownerTiers)
 const WALL_SLOPE_EXTRA = 15; // m: reach / box margin only (wall_slope_extra); the slope beyond a wall is bounded by SLOPE_MAX_RUN and SLOPE_MAX_RATIO, not by this
@@ -681,7 +681,7 @@ function gradeTile(baseSampler, roadsData, params, x0, y0, nx, ny, res, out, fix
   const g0 = new Float32Array(ex * ey), fx = new Uint8Array(ex * ey), bw = new Float32Array(ex * ey), nat = gradeTileCore(baseSampler, roadsData, params, x0 - H * res, y0 - H * res, ex, ey, res, g0, fx, bw);
   let e2 = null, bwd = null, keep = null;
   if (bnd) {
-    const solid = new Uint8Array(ex * ey); keep = new Uint8Array(ex * ey); for (let o = 0; o < ex * ey; o++) { solid[o] = fx[o] & 1; keep[o] = (fx[o] & 1) || (fx[o] & 4) ? 1 : 0; }
+    const solid = new Uint8Array(ex * ey); keep = new Uint8Array(ex * ey); for (let o = 0; o < ex * ey; o++) { solid[o] = fx[o] & 1; keep[o] = (fx[o] & 1) || (fx[o] & (4 | 8)) ? 1 : 0; }
     e2 = edtSq(solid, ex, ey); bwd = dilateMax(bw, ex, ey, 4);
     applyBound(g0, nat, e2, bwd, ex, ey, res, params, keep, false);
   }
