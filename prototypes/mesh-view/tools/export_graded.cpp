@@ -87,6 +87,7 @@ std::string json_string_after(const std::string& s, const std::string& key) {
 int main(int argc, char** argv) {
     std::string data = CP_DATA_DIR, out_dir, name, layout_file, terrain = "flat";
     double step = 1.0, margin = 60.0;
+    bool nobound = false;
     std::string dump_dir;  // --dump <dir>: ground.json + ground.bin (natural, graded, footprint) for the disturbance / section tools
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
@@ -96,6 +97,7 @@ int main(int argc, char** argv) {
         else if (a == "--terrain" && i + 1 < argc) terrain = argv[++i];
         else if (a == "--step" && i + 1 < argc) step = std::atof(argv[++i]);
         else if (a == "--margin" && i + 1 < argc) margin = std::atof(argv[++i]);
+        else if (a == "--nobound") nobound = true;
         else if (a == "--dump" && i + 1 < argc) dump_dir = argv[++i];
         else name = a;
     }
@@ -137,7 +139,8 @@ int main(int argc, char** argv) {
     }
 
     // ---- grading
-    const GradingParams p = GradingParams::from_rules(region->grading);
+    GradingParams p = GradingParams::from_rules(region->grading);
+    if (nobound) p.side_bound_run = 0;  // --nobound: the grading as the plans alone make it (to see what the bound clips)
     std::vector<SampledRoad> roads = sample_graph_for_grading(*graph, p);
     if (roads.empty()) { std::fprintf(stderr, "export_graded: no roads\n"); return 1; }
     for (auto& r : roads) classify_road(r, natural, p, StructureMode::Authored);

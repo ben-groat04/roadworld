@@ -31,12 +31,14 @@ echo "$SCEN" | while IFS='|' read -r name terrain step margin; do
   [ $# -gt 0 ] && [[ "$want" != *" $name "* ]] && continue
   rm -rf "$TMP/$name"
   "$BUILD/sim_core/tools/export_mesh.exe" --out "$TMP/$name" --layout "$OUT/layouts/$name.json" > /dev/null
+  [ -z "$NORENDER" ] || "$GRADED" --nobound --terrain "$terrain" --step "$step" --margin "$margin" --dump "$TMP/dump_nb/$name" --out "$TMP/$name" --layout "$OUT/layouts/$name.json" > /dev/null
   "$GRADED" --terrain "$terrain" --step "$step" --margin "$margin" --dump "$TMP/dump/$name" --out "$TMP/$name" --layout "$OUT/layouts/$name.json"
   [ -n "$NORENDER" ] || node "$ROOT/prototypes/mesh-view/render.mjs" --in "$TMP/$name" --out "$OUT" --views "$OUT/views/$name.json"
 done
 if [ $# -eq 0 ] || [[ "$want" == *" s8_interchange "* ]]; then
   rm -rf "$TMP/s8_interchange"
   "$BUILD/sim_core/tools/export_mesh.exe" --out "$TMP/s8_interchange" interchange > /dev/null
+  [ -z "$NORENDER" ] || "$GRADED" --nobound --terrain flat --step 2 --margin 30 --dump "$TMP/dump_nb/s8_interchange" --out "$TMP/s8_interchange" interchange > /dev/null
   "$GRADED" --terrain flat --step 2 --margin 30 --dump "$TMP/dump/s8_interchange" --out "$TMP/s8_interchange" interchange
   [ -n "$NORENDER" ] || node "$ROOT/prototypes/mesh-view/render.mjs" --in "$TMP/s8_interchange" --out "$OUT" --views "$OUT/views/s8_interchange.json"
 fi

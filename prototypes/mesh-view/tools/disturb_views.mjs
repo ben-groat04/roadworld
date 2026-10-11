@@ -86,6 +86,16 @@ for (const r of roads) {
   }
   metrics.roads.push(m);
 }
+{ // what the bound clipped: the same grading with --nobound (dump_nb) against the bounded one
+  const refDir = opt('--ref');
+  if (refDir && existsSync(join(refDir, 'ground.bin'))) {
+    const rb = readFileSync(join(refDir, 'ground.bin')), rab = rb.buffer.slice(rb.byteOffset, rb.byteOffset + rb.length), rg = new Float32Array(rab, NT * 4, NT);
+    let cnt = 0, mx = 0, tot = 0, area = 0;
+    for (let k = 0; k < NT; k++) { const d = Math.abs(rg[k] - grd[k]); if (Math.abs(rg[k] - nat[k]) > THRESH) tot++; if (d > 0.3) { cnt++; area++; if (d > mx) mx = d; } }
+    metrics.clipped_by_bound = { texels_over_0_3m: cnt, max_m: +mx.toFixed(2), area_m2: area * J.res * J.res, of_changed_unbounded_texels: tot };
+    console.log(`  bound clipped ${cnt} texels (${(area * J.res * J.res).toFixed(0)} m2) by more than 0.3 m, max ${mx.toFixed(2)} m (of ${tot} texels changed without the bound)`);
+  }
+}
 writeFileSync(join(outDir, `${name}${tag ? '_' + tag : ''}_metrics.json`), JSON.stringify(metrics, null, 1));
 const maxSide = Math.max(...metrics.roads.flatMap(m => ['L', 'R'].map(s => m.sides[s].max)));
 console.log(`${name}${tag ? ' ' + tag : ''}: ` + metrics.roads.map(m => `road${m.road} L max ${m.sides.L.max.toFixed(1)} mean ${m.sides.L.mean.toFixed(1)} (beyond wall ${m.sides.L.beyond_solid_max.toFixed(1)}) | R max ${m.sides.R.max.toFixed(1)} mean ${m.sides.R.mean.toFixed(1)} (beyond wall ${m.sides.R.beyond_solid_max.toFixed(1)})` + m.ends.filter(e => e.free).map(e => ` | ${e.which} run-out ${e.run_out}`).join('')).join(' ;; ') + `  (max side ${maxSide.toFixed(1)})`);

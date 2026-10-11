@@ -403,6 +403,7 @@ WallPlan profile_plan(bool cut, double z0, const Probe& N, const RunTreat& run, 
     o.over = run.kind == 0 && run.h > p.wall_max_height + 1e-9;
     o.reach_e = reach_e;
     o.along_max = std::max(0.0, sg * (N(p.wall_thickness) - z0)) * std::max(p.end_taper_batter, 1.0);
+    if (p.end_run_out > 0) o.along_max = std::min(o.along_max, p.end_run_out);  // round 9: terraces and rock / steep-fill faces never run on further than the end run-out beyond a free end
     return o;
 }
 
@@ -1933,19 +1934,20 @@ void grade_tile_smooth_into(const std::vector<GradingRoad>& roads, const Grading
     std::vector<std::uint8_t> fp(NE);
     grade_tile_into(roads, p, e, nat.data(), g0.data(), fp.data(), ws);
     std::vector<std::uint8_t> fix(NE), solid(NE);
-    for (std::size_t o = 0; o < NE; ++o) { fix[o] = fp[o] || (ws.fix[o] & (4 | 8)) ? 1 : 0; solid[o] = fp[o] == 1 ? 1 : 0; }
+    std::vector<std::uint8_t> keep(NE);
+    for (std::size_t o = 0; o < NE; ++o) { fix[o] = fp[o] || (ws.fix[o] & (4 | 8)) ? 1 : 0; solid[o] = fp[o] == 1 ? 1 : 0; keep[o] = fp[o] == 1 || (ws.fix[o] & 4) ? 1 : 0; }  // the bound clamps rock-cut faces and the toe ditch too; only solids and structure ground are exempt
     std::vector<double> e2;
     std::vector<float> bwd;
     if (p.side_bound_run > 0) {
         edt_sq(solid, e.nx, e.ny, e2);
         bwd = dilate_max(ws.bw, e.nx, e.ny, 4);
-        apply_bound(g0.data(), nat.data(), e2, bwd, e.nx, e.ny, t.res, p, fix);  // before the smoothing: plans that cannot daylight inside the bound are cut back to it
+        apply_bound(g0.data(), nat.data(), e2, bwd, e.nx, e.ny, t.res, p, keep);  // before the smoothing: plans that cannot daylight inside the bound are cut back to it
     }
     std::vector<double> r = relax_tile(g0.data(), nat.data(), fix, e.nx, e.ny, p.relax_iters, p.relax_strength, m_tex, p.relax_max_delta);
     if (p.side_bound_run > 0) {  // and again after: the smoothing never moves ground outside the bound
         std::vector<float> rf(NE);
         for (std::size_t o = 0; o < NE; ++o) rf[o] = static_cast<float>(r[o]);
-        apply_bound(rf.data(), nat.data(), e2, bwd, e.nx, e.ny, t.res, p, fix);
+        apply_bound(rf.data(), nat.data(), e2, bwd, e.nx, e.ny, t.res, p, keep);
         for (std::size_t o = 0; o < NE; ++o) r[o] = rf[o];
     }
     for (int j = 0; j < t.ny; ++j)

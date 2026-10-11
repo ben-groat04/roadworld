@@ -9,5 +9,5 @@ NORENDER=1 BUILD="$ROOT/build-g9" bash "$R/regen.sh" "$@" > "$R/regen_$TAG.log" 
 D="$TEMP/structures-r9-export/dump"
 SC="${@:-s1_bridge_over_road s2_bridge_short_gap s3_tunnel_portal s4_retaining_wall_run s4b_side_hill_realistic s5_cutting s6_embankment s7_adjacent_levels s8_interchange}"
 for s in $SC; do
-  node "$ROOT/prototypes/mesh-view/tools/disturb_views.mjs" --dump "$D/$s" --name "$s" --out "$R/views_disturb" --tag "$TAG" --views "$R/views/$s.json" ${NOSHEETS:+--metrics-only}
+  node "$ROOT/prototypes/mesh-view/tools/disturb_views.mjs" --dump "$D/$s" --name "$s" --out "$R/views_disturb" --tag "$TAG" --ref "$TEMP/structures-r9-export/dump_nb/$s" --views "$R/views/$s.json" ${NOSHEETS:+--metrics-only}
 done
