@@ -49,6 +49,8 @@ GradingParams GradingParams::from_rules(const GradingRules& r) {
     p.toe_ditch_depth = r.toe_ditch_depth;
     p.toe_ditch_width = r.toe_ditch_width;
     p.end_taper_batter = r.end_taper_batter;
+    p.end_run_out = r.end_run_out;
+    p.side_bound_run = r.slope_max_run;
     p.wing_max = r.wing_max;
     p.wing_ratio = r.wing_ratio;
     p.wing_min_h = r.wing_min_height;
@@ -1098,6 +1100,13 @@ std::vector<GradingRoad> prepare_grading_roads(std::vector<SampledRoad>& roads, 
         GradingRoad g;
         g.half_width = r.half_width;
         g.reach = slope_reach(r, ground, p);
+        {  // round 9 hard bound: no earthwork reaches further than verge + the tiers' own extent + slope_max_run (+ rounding) from the formation edge (the plan changes instead: taller wall / tiers / rock cut / needs_structure)
+            double tier_e = 0;
+            for (const RoadSample& q : r.samples)
+                for (const WallPlan* pp : {q.wL ? &q.pL : nullptr, q.wR ? &q.pR : nullptr})
+                    if (pp && pp->present && pp->stairs) tier_e = std::max(tier_e, pp->reach_e);
+            g.reach = std::min(g.reach, r.half_width + p.verge + tier_e + p.slope_max_run + round_reach(p) + p.toe_ditch_width);
+        }
         g.bbox = road_box(r, p);
         g.ground = ground;
         {
@@ -1124,6 +1133,14 @@ std::vector<GradingRoad> prepare_grading_roads(std::vector<SampledRoad>& roads, 
             d.wwL = a.wwL; d.wwR = a.wwR;
             d.wL = static_cast<std::int8_t>(a.wL); d.wR = static_cast<std::int8_t>(a.wR);
             d.supL = a.supL; d.supR = a.supR;
+            {
+                const bool fs0 = !full.front().br && !full.front().tu, fs1 = !full.back().br && !full.back().tu;
+                double dist = 1e9;
+                if (fs0) dist = std::min(dist, a.s - full.front().s);
+                if (fs1) dist = std::min(dist, full.back().s - a.s);
+                const double u = p.end_run_out > 0 ? std::min(1.0, std::max(0.0, dist / p.end_run_out)) : 1.0;
+                d.end_w = u * u * (3 - 2 * u);
+            }
             d.pL = a.pL; d.pR = a.pR;
             d.fwL = a.pL.wing ? a.pL.fw : 0.0; d.fwR = a.pR.wing ? a.pR.fw : 0.0;
             d.br = a.br; d.tu = a.tu;
@@ -1327,7 +1344,9 @@ void grade_tile_into(const std::vector<GradingRoad>& roads, const GradingParams&
     auto dF = [&](double v, double b, double r, double k) { return v <= -1e8 ? 0.0 : r * (k > 0 ? smax(v - b, k) : std::max(0.0, v - b)); };
     // best candidate (cut_m / e / r) + the second-best weighted displacement (d2) + the largest unweighted one (u): where a structure tapers
     // out and a neighbour's own slope fades in, the two weighted displacements ADD (a crossfade), capped by the largest full one
+    double cur_bw = 1.0;  // end weight of the texel being recorded (see GradingSample::end_w)
     auto recC = [&](std::size_t o, double v, double e, double b, double r, double dit = 0.0) {
+        if (1.0 + cur_bw > ws.bw[o]) ws.bw[o] = static_cast<float>(1.0 + cur_bw);  // stored +1: 0 = no candidate here
         const double d = dC(v, b, r, rkc), u = dC(v, b, 1, rkc), c = dC(ws.cut_m[o], b, ws.cut_r[o], ws.cut_k2[o]);
         if (u > ws.cut_u[o]) ws.cut_u[o] = static_cast<float>(u);
         if (d > c) {
@@ -1340,6 +1359,7 @@ void grade_tile_into(const std::vector<GradingRoad>& roads, const GradingParams&
         return false;
     };
     auto recF = [&](std::size_t o, double v, double e, double b, double r) {
+        if (1.0 + cur_bw > ws.bw[o]) ws.bw[o] = static_cast<float>(1.0 + cur_bw);  // stored +1: 0 = no candidate here
         const double d = dF(v, b, r, rkc), u = dF(v, b, 1, rkc), c = dF(ws.fill_m[o], b, ws.fill_r[o], ws.fill_k2[o]);
         if (u > ws.fill_u[o]) ws.fill_u[o] = static_cast<float>(u);
         if (d > c) {
@@ -1355,6 +1375,8 @@ void grade_tile_into(const std::vector<GradingRoad>& roads, const GradingParams&
     const double wall_t = p.wall_thickness, half = wall_t - res;
     const double tx1 = x0 + (nx - 1) * res, ty1 = y0 + (ny - 1) * res;
     ws.fp_d.assign(N, 9.0f);
+    ws.bw.assign(N, 0.0f);
+    if (ws.rq_endw.size() < N) ws.rq_endw.resize(N);
     ws.fp_z.assign(N, 1e9f);
     ws.end_ceil.assign(N, 1e9f);
     ws.cap_f.assign(N, 0);
@@ -1387,6 +1409,7 @@ void grade_tile_into(const std::vector<GradingRoad>& roads, const GradingParams&
     std::vector<std::uint8_t>& rq_fl = ws.rq_fl;
     std::vector<std::uint8_t>& rq_by = ws.rq_by;
     std::vector<const WallPlan*>& rq_p = ws.rq_p;
+    std::vector<float>& rq_endw = ws.rq_endw;
     std::vector<const PortalPlane*> ap;
     int ri0 = 0, ri1 = -1, rj0 = 0, rj1 = -1;  // texel rectangle the current road touched
     for (const GradingRoad& rd : roads) {
@@ -1510,6 +1533,7 @@ void grade_tile_into(const std::vector<GradingRoad>& roads, const GradingParams&
                             ((k == 0 && t_raw < 0 && !A.br && !A.tu) || (k == S.size() - 2 && t_raw > 1 && !B.br && !B.tu))) {
                             const double along = t_raw < 0 ? -(rx * dx + ry * dy) / sq : (rx * dx + ry * dy) / sq - sq;
                             bte = bt + (e_b - bt) * std::min(1.0, along / dd);
+                            rq_al[o] = static_cast<float>(along);  // distance beyond the end plane (used by the end run-out bound)
                         }
                         rq_bt[o] = static_cast<float>(bte);
                     }
@@ -1527,6 +1551,7 @@ void grade_tile_into(const std::vector<GradingRoad>& roads, const GradingParams&
                         const double fa = lf ? A.fwL : A.fwR, fb = lf ? B.fwL : B.fwR;
                         rq_fw[o] = static_cast<float>(a_str ? fb : b_str ? fa : fa + (fb - fa) * tt);
                     }
+                    rq_endw[o] = static_cast<float>(a_str ? B.end_w : b_str ? A.end_w : A.end_w + (B.end_w - A.end_w) * tt);
                     const double wa = lf ? A.wwL : A.wwR, wb = lf ? B.wwL : B.wwR;
                     rq_ww[o] = static_cast<float>(a_str ? wb : b_str ? wa : wa + (wb - wa) * tt);
                 }
@@ -1537,6 +1562,7 @@ void grade_tile_into(const std::vector<GradingRoad>& roads, const GradingParams&
             const std::size_t o = static_cast<std::size_t>(jj) * static_cast<std::size_t>(nx) + static_cast<std::size_t>(ii);
             const double dd = rq_d[o];
             if (dd > 1e8) continue;
+            cur_bw = rq_endw[o];
             if (ws.rq_st[o]) ws.fix[o] |= 4;
             const double zf = rq_z[o];
             if (rq_by[o] == 2 && !rq_fl[o]) {  // beyond a free end the road's own run-out ceiling (rising at the end batter from the end station): where another road's fill stands there, it is cut down to it, so the road does not end against a cliff
@@ -1558,8 +1584,10 @@ void grade_tile_into(const std::vector<GradingRoad>& roads, const GradingParams&
                     const double b0 = base[o], h3c = std::abs(b0 - zf) / 3;
                     hbc = hb > 0 ? std::max(0.05, std::min(hb, h3c * bt)) : 0.0;
                     rkc = rk > 0 ? std::max(0.01, std::min(rk, h3c)) : 0.0;
-                    if (b0 > zf) { if (dC(zf, b0, 1, rkc) > cut_d2[o]) recC(o, zf, 0, b0, 1); }
-                    else if (dF(zf, b0, 1, rkc) > fill_d2[o]) recF(o, zf, 0, b0, 1);
+                    double cw = 1.0;  // the pad beyond the end plane eases back into the ground with the distance beyond the plane (round 9: no flat pad cut into the hillside)
+                    if (p.end_run_out > 0) { const double u = std::min(1.0, std::max(0.0, static_cast<double>(rq_al[o]) / p.end_run_out)); cw = 1.0 - u * u * (3 - 2 * u); }
+                    if (b0 > zf) { if (dC(zf, b0, cw, rkc) > cut_d2[o]) recC(o, zf, 0, b0, cw); }
+                    else if (dF(zf, b0, cw, rkc) > fill_d2[o]) recF(o, zf, 0, b0, cw);
                     continue;
                 }
                 fp_d[o] = 0;
@@ -1583,7 +1611,12 @@ void grade_tile_into(const std::vector<GradingRoad>& roads, const GradingParams&
                 const double u = (R - dd) / p.reach_fade;
                 rf = u <= 0 ? 0.0 : u * u * (3 - 2 * u);
             }
-            const double rfs = rf * (1.0 - static_cast<double>(rq_sp[o]));
+            double rfs = rf * (1.0 - static_cast<double>(rq_sp[o]));
+            if (rq_by[o] == 2 && p.end_run_out > 0) {  // beyond a free end the changed ground dies out within end_run_out of the end cap (round 9: no cone / fan out into the hillside)
+                const double al = rq_al[o], pp2 = std::sqrt(std::max(0.0, dd * dd - al * al)), ee = std::hypot(std::max(0.0, pp2 - hw), al);  // distance from the end edge of the formation
+                const double u = std::min(1.0, std::max(0.0, ee / p.end_run_out));
+                rfs *= 1.0 - u * u * (3 - 2 * u);
+            }
             if (wf && pl && pl->stairs && rq_by[o] == 2) continue;  // beyond the run-out of a terraced free end: natural ground (no cone)
             if (wf && pl && pl->stairs && rq_by[o]) { wf = 0; ww = 0; pl = nullptr; }
             if (wf && rq_by[o] == 2 && !(pl && pl->stairs)) { wf = 0; ww = 0; pl = nullptr; }  // beyond a free end the wall band does not wrap around the road end as a ring of formation-level ground: the plain run-out slope  // terraces do not wrap around a bridge abutment / portal (the wing wall does that): plain run-out slope
@@ -1794,6 +1827,87 @@ std::vector<double> relax_tile(const float* g0, const float* nat, const std::vec
     for (std::size_t o = 0; o < N; ++o) a[o] += nat[o];
     return a;
 }
+
+// Exact squared Euclidean distance (texels) to the nearest flagged texel (Felzenszwalb & Huttenlocher). Texels with nothing flagged in the tile get 1e20.
+void edt_sq(const std::vector<std::uint8_t>& solid, int nx, int ny, std::vector<double>& d) {
+    const double INF = 1e20;
+    const std::size_t N = static_cast<std::size_t>(nx) * static_cast<std::size_t>(ny);
+    d.assign(N, INF);
+    for (std::size_t o = 0; o < N; ++o) if (solid[o]) d[o] = 0;
+    const int m = std::max(nx, ny);
+    std::vector<double> f(static_cast<std::size_t>(m)), z(static_cast<std::size_t>(m) + 1), out(static_cast<std::size_t>(m));
+    std::vector<int> v(static_cast<std::size_t>(m));
+    auto pass = [&](int n) {
+        int k = 0;
+        v[0] = 0; z[0] = -INF; z[1] = INF;
+        for (int q = 1; q < n; ++q) {
+            double sx;
+            while (true) {
+                const int r = v[static_cast<std::size_t>(k)];
+                sx = ((f[static_cast<std::size_t>(q)] + static_cast<double>(q) * q) - (f[static_cast<std::size_t>(r)] + static_cast<double>(r) * r)) / (2.0 * q - 2.0 * r);
+                if (sx <= z[static_cast<std::size_t>(k)] && k > 0) --k; else break;
+            }
+            if (sx <= z[static_cast<std::size_t>(k)]) { v[static_cast<std::size_t>(k)] = q; z[static_cast<std::size_t>(k)] = -INF; z[static_cast<std::size_t>(k) + 1] = INF; continue; }
+            ++k;
+            v[static_cast<std::size_t>(k)] = q; z[static_cast<std::size_t>(k)] = sx; z[static_cast<std::size_t>(k) + 1] = INF;
+        }
+        k = 0;
+        for (int q = 0; q < n; ++q) {
+            while (z[static_cast<std::size_t>(k) + 1] < q) ++k;
+            const int r = v[static_cast<std::size_t>(k)];
+            out[static_cast<std::size_t>(q)] = static_cast<double>(q - r) * (q - r) + f[static_cast<std::size_t>(r)];
+        }
+    };
+    for (int i = 0; i < nx; ++i) {
+        for (int j = 0; j < ny; ++j) f[static_cast<std::size_t>(j)] = d[static_cast<std::size_t>(j) * nx + i];
+        pass(ny);
+        for (int j = 0; j < ny; ++j) d[static_cast<std::size_t>(j) * nx + i] = out[static_cast<std::size_t>(j)];
+    }
+    for (int j = 0; j < ny; ++j) {
+        for (int i = 0; i < nx; ++i) f[static_cast<std::size_t>(i)] = d[static_cast<std::size_t>(j) * nx + i];
+        pass(nx);
+        for (int i = 0; i < nx; ++i) d[static_cast<std::size_t>(j) * nx + i] = out[static_cast<std::size_t>(i)];
+    }
+}
+
+// Round 9 hard bound: the displacement of a free texel e metres from the nearest solid (road formation / wall solid) never exceeds
+// (B - e) / batter, B = verge + slope_max_run + roll-over + ditch: zero at B whatever the plan did, so earthworks (and the smoothing)
+// can never chase a hillside. Clamps toward natural ground; fixed texels (solids, faces) are never touched.
+constexpr double kTailFrom = 6.0;  // m from the nearest solid beyond which sub-0.15 m displacements are faded out
+std::vector<float> dilate_max(const std::vector<float>& a, int nx, int ny, int r) {
+    std::vector<float> t(a.size()), o(a.size());
+    for (int j = 0; j < ny; ++j)
+        for (int i = 0; i < nx; ++i) {
+            float m = 0;
+            for (int k = std::max(0, i - r); k <= std::min(nx - 1, i + r); ++k) m = std::max(m, a[static_cast<std::size_t>(j) * nx + k]);
+            t[static_cast<std::size_t>(j) * nx + i] = m;
+        }
+    for (int j = 0; j < ny; ++j)
+        for (int i = 0; i < nx; ++i) {
+            float m = 0;
+            for (int k = std::max(0, j - r); k <= std::min(ny - 1, j + r); ++k) m = std::max(m, t[static_cast<std::size_t>(k) * nx + i]);
+            o[static_cast<std::size_t>(j) * nx + i] = m;
+        }
+    return o;
+}
+void apply_bound(float* g, const float* nat, const std::vector<double>& e2, const std::vector<float>& bw, int nx, int ny, double res, const GradingParams& p, const std::vector<std::uint8_t>& keep) {
+    if (p.side_bound_run <= 0) return;
+    const double Bfull = p.verge + p.side_bound_run + p.round_daylight + p.round_hinge / 2 + p.toe_ditch_width, Bmin = std::min(Bfull, p.end_run_out > 0 ? p.end_run_out : Bfull), bt = std::max(1.0, p.batter);
+    const std::size_t N = static_cast<std::size_t>(nx) * static_cast<std::size_t>(ny);
+    for (std::size_t o = 0; o < N; ++o) {
+        if (keep[o]) continue;
+        const double B = bw[o] >= 1.0f ? Bmin + (static_cast<double>(bw[o]) - 1.0) * (Bfull - Bmin) : 0.0;
+        const double e = std::sqrt(e2[o]) * res, cap = e >= B ? 0.0 : (B - e) / bt;
+        double d = static_cast<double>(g[o]) - nat[o];
+        if (e > kTailFrom) {  // far from every solid a displacement under about 0.15 m is a tail of the rounding, not an earthwork: fade it out (smooth in |d|, no step)
+            const double w = std::min(1.0, std::max(0.0, (std::abs(d) - 0.08) / 0.10));
+            d *= w * w * (3 - 2 * w);
+        }
+        if (d > cap) d = cap;
+        else if (d < -cap) d = -cap;
+        g[o] = static_cast<float>(nat[o] + d);
+    }
+}
 }  // namespace
 
 void grade_tile_smooth_into(const std::vector<GradingRoad>& roads, const GradingParams& p, const TileSpec& t, const GroundFn& natural,
@@ -1805,7 +1919,9 @@ void grade_tile_smooth_into(const std::vector<GradingRoad>& roads, const Grading
         grade_tile_into(roads, p, t, nat.data(), out, footprint, ws);
         return;
     }
-    const int m_tex = static_cast<int>(std::ceil(p.relax_margin / t.res)), H = p.relax_iters + m_tex + 2;
+    const int m_tex = static_cast<int>(std::ceil(p.relax_margin / t.res));
+    const double B_bound = p.verge + p.side_bound_run + p.round_daylight + p.round_hinge / 2 + p.toe_ditch_width;
+    const int H = std::max(p.relax_iters + m_tex + 2, p.side_bound_run > 0 ? static_cast<int>(std::ceil(B_bound / t.res)) + 3 : 0);
     TileSpec e = t;
     e.x0 = t.x0 - H * t.res;
     e.y0 = t.y0 - H * t.res;
@@ -1816,9 +1932,22 @@ void grade_tile_smooth_into(const std::vector<GradingRoad>& roads, const Grading
     std::vector<float> g0(NE);
     std::vector<std::uint8_t> fp(NE);
     grade_tile_into(roads, p, e, nat.data(), g0.data(), fp.data(), ws);
-    std::vector<std::uint8_t> fix(NE);
-    for (std::size_t o = 0; o < NE; ++o) fix[o] = fp[o] || (ws.fix[o] & (4 | 8)) ? 1 : 0;
-    const std::vector<double> r = relax_tile(g0.data(), nat.data(), fix, e.nx, e.ny, p.relax_iters, p.relax_strength, m_tex, p.relax_max_delta);
+    std::vector<std::uint8_t> fix(NE), solid(NE);
+    for (std::size_t o = 0; o < NE; ++o) { fix[o] = fp[o] || (ws.fix[o] & (4 | 8)) ? 1 : 0; solid[o] = fp[o] == 1 ? 1 : 0; }
+    std::vector<double> e2;
+    std::vector<float> bwd;
+    if (p.side_bound_run > 0) {
+        edt_sq(solid, e.nx, e.ny, e2);
+        bwd = dilate_max(ws.bw, e.nx, e.ny, 4);
+        apply_bound(g0.data(), nat.data(), e2, bwd, e.nx, e.ny, t.res, p, fix);  // before the smoothing: plans that cannot daylight inside the bound are cut back to it
+    }
+    std::vector<double> r = relax_tile(g0.data(), nat.data(), fix, e.nx, e.ny, p.relax_iters, p.relax_strength, m_tex, p.relax_max_delta);
+    if (p.side_bound_run > 0) {  // and again after: the smoothing never moves ground outside the bound
+        std::vector<float> rf(NE);
+        for (std::size_t o = 0; o < NE; ++o) rf[o] = static_cast<float>(r[o]);
+        apply_bound(rf.data(), nat.data(), e2, bwd, e.nx, e.ny, t.res, p, fix);
+        for (std::size_t o = 0; o < NE; ++o) r[o] = rf[o];
+    }
     for (int j = 0; j < t.ny; ++j)
         for (int i = 0; i < t.nx; ++i) {
             const std::size_t o = static_cast<std::size_t>(j) * t.nx + i, oe = static_cast<std::size_t>(j + H) * e.nx + i + H;

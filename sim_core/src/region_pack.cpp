@@ -489,6 +489,7 @@ RegionPack do_parse_region(const LaneTypeTable& lane_types, const std::string& r
         g.toe_ditch_depth = opt_number(*gr, "toe_ditch_depth_m", g.toe_ditch_depth, c, err);
         g.toe_ditch_width = opt_number(*gr, "toe_ditch_width_m", g.toe_ditch_width, c, err);
         g.end_taper_batter = opt_number(*gr, "end_taper_batter", g.end_taper_batter, c, err);
+        g.end_run_out = opt_number(*gr, "end_run_out_m", g.end_run_out, c, err);
         g.wing_max = opt_number(*gr, "wing_max_m", g.wing_max, c, err);
         g.wing_ratio = opt_number(*gr, "wing_ratio", g.wing_ratio, c, err);
         g.wing_min_height = opt_number(*gr, "wing_min_height_m", g.wing_min_height, c, err);

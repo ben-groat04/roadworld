@@ -75,6 +75,8 @@ struct GradingParams {
     double toe_ditch_depth = 0.4;  // m, ditch between verge and slope at the toe of a cutting (0 disables)
     double toe_ditch_width = 1.5;  // m (the ditch is dug into the verge-to-slope hinge; the slope itself does not move)
     double end_taper_batter = 4.0; // horizontal : vertical run-out beyond a free road end
+    double side_bound_run = 15.0;  // m, hard bound: ground changed beyond a solid (road / wall) edge is within verge + this + roll-over of it (0 = off)
+    double end_run_out = 10.0;     // m, ground changed beyond a free road end fades to natural within this distance of the end cap
     double corridor_max = 90.0;    // m beyond the footprint edge up to which two-tier walls / rock cuts may extend
     double wall_vis_min = 0.35;    // m, a terraced wall lower than this is not built
     double relax_strength = 0.8;   // blend per smoothing pass (g' = (1 - s) g + s * mean of the 4 neighbours)
@@ -237,6 +239,7 @@ struct GradingSample {
     bool br = false, tu = false;
     double supL = 0, supR = 0;  // shared-structure suppression weight of the side's own earthworks (0 none, 1 all)
     double fwL = 0, fwR = 0;  // wing funnel weight
+    double end_w = 1.0;       // 0 at a free road end ... 1 end_run_out along the road from it: scales the lateral bound of the earthworks (round 9)
     WallPlan pL, pR;
 };
 
@@ -301,6 +304,7 @@ std::vector<float> sample_natural_tile(const GroundFn& ground, const TileSpec& t
 // of a given size). One workspace per worker thread; never share one between threads.
 struct GradeWorkspace {
     std::vector<float> fp_d, fp_z, cut_m, fill_m, rq_ww, rq_d, rq_z, cut_e, fill_e, rq_ex, rq_ey, rq_bt, rq_fw, rq_al, rq_fs, rq_sp, rq_sv, cut_r, fill_r, cut_d2, fill_d2, cut_u, fill_u, cut_k2, fill_k2, cut_dit, end_ceil;
+    std::vector<float> bw, rq_endw;  // bw: per texel, the largest end weight of a candidate recorded there (round-9 bound); rq_endw: per road scratch
     std::vector<std::uint8_t> cap_f;  // 1: texel inside the round end cap of a free road end  // cut_dit: depth of the toe ditch in the winning cut candidate (fix bit 8 marks the ditch texels)
     std::vector<std::uint8_t> fix, rq_st;  // smoothing: fix bit 4 = beside a structure / past a portal plane, bit 8 = toe ditch (the relaxation pass leaves them alone)
     std::vector<std::uint8_t> rq_w, rq_fl, rq_by, cut_k;

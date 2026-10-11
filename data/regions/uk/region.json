@@ -31,6 +31,7 @@
     "toe_ditch_depth_m": 0.4,
     "toe_ditch_width_m": 1.5,
     "end_taper_batter": 4.0,
+    "end_run_out_m": 10.0,
     "wing_max_m": 10,
     "wing_ratio": 1.0,
     "wing_min_height_m": 0.3,
