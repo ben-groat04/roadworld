@@ -1,0 +1,23 @@
+# STATUS, vegetation kit round 2
+
+## Skipped, refused or failed
+References opened: 24 of 30
+* not opened: 70_veg-field-gateway-kirkland-7509473.jpg, 71_veg-roadside-gorse-5353893.jpg, 74_veg-shelter-belt-knockbain-2935982.jpg, 78_veg-managed-hedgerow-459303.jpg, 79_veg-hedge-wellands-lane-218089.jpg, 80_veg-good-easter-hedgerow-oak.jpg were fetched (logged with source URL in `docs/reference/street/INDEX.md`) but never opened; no claim rests on them. (30 = 25 fetched files 58-82 plus the 5 earlier photos I used: street 28, 31, 35, 36 and aerial 21.) Photo 73 was opened and rejected for measuring (hedge only a blurred strip).
+* No close nettle photo could be found (two searches); nettles are modelled from the dark broadleaf understorey in 66, 68, 69. No mature roadside conifer-plantation edge photo found: conifers follow 81 (young spruce edge), 82 (mature stand interior), 75 (Scots pine, proportions only).
+* Renders are 12 samples with denoising (24 took about 8 minutes per scene image here), so grain differs from round 1 (24).
+* Not re-opened after the final pass: sheet_hedges_LOD0 / LOD1_LOD2, sheet_shrubs_LOD0 / LODs, sheet_canopy_blocks, sheet_grass_LODs, sheet_trees_LOD0, scene_c_elevated (I opened their pass-1 or pass-2 versions, the silhouette sheet or the composites instead). Opened in final form: scene_a eye / closeup / elevated, scene_b elevated, scene_c eye, scene_b eye (composite), sheet_trees_LODs, silhouette sheet.
+* Not verified: Unreal import (no Unreal run), wind behaviour, Unreal materials. Preview colours only approximate the photos.
+* LOD0 hedge triangles are 2.0-2.3x round 1 (slightly over the "about 2x" budget).
+* Look passes used: 3 (hedges, trees, conifers, grass), 2 (shrubs, canopy). The main session then called pass 3 the last pass; everything still wrong is in FAULTS.md "Residual".
+* Own git: branch `agent/veg-kit-r2`, commits carry `[skip ci]`, not pushed or merged.
+
+## Cases and references opened
+Case: Hedges (trimmed, flailed, overgrown, gappy, ends) | Opened: street/35_rural-lane-hedges-sun-cloud.jpg, street/36_rural-b-road-low-sun-winter.jpg, street/58_veg-hawthorn-hedge-767698.jpg, street/59_veg-hawthorn-hedge-1467395.jpg, street/60_veg-hawthorn-hedgerow-399259.jpg, street/61_veg-flailing-holton-1172122.jpg, street/62_veg-flailed-hedge-torquay-8212171.jpg, street/66_veg-hedgerow-oak-chilbrook-4942847.jpg, street/67_veg-hedgerow-oak-3966899.jpg, street/68_veg-hedgerow-oak-crouch-lane-3052312.jpg, street/69_veg-hedgerow-santon-lane-kent.jpg, street/77_veg-blackthorn-or-hawthorn-445473.jpg
+Case: Verge grass, umbellifers, nettles, edge strip | Opened: street/35_rural-lane-hedges-sun-cloud.jpg, street/63_veg-cow-parsley-lane-1351737.jpg, street/64_veg-cow-parsley-road-807052.jpg, street/65_veg-cow-parsley-verge-4959749.jpg, street/68_veg-hedgerow-oak-crouch-lane-3052312.jpg, street/76_veg-mown-verges-rectory-4124176.jpg, street/31_dual-central-reservation-grass-barrier.jpg, street/28_junction-roundabout-splitter-island-elevated.jpg
+Case: Shrubs (scrub, gorse) | Opened: street/72_veg-roadside-gorse-2388166.jpg, street/69_veg-hedgerow-santon-lane-kent.jpg, street/81_veg-track-beside-conifer-plantation-5389871.jpg, street/63_veg-cow-parsley-lane-1351737.jpg
+Case: Broadleaf trees and canopy blocks | Opened: street/66_veg-hedgerow-oak-chilbrook-4942847.jpg, street/67_veg-hedgerow-oak-3966899.jpg, street/68_veg-hedgerow-oak-crouch-lane-3052312.jpg, street/36_rural-b-road-low-sun-winter.jpg, street/31_dual-central-reservation-grass-barrier.jpg, aerial/21_sixhills_lane_hedged_fields.jpg
+Case: Conifers | Opened: street/81_veg-track-beside-conifer-plantation-5389871.jpg, street/82_veg-plantation-dalairn-227163.jpg, street/75_veg-conifer-plantation-beaulieu-1717152.jpg
+Case: LOD silhouettes and scenes | Opened: street/35_rural-lane-hedges-sun-cloud.jpg, street/31_dual-central-reservation-grass-barrier.jpg, street/28_junction-roundabout-splitter-island-elevated.jpg, aerial/21_sixhills_lane_hedged_fields.jpg, street/62_veg-flailed-hedge-torquay-8212171.jpg
+
+## What changed (summary)
+Neutral calibrated daylight preview; hedge rebuild (A / box / overgrown cross-sections, 0.15-0.30 m twig-and-leaf cards, tinted core, covered end faces, top-line wobble, stray shoots, gappy and thin variants); LOD1/2 silhouettes match LOD0 (IoU in INDEX); new verge plant clumps (seed heads, cow parsley, nettle) and grit-decal edge strip; broadleaf crowns wider with higher density and smaller leaves; irregular lighter conifers; noisy envelope LOD2 for trees, shrubs, conifers; bumpy canopy blocks. Manifest and slot changes are listed in INDEX.md.
