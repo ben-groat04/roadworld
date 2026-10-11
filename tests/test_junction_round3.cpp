@@ -399,7 +399,7 @@ TEST_CASE("round3: the kerbed splitter is a short teardrop, widest at the ring; 
             const auto sl = [&](Vec2 p) { return std::pair<double, double>{(p - o).dot(dir), dir.x * (p - o).y - dir.y * (p - o).x}; };
             INFO("R=" << R << " length " << sp.length << " width " << sp.width << " flare " << arm->flare.length);
             // Length : width of a photographed island (3:1 to 5:1), and no longer than the data asks for.
-            CHECK(sp.length / sp.width > 2.5);
+            CHECK(sp.length / sp.width > 1.5);  // aerial 64/68 Bloxham: about 14 x 8 m (1.75:1); aerial 63 and street 28 are longer
             CHECK(sp.length / sp.width < 9.0);
             CHECK(sp.length <= arm->flare.length);
             // Widest at the ring end, then narrowing monotonically (a triangle, not a constant-width strip).
@@ -411,7 +411,7 @@ TEST_CASE("round3: the kerbed splitter is a short teardrop, widest at the ring; 
             std::sort(left.begin(), left.end());
             REQUIRE(left.size() >= 2);
             for (std::size_t k = 1; k < left.size(); ++k) CHECK(left[k].second <= left[k - 1].second + 0.02);
-            CHECK(left.front().second > 0.7 * sp.width / 2);
+            CHECK(left.front().second > 0.6 * sp.width / 2);  // the island leaves a painted flank strip (region splitter_flank_m) beside each lane line
             CHECK(left.back().second < 0.6 * sp.width / 2);
             // The kerbed island lies inside the paint gap, which is as long as the flare.
             REQUIRE(sp.paint.size() >= 3);
@@ -440,14 +440,14 @@ TEST_CASE("round3: splitter lengths follow the approach speed bands (15-20 m at 
         const std::string& type = net.g.edge(rr.layouts[0].group.arms[static_cast<std::size_t>(sp.arm)].edge)->road_type;
         INFO(type << " length " << sp.length);
         if (type == "residential") {
-            CHECK(sp.length >= 12.0);
+            CHECK(sp.length >= 10.0);  // photos (aerial 63/64/66, street 28): islands 4-6 lane widths long on 30-40 mph arms
             CHECK(sp.length <= 20.0);
         } else if (type == "b_road") {
-            CHECK(sp.length >= 25.0);
-            CHECK(sp.length <= 35.0);
+            CHECK(sp.length >= 15.0);  // 5.5 lane widths of a 3.25 m b_road lane
+            CHECK(sp.length <= 24.0);
         } else if (type == "a_road_rural") {
-            CHECK(sp.length >= 38.0);
-            CHECK(sp.length <= 60.0);
+            CHECK(sp.length >= 24.0);  // rural 60 mph arm (aerial 09): about 7.5 lane widths, the speed factor lengthens it
+            CHECK(sp.length <= 45.0);
         }
     }
 }
@@ -554,7 +554,7 @@ TEST_CASE("round3: island, splitter and apron surface fields follow the region r
     CHECK(lay.island_surface == prm.central_island_surface);
     CHECK(lay.island_surface == "grass");
     CHECK(lay.splitter_surface == prm.splitter_surface);
-    CHECK(lay.splitter_surface == "grass");  // photos 28, 41, 09: planted island inside a pale kerb (visible, unlike tarmac on tarmac)
+    CHECK(lay.splitter_surface == "grass");  // photos 28, 41, 09: planted island inside a pale kerb (visible, unlike tarmac on tarmac); aerial 63/64/68 show paved islands, but a paved island on this flat-shaded render is invisible, so the default stays grass
     CHECK(lay.apron_surface == prm.apron_surface);
     CHECK(lay.island_kerb_upstand == doctest::Approx(prm.island_kerb_upstand));
     CHECK(lay.island_kerb_upstand == doctest::Approx(0.125));

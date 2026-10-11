@@ -668,7 +668,8 @@ RoundaboutLayout build_roundabout(const JunctionGroup& group, const RoadGraph& g
             const NodeId nd = group.nodes[static_cast<std::size_t>(arm.ring_index)];
             ArmShape sh;
             sh.spread_left = sh.spread_right = cls.splitter_width / 2;
-            sh.length = out_ext + cls.splitter_length * prm.splitter_speed_factor(t->speed_limit);
+            // the island's data length plus the hatched wedge, where the two lane lines meet the centre line
+            sh.length = out_ext + cls.splitter_length * prm.splitter_speed_factor(t->speed_limit) + prm.splitter_wedge;
             sh.min_taper = std::max(prm.splitter_min_taper, 0.3 * (sh.length - out_ext));
             sh.what = "splitter island";
             ov.arm_shapes[{nd, arm.edge, e->a == nd}] = sh;
@@ -708,6 +709,8 @@ RoundaboutLayout build_roundabout(const JunctionGroup& group, const RoadGraph& g
     // ---- island: the ring centreline offset to the inner kerb face
     if (bad_type) return fail(lay, "ring edge has an unknown road type");
     lay.island_surface = prm.central_island_surface;
+    lay.ring_in_ext = in_ext;
+    lay.ring_out_ext = out_ext;
     lay.splitter_surface = cls.splitter_surface.empty() ? prm.splitter_surface : cls.splitter_surface;
     lay.apron_surface = prm.apron_surface;
     lay.island_kerb_upstand = prm.island_kerb_upstand;
@@ -773,8 +776,10 @@ RoundaboutLayout build_roundabout(const JunctionGroup& group, const RoadGraph& g
         sp.width = 2 * h0;  // the gap between the flared lanes (the island is 0.75 of it: base_half)
         sp.ring_s = s0;
         sp.nose_s = s_nose;
-        const double h_edge = 0.75 * h0;  // the island leaves a painted flank strip (a quarter of the gap half width) beside each lane edge line
+        const double flank = std::min(prm.splitter_flank, 0.4 * h0);  // painted ladder strip between each lane line and the kerb
+        const double h_edge = h0 - flank;
         sp.base_half = h_edge;
+        sp.flank = flank;
         const auto ring_end = [&](std::vector<Vec2>& poly, Vec2 r0, Vec2 l0) {
             poly.push_back(project(r0));
             for (int q = 1; q < 5; ++q) poly.push_back(project(r0 + (l0 - r0) * (q / 5.0)));
@@ -804,7 +809,7 @@ RoundaboutLayout build_roundabout(const JunctionGroup& group, const RoadGraph& g
             const auto half = [&](double s) {
                 // A teardrop: widest at the ring, rounding to the nose (exponent < 1 keeps it full for most of its length)
                 const double line = r_nose + (h_edge - r_nose) * std::pow(std::max(0.0, (s_c - s) / (s_c - s0)), kIslandShape);
-                return std::max(0.05, std::min(line, flare_spread(*ja, s, true) - 0.25 * h0));  // never wider than the gap less its flank strip
+                return std::max(0.05, std::min(line, flare_spread(*ja, s, true) - flank));  // never wider than the gap less its flank strip
             };
             std::vector<Vec2> left, right;
             for (double s = s0; s < s_c - 1e-6; s += 1.0) {

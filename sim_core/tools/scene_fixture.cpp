@@ -180,7 +180,32 @@ bool build_interchange(Scene& sc, std::string& error) {
 
 }  // namespace
 
-std::vector<std::string> scene_names() { return {"interchange"}; }
+namespace {
+
+// A plain UK four-arm roundabout: two B roads crossing, ring radius 15 m (about 44 m outer diameter), one lane per
+// direction on every arm, ring from the region's roundabout_ring road type.
+bool build_roundabout_fixture(Scene& sc, std::string& error) {
+    Builder b{sc, {}};
+    const double L = 180;
+    b.draw({-L, 0, 0}, 0.0, {}, {0, 0, 0}, 0.0, "b_road", false, false, false);
+    b.draw({0, 0, 0}, 0.0, {}, {L, 0, 0}, 0.0, "b_road", false, true, false);
+    b.draw({0, -L, 0}, kPi / 2, {}, {0, 0, 0}, kPi / 2, "b_road", false, false, true);
+    b.draw({0, 0, 0}, kPi / 2, {}, {0, L, 0}, kPi / 2, "b_road", false, true, false);
+    if (!b.err.empty()) {
+        error = b.err;
+        return false;
+    }
+    const NodeId c = b.node_near({0, 0});
+    if (!c.valid()) {
+        error = "roundabout centre node missing";
+        return false;
+    }
+    return place_interchange_roundabout(sc, c, 15.0, error);
+}
+
+}  // namespace
+
+std::vector<std::string> scene_names() { return {"interchange", "roundabout"}; }
 
 std::unique_ptr<Scene> build_scene(const std::string& name, const std::string& data_dir, std::string& error) {
     auto sc = std::make_unique<Scene>();
@@ -194,6 +219,10 @@ std::unique_ptr<Scene> build_scene(const std::string& name, const std::string& d
     sc->graph.set_region(sc->region);
     if (name == "interchange") {
         if (!build_interchange(*sc, error)) return nullptr;
+        return sc;
+    }
+    if (name == "roundabout") {
+        if (!build_roundabout_fixture(*sc, error)) return nullptr;
         return sc;
     }
     error = "unknown scene '" + name + "'";

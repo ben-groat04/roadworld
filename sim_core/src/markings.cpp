@@ -1917,7 +1917,15 @@ MarkingSet generate_edge_markings(const RoadGraph& graph, const RegionPack& regi
     g.junction_b = end_info(graph, region, rules, junctions, *e, false, *rt, params).junction;
     if (g.chain.total < rules.min_mark_m) return out;
 
-    for (const BoundaryLine& bl : edge_boundaries(g.lanes, *rs)) g.emit_line(bl);
+    // A roundabout ring's lane and edge lines come from the layout (generate_splitter_markings) when it is supplied.
+    bool ring_from_layout = false;
+    if (rt->roundabout_ring && params_in.roundabouts)
+        for (const RoundaboutLayout& l : params_in.roundabouts->layouts)
+            if (l.ok && std::find(l.group.ring_edges.begin(), l.group.ring_edges.end(), edge) != l.group.ring_edges.end()) ring_from_layout = true;
+    for (const BoundaryLine& bl : edge_boundaries(g.lanes, *rs)) {
+        if (ring_from_layout && bl.rule && (bl.rule->category == MarkingCategory::LaneLine || bl.rule->category == MarkingCategory::EdgeLine)) continue;
+        g.emit_line(bl);
+    }
     g.emit_bays(*rs);
     return out;
 }
@@ -1957,6 +1965,71 @@ struct JGen {
         return z;
     }
 
+    // A roundabout entry line follows the ring's outer kerb circle across the whole entry width (photos aerial 09, 64,
+    // 68: a dashed line curved with the ring, not a straight bar). False when the ring circle cannot be found.
+    bool entry_arc(const JunctionArm& arm, const ArmLayout& L, double lo, double hi, MarkingCategory cat) {
+        if (j.group_nodes.size() < 3 || !L.style) return false;
+        Vec2 c{0, 0};
+        int cnt = 0;
+        std::vector<Vec2> ps;
+        for (NodeId nd : j.group_nodes)
+            if (const Node* n = graph.node(nd)) ps.push_back(n->pos.xy()), c = c + n->pos.xy(), ++cnt;
+        if (cnt < 3) return false;
+        c = c * (1.0 / cnt);
+        double R = 0;
+        for (const Vec2& p : ps) R += (p - c).length();
+        R /= cnt;
+        double ring_ext = 0;
+        for (const JunctionArm& ra : j.arms) {
+            const Edge* re = graph.edge(ra.edge);
+            const RoadType* rrt = re ? region.road_type(re->road_type) : nullptr;
+            if (rrt && rrt->roundabout_ring) ring_ext = std::max({ring_ext, ra.kerb_left, ra.kerb_right});
+        }
+        const LineStyle* st = style_of(rules, *L.style);
+        if (!st || st->strands.empty()) return false;
+        const double r_line = R + ring_ext + rules.roundabout_entry.setback_m + st->strands[0].width / 2;
+        std::vector<Vec3> pl;
+        const int n = 16;
+        for (int k = 0; k <= n; ++k) {
+            const double lat = lo + (hi - lo) * k / n;
+            double a = 0, bnd = std::min(arm.edge_length, 40.0);
+            if ((arm_point(arm, a, lat).pos.xy() - c).length() >= r_line) bnd = a;  // already outside: keep s = 0
+            else
+                for (int it = 0; it < 40; ++it) {
+                    const double mid = (a + bnd) / 2;
+                    if ((arm_point(arm, mid, lat).pos.xy() - c).length() < r_line) a = mid;
+                    else bnd = mid;
+                }
+            const double s_pt = (a + bnd) / 2;
+            const Vec3 q = arm_point(arm, s_pt, lat).pos;
+            // Height: the caller's surface callback when there is one, else the junction surface (the entry line sits deep inside
+            // the ring node's blended mesh).
+            pl.push_back({q.x, q.y, params.surface_height ? arm_surface_z(params, arm, s_pt, lat, q.z) : surface_z(q.xy())});
+        }
+        std::vector<double> cum{0.0};
+        for (std::size_t k = 1; k < pl.size(); ++k) cum.push_back(cum.back() + (pl[k].xy() - pl[k - 1].xy()).length());
+        const double total = cum.back();
+        if (total < 0.3) return true;
+        const Strand& sd = st->strands[0];
+        const double min_mark = st->min_mark > 0 ? st->min_mark : rules.min_mark_m;
+        const auto at = [&](double t) {
+            std::size_t k = 1;
+            while (k + 1 < pl.size() && cum[k] < t) ++k;
+            const double f = std::clamp((t - cum[k - 1]) / std::max(cum[k] - cum[k - 1], 1e-9), 0.0, 1.0);
+            return lerp3(pl[k - 1], pl[k], f);
+        };
+        for (const DashSpan& d : layout_flush(total, sd.mark, sd.gap, min_mark)) {
+            std::vector<Vec3> seg;
+            seg.push_back(at(d.s0));
+            for (std::size_t k = 0; k < pl.size(); ++k)
+                if (cum[k] > d.s0 + 1e-6 && cum[k] < d.s1 - 1e-6) seg.push_back(pl[k]);
+            seg.push_back(at(d.s1));
+            std::vector<Vec3> ring;
+            if (stroke_ring(seg, sd.width, ring)) b.add(cat, *L.style, ring, true);
+        }
+        return true;
+    }
+
     void give_way_and_stop() {
         for (std::size_t i = 0; i < j.arms.size(); ++i) {
             const ArmLayout& L = layout[i];
@@ -1974,7 +2047,11 @@ struct JGen {
                 hi += shift;
             }
             const std::size_t first_vertex = b.out.vertices.size();
-            emit_transverse(b, rules, cat, *L.style, arm, L.line_s0, lo, hi);
+            if (L.entry && entry_arc(arm, L, lo, hi, cat)) {
+                // drawn along the ring's outer circle (below)
+            } else {
+                emit_transverse(b, rules, cat, *L.style, arm, L.line_s0, lo, hi);
+            }
             // An entry line sits deep inside a ring node's junction, where the render mesh blends the arms'
             // surfaces: follow that surface, or the line is buried under it by 10-25 cm.
             if (L.entry && follow_junction_surface)
@@ -2564,6 +2641,158 @@ MarkingSet generate_junction_markings(const RoadGraph& graph, const RegionPack& 
     return out;
 }
 
+namespace {
+
+// Points on a circle about c of radius r from angle a0 to a1 (rad), no further apart than about step metres.
+std::vector<Vec2> arc_points(Vec2 c, double r, double a0, double a1, double step = 0.25) {
+    const int n = std::max(2, static_cast<int>(std::ceil(std::fabs(a1 - a0) * r / step)) + 1);
+    std::vector<Vec2> out;
+    out.reserve(static_cast<std::size_t>(n));
+    for (int i = 0; i < n; ++i) {
+        const double a = a0 + (a1 - a0) * i / (n - 1);
+        out.push_back({c.x + r * std::cos(a), c.y + r * std::sin(a)});
+    }
+    return out;
+}
+
+// The ring's own markings: a lane line on the carriageway centreline all the way round (it runs on across the mouths),
+// a continuous edge line just inside the island kerb, and an edge line just inside the outer kerb that stops across
+// every arm's mouth. Photos: aerial 09, 60, 64, 66 (ring lane dashes continuous, entries broken only by the give-way line).
+void ring_markings(Builder& b, const RoadGraph& graph, const RegionPack& region, const MarkingRules& rules,
+                   const JunctionSet& junctions, const RoundaboutLayout& layout, const MarkingParams& params_in,
+                   const MarkingParams& params) {
+    const JunctionGroup& g = layout.group;
+    if (g.ring_edges.empty() || !(g.radius > 0)) return;
+    const Edge* re = graph.edge(g.ring_edges.front());
+    const RoadType* rrt = re ? region.road_type(re->road_type) : nullptr;
+    if (!rrt) return;
+    const std::vector<Lane> lanes = instantiate_lanes(*re, *rrt, region.driving_side);
+    const MarkCtx ctx = make_ctx(*re, *rrt, lanes, rules);
+    int driving = 0;
+    for (const Lane& l : lanes) {
+        const LaneType* lt = region.lane_type(l.lane_type);
+        if (lt && lt->connects_at_junctions && l.dir != TravelDir::None) ++driving;
+    }
+    const RuleSet* rs = rules.set(rrt->markings);
+    const std::string* lane_sid = nullptr;
+    if (rs && driving >= 2)
+        for (const BoundaryRule& br : rs->boundaries)
+            if (br.category == MarkingCategory::LaneLine) {
+                lane_sid = select_style(br.style, ctx);
+                break;
+            }
+    const std::string* edge_sid = select_style(rules.splitter.outline_style, ctx);
+    const Vec2 c = g.centre;
+    const double R = g.radius, r_in = R - layout.ring_in_ext + 0.3, r_out = R + layout.ring_out_ext - 0.3;
+    const double ring_out_r = R + layout.ring_out_ext;
+    b.edge = g.ring_edges.front();
+
+    // Height of the surface under a ring point.
+    std::vector<std::pair<Vec2, JunctionSurface>> surfaces;
+    if (!params_in.surface_height)
+        for (NodeId nd : g.nodes) {
+            const Junction* jn = junctions.find(nd);
+            if (!jn) {
+                const auto it = layout.ring_junctions.find(nd);
+                if (it != layout.ring_junctions.end()) jn = &it->second;
+            }
+            const Node* node = graph.node(nd);
+            if (!jn || !node) continue;
+            JunctionSurface js(graph, region, *jn);
+            if (js.valid()) surfaces.emplace_back(node->pos.xy(), std::move(js));
+        }
+    const Node* n0 = graph.node(g.nodes.front());
+    const double flat_z = n0 ? n0->pos.z : 0.0;
+    const auto z_of = [&](Vec2 p) {
+        if (!surfaces.empty()) {
+            std::size_t best = 0;
+            double bd = 1e18;
+            for (std::size_t i = 0; i < surfaces.size(); ++i) {
+                const double d = (surfaces[i].first - p).length();
+                if (d < bd) bd = d, best = i;
+            }
+            return surfaces[best].second.z(p);
+        }
+        if (params.surface_height) return params.surface_height(g.ring_edges.front(), 0.0, 0.0, flat_z);
+        return flat_z;
+    };
+    const auto lift = [&](const std::vector<Vec2>& pts) {
+        std::vector<Vec3> out;
+        out.reserve(pts.size());
+        for (const Vec2& q : pts) out.push_back({q.x, q.y, z_of(q)});
+        return out;
+    };
+
+    // Mouths: the angular range of every arm where it meets the ring's outer kerb.
+    std::vector<std::pair<double, double>> mouths;
+    for (const RoundaboutArm& ra : g.arms) {
+        if (ra.ring_index < 0 || static_cast<std::size_t>(ra.ring_index) >= g.nodes.size()) continue;
+        const auto jt = layout.ring_junctions.find(g.nodes[static_cast<std::size_t>(ra.ring_index)]);
+        if (jt == layout.ring_junctions.end()) continue;
+        const JunctionArm* ja = nullptr;
+        for (const JunctionArm& a : jt->second.arms)
+            if (a.edge == ra.edge) ja = &a;
+        if (!ja) continue;
+        double lo = 0, hi = std::min(ja->edge_length, 60.0);
+        if ((arm_point(*ja, 0, 0).pos.xy() - c).length() < ring_out_r) {
+            for (int k = 0; k < 40; ++k) {
+                const double mid = (lo + hi) / 2;
+                if ((arm_point(*ja, mid, 0).pos.xy() - c).length() < ring_out_r) lo = mid;
+                else hi = mid;
+            }
+        }
+        const double s_root = (lo + hi) / 2;
+        const Vec2 q = arm_point(*ja, s_root, 0).pos.xy() - c;
+        const double psi = std::atan2(q.y, q.x);
+        const double hw = std::max(ja->kerb_left + flare_spread(*ja, s_root, true), ja->kerb_right + flare_spread(*ja, s_root, false)) + 2.0;
+        const double d = std::asin(std::min(0.95, hw / ring_out_r));
+        mouths.push_back({psi - d, psi + d});
+    }
+
+    const auto emit = [&](const std::vector<Vec2>& pts, const std::string& sid, MarkingCategory cat) {
+        const LineStyle* st = style_of(rules, sid);
+        if (!st || st->strands.empty() || pts.size() < 2) return;
+        std::vector<Vec3> c3 = lift(pts), ring;
+        if (stroke_ring(c3, st->strands[0].width, ring)) b.add(cat, sid, ring, true);
+    };
+
+    // Inner edge line: a continuous circle (the island kerb has no mouths).
+    if (edge_sid && r_in > 1.0) emit(arc_points(c, r_in, 0.0, 2 * kPi), *edge_sid, MarkingCategory::EdgeLine);
+    // Outer edge line: the circle minus the mouths.
+    if (edge_sid && r_out > 1.0) {
+        std::vector<std::pair<double, double>> m = mouths;
+        for (auto& iv : m) {  // normalise to [0, 2pi)
+            const double w = iv.second - iv.first;
+            double a = std::fmod(iv.first, 2 * kPi);
+            if (a < 0) a += 2 * kPi;
+            iv = {a, a + w};
+        }
+        std::sort(m.begin(), m.end());
+        if (m.empty()) {
+            emit(arc_points(c, r_out, 0.0, 2 * kPi), *edge_sid, MarkingCategory::EdgeLine);
+        } else {
+            for (std::size_t i = 0; i < m.size(); ++i) {
+                const double a0 = m[i].second;
+                const double a1 = (i + 1 < m.size()) ? m[i + 1].first : m.front().first + 2 * kPi;
+                if (a1 - a0 > 0.02) emit(arc_points(c, r_out, a0, a1), *edge_sid, MarkingCategory::EdgeLine);
+            }
+        }
+    }
+    // Lane line: dashes spaced evenly round the whole circle, so the pattern closes with no short mark or long gap.
+    if (lane_sid) {
+        const LineStyle* st = style_of(rules, *lane_sid);
+        if (st && !st->strands.empty()) {
+            const Strand& sd = st->strands[0];
+            if (sd.gap <= 0) emit(arc_points(c, R, 0.0, 2 * kPi), *lane_sid, MarkingCategory::LaneLine);
+            else
+                for (const DashSpan& d : layout_cyclic(2 * kPi * R, sd.mark, sd.gap))
+                    emit(arc_points(c, R, d.s0 / R, d.s1 / R), *lane_sid, MarkingCategory::LaneLine);
+        }
+    }
+}
+
+}  // namespace
+
 MarkingSet generate_splitter_markings(const RoadGraph& graph, const RegionPack& region, const MarkingRules& rules,
                                       const JunctionSet& junctions, const RoundaboutLayout& layout, const MarkingParams& params_in) {
     MarkingSet out;
@@ -2573,6 +2802,7 @@ MarkingSet generate_splitter_markings(const RoadGraph& graph, const RegionPack& 
     for (const RoundaboutArm& a : layout.group.arms) arm_edges.push_back(a.edge);
     const MarkingParams params = with_mesh_surface(params_in, region, graph, arm_edges);
     Builder b{out, rules, params, EdgeId{}, layout.group.nodes.front()};
+    ring_markings(b, graph, region, rules, junctions, layout, params_in, params);
     for (const SplitterIsland& sp : layout.splitters) {
         if (sp.polygon.size() < 3 || sp.arm < 0 || static_cast<std::size_t>(sp.arm) >= layout.group.arms.size()) continue;
         const RoundaboutArm& ra = layout.group.arms[static_cast<std::size_t>(sp.arm)];
@@ -2612,8 +2842,10 @@ MarkingSet generate_splitter_markings(const RoadGraph& graph, const RegionPack& 
         // end): follow that surface (as JGen does for entry lines) or the splitter paint is buried under it.
         const JunctionSurface jsurf(graph, region, *jn);
         const bool follow_junction = !params_in.surface_height && jsurf.valid();
+        // The junction mesh is triangulated: between its vertices it can sit up to the chord tolerance above the smooth surface
+        // function, which buries a flat bar or line in the top-down view (seen at the crown of the wedge): lift by that tolerance.
         auto z_of = [&](Vec2 p) {
-            if (follow_junction) return jsurf.z(p);
+            if (follow_junction) return jsurf.z(p) + params.chord_tolerance;
             const SL sl = frame(p);
             return arm_surface_z(params, *arm, sl.first, sl.second, arm_point(*arm, sl.first, sl.second).pos.z);
         };
@@ -2621,7 +2853,7 @@ MarkingSet generate_splitter_markings(const RoadGraph& graph, const RegionPack& 
         // Outline: a mitred strip just outside the island, one trapezoid per side.
         const std::string* osid = select_style(sr.outline_style, ctx);
         const LineStyle* ost = osid ? style_of(rules, *osid) : nullptr;
-        if (ost && !ost->strands.empty()) {
+        if (ost && !ost->strands.empty() && sp.paint.empty()) {  // a two-way splitter has lane lines beside the kerb, never a closed outline
             const double w = ost->strands[0].width, g = sr.outline_gap_m;
             const std::size_t n = poly.size();
             std::vector<Vec2> in(n), outer(n);
@@ -2663,6 +2895,25 @@ MarkingSet generate_splitter_markings(const RoadGraph& graph, const RegionPack& 
                     std::vector<Vec3> ring;
                     if (pts.size() >= 2 && stroke_ring(pts, w, ring)) b.add(MarkingCategory::EdgeLine, *osid, ring, true);
                 }
+                // Outer edge lines: the entry lane and the exit lane each keep a continuous line just inside their kerb
+                // for the length of the flare (photos aerial 64/68, street 30), so the lane beside the island is
+                // a marked lane with a line on both sides.
+                for (int side = 0; side < 2; ++side) {
+                    const double sg = side == 0 ? 1.0 : -1.0;
+                    const double kerb = side == 0 ? arm->kerb_left : arm->kerb_right;
+                    std::vector<Vec3> pts;
+                    // ... and on up the approach (an edge line does not start where the flare ends): 40 m beyond it.
+                    const double s_line_end = std::min(s_end + 40.0, arm->edge_length - 1.0);
+                    for (double sx = sp.ring_s; sx < s_line_end + 1e-9; sx += 0.5) {
+                        const double lat = sg * (kerb + flare_spread(*arm, sx, side == 0) - 0.3 - w / 2);
+                        const ArmPoint ap = arm_point(*arm, std::min(sx, s_line_end), lat);
+                        const Vec2 q = ap.pos.xy();
+                        if ((q - layout.group.centre).length() < layout.group.radius + layout.ring_out_ext) continue;  // on the ring
+                        pts.push_back({q.x, q.y, sx <= s_end ? z_of(q) : arm_surface_z(params, *arm, sx, lat, ap.pos.z)});
+                    }
+                    std::vector<Vec3> ring;
+                    if (pts.size() >= 2 && stroke_ring(pts, w, ring)) b.add(MarkingCategory::EdgeLine, *osid, ring, true);
+                }
             }
             if (!sr.hatch_style.empty()) {
                 const double bw = sr.stripe_width_m, lw = ost && !ost->strands.empty() ? ost->strands[0].width : 0.1;
@@ -2671,7 +2922,8 @@ MarkingSet generate_splitter_markings(const RoadGraph& graph, const RegionPack& 
                 double taper = 6.0;
                 select_value(sr.taper_length_m, ctx, taper);
                 taper = std::min(taper, sr.taper_max_island_ratio * (sp.nose_s - sp.ring_s));
-                const double s_bar_end = std::min(sp.nose_s + std::max(taper, 0.0), s_end - 0.5);
+                (void)taper;  // the hatched wedge is the whole gap up to where the lane lines meet: bars run to its end
+                const double s_bar_end = s_end - 0.5;
                 // Lateral of a boundary line's centre (the stroke drawn above) and of the island outline's centre.
                 const auto line_lat = [&](double sx, bool left) { return flare_spread(*arm, sx, left) + g + lw / 2; };
                 const auto island_half = [&](double sx) {  // the island's half width at sx (0 beyond its nose)
@@ -2679,18 +2931,26 @@ MarkingSet generate_splitter_markings(const RoadGraph& graph, const RegionPack& 
                     const double s_c = sp.nose_s - sp.nose_r;
                     const double h = sx > s_c ? std::sqrt(std::max(0.0, sp.nose_r * sp.nose_r - (sx - s_c) * (sx - s_c)))
                                               : sp.nose_r + (sp.base_half - sp.nose_r) * std::pow(std::max(0.0, (s_c - sx) / std::max(s_c - sp.ring_s, 1e-6)), 0.6);  // 0.6 = kIslandShape in junction_roundabout.cpp
-                    return std::min(h, std::max(0.05, flare_spread(*arm, sx, true) - 0.25 * (sp.base_half / 0.75)));
+                    return std::min(h, std::max(0.05, flare_spread(*arm, sx, true) - sp.flank));
                 };
                 // Each bar runs from one boundary stroke's centre line to the other's, so its ends lie on the strokes.
                 const auto bar = [&](double s0b, double a0, double b0, double a1, double b1) {
-                    if (std::min(b0 - a0, b1 - a1) < 0.15) return;
+                    if (std::min(b0 - a0, b1 - a1) < 0.5) return;  // no ticks: a bar is at least half a metre long (aerial 63: 3-5 bars across the wedge)
+                    // A bar spans several metres of cambered road: a plain quad is flat between its end points and sinks below
+                    // the crown (visible at both ends only), so put a vertex every half metre along both long edges.
+                    const int nseg = std::max(1, static_cast<int>(std::ceil(std::max(b0 - a0, b1 - a1) / 0.5)));
                     std::vector<Vec3> r;
-                    for (const SL& q : {SL{s0b, a0}, SL{s0b + bw, a1}, SL{s0b + bw, b1}, SL{s0b, b0}}) {
-                        const Vec2 pq = arm_point(*arm, q.first, q.second).pos.xy();
+                    const auto push = [&](double s, double lat) {
+                        const Vec2 pq = arm_point(*arm, s, lat).pos.xy();
                         r.push_back({pq.x, pq.y, z_of(pq)});
-                    }
-                    b.add(MarkingCategory::Hatching, sr.hatch_style, r, false);
+                    };
+                    for (int k = 0; k <= nseg; ++k) push(s0b + bw, a1 + (b1 - a1) * k / nseg);
+                    for (int k = nseg; k >= 0; --k) push(s0b, a0 + (b0 - a0) * k / nseg);
+                    b.add(MarkingCategory::Hatching, sr.hatch_style, r, true);  // strip: quads between matching laterals, so the bar keeps the road camber
                 };
+                bool entry_left = false;
+                for (const LaneRef& l : arm->lanes)
+                    if (l.inbound && l.lateral > 0) entry_left = true;
                 for (double sx = sp.ring_s + sr.ladder_pitch_m; sx + bw < s_bar_end; sx += sr.ladder_pitch_m) {
                     const double s1 = sx + bw;
                     const double ll0 = line_lat(sx, true), ll1 = line_lat(s1, true), lr0 = line_lat(sx, false), lr1 = line_lat(s1, false);
@@ -2698,8 +2958,9 @@ MarkingSet generate_splitter_markings(const RoadGraph& graph, const RegionPack& 
                         bar(sx, -lr0, ll0, -lr1, ll1);
                     } else if (s1 < sp.nose_s) {  // a bar straddling the nose has no island outline to end on: leave it out
                         const double ih0 = island_half(sx) + g + lw / 2, ih1 = island_half(s1) + g + lw / 2;
-                        bar(sx, ih0, ll0, ih1, ll1);
-                        bar(sx, -lr0, -ih0, -lr1, -ih1);
+                        // Ladder bars on the entry side only: the exit lane runs straight beside the kerb (street 28).
+                        if (entry_left) bar(sx, ih0, ll0, ih1, ll1);
+                        else bar(sx, -lr0, -ih0, -lr1, -ih1);
                     }
                 }
             }

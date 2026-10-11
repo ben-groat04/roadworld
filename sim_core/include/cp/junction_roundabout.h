@@ -105,6 +105,7 @@ struct SplitterIsland {
     double ring_s = 0;           // m along the arm from the ring node: the ring's outer kerb, where the island starts
     double nose_s = 0;           // m along the arm: the island's nose
     double base_half = 0;        // m: the island's half width at ring_s
+    double flank = 0;            // m: painted strip between a lane's inner line and the island's kerb at the ring end
     double nose_r = 0;           // m: radius of the rounded nose (centre at nose_s - nose_r on the arm centreline)
 };
 
@@ -122,6 +123,9 @@ struct GiveWay {
 struct RoundaboutLayout {
     JunctionGroup group;
     bool ok = false;         // false: the island and splitters are empty and `error` says why
+    // Ring carriageway extents from the ring centreline to the kerb faces (m): inner = island side, outer = the other.
+    // Ring markings (lane line on the centreline, edge lines just inside each kerb) are laid out from these.
+    double ring_in_ext = 0, ring_out_ext = 0;
     std::string error;
     PolygonSet island;       // central island: one CCW ring (the raised part: inside the apron when there is one)
     PolygonSet apron;        // over-run apron collar round the island (small rings only): outer CCW ring + CW hole, else empty

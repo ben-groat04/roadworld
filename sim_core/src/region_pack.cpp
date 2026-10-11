@@ -352,6 +352,9 @@ void parse_roundabout_extras(const json& rb, RoundaboutRules& r, Err& err) {
     }
     r.splitter_min_taper = opt_number(rb, "splitter_min_taper_m", r.splitter_min_taper, c, err);
     if (!err.failed() && !(r.splitter_min_taper >= 0)) err.set(c + ": splitter_min_taper_m must not be negative");
+    r.splitter_flank = opt_number(rb, "splitter_flank_m", r.splitter_flank, c, err);
+    r.splitter_wedge = opt_number(rb, "splitter_wedge_m", r.splitter_wedge, c, err);
+    if (!err.failed() && (!(r.splitter_flank >= 0) || !(r.splitter_wedge >= 0))) err.set(c + ": splitter_flank_m and splitter_wedge_m must not be negative");
     if (r.apron_island_radius_max < 0) err.set(c + ": apron_island_radius_max_m must not be negative");
 }
 
