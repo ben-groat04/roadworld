@@ -489,17 +489,20 @@ TEST_CASE("ground layers: a street grid is one cluster, an edit re-prepares it, 
 }
 
 TEST_CASE("ground layers: fuzz, random draws, deletes, moves, bridges, undo and redo equal a rebuild at every step") {
-    for (const std::uint64_t seed : {7ull, 21ull, 99ull}) {
+    // seeds 5 and 6 pack the roads into 160 m so that most of them overlap (clusters of several roads, crossings, medians)
+    for (const std::uint64_t seed : {7ull, 21ull, 99ull, 5ull, 6ull}) {
+        const bool dense = seed < 10;
+        const double ext = dense ? 80 : 200;
         GNet n(make_hill(900, 3, 0.20));
         PortableRng rng{seed};
         const auto rp = [&](double lo, double hi) { return rng.uniform(lo, hi); };
-        std::vector<NodeId> nodes;
-        for (int step = 0; step < 14; ++step) {
+        std::size_t max_cluster = 0;
+        for (int step = 0; step < 16; ++step) {
             const int op = static_cast<int>(rng.uniform(0, 10));
             std::string what;
-            if (op <= 3 || n.g.edges().empty()) {
+            if (op <= 4 || n.g.edges().empty()) {
                 const bool attach = !n.g.nodes().empty() && rng.uniform(0, 1) < 0.5;
-                const Vec3 a = n.on_ground(rp(-200, 200), rp(-200, 200));
+                const Vec3 a = n.on_ground(rp(-ext, ext), rp(-ext, ext));
                 NodeId na;
                 Vec3 start = a;
                 if (attach) {
@@ -508,27 +511,27 @@ TEST_CASE("ground layers: fuzz, random draws, deletes, moves, bridges, undo and 
                     na = it->first;
                     start = it->second.pos;
                 }
-                const double ang = rp(0, 6.2831853), len = rp(60, 160);
-                const Vec3 b = n.on_ground(std::clamp(start.x + len * std::cos(ang), -300.0, 300.0), std::clamp(start.y + len * std::sin(ang), -300.0, 300.0));
+                const double ang = rp(0, 6.2831853), len = dense ? rp(40, 100) : rp(60, 160);
+                const Vec3 b = n.on_ground(std::clamp(start.x + len * std::cos(ang), -ext - 100, ext + 100), std::clamp(start.y + len * std::sin(ang), -ext - 100, ext + 100));
                 what = "draw";
                 n.road(start, b, rng.uniform(0, 1) < 0.5 ? "residential" : "b_road", na);
-            } else if (op == 4 && !n.g.edges().empty()) {
+            } else if (op == 5 && !n.g.edges().empty()) {
                 auto it = n.g.edges().begin();
                 std::advance(it, static_cast<long>(rng.uniform(0, static_cast<double>(n.g.edges().size()) - 0.01)));
                 what = "delete";
                 n.st.execute(make_delete_edge(it->first));
-            } else if (op == 5 && !n.g.nodes().empty()) {
+            } else if (op == 6 && !n.g.nodes().empty()) {
                 auto it = n.g.nodes().begin();
                 std::advance(it, static_cast<long>(rng.uniform(0, static_cast<double>(n.g.nodes().size()) - 0.01)));
                 what = "move node";
                 n.st.execute(make_move_node(it->first, n.on_ground(it->second.pos.x + rp(-25, 25), it->second.pos.y + rp(-25, 25))));
-            } else if (op == 6 && !n.g.edges().empty()) {
+            } else if (op == 7 && !n.g.edges().empty()) {
                 auto it = n.g.edges().begin();
                 std::advance(it, static_cast<long>(rng.uniform(0, static_cast<double>(n.g.edges().size()) - 0.01)));
                 const double len = it->second.horizontal.length(), s0 = rp(0.1, 0.5) * len;
                 what = "bridge";
                 n.st.execute(make_set_structure_span(it->first, s0, s0 + rp(0.15, 0.4) * len, rng.uniform(0, 1) < 0.7 ? StructureKind::Bridge : StructureKind::Tunnel));
-            } else if (op <= 8) {
+            } else if (op == 8) {
                 what = "undo";
                 n.st.undo();
             } else {
@@ -536,11 +539,14 @@ TEST_CASE("ground layers: fuzz, random draws, deletes, moves, bridges, undo and 
                 n.st.redo();
             }
             n.update();
+            max_cluster = std::max(max_cluster, n.cache->layer_state<GradingState>(kLayerGradedGround)->cluster.size());
             std::string why;
             const bool ok = matches_fresh(n, &why);
             CHECK_MESSAGE(ok, "seed " << seed << " step " << step << " (" << what << "): " << why);
             if (!ok) break;
         }
+        if (verbose()) std::fprintf(stderr, "[ground layers] fuzz seed %llu: %zu roads at the end, largest cluster %zu\n", static_cast<unsigned long long>(seed), n.g.edges().size(), max_cluster);
+        if (dense) CHECK(max_cluster >= 3);  // the dense scenes really do build multi-road clusters
     }
 }
 
