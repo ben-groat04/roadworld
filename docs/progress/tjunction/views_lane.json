@@ -1,0 +1,40 @@
+[
+ {
+  "name": "L1_top_down",
+  "pos": [
+   0,
+   -3,
+   75
+  ],
+  "target": [
+   0,
+   0,
+   0
+  ],
+  "fov": 50,
+  "near": 1,
+  "shadow": 80,
+  "exposure": 0.9,
+  "width": 1600,
+  "height": 1200
+ },
+ {
+  "name": "L2_street26_at_the_line",
+  "pos": [
+   -4.2,
+   -9.5,
+   1.5
+  ],
+  "target": [
+   3,
+   3,
+   0.1
+  ],
+  "fov": 48,
+  "near": 0.2,
+  "shadow": 80,
+  "exposure": 0.9,
+  "width": 1600,
+  "height": 1200
+ }
+]

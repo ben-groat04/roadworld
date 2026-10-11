@@ -1,0 +1,19 @@
+[
+ {
+  "name": "D_interchange_tee_aerial",
+  "pos": [
+   20,
+   205,
+   38
+  ],
+  "target": [
+   4,
+   230,
+   0
+  ],
+  "fov": 50,
+  "near": 1,
+  "shadow": 80,
+  "exposure": 0.9
+ }
+]
