@@ -287,6 +287,27 @@ TEST_CASE("ground layers: a tunnel gives bores on the ground tiles and a lining 
     CHECK(matches_fresh(n));
 }
 
+TEST_CASE("ground layers: an edit that changes nothing changes no tile") {
+    GNet n(make_hill());
+    const EdgeId a = n.road(n.on_ground(-120, 0), n.on_ground(120, 0), "b_road");
+    REQUIRE(a.valid());
+    n.update();
+    const auto before = snapshot<GradedGround>(*n.cache, kLayerGradedGround);
+    std::map<TileKey, std::uint64_t> ver;
+    for (const auto& [t, x] : before) ver[t] = n.cache->tile_version(kLayerGradedGround, t);
+    REQUIRE(n.st.execute(make_move_node(n.g.edge(a)->a, n.g.node(n.g.edge(a)->a)->pos)));  // same place: the edge is refitted to the same curve
+    const ChangeList cl = n.update();
+    const LayerChanges* lc = cl.find(kLayerGradedGround);
+    CHECK((!lc || lc->tiles_empty()));
+    const LayerChanges* ls = cl.find(kLayerStructures);
+    CHECK((!ls || ls->tiles_empty()));
+    for (const auto& [t, v] : ver) {
+        CHECK(n.cache->tile_version(kLayerGradedGround, t) == v);
+        CHECK(n.cache->tile<GradedGround>(kLayerGradedGround, t) == before.at(t));
+    }
+    CHECK(matches_fresh(n));
+}
+
 TEST_CASE("ground layers: GradedGround::sample is the bilinear height of the texels") {
     GNet n(make_flat(20));
     REQUIRE(n.road({-100, 5, 20}, {100, 5, 20}).valid());
@@ -311,6 +332,8 @@ TEST_CASE("ground layers: undo restores the graded ground bit for bit, and only 
     n.update();
     const auto before_g = snapshot<GradedGround>(*n.cache, kLayerGradedGround);
     const auto before_s = snapshot<MeshChunk>(*n.cache, kLayerStructures);
+    std::map<TileKey, GradedGround> deep;  // a private copy: published snapshots are never modified afterwards
+    for (const auto& [t, x] : before_g) deep[t] = *x;
     std::map<TileKey, std::uint64_t> ver;
     for (const auto& [t, x] : before_g) ver[t] = n.cache->tile_version(kLayerGradedGround, t);
 
@@ -327,6 +350,7 @@ TEST_CASE("ground layers: undo restores the graded ground bit for bit, and only 
             CHECK(n.cache->tile_version(kLayerGradedGround, t) == ver[t]);
         }
     CHECK(matches_fresh(n));
+    for (const auto& [t, x] : before_g) CHECK(same_content(*x, deep[t]));  // the held snapshot is untouched by the update
 
     REQUIRE(n.st.undo());
     n.update();
