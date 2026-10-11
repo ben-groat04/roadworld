@@ -87,6 +87,7 @@ std::string json_string_after(const std::string& s, const std::string& key) {
 int main(int argc, char** argv) {
     std::string data = CP_DATA_DIR, out_dir, name, layout_file, terrain = "flat";
     double step = 1.0, margin = 60.0;
+    std::string dump_dir;  // --dump <dir>: ground.json + ground.bin (natural, graded, footprint) for the disturbance / section tools
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
         if (a == "--data" && i + 1 < argc) data = argv[++i];
@@ -95,6 +96,7 @@ int main(int argc, char** argv) {
         else if (a == "--terrain" && i + 1 < argc) terrain = argv[++i];
         else if (a == "--step" && i + 1 < argc) step = std::atof(argv[++i]);
         else if (a == "--margin" && i + 1 < argc) margin = std::atof(argv[++i]);
+        else if (a == "--dump" && i + 1 < argc) dump_dir = argv[++i];
         else name = a;
     }
     if ((name.empty() == layout_file.empty()) || out_dir.empty()) {
@@ -180,6 +182,49 @@ int main(int argc, char** argv) {
         }
     std::printf("wall runs: %zu\n", walls.size());
     const StructureMeshes st = build_structures(*graph, *region, *gg, structure_params_for(*region), &walls);
+
+    // ---- dump for disturb_views.mjs: natural + graded height, footprint flags, road centrelines, wall runs
+    if (!dump_dir.empty()) {
+        std::filesystem::create_directories(dump_dir);
+        {
+            std::ofstream bf(std::filesystem::path(dump_dir) / "ground.bin", std::ios::binary);
+            std::vector<float> nat(NT);
+            for (int j = 0; j < gg->ny; ++j)
+                for (int i = 0; i < gg->nx; ++i) nat[static_cast<std::size_t>(j) * gg->nx + i] = static_cast<float>(natural(gg->x0 + i * 0.5, gg->y0 + j * 0.5));
+            bf.write(reinterpret_cast<const char*>(nat.data()), static_cast<std::streamsize>(NT * 4));
+            bf.write(reinterpret_cast<const char*>(gg->h.data()), static_cast<std::streamsize>(NT * 4));
+            bf.write(reinterpret_cast<const char*>(gg->fp.data()), static_cast<std::streamsize>(NT));
+        }
+        std::ofstream jf(std::filesystem::path(dump_dir) / "ground.json");
+        jf << "{\"x0\":" << gg->x0 << ",\"y0\":" << gg->y0 << ",\"res\":0.5,\"nx\":" << gg->nx << ",\"ny\":" << gg->ny
+           << ",\"verge\":" << p.verge << ",\"wall_thickness\":" << p.wall_thickness << ",\"roads\":[";
+        for (std::size_t ri = 0; ri < roads.size(); ++ri) {
+            const auto& r = roads[ri];
+            auto near_other = [&](const RoadSample& e) {
+                for (std::size_t rj = 0; rj < roads.size(); ++rj) {
+                    if (rj == ri) continue;
+                    for (const auto& q : roads[rj].samples) if (std::hypot(q.x - e.x, q.y - e.y) < 1.5) return true;
+                }
+                return false;
+            };
+            jf << (ri ? "," : "") << "{\"half_width\":" << r.half_width << ",\"type\":\"" << r.type_id << "\",\"free_start\":" << (near_other(r.samples.front()) ? "false" : "true")
+               << ",\"free_end\":" << (near_other(r.samples.back()) ? "false" : "true") << ",\"samples\":[";
+            for (std::size_t k = 0; k < r.samples.size(); ++k) {
+                const auto& s = r.samples[k];
+                jf << (k ? "," : "") << "[" << s.s << "," << s.x << "," << s.y << "," << s.z << "," << s.h << "," << (s.br ? 1 : 0) << "," << (s.tu ? 1 : 0) << "]";
+            }
+            jf << "]}";
+        }
+        jf << "],\"walls\":[";
+        for (std::size_t wi = 0; wi < walls.size(); ++wi) {
+            const auto& w = walls[wi];
+            jf << (wi ? "," : "") << "{\"side\":\"" << w.side << "\",\"tier\":" << w.tier << ",\"cut\":" << (w.cut ? 1 : 0) << ",\"pts\":[";
+            for (std::size_t k = 0; k < w.pts.size(); ++k)
+                jf << (k ? "," : "") << "[" << w.pts[k].x << "," << w.pts[k].y << "," << w.pts[k].zTop << "," << w.pts[k].zBot << "," << w.pts[k].h << "]";
+            jf << "]}";
+        }
+        jf << "]}\n";
+    }
 
     // ---- tunnel bores (terrain discard)
     const std::vector<TunnelVolume> vols = tunnel_volumes(roads, p);
