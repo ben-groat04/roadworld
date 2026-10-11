@@ -2019,13 +2019,13 @@ struct JGen {
             return lerp3(pl[k - 1], pl[k], f);
         };
         for (const DashSpan& d : layout_flush(total, sd.mark, sd.gap, min_mark)) {
-            std::vector<Vec3> c;
-            c.push_back(at(d.s0));
+            std::vector<Vec3> seg;
+            seg.push_back(at(d.s0));
             for (std::size_t k = 0; k < pl.size(); ++k)
-                if (cum[k] > d.s0 + 1e-6 && cum[k] < d.s1 - 1e-6) c.push_back(pl[k]);
-            c.push_back(at(d.s1));
+                if (cum[k] > d.s0 + 1e-6 && cum[k] < d.s1 - 1e-6) seg.push_back(pl[k]);
+            seg.push_back(at(d.s1));
             std::vector<Vec3> ring;
-            if (stroke_ring(c, sd.width, ring)) b.add(cat, *L.style, ring, true);
+            if (stroke_ring(seg, sd.width, ring)) b.add(cat, *L.style, ring, true);
         }
         return true;
     }
