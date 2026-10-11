@@ -21,6 +21,7 @@ add_executable(sim_core_tests
   test_junction_round3.cpp
   test_layout_io.cpp
   test_markings.cpp
+  test_tjunction_mouth.cpp
   test_export_scene.cpp
   test_render_mesh.cpp
   test_edit_loop.cpp

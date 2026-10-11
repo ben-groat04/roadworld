@@ -447,13 +447,15 @@ TEST_CASE("markings: T junction give-way line, warning lines, trims") {
         double lo = 1e9, hi = -1e9;
         for (const LaneRef& l : arm.lanes)
             if (l.inbound) lo = std::min(lo, l.lateral - l.width / 2), hi = std::max(hi, l.lateral + l.width / 2);
-        // Dashes are laid symmetrically inside the span: they never leave it and nearly fill it.
-        CHECK(l_min >= lo - 1e-6);
-        CHECK(l_max <= hi + 1e-6);
-        CHECK(l_min - lo <= 0.45);
-        CHECK(hi - l_max <= 0.45);
-        CHECK(s_min == doctest::Approx(trim + 0.5).epsilon(1e-6));
-        CHECK(s_max - s_min == doctest::Approx(0.2).epsilon(1e-6));
+        // The line spans the inbound lane (on the centre line side it stops at the lane edge) and runs on out to the
+        // bellmouth kerb (photos gsv 180653, gsv 180248); it lies at the major road's driving edge (3.25 m), not at the trim,
+        // as two 0.2 m rows 0.2 m apart (street/26, gsv 180653). Details: tests/test_tjunction_mouth.cpp.
+        const bool lane_is_left = (lo + hi) > 0;
+        CHECK((lane_is_left ? l_min : -l_max) >= -0.45);
+        CHECK(l_max - l_min >= (hi - lo) + 0.45);
+        CHECK(s_min == doctest::Approx(3.25 + 0.3).epsilon(0.02));
+        CHECK(s_min < trim - 2.0);
+        CHECK(s_max - s_min == doctest::Approx(0.6).epsilon(0.02));
         // The triangle sits behind the line, apex away from the junction.
         const auto tri = of(s, MarkingCategory::GiveWayTriangle);
         CHECK(tri.size() == 3);
@@ -499,13 +501,15 @@ TEST_CASE("markings: T junction give-way line, warning lines, trims") {
     SUBCASE("marks never cross a junction trim, overlap, or leave the carriageway") {
         for (const Marking& m : s.marks) {
             if (!m.edge.valid() || m.category == MarkingCategory::Hatching) continue;
+            // The give-way line, its triangle and the minor road's centre-line stub lie inside the trim (at the major road's edge).
+            if (m.category == MarkingCategory::GiveWayLine || m.category == MarkingCategory::GiveWayTriangle) continue;
             const int ai = arm_of_edge(*j, m.edge);
             REQUIRE(ai >= 0);
             const ArmFrame f = frame_of(*j, ai);
             const JunctionArm& a = j->arms[static_cast<std::size_t>(ai)];
             for (const Vec3& p : s.points(m)) {
                 const Vec2 r = f.rel(p);
-                CHECK(r.x >= j->trims[static_cast<std::size_t>(ai)] - 1e-6);
+                if (!(m.category == MarkingCategory::CentreLine && m.edge == t.minor)) CHECK(r.x >= j->trims[static_cast<std::size_t>(ai)] - 1e-6);
                 CHECK(r.y <= a.kerb_left + 1e-6);
                 CHECK(r.y >= -a.kerb_right - 1e-6);
             }
