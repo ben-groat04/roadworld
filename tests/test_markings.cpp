@@ -1532,13 +1532,19 @@ TEST_CASE("markings geometry: every hatching bar endpoint lies on a boundary lin
     const auto bars = of(s, MarkingCategory::Hatching);
     const auto lines = of(s, MarkingCategory::EdgeLine);
     REQUIRE(bars.size() >= 20);
-    for (const Marking* b : bars)
-        for (const Vec3& q : s.points(*b)) {
+    for (const Marking* b : bars) {
+        const auto bp = s.points(*b);
+        for (std::size_t vi = 0; vi < bp.size(); ++vi) {
+            const Vec3& q = bp[vi];
+            // vertices inserted along a long edge (so the bar follows the camber) are collinear with their neighbours: not ends
+            const Vec2 pa = bp[(vi + bp.size() - 1) % bp.size()].xy(), pb = bp[(vi + 1) % bp.size()].xy();
+            if (std::fabs((pb - pa).cross(q.xy() - pa)) < 1e-4 * std::max((pb - pa).length(), 1.0)) continue;
             double best = 1e18;
             for (const Marking* l : lines) best = std::min(best, dist_to_ring(q.xy(), s.points(*l)));
             if (best > 0.02) best = std::min(best, dist_to_polyset(kerbs, q.xy()) <= 0.25 ? 0.0 : best);
             CHECK_MESSAGE(best <= 0.02, "bar vertex ", best, " m from the nearest boundary line at ", q.x, ",", q.y);
         }
+    }
 }
 
 TEST_CASE("markings geometry: the painted taper is short (tied to the island length and the speed)") {

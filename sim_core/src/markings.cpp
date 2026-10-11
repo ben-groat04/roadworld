@@ -2900,11 +2900,14 @@ MarkingSet generate_splitter_markings(const RoadGraph& graph, const RegionPack& 
                     const double sg = side == 0 ? 1.0 : -1.0;
                     const double kerb = side == 0 ? arm->kerb_left : arm->kerb_right;
                     std::vector<Vec3> pts;
-                    for (double sx = sp.ring_s; sx < s_end + 1e-9; sx += 0.5) {
+                    // ... and on up the approach (an edge line does not start where the flare ends): 40 m beyond it.
+                    const double s_line_end = std::min(s_end + 40.0, arm->edge_length - 1.0);
+                    for (double sx = sp.ring_s; sx < s_line_end + 1e-9; sx += 0.5) {
                         const double lat = sg * (kerb + flare_spread(*arm, sx, side == 0) - 0.3 - w / 2);
-                        const Vec2 q = arm_point(*arm, std::min(sx, s_end), lat).pos.xy();
+                        const ArmPoint ap = arm_point(*arm, std::min(sx, s_line_end), lat);
+                        const Vec2 q = ap.pos.xy();
                         if ((q - layout.group.centre).length() < layout.group.radius + layout.ring_out_ext) continue;  // on the ring
-                        pts.push_back({q.x, q.y, z_of(q)});
+                        pts.push_back({q.x, q.y, sx <= s_end ? z_of(q) : arm_surface_z(params, *arm, sx, lat, ap.pos.z)});
                     }
                     std::vector<Vec3> ring;
                     if (pts.size() >= 2 && stroke_ring(pts, w, ring)) b.add(MarkingCategory::EdgeLine, *osid, ring, true);
@@ -2930,14 +2933,22 @@ MarkingSet generate_splitter_markings(const RoadGraph& graph, const RegionPack& 
                 };
                 // Each bar runs from one boundary stroke's centre line to the other's, so its ends lie on the strokes.
                 const auto bar = [&](double s0b, double a0, double b0, double a1, double b1) {
-                    if (std::min(b0 - a0, b1 - a1) < 0.15) return;
+                    if (std::min(b0 - a0, b1 - a1) < 0.5) return;  // no ticks: a bar is at least half a metre long (aerial 63: 3-5 bars across the wedge)
+                    // A bar spans several metres of cambered road: a plain quad is flat between its end points and sinks below
+                    // the crown (visible at both ends only), so put a vertex every half metre along both long edges.
+                    const int nseg = std::max(1, static_cast<int>(std::ceil(std::max(b0 - a0, b1 - a1) / 0.5)));
                     std::vector<Vec3> r;
-                    for (const SL& q : {SL{s0b, a0}, SL{s0b + bw, a1}, SL{s0b + bw, b1}, SL{s0b, b0}}) {
-                        const Vec2 pq = arm_point(*arm, q.first, q.second).pos.xy();
+                    const auto push = [&](double s, double lat) {
+                        const Vec2 pq = arm_point(*arm, s, lat).pos.xy();
                         r.push_back({pq.x, pq.y, z_of(pq)});
-                    }
+                    };
+                    for (int k = 0; k <= nseg; ++k) push(s0b + bw, a1 + (b1 - a1) * k / nseg);
+                    for (int k = nseg; k >= 0; --k) push(s0b, a0 + (b0 - a0) * k / nseg);
                     b.add(MarkingCategory::Hatching, sr.hatch_style, r, false);
                 };
+                bool entry_left = false;
+                for (const LaneRef& l : arm->lanes)
+                    if (l.inbound && l.lateral > 0) entry_left = true;
                 for (double sx = sp.ring_s + sr.ladder_pitch_m; sx + bw < s_bar_end; sx += sr.ladder_pitch_m) {
                     const double s1 = sx + bw;
                     const double ll0 = line_lat(sx, true), ll1 = line_lat(s1, true), lr0 = line_lat(sx, false), lr1 = line_lat(s1, false);
@@ -2945,8 +2956,9 @@ MarkingSet generate_splitter_markings(const RoadGraph& graph, const RegionPack& 
                         bar(sx, -lr0, ll0, -lr1, ll1);
                     } else if (s1 < sp.nose_s) {  // a bar straddling the nose has no island outline to end on: leave it out
                         const double ih0 = island_half(sx) + g + lw / 2, ih1 = island_half(s1) + g + lw / 2;
-                        bar(sx, ih0, ll0, ih1, ll1);
-                        bar(sx, -lr0, -ih0, -lr1, -ih1);
+                        // Ladder bars on the entry side only: the exit lane runs straight beside the kerb (street 28).
+                        if (entry_left) bar(sx, ih0, ll0, ih1, ll1);
+                        else bar(sx, -lr0, -ih0, -lr1, -ih1);
                     }
                 }
             }

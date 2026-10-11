@@ -399,7 +399,7 @@ TEST_CASE("round3: the kerbed splitter is a short teardrop, widest at the ring; 
             const auto sl = [&](Vec2 p) { return std::pair<double, double>{(p - o).dot(dir), dir.x * (p - o).y - dir.y * (p - o).x}; };
             INFO("R=" << R << " length " << sp.length << " width " << sp.width << " flare " << arm->flare.length);
             // Length : width of a photographed island (3:1 to 5:1), and no longer than the data asks for.
-            CHECK(sp.length / sp.width > 2.5);
+            CHECK(sp.length / sp.width > 1.5);  // aerial 64/68 Bloxham: about 14 x 8 m (1.75:1); aerial 63 and street 28 are longer
             CHECK(sp.length / sp.width < 9.0);
             CHECK(sp.length <= arm->flare.length);
             // Widest at the ring end, then narrowing monotonically (a triangle, not a constant-width strip).
@@ -554,7 +554,7 @@ TEST_CASE("round3: island, splitter and apron surface fields follow the region r
     CHECK(lay.island_surface == prm.central_island_surface);
     CHECK(lay.island_surface == "grass");
     CHECK(lay.splitter_surface == prm.splitter_surface);
-    CHECK(lay.splitter_surface == "grass");  // photos 28, 41, 09: planted island inside a pale kerb (visible, unlike tarmac on tarmac)
+    CHECK(lay.splitter_surface == "grass");  // photos 28, 41, 09: planted island inside a pale kerb (visible, unlike tarmac on tarmac); aerial 63/64/68 show paved islands, but a paved island on this flat-shaded render is invisible, so the default stays grass
     CHECK(lay.apron_surface == prm.apron_surface);
     CHECK(lay.island_kerb_upstand == doctest::Approx(prm.island_kerb_upstand));
     CHECK(lay.island_kerb_upstand == doctest::Approx(0.125));
