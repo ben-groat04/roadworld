@@ -24,6 +24,7 @@
 #include <utility>
 
 #include "cp/edge_sampling.h"
+#include "cp/structure_layer.h"
 
 namespace cp {
 namespace {
@@ -673,6 +674,10 @@ WorldCache::WorldCache(RoadGraph& graph, std::shared_ptr<const RegionPack> regio
     add_layer(std::make_unique<RoadMeshLayer>());
     if (params_.generate_markings && rules_) add_layer(std::make_unique<MarkingsLayer>());
     if (params_.generate_street_lights) add_layer(std::make_unique<StreetLightsLayer>());
+    if (params_.ground) {
+        std::string err;
+        if (!add_ground_layers(*this, params_.ground, &err)) layer_errors_.push_back(err);
+    }
 }
 
 WorldCache::~WorldCache() = default;
@@ -762,6 +767,11 @@ std::uint64_t WorldCache::tile_version(std::string_view layer, TileKey tile) con
 std::shared_ptr<const void> WorldCache::tile_data(std::string_view layer, TileKey t) const {
     const Slot* s = slot(layer);
     return s ? s->layer->tile_data(t) : nullptr;
+}
+
+const void* WorldCache::state_of(std::string_view layer) const {
+    const Slot* s = slot(layer);
+    return s ? s->layer->state() : nullptr;
 }
 
 const JunctionSet& WorldCache::junctions() const {

@@ -1,0 +1,431 @@
+// The graded-ground and structures WorldCache layers (cp/grading_layer.h, cp/structure_layer.h): a road drawn, edited,
+// deleted or undone updates the ground only where it changed, bit-identically to a from-scratch build.
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <map>
+#include <memory>
+#include <set>
+#include <string>
+#include <vector>
+
+#include "cp/road_commands.h"
+#include "cp/structure_layer.h"
+#include "cp/test_world.h"
+#include "doctest/doctest.h"
+#include "portable_rng.h"
+
+using namespace cp;
+
+namespace {
+
+bool verbose() {
+    const char* v = std::getenv("CP_TEST_VERBOSE");
+    return v && v[0] != '0';
+}
+
+double now_ms() {
+    using namespace std::chrono;
+    return duration<double, std::milli>(steady_clock::now().time_since_epoch()).count();
+}
+
+// Rolling hill with a cross slope (side-hill cuttings and walls) and a gully (bridge). Deterministic.
+std::shared_ptr<const Heightfield> make_hill(double size = 900, double cell = 3, double cross = 0.30) {
+    const int n = static_cast<int>(size / cell) + 1;
+    auto hf = std::make_shared<Heightfield>(Vec2{-size / 2, -size / 2}, cell, n, n);
+    for (int j = 0; j < n; ++j)
+        for (int i = 0; i < n; ++i) {
+            const double x = -size / 2 + i * cell, y = -size / 2 + j * cell;
+            const double gx = (x - 60) / 16.0;
+            const double h = cross * y + 4.0 * std::sin(x / 38.0) + 3.0 * std::cos(x / 70.0 + y / 55.0) - 9.0 * std::exp(-gx * gx);
+            hf->set(i, j, static_cast<float>(h));
+        }
+    return hf;
+}
+
+std::shared_ptr<const Heightfield> make_flat(double z, double size = 900) {
+    const int n = static_cast<int>(size / 10) + 1;
+    return std::make_shared<Heightfield>(Vec2{-size / 2, -size / 2}, 10.0, n, n, static_cast<float>(z));
+}
+
+struct GNet {
+    std::shared_ptr<const RegionPack> region;
+    std::shared_ptr<const Heightfield> hf;
+    std::shared_ptr<GroundLayerConfig> cfg;
+    RoadGraph g;
+    CommandStack<RoadGraph> st{g};
+    std::unique_ptr<WorldCache> cache;
+
+    explicit GNet(std::shared_ptr<const Heightfield> terrain, double tile = 128, int block = 64, bool structures = true) : hf(std::move(terrain)) {
+        auto p = load_region_pack_by_id(CP_DATA_DIR, "uk");
+        REQUIRE_MESSAGE(p, p.error);
+        region = std::make_shared<const RegionPack>(*p);
+        g.set_region(region);
+        cfg = std::make_shared<GroundLayerConfig>();
+        cfg->natural = hf;
+        cfg->block_cells = block;
+        cfg->structures = structures;
+        WorldCacheParams params;
+        params.tile_size = tile;
+        params.generate_markings = false;
+        params.generate_street_lights = false;
+        params.ground = cfg;
+        cache = std::make_unique<WorldCache>(g, region, nullptr, params);
+        REQUIRE(cache->layer_errors().empty());
+    }
+
+    double gz(double x, double y) const { return hf->height(x, y); }
+    Vec3 on_ground(double x, double y, double dz = 0) const { return {x, y, gz(x, y) + dz}; }
+
+    EdgeId road(Vec3 a, Vec3 b, const char* type = "residential", NodeId na = {}, NodeId nb = {}, std::vector<Vec3> mid = {}) {
+        DrawRoadSpec s;
+        s.road_type = type;
+        s.start.pos = a;
+        s.end.pos = b;
+        s.start.existing_node = na;
+        s.end.existing_node = nb;
+        s.interior = std::move(mid);
+        const std::size_t before = g.edges().size();
+        if (!st.execute(make_draw_road(s)) || g.edges().size() <= before) return {};
+        return g.edges().rbegin()->first;
+    }
+    ChangeList update() { return cache->update(); }
+};
+
+template <class T>
+std::map<TileKey, std::shared_ptr<const T>> snapshot(const WorldCache& c, std::string_view layer) {
+    std::map<TileKey, std::shared_ptr<const T>> m;
+    for (const TileKey& t : c.tiles(layer)) m[t] = c.tile<T>(layer, t);
+    return m;
+}
+
+// Empty when both caches hold bit-identical tiles of the two earthworks layers, else the first difference.
+std::string diff_layers(const WorldCache& a, const WorldCache& b) {
+    {
+        const auto ma = snapshot<GradedGround>(a, kLayerGradedGround), mb = snapshot<GradedGround>(b, kLayerGradedGround);
+        if (ma.size() != mb.size()) return "graded tile count " + std::to_string(ma.size()) + " vs " + std::to_string(mb.size());
+        for (const auto& [t, x] : ma) {
+            const auto it = mb.find(t);
+            if (it == mb.end()) return "graded tile missing " + std::to_string(t.i) + "," + std::to_string(t.j);
+            if (!same_content(*x, *it->second)) return "graded tile differs " + std::to_string(t.i) + "," + std::to_string(t.j);
+        }
+    }
+    {
+        const auto ma = snapshot<MeshChunk>(a, kLayerStructures), mb = snapshot<MeshChunk>(b, kLayerStructures);
+        if (ma.size() != mb.size()) return "structure tile count " + std::to_string(ma.size()) + " vs " + std::to_string(mb.size());
+        for (const auto& [t, x] : ma) {
+            const auto it = mb.find(t);
+            if (it == mb.end()) return "structure tile missing " + std::to_string(t.i) + "," + std::to_string(t.j);
+            if (!same_content(*x, *it->second)) return "structure tile differs " + std::to_string(t.i) + "," + std::to_string(t.j);
+        }
+    }
+    return "";
+}
+
+// Incremental state == a cache built from scratch on the same graph.
+bool matches_fresh(GNet& n, std::string* why = nullptr) {
+    WorldCache fresh(n.g, n.region, nullptr, n.cache->params());
+    fresh.rebuild_all();
+    const std::string d = diff_layers(*n.cache, fresh);
+    if (why) *why = d;
+    if (!d.empty()) MESSAGE("incremental differs from rebuild: " << d);
+    return d.empty();
+}
+
+}  // namespace
+
+TEST_CASE("ground layers: registered by WorldCacheParams::ground, errors reported") {
+    GNet n(make_flat(20));
+    const auto names = n.cache->layer_names();
+    CHECK(std::find(names.begin(), names.end(), "graded_ground") != names.end());
+    CHECK(std::find(names.begin(), names.end(), "structures") != names.end());
+    // invalid: block does not divide the tile
+    auto p = load_region_pack_by_id(CP_DATA_DIR, "uk");
+    REQUIRE(p);
+    RoadGraph g;
+    auto cfg = std::make_shared<GroundLayerConfig>();
+    cfg->natural = make_flat(0);
+    cfg->block_cells = 100;  // 256 texels per 128 m tile
+    WorldCacheParams params;
+    params.tile_size = 128;
+    params.ground = cfg;
+    WorldCache c(g, std::make_shared<const RegionPack>(*p), nullptr, params);
+    CHECK(c.layer_errors().size() == 1);
+    const auto cn = c.layer_names();
+    CHECK(std::find(cn.begin(), cn.end(), "graded_ground") == cn.end());
+}
+
+TEST_CASE("ground layers: a drawn road grades the ground under it") {
+    GNet n(make_flat(20));
+    REQUIRE(n.road({-100, 5, 20}, {100, 5, 20}).valid());
+    const ChangeList cl = n.update();
+    const LayerChanges* lc = cl.find(kLayerGradedGround);
+    REQUIRE(lc);
+    CHECK(!lc->added.empty());
+    const auto* st = n.cache->layer_state<GradingState>(kLayerGradedGround);
+    REQUIRE(st);
+    const TileKey t = tile_of({0, 5}, 128);
+    const auto g = n.cache->tile<GradedGround>(kLayerGradedGround, t);
+    REQUIRE(g);
+    CHECK(g->nx == 257);
+    // The texel at the road centre is road footprint at formation level; 40 m off the road it is natural ground.
+    const auto texel = [&](double x, double y) {
+        const int i = static_cast<int>(std::lround((x - g->origin.x) / g->res)), j = static_cast<int>(std::lround((y - g->origin.y) / g->res));
+        return static_cast<std::size_t>(j) * static_cast<std::size_t>(g->nx) + static_cast<std::size_t>(i);
+    };
+    CHECK(g->footprint[texel(10, 5)] == 1);
+    CHECK(g->height[texel(10, 5)] == doctest::Approx(20 - st->params->formation_drop).epsilon(1e-5));
+    CHECK(g->footprint[texel(10, 45)] == 0);
+    CHECK(g->height[texel(10, 45)] == doctest::Approx(20.0).epsilon(1e-6));
+    CHECK(matches_fresh(n));
+    // No road, no tiles.
+    CHECK(n.cache->tiles(kLayerGradedGround).size() > 0);
+    CHECK(n.st.undo());
+    n.update();
+    CHECK(n.cache->tiles(kLayerGradedGround).empty());
+    CHECK(n.cache->tiles(kLayerStructures).empty());
+}
+
+namespace {
+
+bool has_surface(const WorldCache& c, const char* surface) {
+    for (const TileKey& t : c.tiles(kLayerStructures)) {
+        const auto m = c.tile<MeshChunk>(kLayerStructures, t);
+        if (m && m->surfaces.count(surface)) return true;
+    }
+    return false;
+}
+
+}  // namespace
+
+TEST_CASE("ground layers: scripted edits on hilly ground equal a rebuild (draw, bridge, junction, move, delete, undo, redo)") {
+    GNet n(make_hill());
+    const auto step = [&](const char* what) {
+        n.update();
+        std::string why;
+        const bool ok = matches_fresh(n, &why);
+        CHECK_MESSAGE(ok, what << ": " << why);
+        if (verbose()) std::fprintf(stderr, "[ground layers] %-28s graded tiles %zu, structure tiles %zu\n", what, n.cache->tiles(kLayerGradedGround).size(), n.cache->tiles(kLayerStructures).size());
+    };
+    const EdgeId a = n.road(n.on_ground(-120, 0), n.on_ground(120, 0), "b_road");
+    REQUIRE(a.valid());
+    step("draw A");
+    // The cross slope forces cuttings and fills with walls on this side hill; the gully at x = 60 gets a bridge.
+    const Edge* ea = n.g.edge(a);
+    REQUIRE(ea);
+    const double len = ea->horizontal.length();
+    REQUIRE(n.st.execute(make_set_structure_span(a, len * (60 - 22 + 120) / 240, len * (60 + 22 + 120) / 240, StructureKind::Bridge)));
+    step("bridge over the gully");
+    CHECK(has_surface(*n.cache, structure_surface::concrete));
+    const EdgeId b = n.road({}, n.on_ground(130, 140), "residential", n.g.edge(a)->b);
+    REQUIRE(b.valid());
+    step("draw B from A's end (junction)");
+    const EdgeId c = n.road(n.on_ground(-100, -150), n.on_ground(100, -125), "residential");
+    REQUIRE(c.valid());
+    step("draw C (separate)");
+    REQUIRE(n.st.execute(make_move_node(n.g.edge(a)->a, n.on_ground(-120, 25))));
+    step("move A's start");
+    REQUIRE(n.st.undo());
+    step("undo move");
+    REQUIRE(n.st.redo());
+    step("redo move");
+    REQUIRE(n.st.execute(make_delete_edge(b)));
+    step("delete B");
+    REQUIRE(n.st.undo());
+    step("undo delete");
+    while (n.st.undo()) step("undo");
+    CHECK(n.cache->tiles(kLayerGradedGround).empty());
+    CHECK(n.cache->tiles(kLayerStructures).empty());
+}
+
+TEST_CASE("ground layers: walls and bridges appear on the structures layer") {
+    GNet n(make_hill(900, 3, 0.45));
+    const EdgeId a = n.road(n.on_ground(-120, 0), n.on_ground(120, 0), "b_road");
+    REQUIRE(a.valid());
+    const double len = n.g.edge(a)->horizontal.length();
+    REQUIRE(n.st.execute(make_set_structure_span(a, len * 0.62, len * 0.80, StructureKind::Bridge)));
+    n.update();
+    CHECK(has_surface(*n.cache, structure_surface::concrete));
+    CHECK(has_surface(*n.cache, structure_surface::wall));
+    CHECK(matches_fresh(n));
+}
+
+TEST_CASE("ground layers: undo restores the graded ground bit for bit, and only the tiles of the edit change") {
+    GNet n(make_hill());
+    const EdgeId a = n.road(n.on_ground(-120, 0), n.on_ground(120, 0), "b_road");
+    REQUIRE(a.valid());
+    const EdgeId far = n.road(n.on_ground(-60, 300), n.on_ground(100, 330), "residential");
+    REQUIRE(far.valid());
+    n.update();
+    const auto before_g = snapshot<GradedGround>(*n.cache, kLayerGradedGround);
+    const auto before_s = snapshot<MeshChunk>(*n.cache, kLayerStructures);
+    std::map<TileKey, std::uint64_t> ver;
+    for (const auto& [t, x] : before_g) ver[t] = n.cache->tile_version(kLayerGradedGround, t);
+
+    // Edit road A: only the tiles near A change; the far road's tiles keep their snapshot and version.
+    REQUIRE(n.st.execute(make_move_node(n.g.edge(a)->a, n.on_ground(-120, 30))));
+    const ChangeList cl = n.update();
+    const LayerChanges* lc = cl.find(kLayerGradedGround);
+    REQUIRE(lc);
+    CHECK(!lc->changed.empty());
+    for (const TileVersion& tv : lc->changed) CHECK(tv.tile.j <= 0);  // tiles near y = 300 are not touched
+    for (const auto& [t, x] : before_g)
+        if (t.j >= 2) {
+            CHECK(n.cache->tile<GradedGround>(kLayerGradedGround, t) == x);  // the same snapshot object
+            CHECK(n.cache->tile_version(kLayerGradedGround, t) == ver[t]);
+        }
+    CHECK(matches_fresh(n));
+
+    REQUIRE(n.st.undo());
+    n.update();
+    const auto after_g = snapshot<GradedGround>(*n.cache, kLayerGradedGround);
+    const auto after_s = snapshot<MeshChunk>(*n.cache, kLayerStructures);
+    REQUIRE(after_g.size() == before_g.size());
+    for (const auto& [t, x] : before_g) {
+        REQUIRE(after_g.count(t));
+        CHECK(same_content(*x, *after_g.at(t)));  // bit-identical heightfield and footprint
+    }
+    REQUIRE(after_s.size() == before_s.size());
+    for (const auto& [t, x] : before_s) {
+        REQUIRE(after_s.count(t));
+        CHECK(same_content(*x, *after_s.at(t)));
+    }
+    // Draw then undo a third road: back to the same ground, and its tiles are gone again.
+    const EdgeId c = n.road(n.on_ground(-100, -150), n.on_ground(100, -125), "residential");
+    REQUIRE(c.valid());
+    n.update();
+    CHECK(n.cache->tiles(kLayerGradedGround).size() > before_g.size());
+    REQUIRE(n.st.undo());
+    n.update();
+    const auto back = snapshot<GradedGround>(*n.cache, kLayerGradedGround);
+    REQUIRE(back.size() == before_g.size());
+    for (const auto& [t, x] : before_g) CHECK(same_content(*x, *back.at(t)));
+}
+
+namespace {
+
+struct Texel {
+    float h = 0;
+    std::uint8_t fp = 0;
+    friend bool operator==(const Texel& a, const Texel& b) { return std::memcmp(&a.h, &b.h, sizeof(float)) == 0 && a.fp == b.fp; }
+};
+
+// The texel at tile-local (i, j) of a snapshot map, or natural ground / free where the layer has no tile.
+Texel texel_of(const std::map<TileKey, std::shared_ptr<const GradedGround>>& m, const Heightfield& hf, TileKey t, double ts, double res, int i, int j) {
+    const auto it = m.find(t);
+    if (it != m.end()) {
+        const GradedGround& g = *it->second;
+        const std::size_t o = static_cast<std::size_t>(j) * static_cast<std::size_t>(g.nx) + static_cast<std::size_t>(i);
+        return {g.height[o], g.footprint[o]};
+    }
+    return {static_cast<float>(hf.height(static_cast<double>(t.i) * ts + i * res, static_cast<double>(t.j) * ts + j * res)), 0};
+}
+
+// Every texel that differs between the ground before an edit and the ground a from-scratch build gives afterwards lies
+// in an influence box of the edit grown by the smoothing halo. Returns the number of differing texels; `outside` gets
+// the number of those not inside any such box.
+std::size_t check_dirty_bound(GNet& n, const std::map<TileKey, std::shared_ptr<const GradedGround>>& before, std::size_t* outside) {
+    const auto* st = n.cache->layer_state<GradingState>(kLayerGradedGround);
+    REQUIRE(st);
+    WorldCache fresh(n.g, n.region, nullptr, n.cache->params());
+    fresh.rebuild_all();
+    const auto after = snapshot<GradedGround>(fresh, kLayerGradedGround);
+    std::set<TileKey> tiles;
+    for (const auto& [t, x] : before) tiles.insert(t);
+    for (const auto& [t, x] : after) tiles.insert(t);
+    const double ts = st->tile_size, res = st->res, halo = st->halo_m + res;
+    const int N = static_cast<int>(std::lround(ts / res));
+    std::size_t differing = 0;
+    *outside = 0;
+    for (const TileKey& t : tiles)
+        for (int j = 0; j <= N; ++j)
+            for (int i = 0; i <= N; ++i) {
+                if (texel_of(before, *n.hf, t, ts, res, i, j) == texel_of(after, *n.hf, t, ts, res, i, j)) continue;
+                ++differing;
+                const double x = static_cast<double>(t.i) * ts + i * res, y = static_cast<double>(t.j) * ts + j * res;
+                bool in = false;
+                for (const Box2& b : st->influence_dirty)
+                    if (x >= b.x0 - halo && x <= b.x1 + halo && y >= b.y0 - halo && y <= b.y1 + halo) {
+                        in = true;
+                        break;
+                    }
+                if (!in) ++*outside;
+            }
+    return differing;
+}
+
+}  // namespace
+
+TEST_CASE("ground layers: no texel outside the dirty set changes (influence boxes + smoothing halo)") {
+    GNet n(make_hill());
+    const auto edit = [&](const char* what, auto&& fn) {
+        n.update();
+        const auto before = snapshot<GradedGround>(*n.cache, kLayerGradedGround);
+        fn();
+        n.update();
+        std::size_t outside = 0;
+        const std::size_t diff = check_dirty_bound(n, before, &outside);
+        CHECK_MESSAGE(outside == 0, what << ": " << outside << " of " << diff << " changed texels lie outside the dirty set");
+        if (verbose()) std::fprintf(stderr, "[ground layers] dirty bound %-22s changed texels %zu, outside the set %zu\n", what, diff, outside);
+        return diff;
+    };
+    EdgeId a, b;
+    CHECK(edit("draw A", [&] { a = n.road(n.on_ground(-120, 0), n.on_ground(120, 0), "b_road"); }) > 0);
+    CHECK(edit("draw C far", [&] { n.road(n.on_ground(-60, 260), n.on_ground(100, 290), "residential"); }) > 0);
+    CHECK(edit("draw B at the end of A", [&] { b = n.road({}, n.on_ground(130, 140), "residential", n.g.edge(a)->b); }) > 0);
+    CHECK(edit("move the start of A", [&] { n.st.execute(make_move_node(n.g.edge(a)->a, n.on_ground(-120, 25))); }) > 0);
+    CHECK(edit("bridge on A", [&] {
+        const double len = n.g.edge(a)->horizontal.length();
+        n.st.execute(make_set_structure_span(a, len * 0.55, len * 0.72, StructureKind::Bridge));
+    }) > 0);
+    CHECK(edit("delete B", [&] { n.st.execute(make_delete_edge(b)); }) > 0);
+    CHECK(edit("undo delete", [&] { n.st.undo(); }) > 0);
+}
+
+TEST_CASE("ground layers: tile results do not depend on the block size or the order tiles are built; seams match") {
+    const auto hf = make_hill();
+    std::map<int, std::unique_ptr<GNet>> nets;
+    for (const int block : {32, 64, 128, 256}) {
+        auto net = std::make_unique<GNet>(hf, 128, block);
+        net->road(net->on_ground(-120, 0), net->on_ground(120, 0), "b_road");
+        net->road(net->on_ground(-100, -150), net->on_ground(100, -125), "residential");
+        const EdgeId a = net->g.edges().begin()->first;
+        const double len = net->g.edge(a)->horizontal.length();
+        net->st.execute(make_set_structure_span(a, len * 0.55, len * 0.72, StructureKind::Bridge));
+        net->update();
+        nets[block] = std::move(net);
+    }
+    // Tiles are 256 texels: block 256 grades a tile in one piece, 32 in 64 pieces with other halos and another order.
+    for (const int block : {32, 64, 128}) {
+        const std::string d = diff_layers(*nets[block]->cache, *nets[256]->cache);
+        CHECK_MESSAGE(d.empty(), "block " << block << " vs 256: " << d);
+    }
+    // Seams: the last row / column of a tile is the first row / column of its east / north neighbour, bit for bit.
+    const auto m = snapshot<GradedGround>(*nets[64]->cache, kLayerGradedGround);
+    std::size_t seams = 0;
+    for (const auto& [t, g] : m) {
+        const auto e = m.find({t.i + 1, t.j});
+        if (e != m.end()) {
+            ++seams;
+            for (int j = 0; j < g->ny; ++j) {
+                const std::size_t a = static_cast<std::size_t>(j) * static_cast<std::size_t>(g->nx) + static_cast<std::size_t>(g->nx - 1),
+                                  b = static_cast<std::size_t>(j) * static_cast<std::size_t>(g->nx);
+                CHECK(std::memcmp(&g->height[a], &e->second->height[b], sizeof(float)) == 0);
+                CHECK(g->footprint[a] == e->second->footprint[b]);
+            }
+        }
+        const auto u = m.find({t.i, t.j + 1});
+        if (u != m.end()) {
+            ++seams;
+            for (int i = 0; i < g->nx; ++i) {
+                const std::size_t a = static_cast<std::size_t>(g->ny - 1) * static_cast<std::size_t>(g->nx) + static_cast<std::size_t>(i);
+                CHECK(std::memcmp(&g->height[a], &u->second->height[static_cast<std::size_t>(i)], sizeof(float)) == 0);
+                CHECK(g->footprint[a] == u->second->footprint[static_cast<std::size_t>(i)]);
+            }
+        }
+    }
+    CHECK(seams >= 4);
+}

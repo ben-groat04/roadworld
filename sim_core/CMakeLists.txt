@@ -27,6 +27,8 @@ add_library(sim_core
   src/test_world.cpp
   src/vegetation.cpp
   src/world_cache.cpp
+  src/grading_layer.cpp
+  src/structure_layer.cpp
   src/ground_pick.cpp
   src/road_index.cpp
   src/stroke.cpp

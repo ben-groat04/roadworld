@@ -45,6 +45,8 @@
 //  - NOT SAFE: reading the RoadGraph while it is edited, or calling any non-const WorldCache member from
 //    two threads. To build off-thread later, copy the graph (or snapshot it) and give the copy its own cache.
 //
+// The earthworks layers (graded ground, structures) are such layers: cp/grading_layer.h, cp/structure_layer.h.
+//
 // Plugging in a new layer (ground / grading, structures, kit instances, vegetation, buildings, ...): derive
 // from WorldLayer, name the layers it reads in reads(), keep per-tile output in a TileStore<T>, and call
 // WorldCache::add_layer() AFTER the layers it reads. No existing layer is edited. See the test double in
@@ -69,6 +71,8 @@
 #include "cp/tile_key.h"
 
 namespace cp {
+
+struct GroundLayerConfig;  // cp/grading_layer.h
 
 // ------------------------------------------------------------------ change reporting
 
@@ -225,6 +229,12 @@ struct WorldCacheParams {
     StreetLightParams street_lights;
 
     JunctionOverrides overrides;         // see set_junction_overrides()
+
+    // Graded ground and structures (cp/grading_layer.h, cp/structure_layer.h): when set, the constructor registers the
+    // layers "graded_ground" (tile_data(): GradedGround) and, if config->structures, "structures" (MeshChunk) after the
+    // built-in ones. Null = no earthworks layers. tile_size above is also the ground tile size. A configuration that
+    // cannot be used (see GroundLayerConfig) leaves the layers out and is reported by WorldCache::layer_errors().
+    std::shared_ptr<const GroundLayerConfig> ground;
 };
 
 // ------------------------------------------------------------------ layer interface
@@ -341,11 +351,18 @@ public:
     }
 
     // ---- in-memory state, cache thread only, valid until the next update()
+    // A layer's state() pointer cast to the type that layer documents (null if the layer is unknown or has none).
+    template <class T>
+    const T* layer_state(std::string_view layer) const {
+        return static_cast<const T*>(state_of(layer));
+    }
     const JunctionSet& junctions() const;
     const std::vector<RoundaboutLayout>& roundabouts() const;
 
     const WorldCacheParams& params() const { return params_; }
     const RoadGraph& graph() const { return graph_; }
+    // Why a layer requested by the parameters was not registered (empty when all were).
+    const std::vector<std::string>& layer_errors() const { return layer_errors_; }
 
 private:
     friend class LayerContext;
@@ -356,6 +373,7 @@ private:
         ObjectChanges last;
     };
     std::shared_ptr<const void> tile_data(std::string_view layer, TileKey t) const;
+    const void* state_of(std::string_view layer) const;
     const Slot* slot(std::string_view name) const;
     ChangeList run(bool force);
 
@@ -367,6 +385,7 @@ private:
     std::uint64_t version_ = 0;
     std::uint64_t running_version_ = 0;
     bool force_rebuild_ = false;
+    std::vector<std::string> layer_errors_;
 };
 
 }  // namespace cp
