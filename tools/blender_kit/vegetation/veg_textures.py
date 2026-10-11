@@ -17,10 +17,13 @@ GRASS_ATLAS = (1024, 1024, 4, 2)
 SS = 2  # supersample
 
 PAL = {
-    "leaf_broad": (74, 98, 40), "leaf_hedge": (66, 90, 38), "leaf_hedge_dark": (46, 64, 30),
-    "conifer": (38, 64, 38), "gorse": (60, 82, 34), "gorse_flower": (214, 184, 40),
+    "leaf_broad": (80, 106, 40), "leaf_hedge": (74, 98, 40), "leaf_hedge_dark": (44, 60, 28), "leaf_hedge_lit": (104, 128, 50),
+    "twig": (62, 48, 30),
+    "conifer": (62, 98, 58), "gorse": (62, 84, 34), "gorse_flower": (222, 190, 36),
     "grass_mown": (104, 138, 44), "grass_rough": (110, 135, 52), "grass_dry": (150, 128, 74),
     "grass_tussock": (122, 138, 66), "weed": (88, 122, 52), "bracken": (82, 118, 38),
+    "seed_tan": (176, 158, 98), "seed_purple": (120, 92, 84), "umbel": (226, 230, 214), "umbel_stem": (84, 98, 46),
+    "nettle": (52, 90, 38), "nettle_dark": (34, 62, 28), "grit": (118, 104, 82), "grit_light": (160, 150, 132), "soil": (86, 72, 52),
 }
 
 
@@ -127,7 +130,7 @@ def jit(rng, c, amt):
 
 
 # ---- leaf atlas cells ------------------------------------------------------------------------------------------
-def cell_broadleaf(w, h, rng, pal="leaf_broad", n=30, lsize=0.30, spread=1.0):
+def cell_broadleaf(w, h, rng, pal="leaf_broad", n=76, lsize=0.20, spread=1.25):
     c = Cell(w, h)
     cx, cy = 0.5, 0.5
     leaves = []
@@ -148,17 +151,32 @@ def cell_broadleaf(w, h, rng, pal="leaf_broad", n=30, lsize=0.30, spread=1.0):
 
 
 def cell_hedge_leaf(w, h, rng):
+    """Twiggy hawthorn/blackthorn spray: thin twigs radiating from the centre with small leaves (about 1/9 of the card) along
+    them, irregular outline, some bare twig ends, lit/dark leaf mix (photos 35, 62, 66, 69)."""
     c = Cell(w, h)
-    leaves = []
-    for i in range(190):
+    cx, cy = 0.5, 0.5
+    tw = []
+    for i in range(11):
         ang = rng.uniform(0, 2 * math.pi)
-        rad = math.sqrt(rng.uniform(0.0, 1.0)) * 0.40
-        leaves.append((0.5 + rad * math.cos(ang), 0.5 + rad * math.sin(ang), rng.uniform(0, 2 * math.pi), rng.uniform(0.7, 1.2)))
+        ln = rng.uniform(0.22, 0.46)
+        tw.append((ang, ln))
+        c.shape((cx, cy), ang, ln * w, w_const(0.006), PAL["twig"], curve=rng.uniform(-0.12, 0.12), hgt=0.3, tent=0)
+    leaves = []
+    for (ang, ln) in tw:
+        for k in range(int(rng.integers(5, 10))):
+            t = rng.uniform(0.25, 1.0)
+            px, py = cx + math.cos(ang) * ln * t, cy + math.sin(ang) * ln * t
+            leaves.append((px, py, ang + rng.uniform(-1.3, 1.3), rng.uniform(0.7, 1.25)))
+    for i in range(34):
+        ang = rng.uniform(0, 2 * math.pi)
+        rad = math.sqrt(rng.uniform(0.0, 1.0)) * 0.22
+        leaves.append((cx + rad * math.cos(ang), cy + rad * math.sin(ang), rng.uniform(0, 2 * math.pi), rng.uniform(0.7, 1.1)))
     leaves.sort(key=lambda l: l[1])
-    for (px, py, ang, s) in leaves:
-        dark = rng.random() < 0.35
-        col = jit(rng, PAL["leaf_hedge_dark" if dark else "leaf_hedge"], 0.2)
-        c.shape((px, py), ang, 0.115 * h * s, w_leaf(0.42), col, curve=rng.uniform(-0.15, 0.15),
+    for (px, py, ang, s_) in leaves:
+        r = rng.random()
+        pal = "leaf_hedge_dark" if r < 0.3 else ("leaf_hedge_lit" if r > 0.78 else "leaf_hedge")
+        col = jit(rng, PAL[pal], 0.16)
+        c.shape((px, py), ang, 0.105 * h * s_, w_leaf(0.42), col, curve=rng.uniform(-0.15, 0.15),
                 hgt=rng.uniform(0.3, 0.9), tent=0.4, midrib=0.2)
     return c
 
@@ -243,17 +261,74 @@ def cell_bracken(w, h, rng):
 
 
 def cell_creep(w, h, rng):
-    """Top-down patch of short grass and weed leaves for flat ground strips (ragged edge baked in)."""
+    """Road-edge encroachment decal (cell = 1 m x 0.48 m of strip: 4 mm/px in u, 1 mm/px in v, so specks are drawn 1:4).
+    v=0 grass side, v=1 asphalt side: soil/grit specks, dense toward the asphalt, a few green blades on the grass side, ragged
+    alpha edge. No pasted green tile."""
     c = Cell(w, h)
-    for i in range(900):
-        x, y = rng.uniform(0.04, 0.96), rng.uniform(0.02, 0.98)
-        edge = min(x, 1 - x, y, 1 - y)
-        if edge < 0.16 and rng.random() < (0.16 - edge) / 0.16 * 1.05:
+    for i in range(5200):
+        u, v = rng.uniform(0.01, 0.99), rng.uniform(0.02, 0.98)
+        cover = 0.25 + 0.75 * v ** 1.2
+        cover *= 0.55 + 0.45 * math.sin(u * 37.0 + v * 5.0) * math.sin(u * 11.0 + 2.0)
+        if rng.random() > cover * 0.85:
             continue
-        ang = rng.uniform(0, 2 * math.pi)
-        weed = rng.random() < 0.3
-        c.shape((x, y), ang, rng.uniform(0.08, 0.17) * w * (1.5 if weed else 1.0), w_leaf(0.3) if weed else w_blade(0.1),
-                jit(rng, PAL["weed" if weed else "grass_mown"], 0.2), hgt=rng.uniform(0.3, 0.9), tent=0.2)
+        r = rng.random()
+        pal = "grit_light" if r < 0.25 else ("soil" if r < 0.55 else "grit")
+        col = jit(rng, PAL[pal], 0.18)
+        rr = rng.uniform(0.8, 2.2)
+        bx, by = u * c.w, v * c.h
+        x0, x1 = int(max(0, bx - 3 * rr * SS)), int(min(c.w, bx + 3 * rr * SS))
+        y0, y1 = int(max(0, by - 9 * rr * SS)), int(min(c.h, by + 9 * rr * SS))
+        sl = (slice(y0, y1), slice(x0, x1))
+        m = (((c.xx[sl] - bx) / (rr * SS)) ** 2 + ((c.yy[sl] - by) / (rr * 4 * SS)) ** 2) < 1.0
+        c.rgb[sl][m] = srgb_lin(col)
+        c.a[sl][m] = 1.0
+        c.hgt[sl][m] = rng.uniform(0.35, 0.8)
+    for i in range(36):
+        u, v = rng.uniform(0.05, 0.95), rng.uniform(0.02, 0.45)
+        c.shape((u, v), math.pi / 2 + rng.uniform(-0.5, 0.5), rng.uniform(0.05, 0.12) * h, w_blade(0.05), jit(rng, PAL["grass_mown"], 0.2),
+                hgt=0.6, tent=0.2)
+    return c
+
+
+def cell_plants(w, h, rng):
+    """Cell 7 = three narrow plant cards (each 1/3 of the cell width, about 1:6 aspect):
+    A seed-head grass stems (tan/purple heads), B cow-parsley umbellifer (stem, 3 umbels, leaf base), C nettle (leaf pairs)."""
+    c = Cell(w, h)
+    for i in range(7):
+        x = (0.5 + rng.uniform(-0.1, 0.1)) / 3
+        ang = math.pi / 2 + rng.uniform(-0.16, 0.16) + (x * 3 - 0.5) * 0.4
+        ln = rng.uniform(0.68, 0.98)
+        col = jit(rng, PAL["grass_rough"], 0.15)
+        c.shape((x, 0.01), ang, ln * h, w_const(0.0105), col, curve=rng.uniform(-0.1, 0.1), hgt=0.5, tent=0.2, base_dark=0.4)
+        hx = x + math.cos(ang) * ln * h / w
+        hy = 0.01 + math.sin(ang) * ln
+        head = PAL["seed_purple"] if rng.random() < 0.35 else PAL["seed_tan"]
+        c.shape((hx - math.cos(ang) * 0.13 * h / w, hy - math.sin(ang) * 0.13), ang, 0.13 * h, w_leaf(0.15), jit(rng, head, 0.12), hgt=0.8, tent=0.3, base_dark=0.1)
+    for i in range(5):
+        x = (0.5 + rng.uniform(-0.12, 0.12)) / 3
+        c.shape((x, 0.0), math.pi / 2 + rng.uniform(-0.5, 0.5), rng.uniform(0.18, 0.3) * h, w_blade(0.05), jit(rng, PAL["grass_rough"], 0.2), curve=rng.uniform(-0.2, 0.2))
+    ox = 1.0 / 3
+    sx = ox + 0.5 / 3
+    c.shape((sx, 0.01), math.pi / 2, 0.8 * h, w_const(0.012), PAL["umbel_stem"], hgt=0.5, tent=0.1)
+    for (by, ang, ln) in [(0.62, 0.45, 0.17), (0.74, -0.5, 0.15), (0.8, 0.05, 0.12)]:
+        c.shape((sx, by), math.pi / 2 - ang, ln * h, w_const(0.009), PAL["umbel_stem"], hgt=0.5, tent=0.1)
+        ex = sx + math.sin(ang) * ln * h / w
+        ey = by + math.cos(ang) * ln
+        for j in range(26):
+            a2 = rng.uniform(0, 2 * math.pi)
+            rr = math.sqrt(rng.random()) * 0.07 * h / w * 3.2
+            c.dot((ex + rr * math.cos(a2) * 0.9, ey + rr * math.sin(a2) * 0.28), 2.8 + rng.uniform(-0.5, 1.5), jit(rng, PAL["umbel"], 0.05), hgt=0.9)
+    for i in range(6):
+        c.shape((sx, 0.0), math.pi / 2 + rng.uniform(-1.0, 1.0), rng.uniform(0.1, 0.22) * h, w_leaf(0.22), jit(rng, PAL["weed"], 0.2), hgt=0.4, tent=0.3)
+    ox = 2.0 / 3
+    sx = ox + 0.5 / 3
+    c.shape((sx, 0.01), math.pi / 2, 0.82 * h, w_const(0.012), (60, 80, 40), hgt=0.5, tent=0.1)
+    for k in range(7):
+        y = 0.05 + k * 0.1
+        ls = 0.17 - 0.012 * k
+        for side in (-1, 1):
+            c.shape((sx, y), math.pi / 2 + side * (1.0 + rng.uniform(-0.2, 0.2)), ls * h, w_leaf(0.3),
+                    jit(rng, PAL["nettle_dark" if rng.random() < 0.3 else "nettle"], 0.15), curve=side * 0.1, hgt=rng.uniform(0.4, 0.9), tent=0.4, midrib=0.25)
     return c
 
 
@@ -314,6 +389,7 @@ def bake_all(seed=7):
         4: cell_bracken(cw, ch, rng),
         5: cell_blades(cw, ch, rng, 30, "grass_rough", 0.5, 0.95, 0.9, 0.032, 0.2, 0.9),
         6: cell_creep(cw, ch, rng),
+        7: cell_plants(cw, ch, rng),
     }
     rgb, a, nrm, rg = assemble(GRASS_ATLAS, cells, 2.5, 0.68)
     save_png(os.path.join(TEX_DIR, "T_Veg_Grass_BC.png"), np.concatenate([rgb, a[..., None]], -1), "T_Veg_Grass_BC", False)
@@ -321,7 +397,7 @@ def bake_all(seed=7):
     save_png(os.path.join(TEX_DIR, "T_Veg_Grass_R.png"), np.repeat(rg[..., None], 3, -1), "T_Veg_Grass_R", True)
     return {"leaf": {"size": LEAF_ATLAS, "cells": {"0": "broadleaf cluster", "1": "hedge small leaves", "2": "conifer spray", "3": "gorse/scrub spray"}},
             "grass": {"size": GRASS_ATLAS, "cells": {"0": "mown blades", "1": "rough tuft", "2": "tussock", "3": "weed rosette",
-                                                     "4": "bracken frond", "5": "dry blades", "6": "creep ground patch"}}}
+                                                     "4": "bracken frond", "5": "dry blades", "6": "road-edge grit decal", "7": "plant strips: seed-head grass / umbellifer / nettle"}}}
 
 
 if __name__ == "__main__":

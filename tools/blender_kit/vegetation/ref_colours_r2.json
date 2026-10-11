@@ -1,0 +1,362 @@
+{
+ "oak_crown_spring": {
+  "all": [
+   107,
+   118,
+   84
+  ],
+  "darkest_25pct": [
+   43,
+   47,
+   21
+  ],
+  "brightest_25pct": [
+   161,
+   181,
+   171
+  ],
+  "file": "66"
+ },
+ "hedge_trimmed_right_lit": {
+  "all": [
+   49,
+   60,
+   39
+  ],
+  "darkest_25pct": [
+   17,
+   25,
+   12
+  ],
+  "brightest_25pct": [
+   107,
+   121,
+   92
+  ],
+  "file": "66"
+ },
+ "hedge_left_blackthorn": {
+  "all": [
+   83,
+   84,
+   57
+  ],
+  "darkest_25pct": [
+   21,
+   22,
+   7
+  ],
+  "brightest_25pct": [
+   157,
+   159,
+   123
+  ],
+  "file": "66"
+ },
+ "verge_rough_green": {
+  "all": [
+   156,
+   155,
+   153
+  ],
+  "darkest_25pct": [
+   127,
+   127,
+   127
+  ],
+  "brightest_25pct": [
+   175,
+   174,
+   171
+  ],
+  "file": "66"
+ },
+ "oak_crown_summer": {
+  "all": [
+   108,
+   129,
+   86
+  ],
+  "darkest_25pct": [
+   44,
+   59,
+   24
+  ],
+  "brightest_25pct": [
+   188,
+   212,
+   191
+  ],
+  "file": "67"
+ },
+ "hedge_trimmed_left_lit": {
+  "all": [
+   79,
+   83,
+   62
+  ],
+  "darkest_25pct": [
+   41,
+   42,
+   33
+  ],
+  "brightest_25pct": [
+   136,
+   145,
+   119
+  ],
+  "file": "35"
+ },
+ "hedge_overgrown_right": {
+  "all": [
+   33,
+   48,
+   22
+  ],
+  "darkest_25pct": [
+   14,
+   23,
+   8
+  ],
+  "brightest_25pct": [
+   69,
+   88,
+   48
+  ],
+  "file": "67"
+ },
+ "oak_crown_dark_summer": {
+  "all": [
+   52,
+   62,
+   42
+  ],
+  "darkest_25pct": [
+   18,
+   23,
+   17
+  ],
+  "brightest_25pct": [
+   110,
+   124,
+   90
+  ],
+  "file": "68"
+ },
+ "hedge_overgrown_left": {
+  "all": [
+   88,
+   92,
+   55
+  ],
+  "darkest_25pct": [
+   33,
+   37,
+   11
+  ],
+  "brightest_25pct": [
+   147,
+   154,
+   118
+  ],
+  "file": "68"
+ },
+ "verge_long_grass_shaded": {
+  "all": [
+   62,
+   73,
+   35
+  ],
+  "darkest_25pct": [
+   16,
+   25,
+   16
+  ],
+  "brightest_25pct": [
+   137,
+   150,
+   76
+  ],
+  "file": "68"
+ },
+ "verge_long_grass_lit": {
+  "all": [
+   117,
+   127,
+   67
+  ],
+  "darkest_25pct": [
+   45,
+   60,
+   45
+  ],
+  "brightest_25pct": [
+   174,
+   180,
+   101
+  ],
+  "file": "68"
+ },
+ "hedge_overgrown_lane_left": {
+  "all": [
+   101,
+   107,
+   52
+  ],
+  "darkest_25pct": [
+   46,
+   50,
+   18
+  ],
+  "brightest_25pct": [
+   158,
+   165,
+   98
+  ],
+  "file": "59"
+ },
+ "verge_dry_grass": {
+  "all": [
+   187,
+   179,
+   120
+  ],
+  "darkest_25pct": [
+   136,
+   124,
+   74
+  ],
+  "brightest_25pct": [
+   227,
+   219,
+   158
+  ],
+  "file": "59"
+ },
+ "flailed_twig_mass": {
+  "all": [
+   77,
+   68,
+   45
+  ],
+  "darkest_25pct": [
+   26,
+   18,
+   5
+  ],
+  "brightest_25pct": [
+   146,
+   136,
+   105
+  ],
+  "file": "62"
+ },
+ "gorse_in_flower": {
+  "all": [
+   127,
+   102,
+   24
+  ],
+  "darkest_25pct": [
+   39,
+   23,
+   3
+  ],
+  "brightest_25pct": [
+   227,
+   193,
+   44
+  ],
+  "file": "72"
+ },
+ "verge_tussock_grass": {
+  "all": [
+   99,
+   98,
+   29
+  ],
+  "darkest_25pct": [
+   30,
+   36,
+   2
+  ],
+  "brightest_25pct": [
+   195,
+   176,
+   57
+  ],
+  "file": "72"
+ },
+ "cow_parsley_flowerheads": {
+  "all": [
+   106,
+   124,
+   56
+  ],
+  "darkest_25pct": [
+   40,
+   58,
+   4
+  ],
+  "brightest_25pct": [
+   191,
+   204,
+   144
+  ],
+  "file": "65"
+ },
+ "mown_verge_dry_left": {
+  "all": [
+   145,
+   141,
+   98
+  ],
+  "darkest_25pct": [
+   106,
+   103,
+   59
+  ],
+  "brightest_25pct": [
+   186,
+   180,
+   139
+  ],
+  "file": "76"
+ },
+ "hedge_dark_far": {
+  "all": [
+   53,
+   67,
+   37
+  ],
+  "darkest_25pct": [
+   15,
+   29,
+   7
+  ],
+  "brightest_25pct": [
+   98,
+   112,
+   78
+  ],
+  "file": "76"
+ },
+ "scots_pine_crown": {
+  "all": [
+   57,
+   58,
+   46
+  ],
+  "darkest_25pct": [
+   17,
+   19,
+   15
+  ],
+  "brightest_25pct": [
+   128,
+   130,
+   113
+  ],
+  "file": "75"
+ }
+}

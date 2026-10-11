@@ -15,6 +15,1251 @@
  ],
  "assets": [
   {
+   "type_id": "hedge_trimmed",
+   "variant": "V00",
+   "role": "module",
+   "pivot": "ground contact, centre of footprint",
+   "lods": [
+    {
+     "lod": 0,
+     "file": "SM_Veg_hedge_trimmed_V00_LOD0.fbx",
+     "tris": 5746,
+     "dims_m": [
+      4.368,
+      1.376,
+      2.107
+     ],
+     "bbox_min_m": [
+      -2.173,
+      -0.689,
+      -0.192
+     ],
+     "bbox_max_m": [
+      2.194,
+      0.687,
+      1.915
+     ]
+    },
+    {
+     "lod": 1,
+     "file": "SM_Veg_hedge_trimmed_V00_LOD1.fbx",
+     "tris": 842,
+     "dims_m": [
+      4.679,
+      1.787,
+      2.339
+     ],
+     "bbox_min_m": [
+      -2.339,
+      -0.856,
+      -0.373
+     ],
+     "bbox_max_m": [
+      2.34,
+      0.931,
+      1.966
+     ]
+    },
+    {
+     "lod": 2,
+     "file": "SM_Veg_hedge_trimmed_V00_LOD2.fbx",
+     "tris": 96,
+     "dims_m": [
+      4.554,
+      1.924,
+      2.811
+     ],
+     "bbox_min_m": [
+      -2.284,
+      -1.056,
+      -0.606
+     ],
+     "bbox_max_m": [
+      2.27,
+      0.869,
+      2.204
+     ]
+    }
+   ],
+   "dims_m": [
+    4.368,
+    1.376,
+    2.107
+   ],
+   "material_slots": [
+    "veg_core",
+    "veg_leaf",
+    "veg_bark",
+    "veg_canopy_far"
+   ],
+   "notes": "Module length 4 m along +X, pivot at ground centre of the module. Tiles end to end (noise is periodic in X).",
+   "module_length_m": 4.0,
+   "nominal_core_height_m": 1.6,
+   "nominal_width_m": 1.1
+  },
+  {
+   "type_id": "hedge_trimmed",
+   "variant": "V01",
+   "role": "module",
+   "pivot": "ground contact, centre of footprint",
+   "lods": [
+    {
+     "lod": 0,
+     "file": "SM_Veg_hedge_trimmed_V01_LOD0.fbx",
+     "tris": 8078,
+     "dims_m": [
+      4.341,
+      1.796,
+      2.797
+     ],
+     "bbox_min_m": [
+      -2.18,
+      -0.902,
+      -0.173
+     ],
+     "bbox_max_m": [
+      2.161,
+      0.894,
+      2.624
+     ]
+    },
+    {
+     "lod": 1,
+     "file": "SM_Veg_hedge_trimmed_V01_LOD1.fbx",
+     "tris": 1120,
+     "dims_m": [
+      4.68,
+      2.146,
+      3.173
+     ],
+     "bbox_min_m": [
+      -2.358,
+      -1.103,
+      -0.345
+     ],
+     "bbox_max_m": [
+      2.322,
+      1.043,
+      2.828
+     ]
+    },
+    {
+     "lod": 2,
+     "file": "SM_Veg_hedge_trimmed_V01_LOD2.fbx",
+     "tris": 112,
+     "dims_m": [
+      5.059,
+      2.339,
+      3.294
+     ],
+     "bbox_min_m": [
+      -2.488,
+      -1.111,
+      -0.552
+     ],
+     "bbox_max_m": [
+      2.571,
+      1.228,
+      2.742
+     ]
+    }
+   ],
+   "dims_m": [
+    4.341,
+    1.796,
+    2.797
+   ],
+   "material_slots": [
+    "veg_core",
+    "veg_leaf",
+    "veg_bark",
+    "veg_canopy_far"
+   ],
+   "notes": "Module length 4 m along +X, pivot at ground centre of the module. Tiles end to end (noise is periodic in X).",
+   "module_length_m": 4.0,
+   "nominal_core_height_m": 2.3,
+   "nominal_width_m": 1.5
+  },
+  {
+   "type_id": "hedge_trimmed",
+   "variant": "V02",
+   "role": "module",
+   "pivot": "ground contact, centre of footprint",
+   "lods": [
+    {
+     "lod": 0,
+     "file": "SM_Veg_hedge_trimmed_V02_LOD0.fbx",
+     "tris": 3666,
+     "dims_m": [
+      2.355,
+      1.661,
+      2.304
+     ],
+     "bbox_min_m": [
+      -1.179,
+      -0.832,
+      -0.178
+     ],
+     "bbox_max_m": [
+      1.176,
+      0.828,
+      2.126
+     ]
+    },
+    {
+     "lod": 1,
+     "file": "SM_Veg_hedge_trimmed_V02_LOD1.fbx",
+     "tris": 506,
+     "dims_m": [
+      2.751,
+      1.99,
+      2.578
+     ],
+     "bbox_min_m": [
+      -1.385,
+      -1.01,
+      -0.312
+     ],
+     "bbox_max_m": [
+      1.367,
+      0.98,
+      2.266
+     ]
+    },
+    {
+     "lod": 2,
+     "file": "SM_Veg_hedge_trimmed_V02_LOD2.fbx",
+     "tris": 58,
+     "dims_m": [
+      2.575,
+      2.095,
+      2.996
+     ],
+     "bbox_min_m": [
+      -1.085,
+      -0.983,
+      -0.489
+     ],
+     "bbox_max_m": [
+      1.49,
+      1.112,
+      2.507
+     ]
+    }
+   ],
+   "dims_m": [
+    2.355,
+    1.661,
+    2.304
+   ],
+   "material_slots": [
+    "veg_core",
+    "veg_leaf",
+    "veg_bark",
+    "veg_canopy_far"
+   ],
+   "notes": "Module length 2 m along +X, pivot at ground centre of the module. Tiles end to end (noise is periodic in X).",
+   "module_length_m": 2.0,
+   "nominal_core_height_m": 1.9,
+   "nominal_width_m": 1.3
+  },
+  {
+   "type_id": "hedge_trimmed",
+   "variant": "V03",
+   "role": "module",
+   "pivot": "ground contact, centre of footprint",
+   "lods": [
+    {
+     "lod": 0,
+     "file": "SM_Veg_hedge_trimmed_V03_LOD0.fbx",
+     "tris": 10330,
+     "dims_m": [
+      4.399,
+      2.227,
+      3.496
+     ],
+     "bbox_min_m": [
+      -2.194,
+      -1.11,
+      -0.19
+     ],
+     "bbox_max_m": [
+      2.205,
+      1.117,
+      3.306
+     ]
+    },
+    {
+     "lod": 1,
+     "file": "SM_Veg_hedge_trimmed_V03_LOD1.fbx",
+     "tris": 1396,
+     "dims_m": [
+      4.716,
+      2.547,
+      3.8
+     ],
+     "bbox_min_m": [
+      -2.358,
+      -1.265,
+      -0.349
+     ],
+     "bbox_max_m": [
+      2.358,
+      1.283,
+      3.451
+     ]
+    },
+    {
+     "lod": 2,
+     "file": "SM_Veg_hedge_trimmed_V03_LOD2.fbx",
+     "tris": 126,
+     "dims_m": [
+      5.125,
+      2.81,
+      3.906
+     ],
+     "bbox_min_m": [
+      -2.676,
+      -1.526,
+      -0.362
+     ],
+     "bbox_max_m": [
+      2.449,
+      1.284,
+      3.544
+     ]
+    }
+   ],
+   "dims_m": [
+    4.399,
+    2.227,
+    3.496
+   ],
+   "material_slots": [
+    "veg_core",
+    "veg_leaf",
+    "veg_bark",
+    "veg_canopy_far"
+   ],
+   "notes": "Module length 4 m along +X, pivot at ground centre of the module. Tiles end to end (noise is periodic in X).",
+   "module_length_m": 4.0,
+   "nominal_core_height_m": 3.0,
+   "nominal_width_m": 1.9
+  },
+  {
+   "type_id": "hedge_trimmed",
+   "variant": "E00",
+   "role": "end_taper",
+   "pivot": "ground contact, centre of footprint",
+   "lods": [
+    {
+     "lod": 0,
+     "file": "SM_Veg_hedge_trimmed_E00_LOD0.fbx",
+     "tris": 3292,
+     "dims_m": [
+      2.288,
+      1.565,
+      2.353
+     ],
+     "bbox_min_m": [
+      -1.166,
+      -0.795,
+      -0.175
+     ],
+     "bbox_max_m": [
+      1.122,
+      0.77,
+      2.178
+     ]
+    },
+    {
+     "lod": 1,
+     "file": "SM_Veg_hedge_trimmed_E00_LOD1.fbx",
+     "tris": 410,
+     "dims_m": [
+      2.65,
+      1.893,
+      2.665
+     ],
+     "bbox_min_m": [
+      -1.348,
+      -0.964,
+      -0.347
+     ],
+     "bbox_max_m": [
+      1.303,
+      0.929,
+      2.317
+     ]
+    },
+    {
+     "lod": 2,
+     "file": "SM_Veg_hedge_trimmed_E00_LOD2.fbx",
+     "tris": 52,
+     "dims_m": [
+      2.528,
+      1.721,
+      2.681
+     ],
+     "bbox_min_m": [
+      -1.291,
+      -0.841,
+      -0.432
+     ],
+     "bbox_max_m": [
+      1.237,
+      0.88,
+      2.249
+     ]
+    }
+   ],
+   "dims_m": [
+    2.288,
+    1.565,
+    2.353
+   ],
+   "material_slots": [
+    "veg_core",
+    "veg_leaf",
+    "veg_bark",
+    "veg_canopy_far"
+   ],
+   "notes": "Module length 2 m along +X, pivot at ground centre of the module. Closed end at +X (mirror for the other end).",
+   "module_length_m": 2.0,
+   "nominal_core_height_m": 1.9,
+   "nominal_width_m": 1.3
+  },
+  {
+   "type_id": "hedge_trimmed",
+   "variant": "E01",
+   "role": "end_cut",
+   "pivot": "ground contact, centre of footprint",
+   "lods": [
+    {
+     "lod": 0,
+     "file": "SM_Veg_hedge_trimmed_E01_LOD0.fbx",
+     "tris": 3878,
+     "dims_m": [
+      2.369,
+      1.598,
+      2.347
+     ],
+     "bbox_min_m": [
+      -1.174,
+      -0.804,
+      -0.196
+     ],
+     "bbox_max_m": [
+      1.194,
+      0.795,
+      2.151
+     ]
+    },
+    {
+     "lod": 1,
+     "file": "SM_Veg_hedge_trimmed_E01_LOD1.fbx",
+     "tris": 542,
+     "dims_m": [
+      2.715,
+      1.879,
+      2.63
+     ],
+     "bbox_min_m": [
+      -1.313,
+      -0.965,
+      -0.374
+     ],
+     "bbox_max_m": [
+      1.403,
+      0.915,
+      2.256
+     ]
+    },
+    {
+     "lod": 2,
+     "file": "SM_Veg_hedge_trimmed_E01_LOD2.fbx",
+     "tris": 60,
+     "dims_m": [
+      2.855,
+      1.899,
+      2.558
+     ],
+     "bbox_min_m": [
+      -1.432,
+      -0.983,
+      -0.396
+     ],
+     "bbox_max_m": [
+      1.423,
+      0.916,
+      2.162
+     ]
+    }
+   ],
+   "dims_m": [
+    2.369,
+    1.598,
+    2.347
+   ],
+   "material_slots": [
+    "veg_core",
+    "veg_leaf",
+    "veg_bark",
+    "veg_canopy_far"
+   ],
+   "notes": "Module length 2 m along +X, pivot at ground centre of the module. Closed end at +X (mirror for the other end).",
+   "module_length_m": 2.0,
+   "nominal_core_height_m": 1.9,
+   "nominal_width_m": 1.3
+  },
+  {
+   "type_id": "hedge_trimmed",
+   "variant": "V04",
+   "role": "module",
+   "pivot": "ground contact, centre of footprint",
+   "lods": [
+    {
+     "lod": 0,
+     "file": "SM_Veg_hedge_trimmed_V04_LOD0.fbx",
+     "tris": 4892,
+     "dims_m": [
+      4.351,
+      1.46,
+      2.563
+     ],
+     "bbox_min_m": [
+      -2.184,
+      -0.739,
+      -0.158
+     ],
+     "bbox_max_m": [
+      2.167,
+      0.721,
+      2.406
+     ]
+    },
+    {
+     "lod": 1,
+     "file": "SM_Veg_hedge_trimmed_V04_LOD1.fbx",
+     "tris": 1408,
+     "dims_m": [
+      4.798,
+      1.74,
+      2.88
+     ],
+     "bbox_min_m": [
+      -2.404,
+      -0.842,
+      -0.344
+     ],
+     "bbox_max_m": [
+      2.394,
+      0.898,
+      2.536
+     ]
+    },
+    {
+     "lod": 2,
+     "file": "SM_Veg_hedge_trimmed_V04_LOD2.fbx",
+     "tris": 106,
+     "dims_m": [
+      4.685,
+      1.901,
+      2.699
+     ],
+     "bbox_min_m": [
+      -2.0,
+      -1.004,
+      -0.337
+     ],
+     "bbox_max_m": [
+      2.685,
+      0.897,
+      2.362
+     ]
+    }
+   ],
+   "dims_m": [
+    4.351,
+    1.46,
+    2.563
+   ],
+   "material_slots": [
+    "veg_leaf",
+    "veg_bark",
+    "veg_core",
+    "veg_canopy_far"
+   ],
+   "notes": "Module length 4 m along +X, pivot at ground centre of the module. Tiles end to end (noise is periodic in X).",
+   "module_length_m": 4.0,
+   "nominal_core_height_m": 2.1,
+   "nominal_width_m": 1.2
+  },
+  {
+   "type_id": "hedge_trimmed",
+   "variant": "V05",
+   "role": "module",
+   "pivot": "ground contact, centre of footprint",
+   "lods": [
+    {
+     "lod": 0,
+     "file": "SM_Veg_hedge_trimmed_V05_LOD0.fbx",
+     "tris": 5934,
+     "dims_m": [
+      4.359,
+      0.935,
+      2.189
+     ],
+     "bbox_min_m": [
+      -2.189,
+      -0.474,
+      -0.174
+     ],
+     "bbox_max_m": [
+      2.17,
+      0.461,
+      2.015
+     ]
+    },
+    {
+     "lod": 1,
+     "file": "SM_Veg_hedge_trimmed_V05_LOD1.fbx",
+     "tris": 874,
+     "dims_m": [
+      4.753,
+      1.309,
+      2.52
+     ],
+     "bbox_min_m": [
+      -2.345,
+      -0.667,
+      -0.428
+     ],
+     "bbox_max_m": [
+      2.408,
+      0.642,
+      2.091
+     ]
+    },
+    {
+     "lod": 2,
+     "file": "SM_Veg_hedge_trimmed_V05_LOD2.fbx",
+     "tris": 96,
+     "dims_m": [
+      4.816,
+      1.388,
+      2.258
+     ],
+     "bbox_min_m": [
+      -2.529,
+      -0.692,
+      0.0
+     ],
+     "bbox_max_m": [
+      2.287,
+      0.696,
+      2.258
+     ]
+    }
+   ],
+   "dims_m": [
+    4.359,
+    0.935,
+    2.189
+   ],
+   "material_slots": [
+    "veg_core",
+    "veg_leaf",
+    "veg_bark",
+    "veg_canopy_far"
+   ],
+   "notes": "Module length 4 m along +X, pivot at ground centre of the module. Tiles end to end (noise is periodic in X).",
+   "module_length_m": 4.0,
+   "nominal_core_height_m": 1.7,
+   "nominal_width_m": 0.6
+  },
+  {
+   "type_id": "hedge_overgrown",
+   "variant": "V00",
+   "role": "module",
+   "pivot": "ground contact, centre of footprint",
+   "lods": [
+    {
+     "lod": 0,
+     "file": "SM_Veg_hedge_overgrown_V00_LOD0.fbx",
+     "tris": 7800,
+     "dims_m": [
+      4.396,
+      2.643,
+      3.193
+     ],
+     "bbox_min_m": [
+      -2.184,
+      -1.29,
+      -0.218
+     ],
+     "bbox_max_m": [
+      2.212,
+      1.353,
+      2.975
+     ]
+    },
+    {
+     "lod": 1,
+     "file": "SM_Veg_hedge_overgrown_V00_LOD1.fbx",
+     "tris": 1088,
+     "dims_m": [
+      4.828,
+      3.053,
+      3.429
+     ],
+     "bbox_min_m": [
+      -2.395,
+      -1.552,
+      -0.396
+     ],
+     "bbox_max_m": [
+      2.433,
+      1.501,
+      3.033
+     ]
+    },
+    {
+     "lod": 2,
+     "file": "SM_Veg_hedge_overgrown_V00_LOD2.fbx",
+     "tris": 112,
+     "dims_m": [
+      4.736,
+      2.727,
+      3.525
+     ],
+     "bbox_min_m": [
+      -2.447,
+      -1.293,
+      -0.584
+     ],
+     "bbox_max_m": [
+      2.289,
+      1.434,
+      2.941
+     ]
+    }
+   ],
+   "dims_m": [
+    4.396,
+    2.643,
+    3.193
+   ],
+   "material_slots": [
+    "veg_core",
+    "veg_leaf",
+    "veg_bark",
+    "veg_canopy_far"
+   ],
+   "notes": "Module length 4 m along +X, pivot at ground centre of the module. Tiles end to end (noise is periodic in X).",
+   "module_length_m": 4.0,
+   "nominal_core_height_m": 2.2,
+   "nominal_width_m": 1.8
+  },
+  {
+   "type_id": "hedge_overgrown",
+   "variant": "V01",
+   "role": "module",
+   "pivot": "ground contact, centre of footprint",
+   "lods": [
+    {
+     "lod": 0,
+     "file": "SM_Veg_hedge_overgrown_V01_LOD0.fbx",
+     "tris": 9986,
+     "dims_m": [
+      4.418,
+      3.081,
+      3.902
+     ],
+     "bbox_min_m": [
+      -2.228,
+      -1.526,
+      -0.19
+     ],
+     "bbox_max_m": [
+      2.19,
+      1.555,
+      3.712
+     ]
+    },
+    {
+     "lod": 1,
+     "file": "SM_Veg_hedge_overgrown_V01_LOD1.fbx",
+     "tris": 1360,
+     "dims_m": [
+      4.771,
+      3.47,
+      4.234
+     ],
+     "bbox_min_m": [
+      -2.313,
+      -1.695,
+      -0.412
+     ],
+     "bbox_max_m": [
+      2.458,
+      1.776,
+      3.822
+     ]
+    },
+    {
+     "lod": 2,
+     "file": "SM_Veg_hedge_overgrown_V01_LOD2.fbx",
+     "tris": 132,
+     "dims_m": [
+      5.062,
+      3.388,
+      4.205
+     ],
+     "bbox_min_m": [
+      -2.536,
+      -1.613,
+      -0.475
+     ],
+     "bbox_max_m": [
+      2.526,
+      1.775,
+      3.73
+     ]
+    }
+   ],
+   "dims_m": [
+    4.418,
+    3.081,
+    3.902
+   ],
+   "material_slots": [
+    "veg_core",
+    "veg_leaf",
+    "veg_bark",
+    "veg_canopy_far"
+   ],
+   "notes": "Module length 4 m along +X, pivot at ground centre of the module. Tiles end to end (noise is periodic in X).",
+   "module_length_m": 4.0,
+   "nominal_core_height_m": 3.0,
+   "nominal_width_m": 2.4
+  },
+  {
+   "type_id": "hedge_overgrown",
+   "variant": "V02",
+   "role": "module",
+   "pivot": "ground contact, centre of footprint",
+   "lods": [
+    {
+     "lod": 0,
+     "file": "SM_Veg_hedge_overgrown_V02_LOD0.fbx",
+     "tris": 12608,
+     "dims_m": [
+      4.433,
+      3.687,
+      4.68
+     ],
+     "bbox_min_m": [
+      -2.207,
+      -1.791,
+      -0.194
+     ],
+     "bbox_max_m": [
+      2.226,
+      1.896,
+      4.486
+     ]
+    },
+    {
+     "lod": 1,
+     "file": "SM_Veg_hedge_overgrown_V02_LOD1.fbx",
+     "tris": 1656,
+     "dims_m": [
+      4.868,
+      4.174,
+      4.902
+     ],
+     "bbox_min_m": [
+      -2.445,
+      -2.022,
+      -0.406
+     ],
+     "bbox_max_m": [
+      2.423,
+      2.152,
+      4.496
+     ]
+    },
+    {
+     "lod": 2,
+     "file": "SM_Veg_hedge_overgrown_V02_LOD2.fbx",
+     "tris": 146,
+     "dims_m": [
+      4.938,
+      4.003,
+      4.466
+     ],
+     "bbox_min_m": [
+      -2.534,
+      -2.08,
+      -0.123
+     ],
+     "bbox_max_m": [
+      2.404,
+      1.924,
+      4.343
+     ]
+    }
+   ],
+   "dims_m": [
+    4.433,
+    3.687,
+    4.68
+   ],
+   "material_slots": [
+    "veg_core",
+    "veg_leaf",
+    "veg_bark",
+    "veg_canopy_far"
+   ],
+   "notes": "Module length 4 m along +X, pivot at ground centre of the module. Tiles end to end (noise is periodic in X).",
+   "module_length_m": 4.0,
+   "nominal_core_height_m": 3.6,
+   "nominal_width_m": 2.8
+  },
+  {
+   "type_id": "hedge_overgrown",
+   "variant": "V03",
+   "role": "module",
+   "pivot": "ground contact, centre of footprint",
+   "lods": [
+    {
+     "lod": 0,
+     "file": "SM_Veg_hedge_overgrown_V03_LOD0.fbx",
+     "tris": 3632,
+     "dims_m": [
+      2.435,
+      2.446,
+      3.004
+     ],
+     "bbox_min_m": [
+      -1.231,
+      -1.223,
+      -0.207
+     ],
+     "bbox_max_m": [
+      1.204,
+      1.223,
+      2.796
+     ]
+    },
+    {
+     "lod": 1,
+     "file": "SM_Veg_hedge_overgrown_V03_LOD1.fbx",
+     "tris": 474,
+     "dims_m": [
+      2.815,
+      2.841,
+      2.994
+     ],
+     "bbox_min_m": [
+      -1.373,
+      -1.461,
+      -0.35
+     ],
+     "bbox_max_m": [
+      1.442,
+      1.38,
+      2.644
+     ]
+    },
+    {
+     "lod": 2,
+     "file": "SM_Veg_hedge_overgrown_V03_LOD2.fbx",
+     "tris": 58,
+     "dims_m": [
+      2.676,
+      2.673,
+      2.763
+     ],
+     "bbox_min_m": [
+      -1.288,
+      -1.278,
+      -0.307
+     ],
+     "bbox_max_m": [
+      1.388,
+      1.395,
+      2.456
+     ]
+    }
+   ],
+   "dims_m": [
+    2.435,
+    2.446,
+    3.004
+   ],
+   "material_slots": [
+    "veg_core",
+    "veg_leaf",
+    "veg_bark",
+    "veg_canopy_far"
+   ],
+   "notes": "Module length 2 m along +X, pivot at ground centre of the module. Tiles end to end (noise is periodic in X).",
+   "module_length_m": 2.0,
+   "nominal_core_height_m": 2.0,
+   "nominal_width_m": 1.8
+  },
+  {
+   "type_id": "hedge_overgrown",
+   "variant": "E00",
+   "role": "end_taper",
+   "pivot": "ground contact, centre of footprint",
+   "lods": [
+    {
+     "lod": 0,
+     "file": "SM_Veg_hedge_overgrown_E00_LOD0.fbx",
+     "tris": 9494,
+     "dims_m": [
+      4.426,
+      2.953,
+      3.413
+     ],
+     "bbox_min_m": [
+      -2.207,
+      -1.502,
+      -0.185
+     ],
+     "bbox_max_m": [
+      2.219,
+      1.451,
+      3.228
+     ]
+    },
+    {
+     "lod": 1,
+     "file": "SM_Veg_hedge_overgrown_E00_LOD1.fbx",
+     "tris": 1284,
+     "dims_m": [
+      4.728,
+      3.261,
+      3.694
+     ],
+     "bbox_min_m": [
+      -2.378,
+      -1.655,
+      -0.417
+     ],
+     "bbox_max_m": [
+      2.35,
+      1.606,
+      3.277
+     ]
+    },
+    {
+     "lod": 2,
+     "file": "SM_Veg_hedge_overgrown_E00_LOD2.fbx",
+     "tris": 126,
+     "dims_m": [
+      4.461,
+      3.252,
+      3.976
+     ],
+     "bbox_min_m": [
+      -2.281,
+      -1.803,
+      -0.654
+     ],
+     "bbox_max_m": [
+      2.18,
+      1.449,
+      3.322
+     ]
+    }
+   ],
+   "dims_m": [
+    4.426,
+    2.953,
+    3.413
+   ],
+   "material_slots": [
+    "veg_core",
+    "veg_leaf",
+    "veg_bark",
+    "veg_canopy_far"
+   ],
+   "notes": "Module length 4 m along +X, pivot at ground centre of the module. Closed end at +X (mirror for the other end).",
+   "module_length_m": 4.0,
+   "nominal_core_height_m": 2.6,
+   "nominal_width_m": 2.2
+  },
+  {
+   "type_id": "hedge_overgrown",
+   "variant": "E01",
+   "role": "end_cut",
+   "pivot": "ground contact, centre of footprint",
+   "lods": [
+    {
+     "lod": 0,
+     "file": "SM_Veg_hedge_overgrown_E01_LOD0.fbx",
+     "tris": 10856,
+     "dims_m": [
+      4.518,
+      2.938,
+      3.586
+     ],
+     "bbox_min_m": [
+      -2.212,
+      -1.48,
+      -0.199
+     ],
+     "bbox_max_m": [
+      2.306,
+      1.458,
+      3.387
+     ]
+    },
+    {
+     "lod": 1,
+     "file": "SM_Veg_hedge_overgrown_E01_LOD1.fbx",
+     "tris": 1440,
+     "dims_m": [
+      4.909,
+      3.305,
+      4.027
+     ],
+     "bbox_min_m": [
+      -2.422,
+      -1.596,
+      -0.419
+     ],
+     "bbox_max_m": [
+      2.487,
+      1.709,
+      3.608
+     ]
+    },
+    {
+     "lod": 2,
+     "file": "SM_Veg_hedge_overgrown_E01_LOD2.fbx",
+     "tris": 134,
+     "dims_m": [
+      4.659,
+      3.344,
+      3.943
+     ],
+     "bbox_min_m": [
+      -2.273,
+      -1.738,
+      -0.425
+     ],
+     "bbox_max_m": [
+      2.386,
+      1.606,
+      3.517
+     ]
+    }
+   ],
+   "dims_m": [
+    4.518,
+    2.938,
+    3.586
+   ],
+   "material_slots": [
+    "veg_core",
+    "veg_leaf",
+    "veg_bark",
+    "veg_canopy_far"
+   ],
+   "notes": "Module length 4 m along +X, pivot at ground centre of the module. Closed end at +X (mirror for the other end).",
+   "module_length_m": 4.0,
+   "nominal_core_height_m": 2.6,
+   "nominal_width_m": 2.2
+  },
+  {
+   "type_id": "hedge_overgrown",
+   "variant": "V04",
+   "role": "module",
+   "pivot": "ground contact, centre of footprint",
+   "lods": [
+    {
+     "lod": 0,
+     "file": "SM_Veg_hedge_overgrown_V04_LOD0.fbx",
+     "tris": 6212,
+     "dims_m": [
+      4.372,
+      2.663,
+      3.783
+     ],
+     "bbox_min_m": [
+      -2.173,
+      -1.331,
+      -0.173
+     ],
+     "bbox_max_m": [
+      2.199,
+      1.332,
+      3.61
+     ]
+    },
+    {
+     "lod": 1,
+     "file": "SM_Veg_hedge_overgrown_V04_LOD1.fbx",
+     "tris": 1648,
+     "dims_m": [
+      4.857,
+      3.105,
+      4.071
+     ],
+     "bbox_min_m": [
+      -2.42,
+      -1.531,
+      -0.384
+     ],
+     "bbox_max_m": [
+      2.437,
+      1.574,
+      3.687
+     ]
+    },
+    {
+     "lod": 2,
+     "file": "SM_Veg_hedge_overgrown_V04_LOD2.fbx",
+     "tris": 126,
+     "dims_m": [
+      4.788,
+      3.064,
+      3.945
+     ],
+     "bbox_min_m": [
+      -2.554,
+      -1.52,
+      -0.315
+     ],
+     "bbox_max_m": [
+      2.234,
+      1.545,
+      3.63
+     ]
+    }
+   ],
+   "dims_m": [
+    4.372,
+    2.663,
+    3.783
+   ],
+   "material_slots": [
+    "veg_leaf",
+    "veg_bark",
+    "veg_core",
+    "veg_canopy_far"
+   ],
+   "notes": "Module length 4 m along +X, pivot at ground centre of the module. Tiles end to end (noise is periodic in X).",
+   "module_length_m": 4.0,
+   "nominal_core_height_m": 2.8,
+   "nominal_width_m": 1.9
+  },
+  {
    "type_id": "grass_mown_clump",
    "variant": "V00",
    "role": "cluster",
@@ -23,41 +1268,41 @@
     {
      "lod": 0,
      "file": "SM_Veg_grass_mown_clump_V00_LOD0.fbx",
-     "tris": 32,
+     "tris": 48,
      "dims_m": [
-      0.254,
-      0.232,
-      0.151
+      0.204,
+      0.194,
+      0.105
      ],
      "bbox_min_m": [
-      -0.124,
-      -0.123,
+      -0.097,
+      -0.114,
       -0.0
      ],
      "bbox_max_m": [
-      0.129,
-      0.108,
-      0.151
+      0.107,
+      0.08,
+      0.105
      ]
     },
     {
      "lod": 1,
      "file": "SM_Veg_grass_mown_clump_V00_LOD1.fbx",
-     "tris": 8,
+     "tris": 12,
      "dims_m": [
-      0.134,
-      0.161,
-      0.132
+      0.173,
+      0.154,
+      0.111
      ],
      "bbox_min_m": [
-      -0.066,
-      -0.08,
+      -0.085,
+      -0.075,
       -0.0
      ],
      "bbox_max_m": [
-      0.069,
-      0.08,
-      0.132
+      0.088,
+      0.079,
+      0.111
      ]
     },
     {
@@ -65,26 +1310,26 @@
      "file": "SM_Veg_grass_mown_clump_V00_LOD2.fbx",
      "tris": 4,
      "dims_m": [
-      0.114,
-      0.119,
-      0.132
+      0.102,
+      0.111,
+      0.111
      ],
      "bbox_min_m": [
-      -0.045,
-      -0.059,
+      -0.05,
+      -0.055,
       0.0
      ],
      "bbox_max_m": [
-      0.069,
-      0.059,
-      0.132
+      0.052,
+      0.055,
+      0.111
      ]
     }
    ],
    "dims_m": [
-    0.254,
-    0.232,
-    0.151
+    0.204,
+    0.194,
+    0.105
    ],
    "material_slots": [
     "veg_grass"
@@ -100,41 +1345,41 @@
     {
      "lod": 0,
      "file": "SM_Veg_grass_mown_clump_V01_LOD0.fbx",
-     "tris": 32,
+     "tris": 48,
      "dims_m": [
-      0.2,
-      0.207,
-      0.119
+      0.201,
+      0.236,
+      0.1
      ],
      "bbox_min_m": [
-      -0.11,
-      -0.09,
+      -0.074,
+      -0.123,
       -0.0
      ],
      "bbox_max_m": [
-      0.09,
-      0.117,
-      0.119
+      0.127,
+      0.113,
+      0.1
      ]
     },
     {
      "lod": 1,
      "file": "SM_Veg_grass_mown_clump_V01_LOD1.fbx",
-     "tris": 8,
+     "tris": 12,
      "dims_m": [
-      0.151,
-      0.153,
-      0.125
+      0.185,
+      0.186,
+      0.119
      ],
      "bbox_min_m": [
-      -0.075,
-      -0.077,
+      -0.092,
+      -0.095,
       -0.0
      ],
      "bbox_max_m": [
-      0.075,
-      0.077,
-      0.125
+      0.093,
+      0.091,
+      0.119
      ]
     },
     {
@@ -143,25 +1388,25 @@
      "tris": 4,
      "dims_m": [
       0.117,
-      0.108,
-      0.115
+      0.105,
+      0.119
      ],
      "bbox_min_m": [
-      -0.066,
-      -0.054,
-      -0.0
+      -0.063,
+      -0.053,
+      0.0
      ],
      "bbox_max_m": [
-      0.051,
       0.054,
-      0.115
+      0.053,
+      0.119
      ]
     }
    ],
    "dims_m": [
-    0.2,
-    0.207,
-    0.119
+    0.201,
+    0.236,
+    0.1
    ],
    "material_slots": [
     "veg_grass"
@@ -177,41 +1422,41 @@
     {
      "lod": 0,
      "file": "SM_Veg_grass_mown_clump_V02_LOD0.fbx",
-     "tris": 32,
+     "tris": 48,
      "dims_m": [
-      0.216,
-      0.203,
-      0.136
+      0.213,
+      0.222,
+      0.106
      ],
      "bbox_min_m": [
-      -0.096,
-      -0.097,
+      -0.091,
+      -0.116,
       -0.0
      ],
      "bbox_max_m": [
-      0.12,
+      0.122,
       0.106,
-      0.136
+      0.106
      ]
     },
     {
      "lod": 1,
      "file": "SM_Veg_grass_mown_clump_V02_LOD1.fbx",
-     "tris": 8,
+     "tris": 12,
      "dims_m": [
-      0.159,
-      0.168,
-      0.117
+      0.172,
+      0.16,
+      0.115
      ],
      "bbox_min_m": [
-      -0.079,
-      -0.084,
+      -0.088,
+      -0.078,
       0.0
      ],
      "bbox_max_m": [
-      0.079,
       0.084,
-      0.117
+      0.082,
+      0.115
      ]
     },
     {
@@ -219,26 +1464,26 @@
      "file": "SM_Veg_grass_mown_clump_V02_LOD2.fbx",
      "tris": 4,
      "dims_m": [
-      0.086,
-      0.125,
-      0.11
+      0.102,
+      0.112,
+      0.106
      ],
      "bbox_min_m": [
-      -0.044,
-      -0.062,
+      -0.058,
+      -0.056,
       0.0
      ],
      "bbox_max_m": [
-      0.042,
-      0.062,
-      0.11
+      0.044,
+      0.056,
+      0.106
      ]
     }
    ],
    "dims_m": [
-    0.216,
-    0.203,
-    0.136
+    0.213,
+    0.222,
+    0.106
    ],
    "material_slots": [
     "veg_grass"
@@ -254,41 +1499,41 @@
     {
      "lod": 0,
      "file": "SM_Veg_grass_mown_clump_V03_LOD0.fbx",
-     "tris": 32,
+     "tris": 48,
      "dims_m": [
-      0.214,
-      0.222,
-      0.124
+      0.198,
+      0.241,
+      0.135
      ],
      "bbox_min_m": [
-      -0.099,
-      -0.112,
+      -0.107,
+      -0.105,
       -0.0
      ],
      "bbox_max_m": [
-      0.115,
-      0.11,
-      0.124
+      0.091,
+      0.136,
+      0.135
      ]
     },
     {
      "lod": 1,
      "file": "SM_Veg_grass_mown_clump_V03_LOD1.fbx",
-     "tris": 8,
+     "tris": 12,
      "dims_m": [
-      0.132,
-      0.17,
-      0.123
+      0.176,
+      0.164,
+      0.119
      ],
      "bbox_min_m": [
-      -0.066,
       -0.085,
+      -0.087,
       -0.0
      ],
      "bbox_max_m": [
-      0.066,
-      0.085,
-      0.123
+      0.09,
+      0.077,
+      0.119
      ]
     },
     {
@@ -296,26 +1541,26 @@
      "file": "SM_Veg_grass_mown_clump_V03_LOD2.fbx",
      "tris": 4,
      "dims_m": [
-      0.092,
-      0.126,
-      0.117
+      0.1,
+      0.094,
+      0.09
      ],
      "bbox_min_m": [
-      -0.052,
-      -0.063,
+      -0.048,
+      -0.047,
       0.0
      ],
      "bbox_max_m": [
-      0.04,
-      0.063,
-      0.117
+      0.052,
+      0.047,
+      0.09
      ]
     }
    ],
    "dims_m": [
-    0.214,
-    0.222,
-    0.124
+    0.198,
+    0.241,
+    0.135
    ],
    "material_slots": [
     "veg_grass"
@@ -331,41 +1576,41 @@
     {
      "lod": 0,
      "file": "SM_Veg_grass_rough_tuft_V00_LOD0.fbx",
-     "tris": 54,
+     "tris": 78,
      "dims_m": [
-      0.5,
-      0.605,
-      0.411
+      0.469,
+      0.397,
+      0.312
      ],
      "bbox_min_m": [
-      -0.241,
-      -0.267,
+      -0.242,
+      -0.188,
       -0.0
      ],
      "bbox_max_m": [
-      0.259,
-      0.337,
-      0.411
+      0.228,
+      0.209,
+      0.312
      ]
     },
     {
      "lod": 1,
      "file": "SM_Veg_grass_rough_tuft_V00_LOD1.fbx",
-     "tris": 16,
+     "tris": 24,
      "dims_m": [
-      0.379,
-      0.375,
-      0.403
+      0.404,
+      0.458,
+      0.409
      ],
      "bbox_min_m": [
-      -0.178,
-      -0.221,
+      -0.204,
+      -0.23,
       -0.0
      ],
      "bbox_max_m": [
-      0.201,
-      0.154,
-      0.403
+      0.2,
+      0.228,
+      0.409
      ]
     },
     {
@@ -374,25 +1619,25 @@
      "tris": 4,
      "dims_m": [
       0.354,
-      0.228,
-      0.397
+      0.213,
+      0.371
      ],
      "bbox_min_m": [
-      -0.153,
-      -0.114,
+      -0.197,
+      -0.106,
       0.0
      ],
      "bbox_max_m": [
-      0.201,
-      0.114,
-      0.397
+      0.158,
+      0.106,
+      0.371
      ]
     }
    ],
    "dims_m": [
-    0.5,
-    0.605,
-    0.411
+    0.469,
+    0.397,
+    0.312
    ],
    "material_slots": [
     "veg_grass"
@@ -408,41 +1653,41 @@
     {
      "lod": 0,
      "file": "SM_Veg_grass_rough_tuft_V01_LOD0.fbx",
-     "tris": 54,
+     "tris": 78,
      "dims_m": [
-      0.505,
-      0.575,
-      0.357
+      0.424,
+      0.444,
+      0.263
      ],
      "bbox_min_m": [
-      -0.222,
-      -0.299,
+      -0.221,
+      -0.209,
       -0.0
      ],
      "bbox_max_m": [
-      0.283,
-      0.275,
-      0.357
+      0.203,
+      0.235,
+      0.263
      ]
     },
     {
      "lod": 1,
      "file": "SM_Veg_grass_rough_tuft_V01_LOD1.fbx",
-     "tris": 16,
+     "tris": 24,
      "dims_m": [
-      0.372,
-      0.405,
-      0.385
+      0.523,
+      0.529,
+      0.413
      ],
      "bbox_min_m": [
-      -0.202,
-      -0.237,
+      -0.26,
+      -0.304,
       -0.0
      ],
      "bbox_max_m": [
-      0.17,
-      0.169,
-      0.385
+      0.263,
+      0.225,
+      0.413
      ]
     },
     {
@@ -450,26 +1695,26 @@
      "file": "SM_Veg_grass_rough_tuft_V01_LOD2.fbx",
      "tris": 4,
      "dims_m": [
-      0.339,
-      0.22,
-      0.385
+      0.367,
+      0.202,
+      0.413
      ],
      "bbox_min_m": [
-      -0.169,
-      -0.11,
-      0.0
+      -0.182,
+      -0.101,
+      -0.0
      ],
      "bbox_max_m": [
-      0.17,
-      0.11,
-      0.385
+      0.186,
+      0.101,
+      0.413
      ]
     }
    ],
    "dims_m": [
-    0.505,
-    0.575,
-    0.357
+    0.424,
+    0.444,
+    0.263
    ],
    "material_slots": [
     "veg_grass"
@@ -485,41 +1730,41 @@
     {
      "lod": 0,
      "file": "SM_Veg_grass_rough_tuft_V02_LOD0.fbx",
-     "tris": 54,
+     "tris": 78,
      "dims_m": [
-      0.504,
-      0.552,
-      0.377
+      0.523,
+      0.585,
+      0.432
      ],
      "bbox_min_m": [
-      -0.242,
-      -0.256,
+      -0.262,
+      -0.276,
       -0.0
      ],
      "bbox_max_m": [
       0.261,
-      0.296,
-      0.377
+      0.309,
+      0.432
      ]
     },
     {
      "lod": 1,
      "file": "SM_Veg_grass_rough_tuft_V02_LOD1.fbx",
-     "tris": 16,
+     "tris": 24,
      "dims_m": [
-      0.301,
-      0.327,
-      0.379
+      0.463,
+      0.457,
+      0.38
      ],
      "bbox_min_m": [
-      -0.151,
-      -0.165,
-      0.0
+      -0.258,
+      -0.21,
+      -0.0
      ],
      "bbox_max_m": [
-      0.151,
-      0.162,
-      0.379
+      0.206,
+      0.246,
+      0.38
      ]
     },
     {
@@ -527,26 +1772,26 @@
      "file": "SM_Veg_grass_rough_tuft_V02_LOD2.fbx",
      "tris": 4,
      "dims_m": [
-      0.284,
-      0.223,
-      0.342
+      0.344,
+      0.221,
+      0.331
      ],
      "bbox_min_m": [
-      -0.162,
-      -0.112,
+      -0.156,
+      -0.111,
       0.0
      ],
      "bbox_max_m": [
-      0.123,
-      0.112,
-      0.342
+      0.187,
+      0.111,
+      0.331
      ]
     }
    ],
    "dims_m": [
-    0.504,
-    0.552,
-    0.377
+    0.523,
+    0.585,
+    0.432
    ],
    "material_slots": [
     "veg_grass"
@@ -562,41 +1807,41 @@
     {
      "lod": 0,
      "file": "SM_Veg_grass_rough_tuft_V03_LOD0.fbx",
-     "tris": 54,
+     "tris": 78,
      "dims_m": [
-      0.543,
-      0.552,
-      0.424
+      0.385,
+      0.43,
+      0.266
      ],
      "bbox_min_m": [
-      -0.251,
-      -0.238,
+      -0.196,
+      -0.207,
       -0.0
      ],
      "bbox_max_m": [
-      0.292,
-      0.315,
-      0.424
+      0.189,
+      0.223,
+      0.266
      ]
     },
     {
      "lod": 1,
      "file": "SM_Veg_grass_rough_tuft_V03_LOD1.fbx",
-     "tris": 16,
+     "tris": 24,
      "dims_m": [
-      0.333,
-      0.322,
-      0.402
+      0.448,
+      0.502,
+      0.399
      ],
      "bbox_min_m": [
-      -0.162,
-      -0.16,
+      -0.197,
+      -0.281,
       -0.0
      ],
      "bbox_max_m": [
-      0.17,
-      0.162,
-      0.402
+      0.251,
+      0.22,
+      0.399
      ]
     },
     {
@@ -604,26 +1849,26 @@
      "file": "SM_Veg_grass_rough_tuft_V03_LOD2.fbx",
      "tris": 4,
      "dims_m": [
-      0.332,
-      0.184,
-      0.395
+      0.335,
+      0.203,
+      0.319
      ],
      "bbox_min_m": [
-      -0.162,
-      -0.092,
+      -0.175,
+      -0.101,
       0.0
      ],
      "bbox_max_m": [
-      0.17,
-      0.092,
-      0.395
+      0.16,
+      0.101,
+      0.319
      ]
     }
    ],
    "dims_m": [
-    0.543,
-    0.552,
-    0.424
+    0.385,
+    0.43,
+    0.266
    ],
    "material_slots": [
     "veg_grass"
@@ -639,41 +1884,41 @@
     {
      "lod": 0,
      "file": "SM_Veg_grass_tussock_V00_LOD0.fbx",
-     "tris": 66,
+     "tris": 90,
      "dims_m": [
-      1.296,
-      1.225,
-      0.796
+      0.949,
+      0.953,
+      0.605
      ],
      "bbox_min_m": [
-      -0.818,
-      -0.701,
+      -0.525,
+      -0.465,
       -0.0
      ],
      "bbox_max_m": [
-      0.478,
-      0.524,
-      0.796
+      0.424,
+      0.488,
+      0.605
      ]
     },
     {
      "lod": 1,
      "file": "SM_Veg_grass_tussock_V00_LOD1.fbx",
-     "tris": 20,
+     "tris": 28,
      "dims_m": [
-      0.946,
-      1.283,
-      0.824
+      1.198,
+      1.05,
+      0.836
      ],
      "bbox_min_m": [
-      -0.474,
-      -0.663,
+      -0.668,
+      -0.565,
       -0.0
      ],
      "bbox_max_m": [
-      0.472,
-      0.62,
-      0.824
+      0.53,
+      0.485,
+      0.836
      ]
     },
     {
@@ -681,26 +1926,26 @@
      "file": "SM_Veg_grass_tussock_V00_LOD2.fbx",
      "tris": 4,
      "dims_m": [
-      1.008,
-      0.44,
-      0.712
+      0.592,
+      0.442,
+      0.689
      ],
      "bbox_min_m": [
-      -0.556,
-      -0.22,
+      -0.312,
+      -0.221,
       0.0
      ],
      "bbox_max_m": [
-      0.453,
-      0.22,
-      0.712
+      0.28,
+      0.221,
+      0.689
      ]
     }
    ],
    "dims_m": [
-    1.296,
-    1.225,
-    0.796
+    0.949,
+    0.953,
+    0.605
    ],
    "material_slots": [
     "veg_grass"
@@ -716,41 +1961,41 @@
     {
      "lod": 0,
      "file": "SM_Veg_grass_tussock_V01_LOD0.fbx",
-     "tris": 66,
+     "tris": 90,
      "dims_m": [
-      1.138,
-      1.138,
-      0.81
+      1.343,
+      1.406,
+      0.854
      ],
      "bbox_min_m": [
-      -0.605,
-      -0.552,
+      -0.712,
+      -0.694,
       -0.0
      ],
      "bbox_max_m": [
-      0.533,
-      0.586,
-      0.81
+      0.631,
+      0.712,
+      0.854
      ]
     },
     {
      "lod": 1,
      "file": "SM_Veg_grass_tussock_V01_LOD1.fbx",
-     "tris": 20,
+     "tris": 28,
      "dims_m": [
-      1.127,
-      1.225,
-      0.86
+      1.187,
+      1.151,
+      0.842
      ],
      "bbox_min_m": [
-      -0.657,
-      -0.576,
+      -0.65,
+      -0.694,
       -0.0
      ],
      "bbox_max_m": [
-      0.47,
-      0.649,
-      0.86
+      0.537,
+      0.457,
+      0.842
      ]
     },
     {
@@ -758,26 +2003,26 @@
      "file": "SM_Veg_grass_tussock_V01_LOD2.fbx",
      "tris": 4,
      "dims_m": [
-      0.945,
-      0.451,
-      0.86
+      0.873,
+      0.362,
+      0.672
      ],
      "bbox_min_m": [
-      -0.584,
-      -0.225,
+      -0.336,
+      -0.181,
       0.0
      ],
      "bbox_max_m": [
-      0.361,
-      0.225,
-      0.86
+      0.537,
+      0.181,
+      0.672
      ]
     }
    ],
    "dims_m": [
-    1.138,
-    1.138,
-    0.81
+    1.343,
+    1.406,
+    0.854
    ],
    "material_slots": [
     "veg_grass"
@@ -793,41 +2038,41 @@
     {
      "lod": 0,
      "file": "SM_Veg_grass_tussock_V02_LOD0.fbx",
-     "tris": 66,
+     "tris": 90,
      "dims_m": [
-      1.165,
-      1.06,
-      0.806
+      1.742,
+      1.447,
+      1.065
      ],
      "bbox_min_m": [
-      -0.657,
-      -0.548,
+      -0.794,
+      -0.718,
       -0.0
      ],
      "bbox_max_m": [
-      0.508,
-      0.513,
-      0.806
+      0.948,
+      0.729,
+      1.065
      ]
     },
     {
      "lod": 1,
      "file": "SM_Veg_grass_tussock_V02_LOD1.fbx",
-     "tris": 20,
+     "tris": 28,
      "dims_m": [
-      1.044,
-      1.188,
-      0.865
+      1.256,
+      1.102,
+      0.782
      ],
      "bbox_min_m": [
-      -0.483,
-      -0.615,
-      0.0
+      -0.632,
+      -0.534,
+      -0.0
      ],
      "bbox_max_m": [
-      0.562,
-      0.573,
-      0.865
+      0.624,
+      0.568,
+      0.782
      ]
     },
     {
@@ -835,26 +2080,26 @@
      "file": "SM_Veg_grass_tussock_V02_LOD2.fbx",
      "tris": 4,
      "dims_m": [
-      1.065,
-      0.451,
-      0.851
+      0.967,
+      0.423,
+      0.651
      ],
      "bbox_min_m": [
-      -0.504,
-      -0.225,
+      -0.343,
+      -0.211,
       0.0
      ],
      "bbox_max_m": [
-      0.562,
-      0.225,
-      0.851
+      0.624,
+      0.211,
+      0.651
      ]
     }
    ],
    "dims_m": [
-    1.165,
-    1.06,
-    0.806
+    1.742,
+    1.447,
+    1.065
    ],
    "material_slots": [
     "veg_grass"
@@ -870,41 +2115,41 @@
     {
      "lod": 0,
      "file": "SM_Veg_grass_tussock_V03_LOD0.fbx",
-     "tris": 66,
+     "tris": 90,
      "dims_m": [
-      1.391,
-      1.223,
-      0.891
+      1.597,
+      1.535,
+      1.206
      ],
      "bbox_min_m": [
-      -0.7,
-      -0.614,
+      -0.821,
+      -0.78,
       -0.0
      ],
      "bbox_max_m": [
-      0.691,
-      0.61,
-      0.891
+      0.776,
+      0.755,
+      1.206
      ]
     },
     {
      "lod": 1,
      "file": "SM_Veg_grass_tussock_V03_LOD1.fbx",
-     "tris": 20,
+     "tris": 28,
      "dims_m": [
-      1.011,
-      1.235,
-      0.857
+      1.181,
+      1.258,
+      0.85
      ],
      "bbox_min_m": [
-      -0.522,
-      -0.468,
-      0.0
+      -0.547,
+      -0.563,
+      -0.0
      ],
      "bbox_max_m": [
-      0.489,
-      0.767,
-      0.857
+      0.635,
+      0.695,
+      0.85
      ]
     },
     {
@@ -912,26 +2157,26 @@
      "file": "SM_Veg_grass_tussock_V03_LOD2.fbx",
      "tris": 4,
      "dims_m": [
-      1.188,
-      0.418,
-      0.791
+      1.273,
+      0.443,
+      0.766
      ],
      "bbox_min_m": [
-      -0.715,
-      -0.209,
+      -0.663,
+      -0.221,
       -0.0
      ],
      "bbox_max_m": [
-      0.473,
-      0.209,
-      0.791
+      0.61,
+      0.221,
+      0.766
      ]
     }
    ],
    "dims_m": [
-    1.391,
-    1.223,
-    0.891
+    1.597,
+    1.535,
+    1.206
    ],
    "material_slots": [
     "veg_grass"
@@ -949,19 +2194,19 @@
      "file": "SM_Veg_weed_creep_V00_LOD0.fbx",
      "tris": 24,
      "dims_m": [
-      0.332,
-      0.362,
-      0.202
+      0.21,
+      0.211,
+      0.093
      ],
      "bbox_min_m": [
-      -0.17,
-      -0.194,
+      -0.099,
+      -0.119,
       -0.0
      ],
      "bbox_max_m": [
-      0.162,
-      0.169,
-      0.202
+      0.111,
+      0.092,
+      0.093
      ]
     },
     {
@@ -969,19 +2214,19 @@
      "file": "SM_Veg_weed_creep_V00_LOD1.fbx",
      "tris": 6,
      "dims_m": [
-      0.372,
-      0.352,
-      0.189
+      0.239,
+      0.233,
+      0.126
      ],
      "bbox_min_m": [
-      -0.205,
-      -0.176,
+      -0.137,
+      -0.114,
       0.0
      ],
      "bbox_max_m": [
-      0.167,
-      0.176,
-      0.189
+      0.102,
+      0.119,
+      0.126
      ]
     },
     {
@@ -989,26 +2234,26 @@
      "file": "SM_Veg_weed_creep_V00_LOD2.fbx",
      "tris": 4,
      "dims_m": [
-      0.197,
-      0.286,
-      0.189
+      0.12,
+      0.175,
+      0.126
      ],
      "bbox_min_m": [
-      -0.076,
-      -0.143,
+      -0.069,
+      -0.088,
       0.0
      ],
      "bbox_max_m": [
-      0.121,
-      0.143,
-      0.189
+      0.051,
+      0.088,
+      0.126
      ]
     }
    ],
    "dims_m": [
-    0.332,
-    0.362,
-    0.202
+    0.21,
+    0.211,
+    0.093
    ],
    "material_slots": [
     "veg_grass"
@@ -1026,19 +2271,19 @@
      "file": "SM_Veg_weed_creep_V01_LOD0.fbx",
      "tris": 24,
      "dims_m": [
-      0.378,
-      0.339,
-      0.238
+      0.22,
+      0.219,
+      0.092
      ],
      "bbox_min_m": [
-      -0.194,
-      -0.188,
+      -0.101,
+      -0.121,
       -0.0
      ],
      "bbox_max_m": [
-      0.183,
-      0.151,
-      0.238
+      0.12,
+      0.098,
+      0.092
      ]
     },
     {
@@ -1046,19 +2291,19 @@
      "file": "SM_Veg_weed_creep_V01_LOD1.fbx",
      "tris": 6,
      "dims_m": [
-      0.366,
-      0.346,
-      0.182
+      0.226,
+      0.214,
+      0.13
      ],
      "bbox_min_m": [
-      -0.207,
-      -0.171,
+      -0.125,
+      -0.107,
       -0.0
      ],
      "bbox_max_m": [
-      0.159,
-      0.175,
-      0.182
+      0.101,
+      0.107,
+      0.13
      ]
     },
     {
@@ -1066,26 +2311,26 @@
      "file": "SM_Veg_weed_creep_V01_LOD2.fbx",
      "tris": 4,
      "dims_m": [
-      0.222,
-      0.272,
-      0.182
+      0.126,
+      0.159,
+      0.13
      ],
      "bbox_min_m": [
-      -0.096,
-      -0.136,
+      -0.065,
+      -0.079,
       -0.0
      ],
      "bbox_max_m": [
-      0.126,
-      0.136,
-      0.182
+      0.06,
+      0.079,
+      0.13
      ]
     }
    ],
    "dims_m": [
-    0.378,
-    0.339,
-    0.238
+    0.22,
+    0.219,
+    0.092
    ],
    "material_slots": [
     "veg_grass"
@@ -1103,19 +2348,19 @@
      "file": "SM_Veg_weed_creep_V02_LOD0.fbx",
      "tris": 24,
      "dims_m": [
-      0.362,
-      0.385,
-      0.193
+      0.25,
+      0.251,
+      0.127
      ],
      "bbox_min_m": [
-      -0.195,
-      -0.195,
+      -0.135,
+      -0.112,
       -0.0
      ],
      "bbox_max_m": [
-      0.167,
-      0.189,
-      0.193
+      0.115,
+      0.138,
+      0.127
      ]
     },
     {
@@ -1123,19 +2368,19 @@
      "file": "SM_Veg_weed_creep_V02_LOD1.fbx",
      "tris": 6,
      "dims_m": [
-      0.334,
-      0.395,
-      0.215
+      0.249,
+      0.227,
+      0.105
      ],
      "bbox_min_m": [
-      -0.191,
-      -0.198,
+      -0.142,
+      -0.122,
       0.0
      ],
      "bbox_max_m": [
-      0.143,
-      0.198,
-      0.215
+      0.107,
+      0.105,
+      0.105
      ]
     },
     {
@@ -1143,26 +2388,26 @@
      "file": "SM_Veg_weed_creep_V02_LOD2.fbx",
      "tris": 4,
      "dims_m": [
-      0.197,
-      0.293,
-      0.215
+      0.11,
+      0.156,
+      0.105
      ],
      "bbox_min_m": [
-      -0.098,
-      -0.146,
-      -0.0
+      -0.055,
+      -0.078,
+      0.0
      ],
      "bbox_max_m": [
-      0.099,
-      0.146,
-      0.215
+      0.054,
+      0.078,
+      0.105
      ]
     }
    ],
    "dims_m": [
-    0.362,
-    0.385,
-    0.193
+    0.25,
+    0.251,
+    0.127
    ],
    "material_slots": [
     "veg_grass"
@@ -1180,19 +2425,19 @@
      "file": "SM_Veg_weed_creep_V03_LOD0.fbx",
      "tris": 24,
      "dims_m": [
-      0.357,
-      0.37,
-      0.21
+      0.273,
+      0.294,
+      0.141
      ],
      "bbox_min_m": [
-      -0.176,
-      -0.198,
-      0.0
+      -0.138,
+      -0.148,
+      -0.0
      ],
      "bbox_max_m": [
-      0.181,
-      0.171,
-      0.21
+      0.135,
+      0.146,
+      0.141
      ]
     },
     {
@@ -1200,19 +2445,19 @@
      "file": "SM_Veg_weed_creep_V03_LOD1.fbx",
      "tris": 6,
      "dims_m": [
-      0.396,
-      0.352,
-      0.187
+      0.236,
+      0.238,
+      0.117
      ],
      "bbox_min_m": [
-      -0.224,
-      -0.163,
+      -0.135,
+      -0.117,
       0.0
      ],
      "bbox_max_m": [
-      0.172,
-      0.188,
-      0.187
+      0.101,
+      0.121,
+      0.117
      ]
     },
     {
@@ -1220,26 +2465,26 @@
      "file": "SM_Veg_weed_creep_V03_LOD2.fbx",
      "tris": 4,
      "dims_m": [
-      0.169,
-      0.295,
-      0.187
+      0.15,
+      0.155,
+      0.117
      ],
      "bbox_min_m": [
-      -0.102,
-      -0.148,
-      -0.0
+      -0.079,
+      -0.077,
+      0.0
      ],
      "bbox_max_m": [
-      0.067,
-      0.148,
-      0.187
+      0.071,
+      0.077,
+      0.117
      ]
     }
    ],
    "dims_m": [
-    0.357,
-    0.37,
-    0.21
+    0.273,
+    0.294,
+    0.141
    ],
    "material_slots": [
     "veg_grass"
@@ -1257,19 +2502,19 @@
      "file": "SM_Veg_bracken_patch_V00_LOD0.fbx",
      "tris": 72,
      "dims_m": [
-      1.583,
-      1.339,
-      0.862
+      1.154,
+      1.094,
+      0.619
      ],
      "bbox_min_m": [
-      -0.838,
-      -0.619,
+      -0.562,
+      -0.592,
       -0.0
      ],
      "bbox_max_m": [
-      0.745,
-      0.72,
-      0.862
+      0.592,
+      0.502,
+      0.619
      ]
     },
     {
@@ -1277,19 +2522,19 @@
      "file": "SM_Veg_bracken_patch_V00_LOD1.fbx",
      "tris": 24,
      "dims_m": [
-      0.948,
-      1.137,
-      0.999
+      0.997,
+      1.384,
+      0.917
      ],
      "bbox_min_m": [
-      -0.458,
-      -0.578,
-      0.0
+      -0.485,
+      -0.583,
+      -0.0
      ],
      "bbox_max_m": [
-      0.49,
-      0.558,
-      0.999
+      0.512,
+      0.801,
+      0.917
      ]
     },
     {
@@ -1297,26 +2542,26 @@
      "file": "SM_Veg_bracken_patch_V00_LOD2.fbx",
      "tris": 4,
      "dims_m": [
-      1.048,
-      0.521,
-      0.999
+      1.313,
+      0.51,
+      0.917
      ],
      "bbox_min_m": [
-      -0.558,
-      -0.26,
+      -0.801,
+      -0.255,
       0.0
      ],
      "bbox_max_m": [
-      0.49,
-      0.26,
-      0.999
+      0.512,
+      0.255,
+      0.917
      ]
     }
    ],
    "dims_m": [
-    1.583,
-    1.339,
-    0.862
+    1.154,
+    1.094,
+    0.619
    ],
    "material_slots": [
     "veg_grass"
@@ -1334,19 +2579,19 @@
      "file": "SM_Veg_bracken_patch_V01_LOD0.fbx",
      "tris": 72,
      "dims_m": [
-      1.606,
-      1.687,
-      0.987
+      1.538,
+      2.006,
+      1.107
      ],
      "bbox_min_m": [
-      -0.77,
-      -0.927,
+      -0.756,
+      -0.973,
       -0.0
      ],
      "bbox_max_m": [
-      0.836,
-      0.76,
-      0.987
+      0.782,
+      1.033,
+      1.107
      ]
     },
     {
@@ -1354,19 +2599,19 @@
      "file": "SM_Veg_bracken_patch_V01_LOD1.fbx",
      "tris": 24,
      "dims_m": [
-      1.279,
-      1.068,
-      1.004
+      1.299,
+      1.274,
+      0.953
      ],
      "bbox_min_m": [
-      -0.587,
-      -0.595,
+      -0.578,
+      -0.71,
       -0.0
      ],
      "bbox_max_m": [
-      0.692,
-      0.473,
-      1.004
+      0.721,
+      0.564,
+      0.953
      ]
     },
     {
@@ -1374,26 +2619,26 @@
      "file": "SM_Veg_bracken_patch_V01_LOD2.fbx",
      "tris": 4,
      "dims_m": [
-      1.165,
-      0.547,
-      0.957
+      1.284,
+      0.554,
+      0.901
      ],
      "bbox_min_m": [
-      -0.473,
-      -0.274,
+      -0.564,
+      -0.277,
       0.0
      ],
      "bbox_max_m": [
-      0.692,
-      0.274,
-      0.957
+      0.721,
+      0.277,
+      0.901
      ]
     }
    ],
    "dims_m": [
-    1.606,
-    1.687,
-    0.987
+    1.538,
+    2.006,
+    1.107
    ],
    "material_slots": [
     "veg_grass"
@@ -1411,19 +2656,19 @@
      "file": "SM_Veg_bracken_patch_V02_LOD0.fbx",
      "tris": 72,
      "dims_m": [
-      1.38,
-      1.364,
-      0.98
+      1.258,
+      1.332,
+      0.801
      ],
      "bbox_min_m": [
-      -0.601,
-      -0.636,
+      -0.552,
+      -0.67,
       -0.0
      ],
      "bbox_max_m": [
-      0.779,
-      0.728,
-      0.98
+      0.706,
+      0.662,
+      0.801
      ]
     },
     {
@@ -1431,19 +2676,19 @@
      "file": "SM_Veg_bracken_patch_V02_LOD1.fbx",
      "tris": 24,
      "dims_m": [
-      1.258,
-      1.129,
-      0.882
+      1.284,
+      1.103,
+      0.921
      ],
      "bbox_min_m": [
-      -0.782,
-      -0.653,
+      -0.635,
+      -0.552,
       0.0
      ],
      "bbox_max_m": [
-      0.476,
-      0.477,
-      0.882
+      0.649,
+      0.552,
+      0.921
      ]
     },
     {
@@ -1451,26 +2696,26 @@
      "file": "SM_Veg_bracken_patch_V02_LOD2.fbx",
      "tris": 4,
      "dims_m": [
-      0.953,
-      0.473,
-      0.78
+      1.201,
+      0.549,
+      0.845
      ],
      "bbox_min_m": [
-      -0.477,
-      -0.236,
+      -0.552,
+      -0.274,
       0.0
      ],
      "bbox_max_m": [
-      0.476,
-      0.236,
-      0.78
+      0.649,
+      0.274,
+      0.845
      ]
     }
    ],
    "dims_m": [
-    1.38,
-    1.364,
-    0.98
+    1.258,
+    1.332,
+    0.801
    ],
    "material_slots": [
     "veg_grass"
@@ -1488,19 +2733,19 @@
      "file": "SM_Veg_bracken_patch_V03_LOD0.fbx",
      "tris": 72,
      "dims_m": [
-      1.594,
-      1.8,
-      0.877
+      1.623,
+      1.431,
+      0.957
      ],
      "bbox_min_m": [
-      -0.79,
-      -0.862,
+      -0.834,
+      -0.673,
       -0.0
      ],
      "bbox_max_m": [
-      0.804,
-      0.937,
-      0.877
+      0.789,
+      0.758,
+      0.957
      ]
     },
     {
@@ -1508,19 +2753,19 @@
      "file": "SM_Veg_bracken_patch_V03_LOD1.fbx",
      "tris": 24,
      "dims_m": [
-      1.094,
-      1.2,
-      0.991
+      1.08,
+      1.207,
+      0.919
      ],
      "bbox_min_m": [
-      -0.677,
-      -0.545,
-      0.0
+      -0.567,
+      -0.651,
+      -0.0
      ],
      "bbox_max_m": [
-      0.418,
-      0.655,
-      0.991
+      0.514,
+      0.556,
+      0.919
      ]
     },
     {
@@ -1528,31 +2773,724 @@
      "file": "SM_Veg_bracken_patch_V03_LOD2.fbx",
      "tris": 4,
      "dims_m": [
-      1.073,
-      0.568,
-      0.991
+      1.07,
+      0.513,
+      0.919
      ],
      "bbox_min_m": [
-      -0.655,
-      -0.284,
+      -0.556,
+      -0.257,
       0.0
      ],
      "bbox_max_m": [
-      0.418,
-      0.284,
-      0.991
+      0.514,
+      0.257,
+      0.919
      ]
     }
    ],
    "dims_m": [
-    1.594,
-    1.8,
-    0.877
+    1.623,
+    1.431,
+    0.957
    ],
    "material_slots": [
     "veg_grass"
    ],
    "notes": "Crossed/bent cards, blade tips wind weight 1. Fade out by distance (grass only under ~30 m camera height)."
+  },
+  {
+   "type_id": "grass_seedhead_clump",
+   "variant": "V00",
+   "role": "cluster",
+   "pivot": "ground contact, centre of footprint",
+   "lods": [
+    {
+     "lod": 0,
+     "file": "SM_Veg_grass_seedhead_clump_V00_LOD0.fbx",
+     "tris": 48,
+     "dims_m": [
+      0.545,
+      0.464,
+      0.866
+     ],
+     "bbox_min_m": [
+      -0.266,
+      -0.243,
+      -0.0
+     ],
+     "bbox_max_m": [
+      0.279,
+      0.221,
+      0.866
+     ]
+    },
+    {
+     "lod": 1,
+     "file": "SM_Veg_grass_seedhead_clump_V00_LOD1.fbx",
+     "tris": 8,
+     "dims_m": [
+      0.442,
+      0.66,
+      0.817
+     ],
+     "bbox_min_m": [
+      -0.223,
+      -0.34,
+      -0.0
+     ],
+     "bbox_max_m": [
+      0.219,
+      0.32,
+      0.817
+     ]
+    },
+    {
+     "lod": 2,
+     "file": "SM_Veg_grass_seedhead_clump_V00_LOD2.fbx",
+     "tris": 4,
+     "dims_m": [
+      0.48,
+      0.486,
+      0.776
+     ],
+     "bbox_min_m": [
+      -0.264,
+      -0.191,
+      -0.0
+     ],
+     "bbox_max_m": [
+      0.216,
+      0.295,
+      0.776
+     ]
+    }
+   ],
+   "dims_m": [
+    0.545,
+    0.464,
+    0.866
+   ],
+   "material_slots": [
+    "veg_grass"
+   ],
+   "notes": "Round 2: tall plant strip cards (grass atlas cell 7) for the rough verge; seed heads / cow parsley / nettle."
+  },
+  {
+   "type_id": "grass_seedhead_clump",
+   "variant": "V01",
+   "role": "cluster",
+   "pivot": "ground contact, centre of footprint",
+   "lods": [
+    {
+     "lod": 0,
+     "file": "SM_Veg_grass_seedhead_clump_V01_LOD0.fbx",
+     "tris": 48,
+     "dims_m": [
+      0.548,
+      0.508,
+      0.897
+     ],
+     "bbox_min_m": [
+      -0.288,
+      -0.272,
+      -0.0
+     ],
+     "bbox_max_m": [
+      0.259,
+      0.236,
+      0.897
+     ]
+    },
+    {
+     "lod": 1,
+     "file": "SM_Veg_grass_seedhead_clump_V01_LOD1.fbx",
+     "tris": 8,
+     "dims_m": [
+      0.548,
+      0.493,
+      0.716
+     ],
+     "bbox_min_m": [
+      -0.24,
+      -0.274,
+      -0.0
+     ],
+     "bbox_max_m": [
+      0.308,
+      0.219,
+      0.716
+     ]
+    },
+    {
+     "lod": 2,
+     "file": "SM_Veg_grass_seedhead_clump_V01_LOD2.fbx",
+     "tris": 4,
+     "dims_m": [
+      0.192,
+      0.37,
+      0.716
+     ],
+     "bbox_min_m": [
+      -0.082,
+      -0.164,
+      0.0
+     ],
+     "bbox_max_m": [
+      0.11,
+      0.206,
+      0.716
+     ]
+    }
+   ],
+   "dims_m": [
+    0.548,
+    0.508,
+    0.897
+   ],
+   "material_slots": [
+    "veg_grass"
+   ],
+   "notes": "Round 2: tall plant strip cards (grass atlas cell 7) for the rough verge; seed heads / cow parsley / nettle."
+  },
+  {
+   "type_id": "grass_seedhead_clump",
+   "variant": "V02",
+   "role": "cluster",
+   "pivot": "ground contact, centre of footprint",
+   "lods": [
+    {
+     "lod": 0,
+     "file": "SM_Veg_grass_seedhead_clump_V02_LOD0.fbx",
+     "tris": 48,
+     "dims_m": [
+      0.71,
+      0.537,
+      0.84
+     ],
+     "bbox_min_m": [
+      -0.306,
+      -0.222,
+      -0.0
+     ],
+     "bbox_max_m": [
+      0.404,
+      0.315,
+      0.84
+     ]
+    },
+    {
+     "lod": 1,
+     "file": "SM_Veg_grass_seedhead_clump_V02_LOD1.fbx",
+     "tris": 8,
+     "dims_m": [
+      0.478,
+      0.419,
+      0.844
+     ],
+     "bbox_min_m": [
+      -0.29,
+      -0.194,
+      -0.0
+     ],
+     "bbox_max_m": [
+      0.188,
+      0.225,
+      0.844
+     ]
+    },
+    {
+     "lod": 2,
+     "file": "SM_Veg_grass_seedhead_clump_V02_LOD2.fbx",
+     "tris": 4,
+     "dims_m": [
+      0.251,
+      0.521,
+      0.844
+     ],
+     "bbox_min_m": [
+      -0.091,
+      -0.285,
+      0.0
+     ],
+     "bbox_max_m": [
+      0.16,
+      0.236,
+      0.844
+     ]
+    }
+   ],
+   "dims_m": [
+    0.71,
+    0.537,
+    0.84
+   ],
+   "material_slots": [
+    "veg_grass"
+   ],
+   "notes": "Round 2: tall plant strip cards (grass atlas cell 7) for the rough verge; seed heads / cow parsley / nettle."
+  },
+  {
+   "type_id": "verge_umbellifer_clump",
+   "variant": "V00",
+   "role": "cluster",
+   "pivot": "ground contact, centre of footprint",
+   "lods": [
+    {
+     "lod": 0,
+     "file": "SM_Veg_verge_umbellifer_clump_V00_LOD0.fbx",
+     "tris": 36,
+     "dims_m": [
+      0.625,
+      0.581,
+      1.105
+     ],
+     "bbox_min_m": [
+      -0.358,
+      -0.226,
+      -0.0
+     ],
+     "bbox_max_m": [
+      0.267,
+      0.354,
+      1.105
+     ]
+    },
+    {
+     "lod": 1,
+     "file": "SM_Veg_verge_umbellifer_clump_V00_LOD1.fbx",
+     "tris": 6,
+     "dims_m": [
+      0.357,
+      0.802,
+      0.902
+     ],
+     "bbox_min_m": [
+      -0.182,
+      -0.471,
+      -0.0
+     ],
+     "bbox_max_m": [
+      0.175,
+      0.331,
+      0.902
+     ]
+    },
+    {
+     "lod": 2,
+     "file": "SM_Veg_verge_umbellifer_clump_V00_LOD2.fbx",
+     "tris": 4,
+     "dims_m": [
+      0.495,
+      0.273,
+      0.785
+     ],
+     "bbox_min_m": [
+      -0.33,
+      -0.072,
+      0.0
+     ],
+     "bbox_max_m": [
+      0.166,
+      0.201,
+      0.785
+     ]
+    }
+   ],
+   "dims_m": [
+    0.625,
+    0.581,
+    1.105
+   ],
+   "material_slots": [
+    "veg_grass"
+   ],
+   "notes": "Round 2: tall plant strip cards (grass atlas cell 7) for the rough verge; seed heads / cow parsley / nettle."
+  },
+  {
+   "type_id": "verge_umbellifer_clump",
+   "variant": "V01",
+   "role": "cluster",
+   "pivot": "ground contact, centre of footprint",
+   "lods": [
+    {
+     "lod": 0,
+     "file": "SM_Veg_verge_umbellifer_clump_V01_LOD0.fbx",
+     "tris": 36,
+     "dims_m": [
+      0.473,
+      0.477,
+      1.052
+     ],
+     "bbox_min_m": [
+      -0.261,
+      -0.19,
+      -0.0
+     ],
+     "bbox_max_m": [
+      0.211,
+      0.287,
+      1.052
+     ]
+    },
+    {
+     "lod": 1,
+     "file": "SM_Veg_verge_umbellifer_clump_V01_LOD1.fbx",
+     "tris": 6,
+     "dims_m": [
+      0.54,
+      0.407,
+      1.037
+     ],
+     "bbox_min_m": [
+      -0.248,
+      -0.199,
+      -0.0
+     ],
+     "bbox_max_m": [
+      0.292,
+      0.208,
+      1.037
+     ]
+    },
+    {
+     "lod": 2,
+     "file": "SM_Veg_verge_umbellifer_clump_V01_LOD2.fbx",
+     "tris": 4,
+     "dims_m": [
+      0.385,
+      0.369,
+      1.037
+     ],
+     "bbox_min_m": [
+      -0.108,
+      -0.232,
+      -0.0
+     ],
+     "bbox_max_m": [
+      0.277,
+      0.136,
+      1.037
+     ]
+    }
+   ],
+   "dims_m": [
+    0.473,
+    0.477,
+    1.052
+   ],
+   "material_slots": [
+    "veg_grass"
+   ],
+   "notes": "Round 2: tall plant strip cards (grass atlas cell 7) for the rough verge; seed heads / cow parsley / nettle."
+  },
+  {
+   "type_id": "verge_umbellifer_clump",
+   "variant": "V02",
+   "role": "cluster",
+   "pivot": "ground contact, centre of footprint",
+   "lods": [
+    {
+     "lod": 0,
+     "file": "SM_Veg_verge_umbellifer_clump_V02_LOD0.fbx",
+     "tris": 36,
+     "dims_m": [
+      0.631,
+      0.567,
+      1.089
+     ],
+     "bbox_min_m": [
+      -0.298,
+      -0.314,
+      -0.0
+     ],
+     "bbox_max_m": [
+      0.333,
+      0.253,
+      1.089
+     ]
+    },
+    {
+     "lod": 1,
+     "file": "SM_Veg_verge_umbellifer_clump_V02_LOD1.fbx",
+     "tris": 6,
+     "dims_m": [
+      0.506,
+      0.419,
+      0.952
+     ],
+     "bbox_min_m": [
+      -0.272,
+      -0.216,
+      0.0
+     ],
+     "bbox_max_m": [
+      0.234,
+      0.203,
+      0.952
+     ]
+    },
+    {
+     "lod": 2,
+     "file": "SM_Veg_verge_umbellifer_clump_V02_LOD2.fbx",
+     "tris": 4,
+     "dims_m": [
+      0.316,
+      0.441,
+      0.952
+     ],
+     "bbox_min_m": [
+      -0.231,
+      -0.269,
+      -0.0
+     ],
+     "bbox_max_m": [
+      0.084,
+      0.172,
+      0.952
+     ]
+    }
+   ],
+   "dims_m": [
+    0.631,
+    0.567,
+    1.089
+   ],
+   "material_slots": [
+    "veg_grass"
+   ],
+   "notes": "Round 2: tall plant strip cards (grass atlas cell 7) for the rough verge; seed heads / cow parsley / nettle."
+  },
+  {
+   "type_id": "verge_nettle_clump",
+   "variant": "V00",
+   "role": "cluster",
+   "pivot": "ground contact, centre of footprint",
+   "lods": [
+    {
+     "lod": 0,
+     "file": "SM_Veg_verge_nettle_clump_V00_LOD0.fbx",
+     "tris": 42,
+     "dims_m": [
+      0.444,
+      0.453,
+      0.771
+     ],
+     "bbox_min_m": [
+      -0.19,
+      -0.247,
+      -0.0
+     ],
+     "bbox_max_m": [
+      0.253,
+      0.206,
+      0.771
+     ]
+    },
+    {
+     "lod": 1,
+     "file": "SM_Veg_verge_nettle_clump_V00_LOD1.fbx",
+     "tris": 6,
+     "dims_m": [
+      0.39,
+      0.504,
+      0.816
+     ],
+     "bbox_min_m": [
+      -0.188,
+      -0.269,
+      -0.0
+     ],
+     "bbox_max_m": [
+      0.201,
+      0.236,
+      0.816
+     ]
+    },
+    {
+     "lod": 2,
+     "file": "SM_Veg_verge_nettle_clump_V00_LOD2.fbx",
+     "tris": 4,
+     "dims_m": [
+      0.419,
+      0.284,
+      0.816
+     ],
+     "bbox_min_m": [
+      -0.215,
+      -0.089,
+      -0.0
+     ],
+     "bbox_max_m": [
+      0.205,
+      0.195,
+      0.816
+     ]
+    }
+   ],
+   "dims_m": [
+    0.444,
+    0.453,
+    0.771
+   ],
+   "material_slots": [
+    "veg_grass"
+   ],
+   "notes": "Round 2: tall plant strip cards (grass atlas cell 7) for the rough verge; seed heads / cow parsley / nettle."
+  },
+  {
+   "type_id": "verge_nettle_clump",
+   "variant": "V01",
+   "role": "cluster",
+   "pivot": "ground contact, centre of footprint",
+   "lods": [
+    {
+     "lod": 0,
+     "file": "SM_Veg_verge_nettle_clump_V01_LOD0.fbx",
+     "tris": 42,
+     "dims_m": [
+      0.472,
+      0.383,
+      0.742
+     ],
+     "bbox_min_m": [
+      -0.273,
+      -0.16,
+      0.0
+     ],
+     "bbox_max_m": [
+      0.199,
+      0.223,
+      0.742
+     ]
+    },
+    {
+     "lod": 1,
+     "file": "SM_Veg_verge_nettle_clump_V01_LOD1.fbx",
+     "tris": 6,
+     "dims_m": [
+      0.336,
+      0.349,
+      0.804
+     ],
+     "bbox_min_m": [
+      -0.142,
+      -0.165,
+      -0.0
+     ],
+     "bbox_max_m": [
+      0.194,
+      0.184,
+      0.804
+     ]
+    },
+    {
+     "lod": 2,
+     "file": "SM_Veg_verge_nettle_clump_V01_LOD2.fbx",
+     "tris": 4,
+     "dims_m": [
+      0.263,
+      0.303,
+      0.634
+     ],
+     "bbox_min_m": [
+      -0.059,
+      -0.135,
+      -0.0
+     ],
+     "bbox_max_m": [
+      0.204,
+      0.168,
+      0.634
+     ]
+    }
+   ],
+   "dims_m": [
+    0.472,
+    0.383,
+    0.742
+   ],
+   "material_slots": [
+    "veg_grass"
+   ],
+   "notes": "Round 2: tall plant strip cards (grass atlas cell 7) for the rough verge; seed heads / cow parsley / nettle."
+  },
+  {
+   "type_id": "verge_nettle_clump",
+   "variant": "V02",
+   "role": "cluster",
+   "pivot": "ground contact, centre of footprint",
+   "lods": [
+    {
+     "lod": 0,
+     "file": "SM_Veg_verge_nettle_clump_V02_LOD0.fbx",
+     "tris": 42,
+     "dims_m": [
+      0.508,
+      0.444,
+      0.742
+     ],
+     "bbox_min_m": [
+      -0.274,
+      -0.26,
+      -0.0
+     ],
+     "bbox_max_m": [
+      0.234,
+      0.184,
+      0.742
+     ]
+    },
+    {
+     "lod": 1,
+     "file": "SM_Veg_verge_nettle_clump_V02_LOD1.fbx",
+     "tris": 6,
+     "dims_m": [
+      0.351,
+      0.407,
+      0.753
+     ],
+     "bbox_min_m": [
+      -0.21,
+      -0.199,
+      -0.0
+     ],
+     "bbox_max_m": [
+      0.141,
+      0.208,
+      0.753
+     ]
+    },
+    {
+     "lod": 2,
+     "file": "SM_Veg_verge_nettle_clump_V02_LOD2.fbx",
+     "tris": 4,
+     "dims_m": [
+      0.228,
+      0.427,
+      0.655
+     ],
+     "bbox_min_m": [
+      -0.133,
+      -0.219,
+      -0.0
+     ],
+     "bbox_max_m": [
+      0.095,
+      0.208,
+      0.655
+     ]
+    }
+   ],
+   "dims_m": [
+    0.508,
+    0.444,
+    0.742
+   ],
+   "material_slots": [
+    "veg_grass"
+   ],
+   "notes": "Round 2: tall plant strip cards (grass atlas cell 7) for the rough verge; seed heads / cow parsley / nettle."
   },
   {
    "type_id": "grass_edge_creep_strip",
@@ -1563,30 +3501,10 @@
     {
      "lod": 0,
      "file": "SM_Veg_grass_edge_creep_strip_V00_LOD0.fbx",
-     "tris": 120,
-     "dims_m": [
-      1.017,
-      0.4,
-      0.13
-     ],
-     "bbox_min_m": [
-      -0.5,
-      -0.3,
-      0.0
-     ],
-     "bbox_max_m": [
-      0.517,
-      0.1,
-      0.13
-     ]
-    },
-    {
-     "lod": 1,
-     "file": "SM_Veg_grass_edge_creep_strip_V00_LOD1.fbx",
-     "tris": 12,
+     "tris": 80,
      "dims_m": [
       1.0,
-      0.412,
+      0.382,
       0.12
      ],
      "bbox_min_m": [
@@ -1596,15 +3514,35 @@
      ],
      "bbox_max_m": [
       0.5,
-      0.112,
+      0.082,
       0.12
+     ]
+    },
+    {
+     "lod": 1,
+     "file": "SM_Veg_grass_edge_creep_strip_V00_LOD1.fbx",
+     "tris": 10,
+     "dims_m": [
+      1.0,
+      0.406,
+      0.132
+     ],
+     "bbox_min_m": [
+      -0.5,
+      -0.3,
+      0.0
+     ],
+     "bbox_max_m": [
+      0.5,
+      0.106,
+      0.132
      ]
     }
    ],
    "dims_m": [
-    1.017,
-    0.4,
-    0.13
+    1.0,
+    0.382,
+    0.12
    ],
    "material_slots": [
     "veg_grass"
@@ -1620,31 +3558,11 @@
     {
      "lod": 0,
      "file": "SM_Veg_grass_edge_creep_strip_V01_LOD0.fbx",
-     "tris": 120,
-     "dims_m": [
-      1.019,
-      0.475,
-      0.13
-     ],
-     "bbox_min_m": [
-      -0.519,
-      -0.3,
-      0.0
-     ],
-     "bbox_max_m": [
-      0.5,
-      0.175,
-      0.13
-     ]
-    },
-    {
-     "lod": 1,
-     "file": "SM_Veg_grass_edge_creep_strip_V01_LOD1.fbx",
-     "tris": 12,
+     "tris": 80,
      "dims_m": [
       1.0,
-      0.465,
-      0.13
+      0.475,
+      0.123
      ],
      "bbox_min_m": [
       -0.5,
@@ -1653,15 +3571,35 @@
      ],
      "bbox_max_m": [
       0.5,
-      0.165,
-      0.13
+      0.175,
+      0.123
+     ]
+    },
+    {
+     "lod": 1,
+     "file": "SM_Veg_grass_edge_creep_strip_V01_LOD1.fbx",
+     "tris": 10,
+     "dims_m": [
+      1.0,
+      0.464,
+      0.123
+     ],
+     "bbox_min_m": [
+      -0.5,
+      -0.3,
+      0.0
+     ],
+     "bbox_max_m": [
+      0.5,
+      0.164,
+      0.123
      ]
     }
    ],
    "dims_m": [
-    1.019,
+    1.0,
     0.475,
-    0.13
+    0.123
    ],
    "material_slots": [
     "veg_grass"
@@ -1677,30 +3615,10 @@
     {
      "lod": 0,
      "file": "SM_Veg_grass_edge_creep_strip_V02_LOD0.fbx",
-     "tris": 120,
-     "dims_m": [
-      1.029,
-      0.406,
-      0.13
-     ],
-     "bbox_min_m": [
-      -0.5,
-      -0.3,
-      0.0
-     ],
-     "bbox_max_m": [
-      0.529,
-      0.106,
-      0.13
-     ]
-    },
-    {
-     "lod": 1,
-     "file": "SM_Veg_grass_edge_creep_strip_V02_LOD1.fbx",
-     "tris": 12,
+     "tris": 80,
      "dims_m": [
       1.0,
-      0.471,
+      0.394,
       0.13
      ],
      "bbox_min_m": [
@@ -1710,14 +3628,34 @@
      ],
      "bbox_max_m": [
       0.5,
-      0.171,
+      0.094,
       0.13
+     ]
+    },
+    {
+     "lod": 1,
+     "file": "SM_Veg_grass_edge_creep_strip_V02_LOD1.fbx",
+     "tris": 10,
+     "dims_m": [
+      1.0,
+      0.471,
+      0.106
+     ],
+     "bbox_min_m": [
+      -0.5,
+      -0.3,
+      0.0
+     ],
+     "bbox_max_m": [
+      0.5,
+      0.171,
+      0.106
      ]
     }
    ],
    "dims_m": [
-    1.029,
-    0.406,
+    1.0,
+    0.394,
     0.13
    ],
    "material_slots": [
@@ -1734,68 +3672,68 @@
     {
      "lod": 0,
      "file": "SM_Veg_shrub_scrub_V00_LOD0.fbx",
-     "tris": 648,
+     "tris": 918,
      "dims_m": [
-      2.484,
-      2.17,
-      1.5
+      2.602,
+      2.111,
+      1.359
      ],
      "bbox_min_m": [
-      -1.204,
-      -1.068,
-      -0.03
+      -1.23,
+      -1.049,
+      -0.017
      ],
      "bbox_max_m": [
-      1.28,
-      1.102,
-      1.47
+      1.372,
+      1.061,
+      1.342
      ]
     },
     {
      "lod": 1,
      "file": "SM_Veg_shrub_scrub_V00_LOD1.fbx",
-     "tris": 108,
+     "tris": 324,
      "dims_m": [
-      1.926,
-      2.154,
-      1.65
+      2.61,
+      2.423,
+      1.632
      ],
      "bbox_min_m": [
-      -0.921,
-      -1.107,
-      -0.282
+      -1.194,
+      -1.17,
+      -0.118
      ],
      "bbox_max_m": [
-      1.006,
-      1.047,
-      1.368
+      1.417,
+      1.253,
+      1.514
      ]
     },
     {
      "lod": 2,
      "file": "SM_Veg_shrub_scrub_V00_LOD2.fbx",
-     "tris": 24,
+     "tris": 196,
      "dims_m": [
-      1.95,
-      1.95,
-      1.3
+      2.02,
+      2.0,
+      1.23
      ],
      "bbox_min_m": [
-      -0.975,
-      -0.975,
-      0.0
+      -0.962,
+      -0.979,
+      0.05
      ],
      "bbox_max_m": [
-      0.975,
-      0.975,
-      1.3
+      1.059,
+      1.022,
+      1.28
      ]
     }
    ],
    "dims_m": [
-    2.484,
-    2.17,
-    1.5
+    2.602,
+    2.111,
+    1.359
    ],
    "material_slots": [
     "veg_bark",
@@ -1812,68 +3750,68 @@
     {
      "lod": 0,
      "file": "SM_Veg_shrub_scrub_V01_LOD0.fbx",
-     "tris": 858,
+     "tris": 1188,
      "dims_m": [
-      3.715,
-      2.828,
-      2.148
+      3.127,
+      2.599,
+      1.927
      ],
      "bbox_min_m": [
-      -1.909,
-      -1.372,
+      -1.554,
+      -1.199,
       -0.02
      ],
      "bbox_max_m": [
-      1.807,
-      1.456,
-      2.128
+      1.573,
+      1.4,
+      1.907
      ]
     },
     {
      "lod": 1,
      "file": "SM_Veg_shrub_scrub_V01_LOD1.fbx",
-     "tris": 132,
+     "tris": 396,
      "dims_m": [
-      2.854,
-      2.752,
-      2.565
+      3.805,
+      2.916,
+      2.422
      ],
      "bbox_min_m": [
-      -1.476,
-      -1.326,
-      -0.385
+      -1.923,
+      -1.43,
+      -0.198
      ],
      "bbox_max_m": [
-      1.377,
-      1.426,
-      2.179
+      1.883,
+      1.486,
+      2.224
      ]
     },
     {
      "lod": 2,
      "file": "SM_Veg_shrub_scrub_V01_LOD2.fbx",
-     "tris": 24,
+     "tris": 196,
      "dims_m": [
-      3.0,
-      3.0,
-      2.0
+      2.996,
+      2.614,
+      1.968
      ],
      "bbox_min_m": [
-      -1.5,
-      -1.5,
-      0.0
+      -1.389,
+      -1.252,
+      0.05
      ],
      "bbox_max_m": [
-      1.5,
-      1.5,
-      2.0
+      1.607,
+      1.361,
+      2.018
      ]
     }
    ],
    "dims_m": [
-    3.715,
-    2.828,
-    2.148
+    3.127,
+    2.599,
+    1.927
    ],
    "material_slots": [
     "veg_bark",
@@ -1890,68 +3828,68 @@
     {
      "lod": 0,
      "file": "SM_Veg_shrub_scrub_V02_LOD0.fbx",
-     "tris": 1014,
+     "tris": 1404,
      "dims_m": [
-      3.707,
-      4.208,
-      3.488
+      3.76,
+      4.393,
+      3.077
      ],
      "bbox_min_m": [
-      -2.064,
-      -2.098,
-      -0.209
+      -2.25,
+      -2.112,
+      -0.056
      ],
      "bbox_max_m": [
-      1.643,
-      2.11,
-      3.28
+      1.51,
+      2.281,
+      3.02
      ]
     },
     {
      "lod": 1,
      "file": "SM_Veg_shrub_scrub_V02_LOD1.fbx",
-     "tris": 156,
+     "tris": 468,
      "dims_m": [
-      4.014,
-      4.049,
-      3.368
+      4.129,
+      4.806,
+      3.631
      ],
      "bbox_min_m": [
-      -2.056,
-      -2.132,
-      -0.241
+      -2.381,
+      -2.209,
+      -0.408
      ],
      "bbox_max_m": [
-      1.957,
-      1.917,
-      3.128
+      1.748,
+      2.597,
+      3.223
      ]
     },
     {
      "lod": 2,
      "file": "SM_Veg_shrub_scrub_V02_LOD2.fbx",
-     "tris": 24,
+     "tris": 196,
      "dims_m": [
-      4.2,
-      4.2,
-      2.8
+      3.503,
+      3.766,
+      2.772
      ],
      "bbox_min_m": [
-      -2.1,
-      -2.1,
-      0.0
+      -1.906,
+      -1.919,
+      0.05
      ],
      "bbox_max_m": [
-      2.1,
-      2.1,
-      2.8
+      1.597,
+      1.847,
+      2.822
      ]
     }
    ],
    "dims_m": [
-    3.707,
-    4.208,
-    3.488
+    3.76,
+    4.393,
+    3.077
    ],
    "material_slots": [
     "veg_bark",
@@ -1968,73 +3906,73 @@
     {
      "lod": 0,
      "file": "SM_Veg_shrub_gorse_V00_LOD0.fbx",
-     "tris": 1112,
+     "tris": 1932,
      "dims_m": [
-      1.62,
-      1.933,
-      1.344
+      1.13,
+      1.103,
+      1.049
      ],
      "bbox_min_m": [
-      -0.908,
-      -0.902,
-      -0.288
+      -0.595,
+      -0.507,
+      -0.013
      ],
      "bbox_max_m": [
-      0.711,
-      1.031,
-      1.056
+      0.535,
+      0.596,
+      1.036
      ]
     },
     {
      "lod": 1,
      "file": "SM_Veg_shrub_gorse_V00_LOD1.fbx",
-     "tris": 176,
+     "tris": 672,
      "dims_m": [
-      1.692,
-      2.136,
-      1.489
+      1.28,
+      1.186,
+      1.053
      ],
      "bbox_min_m": [
-      -0.927,
-      -1.014,
-      -0.388
+      -0.689,
+      -0.542,
+      0.018
      ],
      "bbox_max_m": [
-      0.764,
-      1.122,
-      1.101
+      0.591,
+      0.644,
+      1.071
      ]
     },
     {
      "lod": 2,
      "file": "SM_Veg_shrub_gorse_V00_LOD2.fbx",
-     "tris": 24,
+     "tris": 196,
      "dims_m": [
-      1.35,
-      1.35,
-      0.9
+      1.132,
+      1.071,
+      1.091
      ],
      "bbox_min_m": [
-      -0.675,
-      -0.675,
-      0.0
+      -0.551,
+      -0.471,
+      0.05
      ],
      "bbox_max_m": [
-      0.675,
-      0.675,
-      0.9
+      0.581,
+      0.6,
+      1.141
      ]
     }
    ],
    "dims_m": [
-    1.62,
-    1.933,
-    1.344
+    1.13,
+    1.103,
+    1.049
    ],
    "material_slots": [
     "veg_bark",
-    "veg_canopy_far",
-    "veg_leaf"
+    "veg_leaf",
+    "veg_canopy_far"
    ]
   },
   {
@@ -2046,73 +3984,73 @@
     {
      "lod": 0,
      "file": "SM_Veg_shrub_gorse_V01_LOD0.fbx",
-     "tris": 1280,
+     "tris": 2208,
      "dims_m": [
-      2.537,
-      2.599,
-      1.587
+      1.616,
+      1.722,
+      1.166
      ],
      "bbox_min_m": [
-      -1.307,
-      -1.217,
-      -0.257
+      -0.718,
+      -0.828,
+      -0.014
      ],
      "bbox_max_m": [
-      1.23,
-      1.382,
-      1.33
+      0.898,
+      0.894,
+      1.152
      ]
     },
     {
      "lod": 1,
      "file": "SM_Veg_shrub_gorse_V01_LOD1.fbx",
-     "tris": 200,
+     "tris": 768,
      "dims_m": [
-      2.716,
-      2.747,
-      1.781
+      1.767,
+      1.896,
+      1.167
      ],
      "bbox_min_m": [
-      -1.387,
-      -1.431,
-      -0.385
+      -0.78,
+      -0.94,
+      0.076
      ],
      "bbox_max_m": [
-      1.329,
-      1.315,
-      1.397
+      0.987,
+      0.957,
+      1.243
      ]
     },
     {
      "lod": 2,
      "file": "SM_Veg_shrub_gorse_V01_LOD2.fbx",
-     "tris": 24,
+     "tris": 196,
      "dims_m": [
-      1.95,
-      1.95,
-      1.3
+      1.587,
+      1.466,
+      1.092
      ],
      "bbox_min_m": [
-      -0.975,
-      -0.975,
-      0.0
+      -0.767,
+      -0.745,
+      0.05
      ],
      "bbox_max_m": [
-      0.975,
-      0.975,
-      1.3
+      0.82,
+      0.72,
+      1.142
      ]
     }
    ],
    "dims_m": [
-    2.537,
-    2.599,
-    1.587
+    1.616,
+    1.722,
+    1.166
    ],
    "material_slots": [
     "veg_bark",
-    "veg_canopy_far",
-    "veg_leaf"
+    "veg_leaf",
+    "veg_canopy_far"
    ]
   },
   {
@@ -2124,73 +4062,73 @@
     {
      "lod": 0,
      "file": "SM_Veg_shrub_gorse_V02_LOD0.fbx",
-     "tris": 1448,
+     "tris": 2484,
      "dims_m": [
-      3.637,
-      3.378,
-      2.304
+      2.0,
+      2.19,
+      1.9
      ],
      "bbox_min_m": [
-      -1.725,
-      -1.581,
-      -0.274
+      -1.009,
+      -1.126,
+      -0.018
      ],
      "bbox_max_m": [
-      1.913,
-      1.797,
-      2.03
+      0.99,
+      1.064,
+      1.882
      ]
     },
     {
      "lod": 1,
      "file": "SM_Veg_shrub_gorse_V02_LOD1.fbx",
-     "tris": 224,
+     "tris": 864,
      "dims_m": [
-      3.302,
-      3.273,
-      2.374
+      2.196,
+      2.421,
+      1.805
      ],
      "bbox_min_m": [
-      -1.757,
-      -1.705,
-      -0.649
+      -1.08,
+      -1.212,
+      0.142
      ],
      "bbox_max_m": [
-      1.545,
-      1.568,
-      1.725
+      1.116,
+      1.208,
+      1.947
      ]
     },
     {
      "lod": 2,
      "file": "SM_Veg_shrub_gorse_V02_LOD2.fbx",
-     "tris": 24,
+     "tris": 196,
      "dims_m": [
-      2.55,
-      2.55,
-      1.7
+      1.983,
+      1.939,
+      1.839
      ],
      "bbox_min_m": [
-      -1.275,
-      -1.275,
-      0.0
+      -0.985,
+      -0.972,
+      0.05
      ],
      "bbox_max_m": [
-      1.275,
-      1.275,
-      1.7
+      0.998,
+      0.967,
+      1.889
      ]
     }
    ],
    "dims_m": [
-    3.637,
-    3.378,
-    2.304
+    2.0,
+    2.19,
+    1.9
    ],
    "material_slots": [
     "veg_bark",
-    "veg_canopy_far",
-    "veg_leaf"
+    "veg_leaf",
+    "veg_canopy_far"
    ]
   },
   {
@@ -2202,68 +4140,68 @@
     {
      "lod": 0,
      "file": "SM_Veg_tree_broadleaf_round_S0_LOD0.fbx",
-     "tris": 5854,
+     "tris": 7318,
      "dims_m": [
-      4.813,
-      4.629,
-      4.953
+      6.407,
+      5.7,
+      4.844
      ],
      "bbox_min_m": [
-      -2.798,
-      -2.074,
+      -3.693,
+      -2.823,
       -0.018
      ],
      "bbox_max_m": [
-      2.015,
-      2.555,
-      4.935
+      2.714,
+      2.876,
+      4.826
      ]
     },
     {
      "lod": 1,
      "file": "SM_Veg_tree_broadleaf_round_S0_LOD1.fbx",
-     "tris": 836,
+     "tris": 1128,
      "dims_m": [
-      4.822,
-      4.962,
-      5.114
+      6.912,
+      5.964,
+      4.752
      ],
      "bbox_min_m": [
-      -2.783,
-      -2.293,
+      -3.686,
+      -2.73,
       -0.017
      ],
      "bbox_max_m": [
-      2.039,
-      2.669,
-      5.097
+      3.226,
+      3.235,
+      4.735
      ]
     },
     {
      "lod": 2,
      "file": "SM_Veg_tree_broadleaf_round_S0_LOD2.fbx",
-     "tris": 380,
+     "tris": 256,
      "dims_m": [
-      5.041,
-      4.644,
-      4.21
+      5.369,
+      5.035,
+      4.424
      ],
      "bbox_min_m": [
-      -2.688,
-      -2.053,
+      -3.249,
+      -2.624,
       -0.021
      ],
      "bbox_max_m": [
-      2.353,
-      2.591,
-      4.189
+      2.121,
+      2.411,
+      4.403
      ]
     }
    ],
    "dims_m": [
-    4.813,
-    4.629,
-    4.953
+    6.407,
+    5.7,
+    4.844
    ],
    "material_slots": [
     "veg_bark",
@@ -2283,68 +4221,68 @@
     {
      "lod": 0,
      "file": "SM_Veg_tree_broadleaf_round_S1_LOD0.fbx",
-     "tris": 6896,
+     "tris": 7560,
      "dims_m": [
-      5.253,
-      5.163,
-      4.356
+      6.606,
+      6.169,
+      5.352
      ],
      "bbox_min_m": [
-      -2.863,
-      -2.403,
+      -3.713,
+      -3.041,
       -0.009
      ],
      "bbox_max_m": [
-      2.389,
-      2.76,
-      4.347
+      2.893,
+      3.128,
+      5.343
      ]
     },
     {
      "lod": 1,
      "file": "SM_Veg_tree_broadleaf_round_S1_LOD1.fbx",
-     "tris": 952,
+     "tris": 1164,
      "dims_m": [
-      4.9,
-      4.884,
-      4.297
+      6.559,
+      6.178,
+      5.44
      ],
      "bbox_min_m": [
-      -2.566,
-      -2.422,
+      -3.781,
+      -2.964,
       -0.008
      ],
      "bbox_max_m": [
-      2.334,
-      2.463,
-      4.289
+      2.778,
+      3.214,
+      5.432
      ]
     },
     {
      "lod": 2,
      "file": "SM_Veg_tree_broadleaf_round_S1_LOD2.fbx",
-     "tris": 440,
+     "tris": 256,
      "dims_m": [
-      5.255,
-      5.166,
-      4.028
+      5.476,
+      5.625,
+      4.548
      ],
      "bbox_min_m": [
-      -2.73,
-      -2.589,
+      -2.841,
+      -2.967,
       -0.005
      ],
      "bbox_max_m": [
-      2.525,
-      2.576,
-      4.023
+      2.635,
+      2.658,
+      4.543
      ]
     }
    ],
    "dims_m": [
-    5.253,
-    5.163,
-    4.356
+    6.606,
+    6.169,
+    5.352
    ],
    "material_slots": [
     "veg_bark",
@@ -2364,68 +4302,68 @@
     {
      "lod": 0,
      "file": "SM_Veg_tree_broadleaf_round_M0_LOD0.fbx",
-     "tris": 6692,
+     "tris": 7796,
      "dims_m": [
-      7.962,
-      9.677,
-      8.82
+      13.086,
+      12.514,
+      11.022
      ],
      "bbox_min_m": [
-      -4.117,
-      -4.976,
+      -7.805,
+      -5.702,
       -0.047
      ],
      "bbox_max_m": [
-      3.845,
-      4.701,
-      8.772
+      5.281,
+      6.812,
+      10.974
      ]
     },
     {
      "lod": 1,
      "file": "SM_Veg_tree_broadleaf_round_M0_LOD1.fbx",
-     "tris": 940,
+     "tris": 1196,
      "dims_m": [
-      9.162,
-      10.115,
-      9.405
+      14.12,
+      12.237,
+      11.532
      ],
      "bbox_min_m": [
-      -4.721,
-      -5.1,
+      -7.84,
+      -6.244,
       -0.043
      ],
      "bbox_max_m": [
-      4.441,
-      5.015,
-      9.362
+      6.279,
+      5.993,
+      11.49
      ]
     },
     {
      "lod": 2,
      "file": "SM_Veg_tree_broadleaf_round_M0_LOD2.fbx",
-     "tris": 280,
+     "tris": 384,
      "dims_m": [
-      7.657,
-      9.775,
-      7.949
+      10.182,
+      11.456,
+      11.293
      ],
      "bbox_min_m": [
-      -4.656,
-      -4.97,
+      -6.031,
+      -5.306,
       -0.036
      ],
      "bbox_max_m": [
-      3.001,
-      4.805,
-      7.913
+      4.151,
+      6.15,
+      11.257
      ]
     }
    ],
    "dims_m": [
-    7.962,
-    9.677,
-    8.82
+    13.086,
+    12.514,
+    11.022
    ],
    "material_slots": [
     "veg_bark",
@@ -2445,68 +4383,68 @@
     {
      "lod": 0,
      "file": "SM_Veg_tree_broadleaf_round_M1_LOD0.fbx",
-     "tris": 4734,
+     "tris": 5566,
      "dims_m": [
-      9.506,
-      7.744,
-      9.011
+      13.535,
+      10.237,
+      10.514
      ],
      "bbox_min_m": [
-      -4.473,
-      -4.147,
+      -7.246,
+      -5.764,
       -0.037
      ],
      "bbox_max_m": [
-      5.033,
-      3.597,
-      8.974
+      6.29,
+      4.473,
+      10.476
      ]
     },
     {
      "lod": 1,
      "file": "SM_Veg_tree_broadleaf_round_M1_LOD1.fbx",
-     "tris": 672,
+     "tris": 876,
      "dims_m": [
-      10.999,
-      8.206,
-      9.339
+      12.621,
+      10.104,
+      10.799
      ],
      "bbox_min_m": [
-      -5.467,
-      -4.547,
+      -6.576,
+      -5.63,
       -0.026
      ],
      "bbox_max_m": [
-      5.532,
-      3.659,
-      9.312
+      6.045,
+      4.474,
+      10.773
      ]
     },
     {
      "lod": 2,
      "file": "SM_Veg_tree_broadleaf_round_M1_LOD2.fbx",
-     "tris": 334,
+     "tris": 378,
      "dims_m": [
-      9.884,
-      7.696,
-      8.154
+      11.676,
+      9.528,
+      10.099
      ],
      "bbox_min_m": [
-      -4.677,
-      -4.893,
+      -6.378,
+      -5.433,
       -0.015
      ],
      "bbox_max_m": [
-      5.207,
-      2.803,
-      8.139
+      5.298,
+      4.095,
+      10.084
      ]
     }
    ],
    "dims_m": [
-    9.506,
-    7.744,
-    9.011
+    13.535,
+    10.237,
+    10.514
    ],
    "material_slots": [
     "veg_bark",
@@ -2526,68 +4464,68 @@
     {
      "lod": 0,
      "file": "SM_Veg_tree_broadleaf_round_L0_LOD0.fbx",
-     "tris": 13402,
+     "tris": 20176,
      "dims_m": [
-      17.072,
-      14.678,
-      14.969
+      27.436,
+      20.917,
+      16.538
      ],
      "bbox_min_m": [
-      -8.723,
-      -8.133,
+      -15.043,
+      -13.82,
       -0.055
      ],
      "bbox_max_m": [
-      8.349,
-      6.545,
-      14.914
+      12.393,
+      7.097,
+      16.483
      ]
     },
     {
      "lod": 1,
      "file": "SM_Veg_tree_broadleaf_round_L0_LOD1.fbx",
-     "tris": 2540,
+     "tris": 3808,
      "dims_m": [
-      18.205,
-      14.795,
-      14.579
+      27.525,
+      21.684,
+      17.221
      ],
      "bbox_min_m": [
-      -9.435,
-      -7.878,
-      -0.076
+      -14.582,
+      -14.01,
+      -0.387
      ],
      "bbox_max_m": [
-      8.77,
-      6.917,
-      14.503
+      12.943,
+      7.674,
+      16.835
      ]
     },
     {
      "lod": 2,
      "file": "SM_Veg_tree_broadleaf_round_L0_LOD2.fbx",
-     "tris": 354,
+     "tris": 630,
      "dims_m": [
-      16.333,
-      12.059,
-      13.125
+      21.247,
+      18.093,
+      16.183
      ],
      "bbox_min_m": [
-      -8.305,
-      -8.061,
+      -11.409,
+      -11.923,
       -0.091
      ],
      "bbox_max_m": [
-      8.028,
-      3.998,
-      13.034
+      9.838,
+      6.169,
+      16.092
      ]
     }
    ],
    "dims_m": [
-    17.072,
-    14.678,
-    14.969
+    27.436,
+    20.917,
+    16.538
    ],
    "material_slots": [
     "veg_bark",
@@ -2607,68 +4545,68 @@
     {
      "lod": 0,
      "file": "SM_Veg_tree_broadleaf_round_L1_LOD0.fbx",
-     "tris": 17902,
+     "tris": 21630,
      "dims_m": [
-      13.575,
-      15.124,
-      13.619
+      22.435,
+      21.833,
+      18.535
      ],
      "bbox_min_m": [
-      -5.953,
-      -6.931,
-      -0.029
+      -10.705,
+      -9.987,
+      -1.163
      ],
      "bbox_max_m": [
-      7.623,
-      8.192,
-      13.59
+      11.73,
+      11.845,
+      17.372
      ]
     },
     {
      "lod": 1,
      "file": "SM_Veg_tree_broadleaf_round_L1_LOD1.fbx",
-     "tris": 3308,
+     "tris": 4036,
      "dims_m": [
-      13.73,
-      15.577,
-      14.53
+      22.713,
+      23.398,
+      20.413
      ],
      "bbox_min_m": [
-      -6.04,
-      -7.001,
-      -0.043
+      -10.941,
+      -10.179,
+      -1.853
      ],
      "bbox_max_m": [
-      7.69,
-      8.576,
-      14.487
+      11.772,
+      13.219,
+      18.559
      ]
     },
     {
      "lod": 2,
      "file": "SM_Veg_tree_broadleaf_round_L1_LOD2.fbx",
-     "tris": 360,
+     "tris": 636,
      "dims_m": [
-      11.962,
-      15.407,
-      12.623
+      19.979,
+      20.488,
+      16.829
      ],
      "bbox_min_m": [
-      -3.902,
-      -7.542,
+      -10.066,
+      -8.931,
       -0.057
      ],
      "bbox_max_m": [
-      8.059,
-      7.865,
-      12.565
+      9.913,
+      11.557,
+      16.772
      ]
     }
    ],
    "dims_m": [
-    13.575,
-    15.124,
-    13.619
+    22.435,
+    21.833,
+    18.535
    ],
    "material_slots": [
     "veg_bark",
@@ -2688,68 +4626,68 @@
     {
      "lod": 0,
      "file": "SM_Veg_tree_broadleaf_open_S0_LOD0.fbx",
-     "tris": 4750,
+     "tris": 10310,
      "dims_m": [
-      4.127,
-      3.747,
-      4.845
+      3.735,
+      3.809,
+      5.894
      ],
      "bbox_min_m": [
-      -1.6,
-      -1.78,
+      -1.62,
+      -2.158,
       -0.004
      ],
      "bbox_max_m": [
-      2.527,
-      1.967,
-      4.841
+      2.115,
+      1.651,
+      5.889
      ]
     },
     {
      "lod": 1,
      "file": "SM_Veg_tree_broadleaf_open_S0_LOD1.fbx",
-     "tris": 832,
+     "tris": 1772,
      "dims_m": [
-      3.902,
-      3.692,
-      4.971
+      4.01,
+      4.339,
+      5.826
      ],
      "bbox_min_m": [
-      -1.571,
-      -1.872,
+      -1.7,
+      -2.521,
       -0.005
      ],
      "bbox_max_m": [
-      2.332,
-      1.82,
-      4.966
+      2.31,
+      1.818,
+      5.821
      ]
     },
     {
      "lod": 2,
      "file": "SM_Veg_tree_broadleaf_open_S0_LOD2.fbx",
-     "tris": 512,
+     "tris": 274,
      "dims_m": [
-      4.425,
-      4.313,
-      4.737
+      2.993,
+      3.385,
+      5.491
      ],
      "bbox_min_m": [
-      -2.003,
-      -2.148,
-      -0.004
+      -1.26,
+      -1.991,
+      -0.005
      ],
      "bbox_max_m": [
-      2.422,
-      2.165,
-      4.733
+      1.732,
+      1.394,
+      5.486
      ]
     }
    ],
    "dims_m": [
-    4.127,
-    3.747,
-    4.845
+    3.735,
+    3.809,
+    5.894
    ],
    "material_slots": [
     "veg_bark",
@@ -2769,68 +4707,68 @@
     {
      "lod": 0,
      "file": "SM_Veg_tree_broadleaf_open_S1_LOD0.fbx",
-     "tris": 5178,
+     "tris": 9152,
      "dims_m": [
-      3.743,
-      2.754,
-      5.312
+      3.755,
+      4.472,
+      5.448
      ],
      "bbox_min_m": [
-      -1.605,
-      -1.841,
-      -0.005
+      -1.992,
+      -2.483,
+      -0.006
      ],
      "bbox_max_m": [
-      2.139,
-      0.913,
-      5.306
+      1.763,
+      1.989,
+      5.442
      ]
     },
     {
      "lod": 1,
      "file": "SM_Veg_tree_broadleaf_open_S1_LOD1.fbx",
-     "tris": 880,
+     "tris": 1608,
      "dims_m": [
-      3.567,
-      2.57,
-      5.31
+      4.054,
+      4.347,
+      5.339
      ],
      "bbox_min_m": [
-      -1.804,
-      -1.566,
+      -2.292,
+      -2.304,
       -0.003
      ],
      "bbox_max_m": [
-      1.764,
-      1.004,
-      5.308
+      1.762,
+      2.042,
+      5.337
      ]
     },
     {
      "lod": 2,
      "file": "SM_Veg_tree_broadleaf_open_S1_LOD2.fbx",
-     "tris": 372,
+     "tris": 274,
      "dims_m": [
-      3.678,
-      3.241,
-      5.577
+      3.158,
+      3.589,
+      5.223
      ],
      "bbox_min_m": [
-      -1.397,
-      -2.166,
+      -1.597,
+      -1.863,
       -0.002
      ],
      "bbox_max_m": [
-      2.281,
-      1.076,
-      5.575
+      1.561,
+      1.726,
+      5.22
      ]
     }
    ],
    "dims_m": [
-    3.743,
-    2.754,
-    5.312
+    3.755,
+    4.472,
+    5.448
    ],
    "material_slots": [
     "veg_bark",
@@ -2850,68 +4788,68 @@
     {
      "lod": 0,
      "file": "SM_Veg_tree_broadleaf_open_M0_LOD0.fbx",
-     "tris": 5014,
+     "tris": 8510,
      "dims_m": [
-      5.698,
-      5.473,
-      10.13
+      9.027,
+      9.941,
+      11.001
      ],
      "bbox_min_m": [
-      -3.286,
-      -2.684,
-      -0.007
+      -4.83,
+      -5.444,
+      -0.008
      ],
      "bbox_max_m": [
-      2.412,
-      2.79,
-      10.123
+      4.197,
+      4.497,
+      10.994
      ]
     },
     {
      "lod": 1,
      "file": "SM_Veg_tree_broadleaf_open_M0_LOD1.fbx",
-     "tris": 816,
+     "tris": 1512,
      "dims_m": [
-      5.305,
-      5.232,
-      10.586
+      8.62,
+      10.048,
+      11.152
      ],
      "bbox_min_m": [
-      -2.483,
-      -2.78,
-      -0.005
+      -4.523,
+      -5.603,
+      -0.006
      ],
      "bbox_max_m": [
-      2.821,
-      2.452,
-      10.581
+      4.097,
+      4.445,
+      11.146
      ]
     },
     {
      "lod": 2,
      "file": "SM_Veg_tree_broadleaf_open_M0_LOD2.fbx",
-     "tris": 352,
+     "tris": 402,
      "dims_m": [
-      6.636,
-      5.015,
-      10.125
+      7.336,
+      8.476,
+      10.444
      ],
      "bbox_min_m": [
-      -3.877,
-      -2.598,
-      -0.002
+      -3.807,
+      -4.721,
+      -0.003
      ],
      "bbox_max_m": [
-      2.76,
-      2.417,
-      10.123
+      3.529,
+      3.755,
+      10.441
      ]
     }
    ],
    "dims_m": [
-    5.698,
-    5.473,
-    10.13
+    9.027,
+    9.941,
+    11.001
    ],
    "material_slots": [
     "veg_bark",
@@ -2931,68 +4869,68 @@
     {
      "lod": 0,
      "file": "SM_Veg_tree_broadleaf_open_M1_LOD0.fbx",
-     "tris": 4494,
+     "tris": 9982,
      "dims_m": [
-      6.289,
-      5.149,
-      9.717
+      10.293,
+      9.938,
+      11.1
      ],
      "bbox_min_m": [
-      -2.797,
-      -2.444,
-      -0.002
+      -5.425,
+      -4.836,
+      -0.003
      ],
      "bbox_max_m": [
-      3.492,
-      2.705,
-      9.714
+      4.868,
+      5.102,
+      11.098
      ]
     },
     {
      "lod": 1,
      "file": "SM_Veg_tree_broadleaf_open_M1_LOD1.fbx",
-     "tris": 776,
+     "tris": 1708,
      "dims_m": [
-      6.59,
-      6.263,
-      9.967
+      10.385,
+      9.35,
+      11.079
      ],
      "bbox_min_m": [
-      -2.983,
-      -2.912,
+      -5.596,
+      -4.097,
       -0.006
      ],
      "bbox_max_m": [
-      3.607,
-      3.351,
-      9.961
+      4.788,
+      5.253,
+      11.073
      ]
     },
     {
      "lod": 2,
      "file": "SM_Veg_tree_broadleaf_open_M1_LOD2.fbx",
-     "tris": 332,
+     "tris": 402,
      "dims_m": [
-      6.5,
-      4.869,
-      9.573
+      8.291,
+      8.115,
+      10.433
      ],
      "bbox_min_m": [
-      -2.396,
-      -2.308,
-      -0.007
+      -4.124,
+      -3.565,
+      -0.008
      ],
      "bbox_max_m": [
-      4.104,
-      2.562,
-      9.566
+      4.167,
+      4.55,
+      10.425
      ]
     }
    ],
    "dims_m": [
-    6.289,
-    5.149,
-    9.717
+    10.293,
+    9.938,
+    11.1
    ],
    "material_slots": [
     "veg_bark",
@@ -3012,68 +4950,68 @@
     {
      "lod": 0,
      "file": "SM_Veg_tree_broadleaf_open_L0_LOD0.fbx",
-     "tris": 9294,
+     "tris": 19768,
      "dims_m": [
-      10.639,
-      12.82,
-      16.011
+      13.942,
+      13.61,
+      18.641
      ],
      "bbox_min_m": [
-      -5.034,
-      -6.403,
-      -0.011
+      -7.584,
+      -5.879,
+      -0.012
      ],
      "bbox_max_m": [
-      5.604,
-      6.417,
-      15.999
+      6.358,
+      7.731,
+      18.629
      ]
     },
     {
      "lod": 1,
      "file": "SM_Veg_tree_broadleaf_open_L0_LOD1.fbx",
-     "tris": 2300,
+     "tris": 4236,
      "dims_m": [
-      11.403,
-      14.691,
-      16.08
+      14.772,
+      14.666,
+      18.538
      ],
      "bbox_min_m": [
-      -5.363,
-      -7.001,
-      -0.006
+      -7.716,
+      -6.548,
+      -0.007
      ],
      "bbox_max_m": [
-      6.04,
-      7.69,
-      16.074
+      7.056,
+      8.117,
+      18.531
      ]
     },
     {
      "lod": 2,
      "file": "SM_Veg_tree_broadleaf_open_L0_LOD2.fbx",
-     "tris": 532,
+     "tris": 654,
      "dims_m": [
-      12.715,
-      15.121,
-      16.317
+      13.081,
+      12.824,
+      18.272
      ],
      "bbox_min_m": [
-      -6.145,
-      -7.585,
-      -0.008
+      -7.26,
+      -5.622,
+      -0.009
      ],
      "bbox_max_m": [
-      6.57,
-      7.537,
-      16.309
+      5.821,
+      7.203,
+      18.263
      ]
     }
    ],
    "dims_m": [
-    10.639,
-    12.82,
-    16.011
+    13.942,
+    13.61,
+    18.641
    ],
    "material_slots": [
     "veg_bark",
@@ -3093,68 +5031,68 @@
     {
      "lod": 0,
      "file": "SM_Veg_tree_broadleaf_open_L1_LOD0.fbx",
-     "tris": 8660,
+     "tris": 21328,
      "dims_m": [
-      9.126,
-      12.267,
-      16.546
+      16.239,
+      14.506,
+      18.548
      ],
      "bbox_min_m": [
-      -5.212,
-      -5.995,
-      -0.014
+      -8.643,
+      -6.867,
+      -0.015
      ],
      "bbox_max_m": [
-      3.914,
-      6.272,
-      16.532
+      7.596,
+      7.639,
+      18.532
      ]
     },
     {
      "lod": 1,
      "file": "SM_Veg_tree_broadleaf_open_L1_LOD1.fbx",
-     "tris": 2204,
+     "tris": 4548,
      "dims_m": [
-      9.717,
-      12.431,
-      16.85
+      17.774,
+      16.045,
+      18.975
      ],
      "bbox_min_m": [
-      -5.603,
-      -6.002,
-      -0.02
+      -9.657,
+      -7.487,
+      -0.022
      ],
      "bbox_max_m": [
-      4.114,
-      6.429,
-      16.83
+      8.117,
+      8.558,
+      18.953
      ]
     },
     {
      "lod": 2,
      "file": "SM_Veg_tree_broadleaf_open_L1_LOD2.fbx",
-     "tris": 452,
+     "tris": 654,
      "dims_m": [
-      11.061,
-      13.842,
-      15.266
+      14.315,
+      13.75,
+      19.063
      ],
      "bbox_min_m": [
-      -6.323,
-      -6.686,
-      -0.015
+      -8.195,
+      -6.132,
+      -0.016
      ],
      "bbox_max_m": [
-      4.738,
-      7.157,
-      15.252
+      6.12,
+      7.618,
+      19.047
      ]
     }
    ],
    "dims_m": [
-    9.126,
-    12.267,
-    16.546
+    16.239,
+    14.506,
+    18.548
    ],
    "material_slots": [
     "veg_bark",
@@ -3214,21 +5152,21 @@
     {
      "lod": 2,
      "file": "SM_Veg_tree_sapling_staked_V00_LOD2.fbx",
-     "tris": 26,
+     "tris": 70,
      "dims_m": [
-      0.898,
-      0.983,
-      2.491
+      0.639,
+      0.72,
+      2.122
      ],
      "bbox_min_m": [
-      -0.454,
-      -0.504,
+      -0.293,
+      -0.375,
       0.0
      ],
      "bbox_max_m": [
-      0.444,
-      0.479,
-      2.491
+      0.345,
+      0.344,
+      2.122
      ]
     }
    ],
@@ -3293,21 +5231,21 @@
     {
      "lod": 2,
      "file": "SM_Veg_tree_sapling_staked_V01_LOD2.fbx",
-     "tris": 26,
+     "tris": 70,
      "dims_m": [
-      0.954,
-      0.96,
-      2.832
+      0.707,
+      0.656,
+      2.25
      ],
      "bbox_min_m": [
-      -0.504,
-      -0.449,
+      -0.361,
+      -0.366,
       0.0
      ],
      "bbox_max_m": [
-      0.45,
-      0.511,
-      2.832
+      0.346,
+      0.29,
+      2.25
      ]
     }
    ],
@@ -3372,21 +5310,21 @@
     {
      "lod": 2,
      "file": "SM_Veg_tree_sapling_staked_V02_LOD2.fbx",
-     "tris": 26,
+     "tris": 70,
      "dims_m": [
-      0.939,
-      1.007,
-      3.23
+      0.738,
+      0.699,
+      2.998
      ],
      "bbox_min_m": [
-      -0.488,
-      -0.496,
+      -0.38,
+      -0.361,
       0.0
      ],
      "bbox_max_m": [
-      0.451,
-      0.511,
-      3.23
+      0.358,
+      0.338,
+      2.998
      ]
     }
    ],
@@ -3411,68 +5349,68 @@
     {
      "lod": 0,
      "file": "SM_Veg_tree_conifer_plantation_V00_LOD0.fbx",
-     "tris": 2162,
+     "tris": 4586,
      "dims_m": [
-      3.972,
-      3.964,
-      11.11
+      4.903,
+      5.403,
+      11.012
      ],
      "bbox_min_m": [
-      -2.145,
-      -2.058,
+      -2.367,
+      -2.703,
       0.0
      ],
      "bbox_max_m": [
-      1.827,
-      1.907,
-      11.11
+      2.536,
+      2.699,
+      11.012
      ]
     },
     {
      "lod": 1,
      "file": "SM_Veg_tree_conifer_plantation_V00_LOD1.fbx",
-     "tris": 172,
+     "tris": 492,
      "dims_m": [
-      4.088,
-      3.782,
-      11.11
+      5.264,
+      5.71,
+      11.108
      ],
      "bbox_min_m": [
-      -2.063,
-      -2.029,
-      0.0
+      -2.639,
+      -2.985,
+      -0.108
      ],
      "bbox_max_m": [
-      2.025,
-      1.754,
-      11.11
+      2.626,
+      2.725,
+      11.0
      ]
     },
     {
      "lod": 2,
      "file": "SM_Veg_tree_conifer_plantation_V00_LOD2.fbx",
-     "tris": 32,
+     "tris": 356,
      "dims_m": [
-      3.756,
-      3.756,
-      12.98
+      4.305,
+      4.709,
+      11.0
      ],
      "bbox_min_m": [
-      -1.878,
-      -1.878,
+      -2.163,
+      -2.272,
       0.0
      ],
      "bbox_max_m": [
-      1.878,
-      1.878,
-      12.98
+      2.142,
+      2.437,
+      11.0
      ]
     }
    ],
    "dims_m": [
-    3.972,
-    3.964,
-    11.11
+    4.903,
+    5.403,
+    11.012
    ],
    "material_slots": [
     "veg_bark",
@@ -3489,68 +5427,68 @@
     {
      "lod": 0,
      "file": "SM_Veg_tree_conifer_plantation_V01_LOD0.fbx",
-     "tris": 2162,
+     "tris": 4516,
      "dims_m": [
-      5.062,
-      4.904,
-      14.14
+      7.646,
+      7.454,
+      14.0
      ],
      "bbox_min_m": [
-      -2.44,
-      -2.451,
+      -4.009,
+      -3.821,
       0.0
      ],
      "bbox_max_m": [
-      2.622,
-      2.453,
-      14.14
+      3.637,
+      3.633,
+      14.0
      ]
     },
     {
      "lod": 1,
      "file": "SM_Veg_tree_conifer_plantation_V01_LOD1.fbx",
-     "tris": 172,
+     "tris": 508,
      "dims_m": [
-      4.991,
-      4.89,
-      14.14
+      7.579,
+      7.478,
+      14.0
      ],
      "bbox_min_m": [
-      -2.244,
-      -2.325,
+      -4.078,
+      -3.793,
       0.0
      ],
      "bbox_max_m": [
-      2.747,
-      2.565,
-      14.14
+      3.501,
+      3.686,
+      14.0
      ]
     },
     {
      "lod": 2,
      "file": "SM_Veg_tree_conifer_plantation_V01_LOD2.fbx",
-     "tris": 32,
+     "tris": 356,
      "dims_m": [
-      4.527,
-      4.527,
-      16.52
+      6.383,
+      6.768,
+      14.0
      ],
      "bbox_min_m": [
-      -2.264,
-      -2.264,
+      -3.169,
+      -3.114,
       0.0
      ],
      "bbox_max_m": [
-      2.264,
-      2.264,
-      16.52
+      3.214,
+      3.654,
+      14.0
      ]
     }
    ],
    "dims_m": [
-    5.062,
-    4.904,
-    14.14
+    7.646,
+    7.454,
+    14.0
    ],
    "material_slots": [
     "veg_bark",
@@ -3567,68 +5505,68 @@
     {
      "lod": 0,
      "file": "SM_Veg_tree_conifer_plantation_V02_LOD0.fbx",
-     "tris": 2162,
+     "tris": 4922,
      "dims_m": [
-      5.439,
-      6.098,
-      17.17
+      8.69,
+      8.301,
+      17.0
      ],
      "bbox_min_m": [
-      -2.644,
-      -3.204,
+      -4.576,
+      -4.068,
       0.0
      ],
      "bbox_max_m": [
-      2.794,
-      2.894,
-      17.17
+      4.113,
+      4.233,
+      17.0
      ]
     },
     {
      "lod": 1,
      "file": "SM_Veg_tree_conifer_plantation_V02_LOD1.fbx",
-     "tris": 172,
+     "tris": 548,
      "dims_m": [
-      6.109,
-      5.881,
-      17.17
+      9.328,
+      9.742,
+      17.0
      ],
      "bbox_min_m": [
-      -2.96,
-      -2.864,
+      -4.782,
+      -4.513,
       0.0
      ],
      "bbox_max_m": [
-      3.149,
-      3.017,
-      17.17
+      4.546,
+      5.229,
+      17.0
      ]
     },
     {
      "lod": 2,
      "file": "SM_Veg_tree_conifer_plantation_V02_LOD2.fbx",
-     "tris": 32,
+     "tris": 356,
      "dims_m": [
-      5.738,
-      5.738,
-      20.06
+      7.575,
+      7.323,
+      17.0
      ],
      "bbox_min_m": [
-      -2.869,
-      -2.869,
+      -3.848,
+      -3.512,
       0.0
      ],
      "bbox_max_m": [
-      2.869,
-      2.869,
-      20.06
+      3.726,
+      3.81,
+      17.0
      ]
     }
    ],
    "dims_m": [
-    5.439,
-    6.098,
-    17.17
+    8.69,
+    8.301,
+    17.0
    ],
    "material_slots": [
     "veg_bark",
@@ -3645,48 +5583,48 @@
     {
      "lod": 0,
      "file": "SM_Veg_canopy_impostor_block_V00_LOD0.fbx",
-     "tris": 244,
+     "tris": 1464,
      "dims_m": [
-      24.0,
-      16.0,
-      13.008
+      29.39,
+      21.956,
+      12.967
      ],
      "bbox_min_m": [
-      -12.0,
-      -8.0,
+      -14.752,
+      -11.193,
       0.0
      ],
      "bbox_max_m": [
-      12.0,
-      8.0,
-      13.008
+      14.638,
+      10.763,
+      12.967
      ]
     },
     {
      "lod": 1,
      "file": "SM_Veg_canopy_impostor_block_V00_LOD1.fbx",
-     "tris": 52,
+     "tris": 248,
      "dims_m": [
-      24.0,
-      16.0,
-      12.663
+      29.09,
+      21.806,
+      11.574
      ],
      "bbox_min_m": [
-      -12.0,
-      -8.0,
+      -14.752,
+      -11.042,
       0.0
      ],
      "bbox_max_m": [
-      12.0,
-      8.0,
-      12.663
+      14.338,
+      10.763,
+      11.574
      ]
     }
    ],
    "dims_m": [
-    24.0,
-    16.0,
-    13.008
+    29.39,
+    21.956,
+    12.967
    ],
    "material_slots": [
     "veg_canopy_far"
@@ -3702,48 +5640,48 @@
     {
      "lod": 0,
      "file": "SM_Veg_canopy_impostor_block_V01_LOD0.fbx",
-     "tris": 244,
+     "tris": 1464,
      "dims_m": [
-      20.0,
-      18.0,
-      14.613
+      25.778,
+      24.078,
+      16.247
      ],
      "bbox_min_m": [
-      -10.0,
-      -9.0,
+      -12.791,
+      -12.051,
       0.0
      ],
      "bbox_max_m": [
-      10.0,
-      9.0,
-      14.613
+      12.987,
+      12.027,
+      16.247
      ]
     },
     {
      "lod": 1,
      "file": "SM_Veg_canopy_impostor_block_V01_LOD1.fbx",
-     "tris": 52,
+     "tris": 248,
      "dims_m": [
-      20.0,
-      18.0,
-      14.436
+      24.838,
+      23.956,
+      14.552
      ],
      "bbox_min_m": [
-      -10.0,
-      -9.0,
+      -12.278,
+      -11.928,
       0.0
      ],
      "bbox_max_m": [
-      10.0,
-      9.0,
-      14.436
+      12.56,
+      12.027,
+      14.552
      ]
     }
    ],
    "dims_m": [
-    20.0,
-    18.0,
-    14.613
+    25.778,
+    24.078,
+    16.247
    ],
    "material_slots": [
     "veg_canopy_far"
@@ -3759,1043 +5697,53 @@
     {
      "lod": 0,
      "file": "SM_Veg_canopy_impostor_block_V02_LOD0.fbx",
-     "tris": 244,
+     "tris": 1464,
      "dims_m": [
-      28.0,
-      14.0,
-      14.209
+      33.424,
+      19.8,
+      16.8
      ],
      "bbox_min_m": [
-      -14.0,
-      -7.0,
+      -16.729,
+      -9.967,
       0.0
      ],
      "bbox_max_m": [
-      14.0,
-      7.0,
-      14.209
+      16.695,
+      9.833,
+      16.8
      ]
     },
     {
      "lod": 1,
      "file": "SM_Veg_canopy_impostor_block_V02_LOD1.fbx",
-     "tris": 52,
+     "tris": 248,
      "dims_m": [
-      28.0,
-      14.0,
-      14.184
+      32.878,
+      18.996,
+      15.297
      ],
      "bbox_min_m": [
-      -14.0,
-      -7.0,
+      -16.534,
+      -9.279,
       0.0
      ],
      "bbox_max_m": [
-      14.0,
-      7.0,
-      14.184
+      16.345,
+      9.716,
+      15.297
      ]
     }
    ],
    "dims_m": [
-    28.0,
-    14.0,
-    14.209
+    33.424,
+    19.8,
+    16.8
    ],
    "material_slots": [
     "veg_canopy_far"
    ],
    "notes": "Distant woodland volume; opaque, vertex colour B gives per-face shade variation."
-  },
-  {
-   "type_id": "hedge_trimmed",
-   "variant": "V00",
-   "role": "module",
-   "pivot": "ground contact, centre of footprint",
-   "lods": [
-    {
-     "lod": 0,
-     "file": "SM_Veg_hedge_trimmed_V00_LOD0.fbx",
-     "tris": 2950,
-     "dims_m": [
-      4.329,
-      1.451,
-      1.954
-     ],
-     "bbox_min_m": [
-      -2.165,
-      -0.719,
-      -0.177
-     ],
-     "bbox_max_m": [
-      2.164,
-      0.732,
-      1.776
-     ]
-    },
-    {
-     "lod": 1,
-     "file": "SM_Veg_hedge_trimmed_V00_LOD1.fbx",
-     "tris": 614,
-     "dims_m": [
-      4.489,
-      1.565,
-      2.154
-     ],
-     "bbox_min_m": [
-      -2.234,
-      -0.771,
-      -0.281
-     ],
-     "bbox_max_m": [
-      2.255,
-      0.794,
-      1.873
-     ]
-    },
-    {
-     "lod": 2,
-     "file": "SM_Veg_hedge_trimmed_V00_LOD2.fbx",
-     "tris": 136,
-     "dims_m": [
-      4.956,
-      1.913,
-      2.669
-     ],
-     "bbox_min_m": [
-      -2.565,
-      -0.969,
-      -0.571
-     ],
-     "bbox_max_m": [
-      2.391,
-      0.945,
-      2.098
-     ]
-    }
-   ],
-   "dims_m": [
-    4.329,
-    1.451,
-    1.954
-   ],
-   "material_slots": [
-    "veg_core",
-    "veg_leaf",
-    "veg_canopy_far"
-   ],
-   "notes": "Module length 4 m along +X, pivot at ground centre of the module. Tiles end to end (noise is periodic in X).",
-   "module_length_m": 4.0,
-   "nominal_core_height_m": 1.6,
-   "nominal_width_m": 1.1
-  },
-  {
-   "type_id": "hedge_trimmed",
-   "variant": "V01",
-   "role": "module",
-   "pivot": "ground contact, centre of footprint",
-   "lods": [
-    {
-     "lod": 0,
-     "file": "SM_Veg_hedge_trimmed_V01_LOD0.fbx",
-     "tris": 4048,
-     "dims_m": [
-      4.311,
-      1.834,
-      2.693
-     ],
-     "bbox_min_m": [
-      -2.143,
-      -0.921,
-      -0.176
-     ],
-     "bbox_max_m": [
-      2.168,
-      0.913,
-      2.517
-     ]
-    },
-    {
-     "lod": 1,
-     "file": "SM_Veg_hedge_trimmed_V01_LOD1.fbx",
-     "tris": 802,
-     "dims_m": [
-      4.589,
-      2.024,
-      2.813
-     ],
-     "bbox_min_m": [
-      -2.281,
-      -1.013,
-      -0.289
-     ],
-     "bbox_max_m": [
-      2.308,
-      1.012,
-      2.524
-     ]
-    },
-    {
-     "lod": 2,
-     "file": "SM_Veg_hedge_trimmed_V01_LOD2.fbx",
-     "tris": 164,
-     "dims_m": [
-      4.958,
-      2.35,
-      3.255
-     ],
-     "bbox_min_m": [
-      -2.42,
-      -1.133,
-      -0.512
-     ],
-     "bbox_max_m": [
-      2.538,
-      1.217,
-      2.743
-     ]
-    }
-   ],
-   "dims_m": [
-    4.311,
-    1.834,
-    2.693
-   ],
-   "material_slots": [
-    "veg_core",
-    "veg_leaf",
-    "veg_canopy_far"
-   ],
-   "notes": "Module length 4 m along +X, pivot at ground centre of the module. Tiles end to end (noise is periodic in X).",
-   "module_length_m": 4.0,
-   "nominal_core_height_m": 2.3,
-   "nominal_width_m": 1.5
-  },
-  {
-   "type_id": "hedge_trimmed",
-   "variant": "V02",
-   "role": "module",
-   "pivot": "ground contact, centre of footprint",
-   "lods": [
-    {
-     "lod": 0,
-     "file": "SM_Veg_hedge_trimmed_V02_LOD0.fbx",
-     "tris": 1746,
-     "dims_m": [
-      2.308,
-      1.641,
-      2.243
-     ],
-     "bbox_min_m": [
-      -1.146,
-      -0.813,
-      -0.155
-     ],
-     "bbox_max_m": [
-      1.162,
-      0.829,
-      2.088
-     ]
-    },
-    {
-     "lod": 1,
-     "file": "SM_Veg_hedge_trimmed_V02_LOD1.fbx",
-     "tris": 368,
-     "dims_m": [
-      2.571,
-      1.687,
-      2.359
-     ],
-     "bbox_min_m": [
-      -1.301,
-      -0.866,
-      -0.231
-     ],
-     "bbox_max_m": [
-      1.27,
-      0.822,
-      2.128
-     ]
-    },
-    {
-     "lod": 2,
-     "file": "SM_Veg_hedge_trimmed_V02_LOD2.fbx",
-     "tris": 80,
-     "dims_m": [
-      3.161,
-      2.048,
-      2.602
-     ],
-     "bbox_min_m": [
-      -1.616,
-      -0.968,
-      -0.364
-     ],
-     "bbox_max_m": [
-      1.545,
-      1.081,
-      2.238
-     ]
-    }
-   ],
-   "dims_m": [
-    2.308,
-    1.641,
-    2.243
-   ],
-   "material_slots": [
-    "veg_core",
-    "veg_leaf",
-    "veg_canopy_far"
-   ],
-   "notes": "Module length 2 m along +X, pivot at ground centre of the module. Tiles end to end (noise is periodic in X).",
-   "module_length_m": 2.0,
-   "nominal_core_height_m": 1.9,
-   "nominal_width_m": 1.3
-  },
-  {
-   "type_id": "hedge_trimmed",
-   "variant": "V03",
-   "role": "module",
-   "pivot": "ground contact, centre of footprint",
-   "lods": [
-    {
-     "lod": 0,
-     "file": "SM_Veg_hedge_trimmed_V03_LOD0.fbx",
-     "tris": 5136,
-     "dims_m": [
-      4.33,
-      2.254,
-      3.409
-     ],
-     "bbox_min_m": [
-      -2.168,
-      -1.13,
-      -0.16
-     ],
-     "bbox_max_m": [
-      2.162,
-      1.125,
-      3.249
-     ]
-    },
-    {
-     "lod": 1,
-     "file": "SM_Veg_hedge_trimmed_V03_LOD1.fbx",
-     "tris": 992,
-     "dims_m": [
-      4.521,
-      2.391,
-      3.529
-     ],
-     "bbox_min_m": [
-      -2.242,
-      -1.188,
-      -0.25
-     ],
-     "bbox_max_m": [
-      2.279,
-      1.203,
-      3.279
-     ]
-    },
-    {
-     "lod": 2,
-     "file": "SM_Veg_hedge_trimmed_V03_LOD2.fbx",
-     "tris": 196,
-     "dims_m": [
-      5.062,
-      2.971,
-      4.148
-     ],
-     "bbox_min_m": [
-      -2.581,
-      -1.563,
-      -0.492
-     ],
-     "bbox_max_m": [
-      2.481,
-      1.408,
-      3.656
-     ]
-    }
-   ],
-   "dims_m": [
-    4.33,
-    2.254,
-    3.409
-   ],
-   "material_slots": [
-    "veg_core",
-    "veg_leaf",
-    "veg_canopy_far"
-   ],
-   "notes": "Module length 4 m along +X, pivot at ground centre of the module. Tiles end to end (noise is periodic in X).",
-   "module_length_m": 4.0,
-   "nominal_core_height_m": 3.0,
-   "nominal_width_m": 1.9
-  },
-  {
-   "type_id": "hedge_trimmed",
-   "variant": "E00",
-   "role": "end_taper",
-   "pivot": "ground contact, centre of footprint",
-   "lods": [
-    {
-     "lod": 0,
-     "file": "SM_Veg_hedge_trimmed_E00_LOD0.fbx",
-     "tris": 1806,
-     "dims_m": [
-      2.285,
-      1.605,
-      2.263
-     ],
-     "bbox_min_m": [
-      -1.173,
-      -0.799,
-      -0.173
-     ],
-     "bbox_max_m": [
-      1.112,
-      0.806,
-      2.09
-     ]
-    },
-    {
-     "lod": 1,
-     "file": "SM_Veg_hedge_trimmed_E00_LOD1.fbx",
-     "tris": 372,
-     "dims_m": [
-      2.427,
-      1.773,
-      2.401
-     ],
-     "bbox_min_m": [
-      -1.3,
-      -0.888,
-      -0.246
-     ],
-     "bbox_max_m": [
-      1.127,
-      0.884,
-      2.155
-     ]
-    },
-    {
-     "lod": 2,
-     "file": "SM_Veg_hedge_trimmed_E00_LOD2.fbx",
-     "tris": 74,
-     "dims_m": [
-      2.739,
-      2.209,
-      2.809
-     ],
-     "bbox_min_m": [
-      -1.52,
-      -1.075,
-      -0.67
-     ],
-     "bbox_max_m": [
-      1.219,
-      1.134,
-      2.139
-     ]
-    }
-   ],
-   "dims_m": [
-    2.285,
-    1.605,
-    2.263
-   ],
-   "material_slots": [
-    "veg_core",
-    "veg_leaf",
-    "veg_canopy_far"
-   ],
-   "notes": "Module length 2 m along +X, pivot at ground centre of the module. Closed end at +X (mirror for the other end).",
-   "module_length_m": 2.0,
-   "nominal_core_height_m": 1.9,
-   "nominal_width_m": 1.3
-  },
-  {
-   "type_id": "hedge_trimmed",
-   "variant": "E01",
-   "role": "end_cut",
-   "pivot": "ground contact, centre of footprint",
-   "lods": [
-    {
-     "lod": 0,
-     "file": "SM_Veg_hedge_trimmed_E01_LOD0.fbx",
-     "tris": 1970,
-     "dims_m": [
-      2.34,
-      1.641,
-      2.22
-     ],
-     "bbox_min_m": [
-      -1.165,
-      -0.817,
-      -0.153
-     ],
-     "bbox_max_m": [
-      1.174,
-      0.824,
-      2.066
-     ]
-    },
-    {
-     "lod": 1,
-     "file": "SM_Veg_hedge_trimmed_E01_LOD1.fbx",
-     "tris": 410,
-     "dims_m": [
-      2.509,
-      1.75,
-      2.458
-     ],
-     "bbox_min_m": [
-      -1.252,
-      -0.861,
-      -0.285
-     ],
-     "bbox_max_m": [
-      1.258,
-      0.889,
-      2.173
-     ]
-    },
-    {
-     "lod": 2,
-     "file": "SM_Veg_hedge_trimmed_E01_LOD2.fbx",
-     "tris": 86,
-     "dims_m": [
-      2.981,
-      2.077,
-      3.041
-     ],
-     "bbox_min_m": [
-      -1.524,
-      -1.019,
-      -0.513
-     ],
-     "bbox_max_m": [
-      1.456,
-      1.058,
-      2.529
-     ]
-    }
-   ],
-   "dims_m": [
-    2.34,
-    1.641,
-    2.22
-   ],
-   "material_slots": [
-    "veg_core",
-    "veg_leaf",
-    "veg_canopy_far"
-   ],
-   "notes": "Module length 2 m along +X, pivot at ground centre of the module. Closed end at +X (mirror for the other end).",
-   "module_length_m": 2.0,
-   "nominal_core_height_m": 1.9,
-   "nominal_width_m": 1.3
-  },
-  {
-   "type_id": "hedge_overgrown",
-   "variant": "V00",
-   "role": "module",
-   "pivot": "ground contact, centre of footprint",
-   "lods": [
-    {
-     "lod": 0,
-     "file": "SM_Veg_hedge_overgrown_V00_LOD0.fbx",
-     "tris": 4346,
-     "dims_m": [
-      4.451,
-      2.551,
-      3.009
-     ],
-     "bbox_min_m": [
-      -2.183,
-      -1.273,
-      -0.18
-     ],
-     "bbox_max_m": [
-      2.267,
-      1.278,
-      2.829
-     ]
-    },
-    {
-     "lod": 1,
-     "file": "SM_Veg_hedge_overgrown_V00_LOD1.fbx",
-     "tris": 840,
-     "dims_m": [
-      4.704,
-      2.931,
-      3.327
-     ],
-     "bbox_min_m": [
-      -2.311,
-      -1.45,
-      -0.346
-     ],
-     "bbox_max_m": [
-      2.393,
-      1.481,
-      2.98
-     ]
-    },
-    {
-     "lod": 2,
-     "file": "SM_Veg_hedge_overgrown_V00_LOD2.fbx",
-     "tris": 152,
-     "dims_m": [
-      4.964,
-      3.182,
-      3.602
-     ],
-     "bbox_min_m": [
-      -2.57,
-      -1.513,
-      -0.738
-     ],
-     "bbox_max_m": [
-      2.394,
-      1.67,
-      2.864
-     ]
-    }
-   ],
-   "dims_m": [
-    4.451,
-    2.551,
-    3.009
-   ],
-   "material_slots": [
-    "veg_core",
-    "veg_leaf",
-    "veg_bark",
-    "veg_canopy_far"
-   ],
-   "notes": "Module length 4 m along +X, pivot at ground centre of the module. Tiles end to end (noise is periodic in X).",
-   "module_length_m": 4.0,
-   "nominal_core_height_m": 2.2,
-   "nominal_width_m": 1.8
-  },
-  {
-   "type_id": "hedge_overgrown",
-   "variant": "V01",
-   "role": "module",
-   "pivot": "ground contact, centre of footprint",
-   "lods": [
-    {
-     "lod": 0,
-     "file": "SM_Veg_hedge_overgrown_V01_LOD0.fbx",
-     "tris": 6164,
-     "dims_m": [
-      4.414,
-      3.363,
-      4.325
-     ],
-     "bbox_min_m": [
-      -2.181,
-      -1.682,
-      -0.177
-     ],
-     "bbox_max_m": [
-      2.234,
-      1.68,
-      4.149
-     ]
-    },
-    {
-     "lod": 1,
-     "file": "SM_Veg_hedge_overgrown_V01_LOD1.fbx",
-     "tris": 1056,
-     "dims_m": [
-      4.751,
-      3.54,
-      4.16
-     ],
-     "bbox_min_m": [
-      -2.337,
-      -1.758,
-      -0.329
-     ],
-     "bbox_max_m": [
-      2.414,
-      1.782,
-      3.831
-     ]
-    },
-    {
-     "lod": 2,
-     "file": "SM_Veg_hedge_overgrown_V01_LOD2.fbx",
-     "tris": 194,
-     "dims_m": [
-      5.403,
-      3.962,
-      5.186
-     ],
-     "bbox_min_m": [
-      -2.674,
-      -1.85,
-      -0.629
-     ],
-     "bbox_max_m": [
-      2.729,
-      2.113,
-      4.558
-     ]
-    }
-   ],
-   "dims_m": [
-    4.414,
-    3.363,
-    4.325
-   ],
-   "material_slots": [
-    "veg_core",
-    "veg_leaf",
-    "veg_bark",
-    "veg_canopy_far"
-   ],
-   "notes": "Module length 4 m along +X, pivot at ground centre of the module. Tiles end to end (noise is periodic in X).",
-   "module_length_m": 4.0,
-   "nominal_core_height_m": 3.0,
-   "nominal_width_m": 2.4
-  },
-  {
-   "type_id": "hedge_overgrown",
-   "variant": "V02",
-   "role": "module",
-   "pivot": "ground contact, centre of footprint",
-   "lods": [
-    {
-     "lod": 0,
-     "file": "SM_Veg_hedge_overgrown_V02_LOD0.fbx",
-     "tris": 6994,
-     "dims_m": [
-      4.503,
-      3.724,
-      4.534
-     ],
-     "bbox_min_m": [
-      -2.255,
-      -1.861,
-      -0.2
-     ],
-     "bbox_max_m": [
-      2.249,
-      1.864,
-      4.334
-     ]
-    },
-    {
-     "lod": 1,
-     "file": "SM_Veg_hedge_overgrown_V02_LOD1.fbx",
-     "tris": 1166,
-     "dims_m": [
-      4.788,
-      4.144,
-      4.629
-     ],
-     "bbox_min_m": [
-      -2.383,
-      -2.058,
-      -0.364
-     ],
-     "bbox_max_m": [
-      2.404,
-      2.086,
-      4.266
-     ]
-    },
-    {
-     "lod": 2,
-     "file": "SM_Veg_hedge_overgrown_V02_LOD2.fbx",
-     "tris": 206,
-     "dims_m": [
-      5.539,
-      4.311,
-      5.13
-     ],
-     "bbox_min_m": [
-      -2.877,
-      -2.181,
-      -0.736
-     ],
-     "bbox_max_m": [
-      2.663,
-      2.13,
-      4.394
-     ]
-    }
-   ],
-   "dims_m": [
-    4.503,
-    3.724,
-    4.534
-   ],
-   "material_slots": [
-    "veg_core",
-    "veg_leaf",
-    "veg_bark",
-    "veg_canopy_far"
-   ],
-   "notes": "Module length 4 m along +X, pivot at ground centre of the module. Tiles end to end (noise is periodic in X).",
-   "module_length_m": 4.0,
-   "nominal_core_height_m": 3.6,
-   "nominal_width_m": 2.8
-  },
-  {
-   "type_id": "hedge_overgrown",
-   "variant": "V03",
-   "role": "module",
-   "pivot": "ground contact, centre of footprint",
-   "lods": [
-    {
-     "lod": 0,
-     "file": "SM_Veg_hedge_overgrown_V03_LOD0.fbx",
-     "tris": 2118,
-     "dims_m": [
-      2.385,
-      2.591,
-      2.988
-     ],
-     "bbox_min_m": [
-      -1.231,
-      -1.281,
-      -0.187
-     ],
-     "bbox_max_m": [
-      1.154,
-      1.31,
-      2.801
-     ]
-    },
-    {
-     "lod": 1,
-     "file": "SM_Veg_hedge_overgrown_V03_LOD1.fbx",
-     "tris": 388,
-     "dims_m": [
-      2.721,
-      2.721,
-      2.881
-     ],
-     "bbox_min_m": [
-      -1.319,
-      -1.365,
-      -0.344
-     ],
-     "bbox_max_m": [
-      1.401,
-      1.356,
-      2.536
-     ]
-    },
-    {
-     "lod": 2,
-     "file": "SM_Veg_hedge_overgrown_V03_LOD2.fbx",
-     "tris": 80,
-     "dims_m": [
-      3.237,
-      3.101,
-      3.292
-     ],
-     "bbox_min_m": [
-      -1.596,
-      -1.549,
-      -0.544
-     ],
-     "bbox_max_m": [
-      1.641,
-      1.552,
-      2.748
-     ]
-    }
-   ],
-   "dims_m": [
-    2.385,
-    2.591,
-    2.988
-   ],
-   "material_slots": [
-    "veg_core",
-    "veg_leaf",
-    "veg_bark",
-    "veg_canopy_far"
-   ],
-   "notes": "Module length 2 m along +X, pivot at ground centre of the module. Tiles end to end (noise is periodic in X).",
-   "module_length_m": 2.0,
-   "nominal_core_height_m": 2.0,
-   "nominal_width_m": 1.8
-  },
-  {
-   "type_id": "hedge_overgrown",
-   "variant": "E00",
-   "role": "end_taper",
-   "pivot": "ground contact, centre of footprint",
-   "lods": [
-    {
-     "lod": 0,
-     "file": "SM_Veg_hedge_overgrown_E00_LOD0.fbx",
-     "tris": 5332,
-     "dims_m": [
-      4.469,
-      3.054,
-      3.674
-     ],
-     "bbox_min_m": [
-      -2.194,
-      -1.508,
-      -0.193
-     ],
-     "bbox_max_m": [
-      2.276,
-      1.546,
-      3.481
-     ]
-    },
-    {
-     "lod": 1,
-     "file": "SM_Veg_hedge_overgrown_E00_LOD1.fbx",
-     "tris": 980,
-     "dims_m": [
-      4.718,
-      3.224,
-      3.742
-     ],
-     "bbox_min_m": [
-      -2.392,
-      -1.621,
-      -0.343
-     ],
-     "bbox_max_m": [
-      2.326,
-      1.603,
-      3.399
-     ]
-    },
-    {
-     "lod": 2,
-     "file": "SM_Veg_hedge_overgrown_E00_LOD2.fbx",
-     "tris": 178,
-     "dims_m": [
-      5.221,
-      3.977,
-      3.946
-     ],
-     "bbox_min_m": [
-      -2.691,
-      -1.999,
-      -0.294
-     ],
-     "bbox_max_m": [
-      2.53,
-      1.977,
-      3.652
-     ]
-    }
-   ],
-   "dims_m": [
-    4.469,
-    3.054,
-    3.674
-   ],
-   "material_slots": [
-    "veg_core",
-    "veg_leaf",
-    "veg_bark",
-    "veg_canopy_far"
-   ],
-   "notes": "Module length 4 m along +X, pivot at ground centre of the module. Closed end at +X (mirror for the other end).",
-   "module_length_m": 4.0,
-   "nominal_core_height_m": 2.6,
-   "nominal_width_m": 2.2
-  },
-  {
-   "type_id": "hedge_overgrown",
-   "variant": "E01",
-   "role": "end_cut",
-   "pivot": "ground contact, centre of footprint",
-   "lods": [
-    {
-     "lod": 0,
-     "file": "SM_Veg_hedge_overgrown_E01_LOD0.fbx",
-     "tris": 5480,
-     "dims_m": [
-      4.547,
-      3.13,
-      3.523
-     ],
-     "bbox_min_m": [
-      -2.209,
-      -1.594,
-      -0.156
-     ],
-     "bbox_max_m": [
-      2.339,
-      1.536,
-      3.367
-     ]
-    },
-    {
-     "lod": 1,
-     "file": "SM_Veg_hedge_overgrown_E01_LOD1.fbx",
-     "tris": 1000,
-     "dims_m": [
-      4.832,
-      3.42,
-      3.579
-     ],
-     "bbox_min_m": [
-      -2.364,
-      -1.635,
-      -0.316
-     ],
-     "bbox_max_m": [
-      2.468,
-      1.786,
-      3.264
-     ]
-    },
-    {
-     "lod": 2,
-     "file": "SM_Veg_hedge_overgrown_E01_LOD2.fbx",
-     "tris": 182,
-     "dims_m": [
-      5.44,
-      3.922,
-      4.165
-     ],
-     "bbox_min_m": [
-      -2.619,
-      -1.795,
-      -0.776
-     ],
-     "bbox_max_m": [
-      2.821,
-      2.127,
-      3.389
-     ]
-    }
-   ],
-   "dims_m": [
-    4.547,
-    3.13,
-    3.523
-   ],
-   "material_slots": [
-    "veg_core",
-    "veg_leaf",
-    "veg_bark",
-    "veg_canopy_far"
-   ],
-   "notes": "Module length 4 m along +X, pivot at ground centre of the module. Closed end at +X (mirror for the other end).",
-   "module_length_m": 4.0,
-   "nominal_core_height_m": 2.6,
-   "nominal_width_m": 2.2
   }
  ]
 }

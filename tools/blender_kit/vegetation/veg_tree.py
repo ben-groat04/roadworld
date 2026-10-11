@@ -4,20 +4,20 @@ rendering of the same skeleton so silhouettes stay consistent. Also staked sapli
 import math, random
 from mathutils import Vector, Matrix
 from veg_common import *
-from veg_ground import blob, _blob_normals
+from veg_ground import blob, _blob_normals, envelope_blob, make_fbm, _ray_exit
 
 # species parameters. index = branch level (0 trunk). envelope(z_rel) scales child length by height up the tree.
 SPECIES = {
     "round": dict(
-        trunk_frac=0.32, r0f=0.030, taper=0.55, levels=3, segs=[6, 5, 4, 3, 3], sides=[8, 6, 5, 4, 3],
-        nchild=[5, 5, 4, 3], t0=[0.78, 0.30, 0.25, 0.3], angle=[0.95, 0.85, 0.8, 0.8], lenratio=[0.95, 0.62, 0.55, 0.5],
+        trunk_frac=0.24, r0f=0.030, taper=0.55, levels=3, segs=[6, 5, 4, 3, 3], sides=[8, 6, 5, 4, 3], reach0=0.78,
+        nchild=[5, 5, 4, 3], t0=[0.78, 0.30, 0.25, 0.3], angle=[1.05, 0.85, 0.8, 0.8], lenratio=[1.05, 0.62, 0.55, 0.5],
         rratio=[0.62, 0.62, 0.6, 0.6], gnarl=[0.12, 0.28, 0.35, 0.4], tropism=[0.0, 0.5, 0.15, -0.1], upbias=[0.1, 0.25, 0.1, 0.0],
-        clump=0.115, cards=5, leaf_cell=(LEAF_BROAD, LEAF_HEDGE), crown_flat=1.0, keep=1.0),
+        clump=0.115, cards=5, leaf_cell=(LEAF_BROAD, LEAF_HEDGE), crown_flat=1.0, keep=1.0, mid_clumps=0.5),
     "open": dict(
-        trunk_frac=0.52, r0f=0.022, taper=0.4, levels=3, segs=[7, 5, 4, 3, 3], sides=[8, 6, 5, 4, 3],
-        nchild=[8, 4, 3, 2], t0=[0.3, 0.25, 0.25, 0.3], angle=[0.8, 0.75, 0.8, 0.8], lenratio=[0.5, 0.6, 0.55, 0.5],
+        trunk_frac=0.42, r0f=0.024, taper=0.4, levels=3, segs=[7, 5, 4, 3, 3], sides=[8, 6, 5, 4, 3], reach0=0.62,
+        nchild=[9, 4, 3, 2], t0=[0.35, 0.25, 0.25, 0.3], angle=[1.0, 0.8, 0.8, 0.8], lenratio=[0.7, 0.6, 0.55, 0.5],
         rratio=[0.5, 0.55, 0.55, 0.6], gnarl=[0.06, 0.22, 0.3, 0.35], tropism=[0.2, 0.3, 0.1, -0.1], upbias=[0.35, 0.3, 0.15, 0.0],
-        clump=0.08, cards=3, leaf_cell=(LEAF_BROAD,), crown_flat=0.8, keep=0.65),
+        clump=0.10, cards=5, leaf_cell=(LEAF_BROAD,), crown_flat=0.8, keep=1.0, mid_clumps=1.0),
 }
 SIZES = {"S": 5.0, "M": 10.0, "L": 16.0}
 
@@ -41,7 +41,7 @@ def skeleton(species, H, seed):
     def env(z):
         zr = max(0.0, min(1.0, z / H))
         if species == "round":
-            return 0.35 + 0.65 * math.sin(math.pi * min(1.0, (zr - 0.15) / 0.8 + 0.1)) ** 0.7
+            return 0.35 + 0.65 * math.sin(math.pi * min(1.0, max(0.0, (zr - 0.15) / 0.8 + 0.1))) ** 0.7
         return 0.25 + 0.75 * math.sin(math.pi * min(1.0, max(0.0, (zr - 0.2) / 0.85 + 0.05))) ** 0.8
 
     def grow(level, start, d, length, rad0, parent):
@@ -77,7 +77,7 @@ def skeleton(species, H, seed):
                 zr = pts[ip].z
                 ln = length * sp["lenratio"][lc] * rng.uniform(0.75, 1.2)
                 if level == 0:
-                    ln = (H - trunk_len) * 0.5 * rng.uniform(0.85, 1.12) * env(zr) if species == "round" else H * 0.4 * env(zr) * rng.uniform(0.7, 1.1)
+                    ln = (H - trunk_len) * sp["reach0"] * rng.uniform(0.85, 1.12) * env(zr) if species == "round" else H * sp["reach0"] * 0.8 * env(zr) * rng.uniform(0.7, 1.1)
                     ln = max(ln, H * 0.12)
                 else:
                     ln *= env(zr) ** 0.5
@@ -89,6 +89,10 @@ def skeleton(species, H, seed):
             clumps.append((pts[-1].copy(), d.copy(), level))
             if level == maxlev - 1 and len(pts) > 3 and rng.random() < 0.6:
                 clumps.append((pts[len(pts) // 2].copy() + _perp(d, rng.uniform(0, 6.28)) * 0.05 * H, d.copy(), level))
+            if len(pts) > 3 and rng.random() < sp.get("mid_clumps", 0.0):
+                for _m in range(2):
+                    q = pts[rng.randint(1, len(pts) - 2)].copy() + _perp(d, rng.uniform(0, 6.28)) * 0.045 * H
+                    clumps.append((q, d.copy(), level))
         return br
 
     lean = Vector((rng.uniform(-0.05, 0.05), rng.uniform(-0.05, 0.05), 1.0))
@@ -151,16 +155,12 @@ def build_broadleaf(species, size_key, seed_idx, lod, leaf_state="leaf"):
                 vm.card(c, out, Z, s, s, LEAF_CELLS[cell], "veg_leaf", shade, min(1.0, c.z / H), rng.random(), ao,
                         roll=rng.uniform(0, 6.28), flip_u=rng.random() < 0.5)
     elif lod == 2:
-        # far LOD: opaque lumps clustered from the clump positions
-        cell = max(1.2, 0.3 * H)
-        grid = {}
-        for (pos, d, lev) in sk["clumps"]:
-            key = (int(pos.x // cell), int(pos.y // cell), int(pos.z // cell))
-            grid.setdefault(key, []).append(pos)
-        for key, ps in grid.items():
-            c = sum(ps, Vector()) / len(ps)
-            r = cell * 0.62
-            blob(vm, c, Vector((r, r, r * 0.8)), "veg_canopy_far", rng, 0.07, 0, 0.18)
+        # far LOD: one noisy star-shaped envelope fitted to the same foliage lumps as LOD0 (silhouette match), vertex colour mottling
+        lumps = [(pos, 1.05 * sp["clump"] * H) for (pos, d, lev) in sk["clumps"]]
+        cen = sum((p for p, _ in lumps), Vector()) / len(lumps)
+        nu, nv = {"S": (14, 8), "M": (18, 10), "L": (24, 13)}[size_key]
+        fb = make_fbm(rng, 5.0 / H, 3)
+        envelope_blob(vm, cen, lumps, "veg_canopy_far", rng, nu=nu, nv=nv, noise=0.15, min_r=0.12 * H, fbm=fb, shade=0.6, shade_var=0.4, flatten_bottom=0.3)
         _blob_normals(vm)
     return vm
 
@@ -206,68 +206,87 @@ def build_sapling(seed_idx, lod):
             vm.face([v[4], v[5], v[6], v[7]], "veg_timber", [(0, 0), (1, 0), (1, 1), (0, 1)], [None] * 4, [(0, 0, 0.8)] * 4)
         _blob_normals(vm)
     else:
-        blob(vm, Vector((0, 0, H * 0.72)), Vector((0.55, 0.55, 0.9)), "veg_canopy_far", rng, 0.15, 0)
-        vm.tube([Vector((0, 0, 0)), Vector((0, 0, H * 0.4))], [0.02, 0.015], 3, "veg_bark")
+        lumps = [(Vector((rng.uniform(-0.3, 0.3), rng.uniform(-0.3, 0.3), H * rng.uniform(0.55, 0.95))), 0.2) for _ in range(9)]
+        envelope_blob(vm, Vector((0, 0, H * 0.72)), lumps, "veg_canopy_far", rng, nu=8, nv=5, noise=0.1, min_r=0.2, fbm=make_fbm(rng, 1.5, 2), shade=0.62)
+        vm.tube([Vector((0, 0, 0)), Vector((0, 0, H * 0.7))], [0.02, 0.012], 3, "veg_bark")
         _blob_normals(vm)
     return vm
 
 
 # ---- plantation conifer ---------------------------------------------------------------------------------------------
 def build_conifer(seed_idx, lod):
+    """Plantation spruce (photos 81, 82): narrow irregular cone, whorls at jittered heights with 4-8 branches of very uneven
+    length (some broken short), droopy low branches, 3-4 randomly rolled spray cards per branch, bare lower trunk (14/24/32 percent
+    by variant), no top finial. LOD1 uses every other whorl with fatter sprays; LOD2 is a noisy cylinder-envelope over the same
+    branch tips (silhouette match)."""
     rng = random.Random(800 + seed_idx)
     H = (11.0, 14.0, 17.0)[seed_idx]
+    bare = (0.14, 0.24, 0.32)[seed_idx]
     vm = VMesh("conifer")
     Rmax = H * 0.16
-    nwh = {0: 17, 1: 8, 2: 0}[lod]
+    nwh_all = 38
+    br = []  # (whorl, base, dirv, ln, t)
+    for w in range(nwh_all):
+        t = bare + (1 - bare) * (w + rng.uniform(0.0, 1.0)) / nwh_all
+        t = min(t, 0.985)
+        z = t * H
+        tt = (t - bare) / (1 - bare)
+        nb = rng.randint(5, 8)
+        a0 = rng.uniform(0, 6.28)
+        wf = rng.uniform(0.55, 1.3)
+        for b in range(nb):
+            a = a0 + 2 * math.pi * b / nb + rng.uniform(-0.5, 0.5)
+            ln = Rmax * (1 - tt) ** 0.82 * rng.uniform(0.55, 1.28) * wf + 0.25
+            if rng.random() < 0.12:
+                ln *= 0.35
+            pitch = -0.55 + 0.7 * t + rng.uniform(-0.2, 0.15)
+            dirv = norm(Vector((math.cos(a) * math.cos(pitch), math.sin(a) * math.cos(pitch), math.sin(pitch))))
+            br.append((w, Vector((0, 0, z)), dirv, ln, t))
     if lod < 2:
         vm.tube([Vector((0, 0, 0)), Vector((0, 0, H))], [0.016 * H, 0.002 * H], 8 if lod == 0 else 4, "veg_bark",
                 wind_fn=lambda q: (q.z / H) ** 1.5 * 0.4)
-        # dead lower trunk: bare to 12 percent
-        for w in range(nwh):
-            t = 0.14 + 0.86 * (w + 0.5) / nwh
-            z = t * H
-            nb = 7 if lod == 0 else 5
-            a0 = rng.uniform(0, 6.28)
-            for b in range(nb):
-                a = a0 + 2 * math.pi * b / nb + rng.uniform(-0.25, 0.25)
-                ln = Rmax * (1 - t) ** 0.85 * rng.uniform(0.8, 1.15) + 0.3
-                pitch = -0.38 + 0.55 * t + rng.uniform(-0.1, 0.1)
-                dirv = norm(Vector((math.cos(a) * math.cos(pitch), math.sin(a) * math.cos(pitch), math.sin(pitch))))
-                base = Vector((0, 0, z))
-                if lod == 0:
-                    vm.tube([base, base + dirv * ln * 0.5 + Vector((0, 0, 0.0)), base + dirv * ln + Vector((0, 0, -0.1 * ln))], [0.03 * ln * 0.5 + 0.01, 0.012, 0.004], 3,
-                            "veg_bark")
-                hor = norm(dirv.cross(Z)) if abs(dirv.z) < 0.99 else Vector((1, 0, 0))
-                nrolls = (-0.9, 0.0, 0.9) if lod == 0 else (-0.5, 0.5)
-                for roll in nrolls:
-                    vaxis = norm(hor * math.cos(roll) + norm(dirv.cross(hor)) * math.sin(roll))
-                    wlen = ln * 1.05
-                    wid = ln * 0.85
-                    c = base + dirv * (wlen * 0.46) + Vector((0, 0, -0.05 * ln))
-                    nrm = norm(dirv.cross(vaxis))
-                    if nrm.z < 0:
-                        nrm = -nrm
-                    # explicit axes: u along the branch, v across
-                    _card_axes(vm, c, dirv, vaxis, wlen, wid * (1.0 if lod == 0 else 1.5), LEAF_CELLS[LEAF_CONIFER],
-                               norm(Vector((math.cos(a), math.sin(a), 0.5 * (1 - t) + 0.5)) ), t, rng.random(), 0.35 + 0.65 * min(1, 0.4 + (1 - (1 - t)) * 0.6))
-        # leader top
-        for k in range(2):
-            a = k * math.pi / 2
-            ax = Vector((math.cos(a), math.sin(a), 0))
-            _card_axes(vm, Vector((0, 0, H * 0.96)), Z, ax, H * 0.1, H * 0.05, LEAF_CELLS[LEAF_CONIFER], ax, 1.0, rng.random(), 0.9)
+        for (w, base, dirv, ln, t) in br:
+            if lod == 1 and w % 2:
+                continue
+            if lod == 0:
+                vm.tube([base, base + dirv * ln * 0.5, base + dirv * ln + Vector((0, 0, -0.1 * ln))], [0.03 * ln * 0.5 + 0.01, 0.012, 0.004], 3, "veg_bark")
+            hor = norm(dirv.cross(Z)) if abs(dirv.z) < 0.99 else Vector((1, 0, 0))
+            nroll = (4 if (lod == 0 and ln > Rmax * 0.8) else 3) if lod == 0 else 2
+            for k in range(nroll):
+                roll = rng.uniform(-1.3, 1.3) if nroll > 2 else (-0.6 if k == 0 else 0.6)
+                vaxis = norm(hor * math.cos(roll) + norm(dirv.cross(hor)) * math.sin(roll))
+                wlen = ln * rng.uniform(0.95, 1.2)
+                wid = ln * rng.uniform(0.65, 0.95) * (1.0 if lod == 0 else 1.5)
+                c = base + dirv * (wlen * 0.46) + Vector((0, 0, -0.05 * ln))
+                _card_axes(vm, c, dirv, vaxis, wlen, wid, LEAF_CELLS[LEAF_CONIFER],
+                           norm(Vector((dirv.x * 0.45, dirv.y * 0.45, 0.9))), t, rng.random(), 0.55 + 0.45 * min(1, 0.45 + t * 0.5))
         _blob_normals(vm)
     else:
-        # three stacked cones, 8 sides, opaque
-        tiers = [(0.14, 0.55, 1.0), (0.42, 0.8, 0.75), (0.68, 1.0, 0.5)]
-        n = 8
-        for (z0, z1, rf) in tiers:
-            rb = Rmax * rf * (1 + 0.1 * rng.random())
-            ids_b = [vm.vert((rb * math.cos(2 * math.pi * i / n), rb * math.sin(2 * math.pi * i / n), H * z0)) for i in range(n)]
-            apex = vm.vert((0, 0, H * (z1 + 0.18)))
-            for i in range(n):
-                j = (i + 1) % n
-                vm.face([ids_b[i], ids_b[j], apex], "veg_canopy_far", [(0, 0), (1, 0), (0.5, 1)], [None] * 3, [(1, 0, 0.4 + 0.2 * rng.random())] * 3)
-        vm.tube([Vector((0, 0, 0)), Vector((0, 0, H * 0.2))], [0.012 * H, 0.01 * H], 4, "veg_bark")
+        lumps = [(base + dirv * ln * 0.55, max(0.3, ln * 0.5)) for (w, base, dirv, ln, t) in br]
+        fb = make_fbm(rng, 4.5 / H, 3)
+        zs = [H * (bare + (1 - bare) * (j / 15.0) ** 0.9) for j in range(16)]
+        nu = 12
+        rings = []
+        for j, z in enumerate(zs[:-1]):
+            row = []
+            for iu in range(nu):
+                th = 2 * math.pi * iu / nu
+                dd = Vector((math.cos(th), math.sin(th), 0))
+                r = max(_ray_exit(Vector((0, 0, z)), dd, lumps), 0.12 * Rmax)
+                r *= 1 + 0.22 * fb(Vector((math.cos(th) * r, math.sin(th) * r, z)))
+                row.append(vm.vert((dd.x * r, dd.y * r, z)))
+            rings.append(row)
+        apex = vm.vert((0, 0, H))
+        col = lambda k: (1.0, 0.0, max(0.2, min(1.0, 0.45 + 0.3 * (vm.verts[k][2] / H) + 0.2 * fb(Vector(vm.verts[k])))))
+        for j in range(len(rings) - 1):
+            for iu in range(nu):
+                a, b2 = rings[j][iu], rings[j][(iu + 1) % nu]
+                c2, d2 = rings[j + 1][(iu + 1) % nu], rings[j + 1][iu]
+                vm.face([a, b2, c2, d2], "veg_canopy_far", [(0, 0)] * 4, [None] * 4, [col(k) for k in (a, b2, c2, d2)])
+        for iu in range(nu):
+            a, b2 = rings[-1][iu], rings[-1][(iu + 1) % nu]
+            vm.face([a, b2, apex], "veg_canopy_far", [(0, 0)] * 3, [None] * 3, [col(a), col(b2), (1.0, 0.0, 0.8)])
+        vm.tube([Vector((0, 0, 0)), Vector((0, 0, H * (bare + 0.05)))], [0.016 * H, 0.012 * H], 4, "veg_bark")
         _blob_normals(vm)
     return vm
 

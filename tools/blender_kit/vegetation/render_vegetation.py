@@ -16,7 +16,7 @@ def opt(name, default):
     return args[args.index(name) + 1] if name in args else default
 
 
-OUT = os.path.abspath(opt("--out", os.path.join(REPO, "docs", "progress", "2026-10-11-vegetation-kit")))
+OUT = os.path.abspath(opt("--out", os.path.join(REPO, "docs", "progress", "2026-10-11-vegetation-kit-r2")))
 SAMPLES = int(opt("--samples", 24))
 SHEETS = opt("--sheets", "hedges,grass,shrubs,trees,canopy,lods").split(",")
 SCENES = opt("--scenes", "a,b,c").split(",")
@@ -378,7 +378,7 @@ def scene_c(rng):
 
 # ---- main -----------------------------------------------------------------------------------------------------------
 reset_scene()
-CAM = R.setup(400, 400, SAMPLES, sky_strength=0.38, sun_strength=3.6, sun_elev=40, sun_az=35)
+CAM = R.setup(400, 400, SAMPLES, sun_elev=45, sun_az=35)
 GROUND = R.flat_material("tile_ground", (0.05, 0.07, 0.03), 0.95)
 rng = random.Random(5)
 
@@ -387,10 +387,10 @@ if "hedges" in SHEETS:
     make_sheet("sheet_hedges_LOD0", tiles, 4, 450)
     make_sheet("sheet_hedges_LOD1_LOD2", [[v] for v in [("hedge_trimmed", "V01"), ("hedge_overgrown", "V01"), ("hedge_trimmed", "E01"), ("hedge_overgrown", "E00")]], 2, 600, lods=(0, 1, 2))
 if "grass" in SHEETS:
-    tiles = [[v] for t in ("grass_mown_clump", "grass_rough_tuft", "grass_tussock", "weed_creep", "bracken_patch") for v in variants(t)]
+    tiles = [[v] for t in ("grass_mown_clump", "grass_rough_tuft", "grass_tussock", "weed_creep", "bracken_patch", "grass_seedhead_clump", "verge_umbellifer_clump", "verge_nettle_clump") for v in variants(t)]
     tiles += [[v] for v in variants("grass_edge_creep_strip")]
-    make_sheet("sheet_grass_LOD0", tiles, 6, 300)
-    make_sheet("sheet_grass_LODs", [[(t, "V00")] for t in ("grass_mown_clump", "grass_rough_tuft", "grass_tussock", "weed_creep", "bracken_patch")], 3, 500, lods=(0, 1, 2))
+    make_sheet("sheet_grass_LOD0", tiles, 7, 280)
+    make_sheet("sheet_grass_LODs", [[(t, "V00")] for t in ("grass_mown_clump", "grass_rough_tuft", "grass_tussock", "weed_creep", "bracken_patch", "verge_umbellifer_clump")], 3, 500, lods=(0, 1, 2))
 if "shrubs" in SHEETS:
     tiles = [[v] for t in ("shrub_scrub", "shrub_gorse") for v in variants(t)]
     make_sheet("sheet_shrubs_LOD0", tiles, 3, 420)

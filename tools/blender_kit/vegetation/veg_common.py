@@ -23,7 +23,15 @@ Z = Vector((0, 0, 1))
 LEAF_CELLS = {i: (0.5 * (i % 2), 0.5 * (i // 2), 0.5 * (i % 2) + 0.5, 0.5 * (i // 2) + 0.5) for i in range(4)}
 GRASS_CELLS = {i: (0.25 * (i % 4), 0.5 * (i // 4), 0.25 * (i % 4) + 0.25, 0.5 * (i // 4) + 0.5) for i in range(8)}
 LEAF_BROAD, LEAF_HEDGE, LEAF_CONIFER, LEAF_GORSE = 0, 1, 2, 3
-G_MOWN, G_ROUGH, G_TUSSOCK, G_WEED, G_BRACKEN, G_DRY, G_CREEP = 0, 1, 2, 3, 4, 5, 6
+G_MOWN, G_ROUGH, G_TUSSOCK, G_WEED, G_BRACKEN, G_DRY, G_CREEP, G_PLANTS = 0, 1, 2, 3, 4, 5, 6, 7
+# cell 7 holds three narrow plant strips (each 1/3 of the cell width): 0 seed-head grass, 1 umbellifer (cow parsley), 2 nettle
+PLANT_SEED, PLANT_UMBEL, PLANT_NETTLE = 0, 1, 2
+
+
+def plant_rect(i):
+    u0, v0, u1, v1 = GRASS_CELLS[G_PLANTS]
+    du = (u1 - u0) / 3
+    return (u0 + du * i, v0, u0 + du * (i + 1), v1)
 
 
 def crop(rect, fu=1.0, fv=1.0):
@@ -114,8 +122,8 @@ def get_material(slot):
         col = mx2.outputs[2]
         hv = nodes.new("ShaderNodeMix")
         hv.data_type = "RGBA"
-        hv.inputs[6].default_value = (0.80, 0.93, 0.98, 1)
-        hv.inputs[7].default_value = (1.22, 1.14, 0.74, 1)
+        hv.inputs[6].default_value = (0.92, 0.98, 1.0, 1)
+        hv.inputs[7].default_value = (1.12, 1.08, 0.86, 1)
         links.new(sp.outputs[1], hv.inputs[0])
         mx3 = nodes.new("ShaderNodeMix")
         mx3.data_type = "RGBA"
@@ -152,8 +160,9 @@ def get_material(slot):
             pass
         m.use_backface_culling = False
     else:
-        spec = {"veg_bark": ((0.055, 0.04, 0.028), 0.9), "veg_core": ((0.007, 0.012, 0.005), 0.9),
-                "veg_canopy_far": ((0.022, 0.038, 0.012), 0.85), "veg_timber": ((0.20, 0.14, 0.08), 0.8)}[slot]
+        # veg_core: leaf-mean colour (about 45,60,30 sRGB) so the hedge core never reads as a dark slab; veg_canopy_far: far-LOD leaf mass
+        spec = {"veg_bark": ((0.055, 0.04, 0.028), 0.9), "veg_core": ((0.030, 0.050, 0.014), 0.9),
+                "veg_canopy_far": ((0.036, 0.060, 0.016), 0.85), "veg_timber": ((0.20, 0.14, 0.08), 0.8)}[slot]
         at = nodes.new("ShaderNodeAttribute")
         at.attribute_type = 'OBJECT'
         at.attribute_name = '["tint"]'

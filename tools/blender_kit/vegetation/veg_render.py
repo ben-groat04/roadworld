@@ -5,7 +5,7 @@ from mathutils import Vector
 from veg_common import get_material, Z
 
 
-def setup(w=640, h=640, samples=16, sun_elev=38, sun_az=40, sun_strength=3.2, sky_strength=1.0, overcast=False):
+def setup(w=640, h=640, samples=16, sun_elev=38, sun_az=40, sun_strength=1.5, sky_strength=0.12, overcast=False):
     sc = bpy.context.scene
     sc.render.engine = 'CYCLES'
     sc.render.resolution_x, sc.render.resolution_y = w, h
@@ -27,11 +27,13 @@ def setup(w=640, h=640, samples=16, sun_elev=38, sun_az=40, sun_strength=3.2, sk
     except Exception as e:
         print("gpu setup failed", e)
     cy.max_bounces = 4
+    # Neutral daylight preview (round 2): Standard view transform (display-referred, comparable with photos), sky texture
+    # desaturated so shadows are not blue, sun slightly warm (5800 K-ish) so lit and shaded whites average neutral.
+    # Calibrated with calib_light.py: an 18 percent grey horizontal card reads about sRGB 118-125 with R=G=B within 4 percent.
     sc.view_settings.view_transform = 'Standard'
-    try:
-        sc.view_settings.view_transform = 'AgX'
-    except TypeError:
-        pass
+    sc.view_settings.look = 'None'
+    sc.view_settings.exposure = 0.0
+    sc.view_settings.gamma = 1.0
     wd = bpy.data.worlds.new("w")
     sc.world = wd
     wd.use_nodes = True
@@ -48,18 +50,20 @@ def setup(w=640, h=640, samples=16, sun_elev=38, sun_az=40, sun_strength=3.2, sk
         sky.sun_disc = False
     except Exception as e:
         print("sky", e)
-    nt.links.new(sky.outputs[0], bg.inputs[0])
+    hs = nt.nodes.new("ShaderNodeHueSaturation")
+    hs.inputs["Saturation"].default_value = 0.18
+    nt.links.new(sky.outputs[0], hs.inputs["Color"])
+    nt.links.new(hs.outputs[0], bg.inputs[0])
     bg.inputs[1].default_value = sky_strength
     nt.links.new(bg.outputs[0], out.inputs[0])
     sun = bpy.data.lights.new("sun", 'SUN')
     sun.energy = sun_strength if not overcast else 1.0
+    sun.color = (1.0, 0.955, 0.89)
     sun.angle = math.radians(1.5 if not overcast else 12)
     so = bpy.data.objects.new("sun", sun)
     bpy.context.scene.collection.objects.link(so)
-    # sun direction from elevation/azimuth (azimuth measured so that the light comes from -Y,+X side)
     el, az = math.radians(sun_elev), math.radians(sun_az)
     d = Vector((math.cos(el) * math.sin(az), -math.cos(el) * math.cos(az), math.sin(el)))
-    so.rotation_euler = (-d).to_track_quat('-Z', 'Y').to_euler()
     so.rotation_euler = d.to_track_quat('Z', 'Y').to_euler()
     cam = bpy.data.cameras.new("cam")
     co = bpy.data.objects.new("cam", cam)

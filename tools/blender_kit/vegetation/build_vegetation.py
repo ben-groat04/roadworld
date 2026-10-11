@@ -75,6 +75,10 @@ if want("grass"):
         for i in range(veg_ground.GRASS_VARIANTS):
             emit(kind, "V%02d" % i, [lambda lod=lod, kind=kind, i=i: veg_ground.build_grass(kind, i, lod) for lod in range(3)],
                  role="cluster", notes="Crossed/bent cards, blade tips wind weight 1. Fade out by distance (grass only under ~30 m camera height).")
+    for kind in ("grass_seedhead_clump", "verge_umbellifer_clump", "verge_nettle_clump"):
+        for i in range(veg_ground.PLANT_VARIANTS):
+            emit(kind, "V%02d" % i, [lambda lod=lod, kind=kind, i=i: veg_ground.build_grass(kind, i, lod) for lod in range(3)],
+                 role="cluster", notes="Round 2: tall plant strip cards (grass atlas cell 7) for the rough verge; seed heads / cow parsley / nettle.")
     for i in range(veg_ground.STRIP_VARIANTS):
         emit("grass_edge_creep_strip", "V%02d" % i, [lambda lod=lod, i=i: veg_ground.build_edge_strip(i, lod) for lod in range(2)],
              role="strip", notes="1 m long along +X; +Y toward the carriageway: ragged edge over the asphalt, pivot on the edge line.")

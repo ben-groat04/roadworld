@@ -1,61 +1,95 @@
-"""Hedge modules. Design: a lumpy opaque core (periodic noise so modules tile) plus leaf-cluster cards scattered on the
-surface with randomised orientation, plus (overgrown) emergent shoots. Cards on a real mesh surface read better from 5-50 m
-than a displaced shell (no flat plates, silhouette comes from cards poking out) and stay cheap; the core stops light and
-sight-lines leaking through and gives the dark interior seen in the reference photos."""
-import math, random
+"""Hedge modules (round 2). Design: a lumpy opaque core (periodic noise so modules tile; veg_core is tinted to the leaf mean so it
+never reads as a dark slab) plus many small leaf-spray cards (0.15-0.30 m) scattered on the surface with randomised
+orientation, stray shoots above the top line, and (overgrown) emergent shoots. Cross-section follows the photos:
+  A    flailed roadside hedge, near-vertical face, rounded shoulder, top about 60 percent of the base (street 35, 36, 66 right)
+  box  square-shouldered trimmed hedge (street 66 left, 67 left)
+  over overgrown: domed, bulging (street 59, 67 right, 68 left)
+Variants V04 (gappy: no closed core, bare stems, clumps with see-through gaps, street 58, 62, 69) and V05 (thin, 0.6 m) are new.
+LOD1/LOD2 use the same height/width noise and the core is inflated by the mean card poke-out so the silhouettes match LOD0."""
+import math, random, bisect
 from mathutils import Vector
 from veg_common import *
 
-# module specs. kind: trimmed | overgrown. end: None | taper | cut (closed end at +X)
 HEDGES = {
     "hedge_trimmed": {
-        "V00": dict(L=4.0, H=1.6, W=1.1, seed=11, end=None), "V01": dict(L=4.0, H=2.3, W=1.5, seed=12, end=None),
-        "V02": dict(L=2.0, H=1.9, W=1.3, seed=13, end=None), "V03": dict(L=4.0, H=3.0, W=1.9, seed=14, end=None),
-        "E00": dict(L=2.0, H=1.9, W=1.3, seed=15, end="taper"), "E01": dict(L=2.0, H=1.9, W=1.3, seed=16, end="cut"),
+        "V00": dict(L=4.0, H=1.6, W=1.1, seed=11, end=None, shape="A"), "V01": dict(L=4.0, H=2.3, W=1.5, seed=12, end=None, shape="A"),
+        "V02": dict(L=2.0, H=1.9, W=1.3, seed=13, end=None, shape="box"), "V03": dict(L=4.0, H=3.0, W=1.9, seed=14, end=None, shape="A"),
+        "E00": dict(L=2.0, H=1.9, W=1.3, seed=15, end="taper", shape="A"), "E01": dict(L=2.0, H=1.9, W=1.3, seed=16, end="cut", shape="A"),
+        "V04": dict(L=4.0, H=2.1, W=1.2, seed=17, end=None, shape="A", gappy=True),
+        "V05": dict(L=4.0, H=1.7, W=0.6, seed=18, end=None, shape="box"),
     },
     "hedge_overgrown": {
-        "V00": dict(L=4.0, H=2.2, W=1.8, seed=21, end=None), "V01": dict(L=4.0, H=3.0, W=2.4, seed=22, end=None),
-        "V02": dict(L=4.0, H=3.6, W=2.8, seed=23, end=None), "V03": dict(L=2.0, H=2.0, W=1.8, seed=24, end=None),
-        "E00": dict(L=4.0, H=2.6, W=2.2, seed=25, end="taper"), "E01": dict(L=4.0, H=2.6, W=2.2, seed=26, end="cut"),
+        "V00": dict(L=4.0, H=2.2, W=1.8, seed=21, end=None, shape="over"), "V01": dict(L=4.0, H=3.0, W=2.4, seed=22, end=None, shape="over"),
+        "V02": dict(L=4.0, H=3.6, W=2.8, seed=23, end=None, shape="over"), "V03": dict(L=2.0, H=2.0, W=1.8, seed=24, end=None, shape="over"),
+        "E00": dict(L=4.0, H=2.6, W=2.2, seed=25, end="taper", shape="over"), "E01": dict(L=4.0, H=2.6, W=2.2, seed=26, end="cut", shape="over"),
+        "V04": dict(L=4.0, H=2.8, W=1.9, seed=27, end=None, shape="over", gappy=True),
     },
 }
 ROLE = {None: "module", "taper": "end_taper", "cut": "end_cut"}
 
+PROFILES = {
+    "A": [(-1, 0), (-0.97, 0.12), (-0.62, 0.90), (-0.45, 1.0), (0, 1.0), (0.45, 1.0), (0.62, 0.90), (0.97, 0.12), (1, 0)],
+    "box": [(-1, 0), (-1, 0.80), (-0.92, 0.94), (-0.72, 1.0), (0, 1.0), (0.72, 1.0), (0.92, 0.94), (1, 0.80), (1, 0)],
+    "over": [(-1, 0), (-1.0, 0.30), (-0.88, 0.70), (-0.55, 0.97), (-0.15, 1.04), (0.15, 1.04), (0.55, 0.97), (0.88, 0.70), (1, 0.30), (1, 0)],
+}
+_PROF = {}
 
-def _superellipse(theta, n):
-    c, s = math.cos(theta), math.sin(theta)
-    return (math.copysign(abs(c) ** (2 / n), c), abs(s) ** (2 / n))
+
+def _profile(shape, R):
+    key = (shape, R)
+    if key in _PROF:
+        return _PROF[key]
+    pts = list(PROFILES[shape])
+    for _ in range(2):  # Chaikin corner cutting, endpoints kept
+        n = [pts[0]]
+        for a, b in zip(pts[:-1], pts[1:]):
+            n.append((0.75 * a[0] + 0.25 * b[0], 0.75 * a[1] + 0.25 * b[1]))
+            n.append((0.25 * a[0] + 0.75 * b[0], 0.25 * a[1] + 0.75 * b[1]))
+        n.append(pts[-1])
+        pts = n
+    cum = [0.0]
+    for a, b in zip(pts[:-1], pts[1:]):
+        cum.append(cum[-1] + math.hypot(b[0] - a[0], (b[1] - a[1]) * 0.7))
+    out = []
+    for j in range(R):
+        t = cum[-1] * j / (R - 1)
+        k = min(max(bisect.bisect_right(cum, t) - 1, 0), len(pts) - 2)
+        f = (t - cum[k]) / max(1e-9, cum[k + 1] - cum[k])
+        out.append((pts[k][0] + (pts[k + 1][0] - pts[k][0]) * f, pts[k][1] + (pts[k + 1][1] - pts[k][1]) * f))
+    _PROF[key] = out
+    return out
 
 
 def build_hedge(kind, spec, lod):
     rng = random.Random(spec["seed"] * 7 + 1)
     trimmed = kind == "hedge_trimmed"
+    gappy = spec.get("gappy", False)
     L, H, W = spec["L"], spec["H"], spec["W"]
     end = spec["end"]
     vm = VMesh("hedge")
-    # LOD parameters
-    seg_len = (0.3, 0.55, 1.0)[lod]
-    R = ((16 if trimmed else 20), 12, 8)[lod]
+    seg_len = (0.5, 0.8, 1.0)[lod]
+    R = ((12 if trimmed else 14), 9, 7)[lod]
     nseg = max(2, round(L / seg_len))
     core_mat = "veg_core" if lod < 2 else "veg_canopy_far"
-    amp = 0.04 if trimmed else 0.30
-    nexp = 5.0 if trimmed else 2.8
-    fH = periodic_noise(rng, L, 3, 0.03 if trimmed else 0.2)
-    fW = periodic_noise(rng, L, 3, 0.04 if trimmed else 0.2)
-    fa, fb, fc = [periodic_noise(rng, L, 4, 1.0, 7) for _ in range(3)]
+    amp = 0.04 if trimmed else 0.26
+    # top-line wobble 0.1-0.2 m (relative amplitude on H), low frequency so it reads over 3-6 m runs
+    fH = periodic_noise(rng, L, 3, (0.085 if trimmed else 0.16), 3)
+    fW = periodic_noise(rng, L, 3, 0.05 if trimmed else 0.2, 4)
+    fa, fb = [periodic_noise(rng, L, 4, 1.0, 7) for _ in range(2)]
     jit_amp = 0.015 if trimmed else 0.05
     d = min(1.1, L * 0.45)
+    infl = (0.0, 0.07, 0.11)[lod]
+    prof = _profile(spec["shape"], R)
     cols = []
     for i in range(nseg + 1):
         x = -L / 2 + L * i / nseg
-        h = H * (1 + fH(x))
-        w = W * (1 + fW(x)) / 2
+        h = H * (1 + fH(x)) + infl * 0.9
+        w = W * (1 + fW(x)) / 2 + infl
         row = []
         for j in range(R):
-            th = math.pi - math.pi * j / (R - 1)
-            y0, z0 = _superellipse(th, nexp)
+            y0, z0 = prof[j]
             y, z = y0 * w, z0 * h
-            bump = amp * (fa(x + L * 0.5 * th / math.pi) * 0.6 + fb(x * 1.0 + L * 0.31 * th) * 0.4) * (0.2 + z0)
+            bump = amp * (fa(x + L * 0.5 * (y0 + 1) / 2) * 0.6 + fb(x + L * 0.31 * (y0 + 1)) * 0.4) * (0.2 + z0)
             if lod == 0 and 0 < i < nseg:
                 bump += rng.uniform(-jit_amp, jit_amp) * z0
             y *= 1 + bump
@@ -78,46 +112,50 @@ def build_hedge(kind, spec, lod):
             if n.length < 1e-9:
                 continue
             nn = n.normalized()
-            # outward test: normal should point away from the axis (y sign) or up
             cen = (P[0] + P[1] + P[2] + P[3]) / 4
             if nn.dot(Vector((0, cen.y, cen.z - 0.4 * H))) < 0:
                 nn = -nn
                 q = q[::-1]
-            vm.face(q, core_mat, [(vm.verts[k][0], vm.verts[k][2]) for k in q], [None] * 4, [(min(1, vm.verts[k][2] / H), 0, 0.25) for k in q])
+            if not gappy or lod > 0:
+                bshade = 0.35 + 0.35 * min(1.0, cen.z / H) + rng.uniform(-0.05, 0.05)
+                vm.face(q, core_mat, [(vm.verts[k][0], vm.verts[k][2]) for k in q], [None] * 4,
+                        [(min(1, vm.verts[k][2] / H), 0, bshade) for k in q])
             tris.append((P[0], P[1], P[2], nn, (P[1] - P[0]).cross(P[2] - P[0]).length / 2))
             tris.append((P[0], P[2], P[3], nn, (P[2] - P[0]).cross(P[3] - P[0]).length / 2))
+    end_area_boost = 1.0
     if end == "cut":
         ring = ids[nseg]
-        cen = Vector((L / 2, 0, H * 0.45))
         face = ring[::-1]
-        # outward is +X: winding as seen from +X
-        vm.face(face, core_mat, [(vm.verts[k][1], vm.verts[k][2]) for k in face], [None] * len(face), [(0.3, 0, 0.25)] * len(face))
+        if not gappy or lod > 0:
+            vm.face(face, core_mat, [(vm.verts[k][1], vm.verts[k][2]) for k in face], [None] * len(face), [(0.3, 0, 0.55)] * len(face))
         P = [Vector(vm.verts[k]) for k in ring]
-        # fan triangles for card sampling
         c0 = sum(P, Vector()) / len(P)
         for a in range(len(P) - 1):
             area = (P[a] - c0).cross(P[a + 1] - c0).length / 2
-            tris.append((c0, P[a], P[a + 1], Vector((1, 0, 0)), area))
+            tris.append((c0, P[a], P[a + 1], Vector((1, 0, 0)), area * 1.25))  # end faces get 25 percent more cards (no bare core)
     ends = [(ids[0], False)] + ([(ids[nseg], True)] if end != "cut" else [])
     for ring, plus in ends:
+        if gappy and lod == 0:
+            continue
         face = ring[::-1] if plus else list(ring)
-        vm.face(face, core_mat, [(vm.verts[k][1], vm.verts[k][2]) for k in face], [None] * len(face), [(0.3, 0, 0.25)] * len(face))
+        vm.face(face, core_mat, [(vm.verts[k][1], vm.verts[k][2]) for k in face], [None] * len(face), [(0.3, 0, 0.55)] * len(face))
     _fix_core_normals(vm)
 
     # ---- leaf cards ---------------------------------------------------------------------------------------------
     if lod == 0:
-        dens, csz = (80 if trimmed else 68), (0.22 if trimmed else 0.25)
+        dens, csz = (180 if trimmed else 150), (0.2 if trimmed else 0.22)
+        if gappy:
+            dens *= 0.85
     elif lod == 1:
-        dens, csz = (14 if trimmed else 12), (0.4 if trimmed else 0.52)
+        dens, csz = (22 if trimmed else 19), (0.42 if trimmed else 0.5)
     else:
-        dens, csz = (2.2 if trimmed else 2.0), (0.95 if trimmed else 1.1)
+        dens, csz = (1.2 if trimmed else 1.2), 0.75
     cum = []
     tot = 0
     for t in tris:
         tot += t[4]
         cum.append(tot)
     ncards = int(tot * dens)
-    import bisect
     spread = 0.5 if trimmed else 0.95
     for _ in range(ncards):
         r = rng.random() * tot
@@ -127,53 +165,71 @@ def build_hedge(kind, spec, lod):
             a, b = 1 - a, 1 - b
         p = t[0] + (t[1] - t[0]) * a + (t[2] - t[0]) * b
         n = t[3]
-        off = rng.uniform(0.0, 0.05 if trimmed else 0.14)
+        if gappy and lod == 0 and not _keep_gappy(p.x, p.z, H):
+            continue
+        off = rng.uniform(0.0, 0.04 if trimmed else 0.10) if lod == 0 else 0.0
         c = p + n * off
         cn = norm(n + Vector((rng.uniform(-1, 1), rng.uniform(-1, 1), rng.uniform(-1, 1))) * spread)
-        if lod == 0 and rng.random() < 0.22 and not trimmed:
-            rect, sz = LEAF_CELLS[LEAF_BROAD], csz * 1.15
-        else:
-            rect, sz = LEAF_CELLS[LEAF_HEDGE], csz * rng.uniform(0.8, 1.25)
+        rect, sz = LEAF_CELLS[LEAF_HEDGE], csz * rng.uniform(0.75, 1.5)
         shade_n = norm(n * 0.7 + Z * 0.3)
-        vm.card(c, cn, Z, sz, sz, rect, "veg_leaf", shade_n, min(1.0, c.z / H) * 0.6 + 0.0, rng.random(),
+        vm.card(c, cn, Z, sz, sz, rect, "veg_leaf", shade_n, min(1.0, c.z / H) * 0.6, rng.random(),
                 _shade(p, off, rng, trimmed), roll=rng.uniform(0, 6.28), flip_u=rng.random() < 0.5)
-    # ---- emergent shoots -----------------------------------------------------------------------------------------
-    if not trimmed and lod < 2:
-        nshoot = int(L * (2.0 if lod == 0 else 0.8))
+    # ---- stems for the gappy variants -------------------------------------------------------------------------------
+    if gappy and lod < 2:
+        nst = int(L * (9 if lod == 0 else 4))
+        for _ in range(nst):
+            x = rng.uniform(-L / 2 + 0.05, L / 2 - 0.05)
+            y = rng.uniform(-W * 0.3, W * 0.3)
+            top = H * rng.uniform(0.6, 1.0) * (1 + fH(x))
+            pts = [Vector((x + rng.uniform(-0.03, 0.03) * k, y + rng.uniform(-0.03, 0.03) * k, top * k / 4)) for k in range(5)]
+            vm.tube(pts, [0.022 - 0.004 * k for k in range(5)], 4 if lod == 0 else 3, "veg_bark",
+                    wind_fn=lambda q, H=H: min(1.0, max(0.0, q.z / H)) * 0.4)
+            if lod == 0:
+                for k in range(2):
+                    z = top * rng.uniform(0.45, 0.9)
+                    a2 = rng.uniform(0, 6.28)
+                    e = Vector((x + math.cos(a2) * 0.3, y + math.sin(a2) * 0.3, z + rng.uniform(0.1, 0.3)))
+                    vm.tube([Vector((x, y, z)), e], [0.008, 0.003], 3, "veg_bark")
+    # ---- stray / emergent shoots -----------------------------------------------------------------------------------
+    if lod < 2:
+        nshoot = int(L * ((1.8 if trimmed else 2.0) if lod == 0 else 0.8))
         for _ in range(nshoot):
             x = rng.uniform(-L / 2 + 0.2, L / 2 - 0.2)
-            y = rng.uniform(-W * 0.3, W * 0.3)
-            z0 = H * (1 + fH(x)) * 0.92
-            ln = rng.uniform(0.4, 0.95)
-            dirv = norm(Vector((rng.uniform(-0.3, 0.3), rng.uniform(-0.7, 0.7), 1.0)))
+            wy = W * (0.22 if trimmed else 0.3)
+            y = rng.uniform(-wy, wy)
+            z0 = H * (1 + fH(x)) * (0.9 if trimmed else 0.92)
+            ln = rng.uniform(0.3, 0.55) if trimmed else rng.uniform(0.4, 0.95)
+            dirv = norm(Vector((rng.uniform(-0.3, 0.3), rng.uniform(-0.5, 0.5), 1.0)))
             pts, rad = [], []
             p = Vector((x, y, z0 * 0.9))
-            segs = 4
+            segs = 3 if trimmed else 4
             for k in range(segs + 1):
                 pts.append(p.copy())
-                rad.append(0.016 * (1 - k / segs) + 0.004)
+                rad.append((0.009 if trimmed else 0.016) * (1 - k / segs) + 0.003)
                 dirv = norm(dirv + Vector((rng.uniform(-0.2, 0.2), rng.uniform(-0.2, 0.2), -0.05)))
                 p = p + dirv * ln / segs
             vm.tube(pts, rad, 3, "veg_bark", wind_fn=lambda q, H=H: min(1.0, max(0.0, (q.z - H * 0.8) / 1.2)))
-            nl = 7 if lod == 0 else 3
+            nl = (5 if lod == 0 else 2) if trimmed else (7 if lod == 0 else 3)
             for k in range(nl):
                 tt = 0.35 + 0.65 * k / max(1, nl - 1)
                 pi = pts[min(segs, int(tt * segs))]
                 cn = norm(Vector((rng.uniform(-1, 1), rng.uniform(-1, 1), rng.uniform(-0.2, 1))))
-                s = (0.2 if lod == 0 else 0.35) * rng.uniform(0.8, 1.3)
-                vm.card(pi + cn * 0.04, cn, Z, s, s, LEAF_CELLS[LEAF_BROAD if rng.random() < 0.5 else LEAF_HEDGE], "veg_leaf",
-                        norm(cn * 0.5 + Z * 0.5), min(1.0, 0.5 + tt * 0.5), rng.random(), 0.9, roll=rng.uniform(0, 6.28))
+                s = (0.17 if lod == 0 else 0.3) * rng.uniform(0.8, 1.3)
+                vm.card(pi + cn * 0.03, cn, Z, s, s, LEAF_CELLS[LEAF_HEDGE], "veg_leaf", norm(cn * 0.5 + Z * 0.5),
+                        min(1.0, 0.5 + tt * 0.5), rng.random(), 0.9, roll=rng.uniform(0, 6.28))
     return vm
+
+
+def _keep_gappy(x, z, H):
+    v = 0.5 + 0.5 * (0.5 * math.sin(2.9 * x + 1.1) * math.sin(3.7 * z + 0.4) + 0.3 * math.sin(7.3 * x + 2 * z) + 0.2 * math.sin(11 * x - 5 * z))
+    return v > 0.40 + 0.15 * max(0.0, 1.0 - z / H)
 
 
 def _fix_core_normals(vm):
     """Per-loop normals for the core: smooth by averaging adjacent face normals via shared verts."""
     acc = {}
-    off = 0
     fn = []
     for f in vm.faces:
-        if vm.fmat[len(fn)] is not None:
-            pass
         P = [Vector(vm.verts[k]) for k in f]
         n = Vector()
         for a in range(1, len(P) - 1):
@@ -197,5 +253,5 @@ def _fix_core_normals(vm):
 def _shade(p, off, rng, trimmed):
     """Per-card shade hint (vertex colour B): deeper cards darker, low-frequency patches, random per card."""
     patch = 0.5 + 0.5 * math.sin(1.9 * p.x + 0.7) * math.sin(2.6 * p.z + 1.3) + 0.25 * math.sin(5.1 * p.x + 3.1 * p.y)
-    depth = min(1.0, off / (0.05 if trimmed else 0.14))
-    return max(0.15, min(1.0, (0.35 + 0.35 * depth) * (0.55 + 0.6 * patch) + rng.uniform(-0.12, 0.2)))
+    depth = min(1.0, off / (0.04 if trimmed else 0.10))
+    return max(0.2, min(1.0, (0.45 + 0.3 * depth) * (0.6 + 0.55 * patch) + rng.uniform(-0.12, 0.2)))
