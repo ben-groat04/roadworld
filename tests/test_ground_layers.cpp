@@ -33,12 +33,12 @@ double now_ms() {
 }
 
 // Rolling hill with a cross slope (side-hill cuttings and walls) and a gully (bridge). Deterministic.
-std::shared_ptr<const Heightfield> make_hill(double size = 900, double cell = 3, double cross = 0.30) {
+std::shared_ptr<const Heightfield> make_hill(double size = 900, double cell = 3, double cross = 0.30, double ox = 0, double oy = 0) {
     const int n = static_cast<int>(size / cell) + 1;
-    auto hf = std::make_shared<Heightfield>(Vec2{-size / 2, -size / 2}, cell, n, n);
+    auto hf = std::make_shared<Heightfield>(Vec2{ox - size / 2, oy - size / 2}, cell, n, n);
     for (int j = 0; j < n; ++j)
         for (int i = 0; i < n; ++i) {
-            const double x = -size / 2 + i * cell, y = -size / 2 + j * cell;
+            const double x = -size / 2 + i * cell, y = -size / 2 + j * cell;  // the hill is the same wherever the world is placed
             const double gx = (x - 60) / 16.0;
             const double h = cross * y + 4.0 * std::sin(x / 38.0) + 3.0 * std::cos(x / 70.0 + y / 55.0) - 9.0 * std::exp(-gx * gx);
             hf->set(i, j, static_cast<float>(h));
@@ -226,6 +226,16 @@ TEST_CASE("ground layers: scripted edits on hilly ground equal a rebuild (draw, 
     const EdgeId c = n.road(n.on_ground(-100, -150), n.on_ground(100, -125), "residential");
     REQUIRE(c.valid());
     step("draw C (separate)");
+    {   // a full rebuild of an up-to-date cache changes no tile and bumps no version
+        std::map<TileKey, std::uint64_t> ver;
+        for (const TileKey& t : n.cache->tiles(kLayerGradedGround)) ver[t] = n.cache->tile_version(kLayerGradedGround, t);
+        const ChangeList rb = n.cache->rebuild_all();
+        for (const auto layer : {kLayerGradedGround, kLayerStructures}) {
+            const LayerChanges* lc = rb.find(layer);
+            CHECK((!lc || lc->tiles_empty()));
+        }
+        for (const auto& [t, v] : ver) CHECK(n.cache->tile_version(kLayerGradedGround, t) == v);
+    }
     REQUIRE(n.st.execute(make_move_node(n.g.edge(a)->a, n.on_ground(-120, 25))));
     step("move A's start");
     REQUIRE(n.st.undo());
@@ -479,7 +489,7 @@ TEST_CASE("ground layers: a street grid is one cluster, an edit re-prepares it, 
 }
 
 TEST_CASE("ground layers: fuzz, random draws, deletes, moves, bridges, undo and redo equal a rebuild at every step") {
-    for (const std::uint64_t seed : {7ull, 21ull}) {
+    for (const std::uint64_t seed : {7ull, 21ull, 99ull}) {
         GNet n(make_hill(900, 3, 0.20));
         PortableRng rng{seed};
         const auto rp = [&](double lo, double hi) { return rng.uniform(lo, hi); };
@@ -532,6 +542,70 @@ TEST_CASE("ground layers: fuzz, random draws, deletes, moves, bridges, undo and 
             if (!ok) break;
         }
     }
+}
+
+TEST_CASE("ground layers: 20 km from the origin (negative and large tile keys) behaves the same") {
+    GNet n(make_hill(900, 3, 0.30, 21000, -33000));
+    const double X = 21000, Y = -33000;
+    const EdgeId a = n.road(n.on_ground(X - 120, Y), n.on_ground(X + 120, Y), "b_road");
+    REQUIRE(a.valid());
+    const double len = n.g.edge(a)->horizontal.length();
+    REQUIRE(n.st.execute(make_set_structure_span(a, len * 0.62, len * 0.80, StructureKind::Bridge)));
+    n.update();
+    REQUIRE(n.cache->tiles(kLayerGradedGround).size() >= 4);
+    const TileKey t = tile_of({X, Y}, 128);
+    CHECK(t.i > 100);
+    CHECK(t.j < -200);
+    const auto g = n.cache->tile<GradedGround>(kLayerGradedGround, t);
+    REQUIRE(g);
+    const auto* st = n.cache->layer_state<GradingState>(kLayerGradedGround);
+    const int i = static_cast<int>(std::lround((X - g->origin.x) / g->res)), j = static_cast<int>(std::lround((Y - g->origin.y) / g->res));
+    const std::size_t o = static_cast<std::size_t>(j) * static_cast<std::size_t>(g->nx) + static_cast<std::size_t>(i);
+    CHECK(g->footprint[o] == 1);
+    const Vec3 mid = edge_point(*n.g.edge(a), len / 2);  // the road surface at the centre of the drawn road
+    CHECK(std::abs(mid.x - X) < 0.5);
+    CHECK(g->height[o] == doctest::Approx(mid.z - st->params->formation_drop).epsilon(1e-4));
+    CHECK(matches_fresh(n));
+    REQUIRE(n.st.undo());
+    n.update();
+    REQUIRE(n.st.undo());
+    n.update();
+    CHECK(n.cache->tiles(kLayerGradedGround).empty());
+}
+
+TEST_CASE("ground layers: a dual carriageway pair (medians), edits equal a rebuild") {
+    GNet n(make_hill(900, 3, 0.18));
+    DrawRoadSpec east, west;
+    east.road_type = west.road_type = "a_road_dual";
+    east.one_way = west.one_way = true;
+    east.start.pos = n.on_ground(-130, 0);
+    east.end.pos = n.on_ground(130, 0);
+    west.start.pos = n.on_ground(130, 13);
+    west.end.pos = n.on_ground(-130, 13);
+    REQUIRE(n.st.execute(make_draw_road(east)));
+    n.update();
+    CHECK(matches_fresh(n));
+    REQUIRE(n.st.execute(make_draw_road(west)));
+    n.update();
+    CHECK(matches_fresh(n));
+    {   // the pair really is a dual carriageway to the grading: some station faces its partner
+        const auto* st = n.cache->layer_state<GradingState>(kLayerGradedGround);
+        std::size_t faces = 0;
+        for (const auto& [id, r] : st->roads)
+            for (const RoadSample& q : r.samples) faces += (q.mL || q.mR) ? 1 : 0;
+        CHECK(faces > 20);
+        CHECK(st->cluster.size() == 2);
+    }
+    const EdgeId first = n.g.edges().begin()->first;
+    REQUIRE(n.st.execute(make_move_node(n.g.edge(first)->b, n.on_ground(130, -6))));
+    n.update();
+    CHECK(matches_fresh(n));
+    REQUIRE(n.st.undo());
+    n.update();
+    CHECK(matches_fresh(n));
+    REQUIRE(n.st.undo());
+    n.update();
+    CHECK(matches_fresh(n));
 }
 
 TEST_CASE("ground layers: update budget, a 300 m road on flat and on hilly ground") {
