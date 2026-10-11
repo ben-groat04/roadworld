@@ -1,0 +1,24 @@
+{
+  "format": "cp-test-layout",
+  "version": 1,
+  "name": "uk_priority_tjunction_lane",
+  "region": "uk",
+  "driving_side": "left",
+  "_comment": "Variant of uk_priority_tjunction: a single-track country lane (no centre line) as the minor road, like street/26 and aerial/77. Plain UK priority T-junction (case B): a rural single carriageway (a_road_rural, the major road, along x) and a 2-lane minor road (b_road_rural) joining from the south at 90 degrees, no island. Flat, z = 0. Cameras are framed like street/26, gsv 180653 and aerial/15 (the matched views).",
+  "roads": [
+    { "type": "a_road_rural", "points": [[-250, 0, 0], [0, 0, 0], [250, 0, 0]], "notes": "major road" },
+    { "type": "country_lane", "points": [[0, -250, 0], [0, -1, 0], [0, 0, 0]], "notes": "minor road from the south" }
+  ],
+  "junctions": {
+    "corner_radii": [
+      { "node": [0, 0], "arm_a": [0, -30], "arm_b": [40, 0], "radius": 12 },
+      { "node": [0, 0], "arm_a": [0, -30], "arm_b": [-40, 0], "radius": 12 }
+    ]
+  },
+  "cameras": [
+    { "name": "B1_top_down", "pos": [0, -8, 70], "target": [0, 0, 0], "fov_deg": 50, "aspect": 1.5, "photo": "", "notes": "top-down of the mouth, about 50 m across" },
+    { "name": "B2_driver_minor", "pos": [-1.7, -14, 1.5], "target": [4, 8, 0.4], "fov_deg": 60, "aspect": 1.5, "photo": "street/26_junction-t-minor-double-dash-give-way.jpg", "notes": "driver's-eye from the minor road, left lane, 14 m back" },
+    { "name": "B2b_driver_minor_close", "pos": [-3.2, -4.5, 1.5], "target": [2, 12, 0.3], "fov_deg": 65, "aspect": 1.5, "photo": "street/26_junction-t-minor-double-dash-give-way.jpg", "notes": "close, at the line like street/26" },
+    { "name": "B2c_driver_minor_gsv", "pos": [-1.7, -28, 2.5], "target": [0, 6, 0.8], "fov_deg": 90, "aspect": 2.3, "photo": "", "notes": "like gsv 180653 / 180248: 2.5 m high, about 25 m back" }
+  ]
+}
