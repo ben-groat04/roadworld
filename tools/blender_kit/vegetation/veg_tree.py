@@ -12,7 +12,7 @@ SPECIES = {
         trunk_frac=0.24, r0f=0.030, taper=0.55, levels=3, segs=[6, 5, 4, 3, 3], sides=[8, 6, 5, 4, 3], reach0=0.78,
         nchild=[5, 5, 4, 3], t0=[0.78, 0.30, 0.25, 0.3], angle=[1.05, 0.85, 0.8, 0.8], lenratio=[1.05, 0.62, 0.55, 0.5],
         rratio=[0.62, 0.62, 0.6, 0.6], gnarl=[0.12, 0.28, 0.35, 0.4], tropism=[0.0, 0.5, 0.15, -0.1], upbias=[0.1, 0.25, 0.1, 0.0],
-        clump=0.115, cards=5, leaf_cell=(LEAF_BROAD, LEAF_HEDGE), crown_flat=1.0, keep=1.0, mid_clumps=0.5),
+        clump=0.115, cards=5, leaf_cell=(LEAF_BROAD,), crown_flat=1.0, keep=1.0, mid_clumps=0.5),
     "open": dict(
         trunk_frac=0.42, r0f=0.024, taper=0.4, levels=3, segs=[7, 5, 4, 3, 3], sides=[8, 6, 5, 4, 3], reach0=0.62,
         nchild=[9, 4, 3, 2], t0=[0.35, 0.25, 0.25, 0.3], angle=[1.0, 0.8, 0.8, 0.8], lenratio=[0.7, 0.6, 0.55, 0.5],
@@ -158,9 +158,9 @@ def build_broadleaf(species, size_key, seed_idx, lod, leaf_state="leaf"):
         # far LOD: one noisy star-shaped envelope fitted to the same foliage lumps as LOD0 (silhouette match), vertex colour mottling
         lumps = [(pos, 1.05 * sp["clump"] * H) for (pos, d, lev) in sk["clumps"]]
         cen = sum((p for p, _ in lumps), Vector()) / len(lumps)
-        nu, nv = {"S": (14, 8), "M": (18, 10), "L": (24, 13)}[size_key]
-        fb = make_fbm(rng, 5.0 / H, 3)
-        envelope_blob(vm, cen, lumps, "veg_canopy_far", rng, nu=nu, nv=nv, noise=0.15, min_r=0.12 * H, fbm=fb, shade=0.6, shade_var=0.4, flatten_bottom=0.3)
+        nu, nv = {"S": (16, 10), "M": (22, 12), "L": (30, 17)}[size_key]
+        fb = make_fbm(rng, 7.0 / H, 3)
+        envelope_blob(vm, cen, lumps, "veg_canopy_far", rng, nu=nu, nv=nv, noise=0.12, min_r=0.12 * H, fbm=fb, shade=0.5, shade_var=0.45, flatten_bottom=0.3)
         _blob_normals(vm)
     return vm
 
@@ -264,8 +264,8 @@ def build_conifer(seed_idx, lod):
     else:
         lumps = [(base + dirv * ln * 0.55, max(0.3, ln * 0.5)) for (w, base, dirv, ln, t) in br]
         fb = make_fbm(rng, 4.5 / H, 3)
-        zs = [H * (bare + (1 - bare) * (j / 15.0) ** 0.9) for j in range(16)]
-        nu = 12
+        zs = [H * (bare - 0.035 + (1 - bare + 0.035) * (j / 23.0) ** 0.9) for j in range(24)]
+        nu = 14
         rings = []
         for j, z in enumerate(zs[:-1]):
             row = []
@@ -273,11 +273,11 @@ def build_conifer(seed_idx, lod):
                 th = 2 * math.pi * iu / nu
                 dd = Vector((math.cos(th), math.sin(th), 0))
                 r = max(_ray_exit(Vector((0, 0, z)), dd, lumps), 0.12 * Rmax)
-                r *= 1 + 0.22 * fb(Vector((math.cos(th) * r, math.sin(th) * r, z)))
+                r *= (1 + 0.16 * math.sin(j * 2.4 + rng.uniform(0, 0.3))) * (1 + 0.22 * fb(Vector((math.cos(th) * r, math.sin(th) * r, z))))
                 row.append(vm.vert((dd.x * r, dd.y * r, z)))
             rings.append(row)
         apex = vm.vert((0, 0, H))
-        col = lambda k: (1.0, 0.0, max(0.2, min(1.0, 0.45 + 0.3 * (vm.verts[k][2] / H) + 0.2 * fb(Vector(vm.verts[k])))))
+        col = lambda k: (1.0, 0.0, max(0.2, min(1.0, 0.3 + 0.25 * (vm.verts[k][2] / H) + 0.25 * fb(Vector(vm.verts[k])))))
         for j in range(len(rings) - 1):
             for iu in range(nu):
                 a, b2 = rings[j][iu], rings[j][(iu + 1) % nu]

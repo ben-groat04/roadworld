@@ -97,9 +97,10 @@ def build_edge_strip(variant_idx, lod):
                 x, y, z = vm.verts[k]
                 uv.append((u0 + (u1 - u0) * (x + 0.5) * 0.98 + 0.01 * (u1 - u0), v0 + (v1 - v0) * (y - w0) / (w1 - w0)))
             vm.face(f, "veg_grass", uv, [(0, 0, 1)] * 4, [(0.0, 0, 0.8)] * 4)
-    nt_ = 4 if lod == 0 else 2
+    nt_ = rng.choice([0, 1, 2, 2, 3, 5]) if lod == 0 else rng.choice([0, 1, 2])
+    cx0 = rng.uniform(-0.35, 0.35)
     for i in range(nt_):
-        x = -0.5 + (i + rng.uniform(0.1, 0.9)) / nt_
+        x = max(-0.5, min(0.5, cx0 + rng.uniform(-0.18, 0.18)))
         y = rng.uniform(-0.22, 0.0)
         a = rng.uniform(0, math.pi)
         out = _yaw_dir(a)
@@ -257,7 +258,7 @@ def build_shrub(kind, variant_idx, lod):
             tips.append((bp[-1], bde))
     csz = (0.30 * size ** 0.75) if not gorse else (0.2 * size ** 0.6)
     if lod == 2:
-        lumps = [(tp, csz * 0.95) for (tp, d) in tips] + [(Vector((0, 0, size * 0.25)), size * 0.38 * (1.15 if not gorse else 1.3))]
+        lumps = [(tp, csz * 0.95) for (tp, d) in tips] + [(Vector((0, 0, size * 0.3)), size * 0.24 * (1.1 if not gorse else 1.3))]
         fb = make_fbm(rng, 3.0 / size, 3)
         envelope_blob(vm, centre, lumps, "veg_canopy_far", rng, nu=14, nv=8, noise=0.2, min_r=size * 0.25, fbm=fb, shade=0.62, shade_var=0.4, flatten_bottom=0.0)
         _blob_normals(vm)
@@ -349,10 +350,10 @@ def build_canopy_block(variant_idx, lod):
     nx, ny = (30, 18) if lod == 0 else (10, 6)
     big = make_fbm(rng, 0.06, 2)
     small = make_fbm(rng, 0.14, 2)
-    mott = make_fbm(rng, 0.45, 3)
+    mott = make_fbm(rng, 0.6, 3)
     ids = []
+    pos = {}
     for i in range(nx + 1):
-        row = []
         for j in range(ny + 1):
             u, v = i / nx, j / ny
             x, y = (u - 0.5) * L, (v - 0.5) * Wd
@@ -363,14 +364,20 @@ def build_canopy_block(variant_idx, lod):
                 y += big(p + Vector((0, 0, 9))) * 1.2
             k = min(1.0, max(0.0, edge - 0.02 * (1 + big(p + Vector((0, 0, 17))))) / 0.2)
             z = H0 * (0.3 + 0.7 * math.sqrt(k)) * (1 + 0.2 * big(p) + (0.2 * small(p) if lod == 0 else 0.1 * small(p))) if edge > 0 else 0.0
-            if edge <= 0:
-                z = 0.0
-            row.append(vm.vert((x, y, max(z, 0.4) if edge > 0 else 0.0)))
-        ids.append(row)
+            pos[(i, j)] = [x, y, max(z, 0.4) if edge > 0 else 0.0]
+    for _pass in range(2):  # smooth the heightfield (interior only) so lumps are rounded, not creased
+        nz = {}
+        for i in range(1, nx):
+            for j in range(1, ny):
+                nz[(i, j)] = (pos[(i, j)][2] * 2 + pos[(i - 1, j)][2] + pos[(i + 1, j)][2] + pos[(i, j - 1)][2] + pos[(i, j + 1)][2]) / 6
+        for k2, z2 in nz.items():
+            pos[k2][2] = z2
+    for i in range(nx + 1):
+        ids.append([vm.vert(tuple(pos[(i, j)])) for j in range(ny + 1)])
 
     def vcol(k):
         p = Vector(vm.verts[k])
-        return (1.0, 0.0, max(0.2, min(1.0, 0.6 + 0.4 * mott(p) + 0.25 * (p.z / H0 - 0.5))))
+        return (1.0, 0.0, max(0.15, min(1.0, 0.5 + 0.6 * mott(p) + 0.25 * (p.z / H0 - 0.5))))
     for i in range(nx):
         for j in range(ny):
             q = [ids[i][j], ids[i + 1][j], ids[i + 1][j + 1], ids[i][j + 1]]

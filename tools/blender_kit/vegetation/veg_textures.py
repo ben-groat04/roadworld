@@ -17,12 +17,12 @@ GRASS_ATLAS = (1024, 1024, 4, 2)
 SS = 2  # supersample
 
 PAL = {
-    "leaf_broad": (80, 106, 40), "leaf_hedge": (74, 98, 40), "leaf_hedge_dark": (44, 60, 28), "leaf_hedge_lit": (104, 128, 50),
+    "leaf_broad": (80, 106, 40), "leaf_hedge": (88, 112, 46), "leaf_hedge_dark": (50, 68, 30), "leaf_hedge_lit": (126, 148, 62),
     "twig": (62, 48, 30),
     "conifer": (62, 98, 58), "gorse": (62, 84, 34), "gorse_flower": (222, 190, 36),
-    "grass_mown": (104, 138, 44), "grass_rough": (110, 135, 52), "grass_dry": (150, 128, 74),
+    "grass_mown": (134, 168, 56), "grass_rough": (122, 148, 56), "grass_dry": (166, 150, 92),
     "grass_tussock": (122, 138, 66), "weed": (88, 122, 52), "bracken": (82, 118, 38),
-    "seed_tan": (176, 158, 98), "seed_purple": (120, 92, 84), "umbel": (226, 230, 214), "umbel_stem": (84, 98, 46),
+    "seed_tan": (176, 158, 98), "seed_purple": (120, 92, 84), "umbel": (208, 214, 192), "umbel_stem": (84, 98, 46),
     "nettle": (52, 90, 38), "nettle_dark": (34, 62, 28), "grit": (118, 104, 82), "grit_light": (160, 150, 132), "soil": (86, 72, 52),
 }
 
@@ -130,7 +130,7 @@ def jit(rng, c, amt):
 
 
 # ---- leaf atlas cells ------------------------------------------------------------------------------------------
-def cell_broadleaf(w, h, rng, pal="leaf_broad", n=76, lsize=0.20, spread=1.25):
+def cell_broadleaf(w, h, rng, pal="leaf_broad", n=150, lsize=0.115, spread=1.25):
     c = Cell(w, h)
     cx, cy = 0.5, 0.5
     leaves = []
@@ -176,7 +176,7 @@ def cell_hedge_leaf(w, h, rng):
         r = rng.random()
         pal = "leaf_hedge_dark" if r < 0.3 else ("leaf_hedge_lit" if r > 0.78 else "leaf_hedge")
         col = jit(rng, PAL[pal], 0.16)
-        c.shape((px, py), ang, 0.105 * h * s_, w_leaf(0.42), col, curve=rng.uniform(-0.15, 0.15),
+        c.shape((px, py), ang, 0.13 * h * s_, w_leaf(0.38), col, curve=rng.uniform(-0.15, 0.15),
                 hgt=rng.uniform(0.3, 0.9), tent=0.4, midrib=0.2)
     return c
 
@@ -291,43 +291,44 @@ def cell_creep(w, h, rng):
 
 
 def cell_plants(w, h, rng):
-    """Cell 7 = three narrow plant cards (each 1/3 of the cell width, about 1:6 aspect):
-    A seed-head grass stems (tan/purple heads), B cow-parsley umbellifer (stem, 3 umbels, leaf base), C nettle (leaf pairs)."""
+    """Cell 7 = three narrow plant cards (each 1/3 of the cell width, about 1:6 aspect; the cell itself is 1:2 so everything is
+    kept within +-0.15 of the strip centre in x):
+    A seed-head grass stems (tan/purple panicles), B cow-parsley umbellifer (stem, 3 umbels, leaf base), C nettle (leaf pairs)."""
     c = Cell(w, h)
     for i in range(7):
-        x = (0.5 + rng.uniform(-0.1, 0.1)) / 3
-        ang = math.pi / 2 + rng.uniform(-0.16, 0.16) + (x * 3 - 0.5) * 0.4
+        x = (0.5 + rng.uniform(-0.12, 0.12)) / 3
+        ang = math.pi / 2 + rng.uniform(-0.05, 0.05)
         ln = rng.uniform(0.68, 0.98)
         col = jit(rng, PAL["grass_rough"], 0.15)
-        c.shape((x, 0.01), ang, ln * h, w_const(0.0105), col, curve=rng.uniform(-0.1, 0.1), hgt=0.5, tent=0.2, base_dark=0.4)
+        c.shape((x, 0.01), ang, ln * h, w_const(0.0105), col, curve=rng.uniform(-0.04, 0.04), hgt=0.5, tent=0.2, base_dark=0.4)
         hx = x + math.cos(ang) * ln * h / w
         hy = 0.01 + math.sin(ang) * ln
         head = PAL["seed_purple"] if rng.random() < 0.35 else PAL["seed_tan"]
-        c.shape((hx - math.cos(ang) * 0.13 * h / w, hy - math.sin(ang) * 0.13), ang, 0.13 * h, w_leaf(0.15), jit(rng, head, 0.12), hgt=0.8, tent=0.3, base_dark=0.1)
+        c.shape((hx - math.cos(ang) * 0.16 * h / w, hy - math.sin(ang) * 0.16), ang, 0.17 * h, w_leaf(0.05), jit(rng, head, 0.12), hgt=0.8, tent=0.3, base_dark=0.1)
     for i in range(5):
         x = (0.5 + rng.uniform(-0.12, 0.12)) / 3
-        c.shape((x, 0.0), math.pi / 2 + rng.uniform(-0.5, 0.5), rng.uniform(0.18, 0.3) * h, w_blade(0.05), jit(rng, PAL["grass_rough"], 0.2), curve=rng.uniform(-0.2, 0.2))
+        c.shape((x, 0.0), math.pi / 2 + rng.uniform(-0.35, 0.35), rng.uniform(0.18, 0.3) * h, w_blade(0.05), jit(rng, PAL["grass_rough"], 0.2), curve=rng.uniform(-0.1, 0.1))
     ox = 1.0 / 3
     sx = ox + 0.5 / 3
-    c.shape((sx, 0.01), math.pi / 2, 0.8 * h, w_const(0.012), PAL["umbel_stem"], hgt=0.5, tent=0.1)
-    for (by, ang, ln) in [(0.62, 0.45, 0.17), (0.74, -0.5, 0.15), (0.8, 0.05, 0.12)]:
-        c.shape((sx, by), math.pi / 2 - ang, ln * h, w_const(0.009), PAL["umbel_stem"], hgt=0.5, tent=0.1)
-        ex = sx + math.sin(ang) * ln * h / w
-        ey = by + math.cos(ang) * ln
-        for j in range(26):
+    c.shape((sx, 0.01), math.pi / 2, 0.8 * h, w_const(0.010), PAL["umbel_stem"], hgt=0.5, tent=0.1)
+    for (by, dx, ln) in [(0.64, 0.07, 0.15), (0.72, -0.07, 0.12), (0.80, 0.0, 0.1)]:
+        c.shape((sx, by), math.pi / 2 - dx * 3.0, ln * h, w_const(0.007), PAL["umbel_stem"], hgt=0.5, tent=0.1)
+        ex = sx + dx
+        ey = by + ln * 0.95
+        for j in range(60):
             a2 = rng.uniform(0, 2 * math.pi)
-            rr = math.sqrt(rng.random()) * 0.07 * h / w * 3.2
-            c.dot((ex + rr * math.cos(a2) * 0.9, ey + rr * math.sin(a2) * 0.28), 2.8 + rng.uniform(-0.5, 1.5), jit(rng, PAL["umbel"], 0.05), hgt=0.9)
+            rr = math.sqrt(rng.random())
+            c.dot((ex + 0.075 * rr * math.cos(a2), ey + 0.045 * rr * math.sin(a2)), 3.4 + rng.uniform(-0.8, 1.2), jit(rng, PAL["umbel"], 0.06), hgt=0.9)
     for i in range(6):
-        c.shape((sx, 0.0), math.pi / 2 + rng.uniform(-1.0, 1.0), rng.uniform(0.1, 0.22) * h, w_leaf(0.22), jit(rng, PAL["weed"], 0.2), hgt=0.4, tent=0.3)
+        c.shape((sx, 0.0), math.pi / 2 + rng.uniform(-0.9, 0.9), rng.uniform(0.07, 0.15) * h, w_leaf(0.25), jit(rng, PAL["weed"], 0.2), hgt=0.4, tent=0.3)
     ox = 2.0 / 3
     sx = ox + 0.5 / 3
-    c.shape((sx, 0.01), math.pi / 2, 0.82 * h, w_const(0.012), (60, 80, 40), hgt=0.5, tent=0.1)
+    c.shape((sx, 0.01), math.pi / 2, 0.82 * h, w_const(0.010), (60, 80, 40), hgt=0.5, tent=0.1)
     for k in range(7):
         y = 0.05 + k * 0.1
-        ls = 0.17 - 0.012 * k
+        ls = 0.085 - 0.006 * k
         for side in (-1, 1):
-            c.shape((sx, y), math.pi / 2 + side * (1.0 + rng.uniform(-0.2, 0.2)), ls * h, w_leaf(0.3),
+            c.shape((sx, y), math.pi / 2 + side * (1.0 + rng.uniform(-0.2, 0.2)), ls * h, w_leaf(0.32),
                     jit(rng, PAL["nettle_dark" if rng.random() < 0.3 else "nettle"], 0.15), curve=side * 0.1, hgt=rng.uniform(0.4, 0.9), tent=0.4, midrib=0.25)
     return c
 

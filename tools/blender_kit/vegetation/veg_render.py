@@ -55,7 +55,28 @@ def setup(w=640, h=640, samples=16, sun_elev=38, sun_az=40, sun_strength=1.5, sk
     nt.links.new(sky.outputs[0], hs.inputs["Color"])
     nt.links.new(hs.outputs[0], bg.inputs[0])
     bg.inputs[1].default_value = sky_strength
-    nt.links.new(bg.outputs[0], out.inputs[0])
+    # camera rays see a photo-like pale-blue sky gradient (the physical sky above lights the scene but would burn out to white)
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    sx = nt.nodes.new("ShaderNodeSeparateXYZ")
+    nt.links.new(tc.outputs["Generated"], sx.inputs[0])
+    mr = nt.nodes.new("ShaderNodeMapRange")
+    mr.inputs[1].default_value = 0.0
+    mr.inputs[2].default_value = 0.65
+    nt.links.new(sx.outputs[2], mr.inputs[0])
+    cr = nt.nodes.new("ShaderNodeValToRGB")
+    cr.color_ramp.elements[0].position = 0.0
+    cr.color_ramp.elements[0].color = (0.62, 0.70, 0.80, 1)
+    cr.color_ramp.elements[1].position = 1.0
+    cr.color_ramp.elements[1].color = (0.20, 0.36, 0.70, 1)
+    nt.links.new(mr.outputs[0], cr.inputs[0])
+    bg2 = nt.nodes.new("ShaderNodeBackground")
+    nt.links.new(cr.outputs[0], bg2.inputs[0])
+    lp = nt.nodes.new("ShaderNodeLightPath")
+    mxs = nt.nodes.new("ShaderNodeMixShader")
+    nt.links.new(lp.outputs["Is Camera Ray"], mxs.inputs[0])
+    nt.links.new(bg.outputs[0], mxs.inputs[1])
+    nt.links.new(bg2.outputs[0], mxs.inputs[2])
+    nt.links.new(mxs.outputs[0], out.inputs[0])
     sun = bpy.data.lights.new("sun", 'SUN')
     sun.energy = sun_strength if not overcast else 1.0
     sun.color = (1.0, 0.955, 0.89)

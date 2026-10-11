@@ -1,0 +1,50 @@
+{
+ "hedge_trimmed_V01_front": {
+  "iou_lod1": 0.945,
+  "iou_lod2": 0.901
+ },
+ "hedge_trimmed_V01_end": {
+  "iou_lod1": 0.876,
+  "iou_lod2": 0.84
+ },
+ "hedge_overgrown_V01_front": {
+  "iou_lod1": 0.928,
+  "iou_lod2": 0.911
+ },
+ "hedge_overgrown_V01_end": {
+  "iou_lod1": 0.93,
+  "iou_lod2": 0.906
+ },
+ "tree_broadleaf_round_M0_front": {
+  "iou_lod1": 0.85,
+  "iou_lod2": 0.813
+ },
+ "tree_broadleaf_round_L0_front": {
+  "iou_lod1": 0.916,
+  "iou_lod2": 0.837
+ },
+ "tree_broadleaf_open_L0_front": {
+  "iou_lod1": 0.92,
+  "iou_lod2": 0.821
+ },
+ "tree_broadleaf_open_M0_front": {
+  "iou_lod1": 0.896,
+  "iou_lod2": 0.818
+ },
+ "tree_conifer_plantation_V01_front": {
+  "iou_lod1": 0.869,
+  "iou_lod2": 0.737
+ },
+ "shrub_scrub_V01_front": {
+  "iou_lod1": 0.733,
+  "iou_lod2": 0.783
+ },
+ "shrub_gorse_V01_front": {
+  "iou_lod1": 0.767,
+  "iou_lod2": 0.754
+ },
+ "canopy_impostor_block_V00_front": {
+  "iou_lod1": 0.826,
+  "iou_lod2": null
+ }
+}

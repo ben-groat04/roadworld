@@ -161,8 +161,8 @@ def get_material(slot):
         m.use_backface_culling = False
     else:
         # veg_core: leaf-mean colour (about 45,60,30 sRGB) so the hedge core never reads as a dark slab; veg_canopy_far: far-LOD leaf mass
-        spec = {"veg_bark": ((0.055, 0.04, 0.028), 0.9), "veg_core": ((0.030, 0.050, 0.014), 0.9),
-                "veg_canopy_far": ((0.036, 0.060, 0.016), 0.85), "veg_timber": ((0.20, 0.14, 0.08), 0.8)}[slot]
+        spec = {"veg_bark": ((0.055, 0.04, 0.028), 0.9), "veg_core": ((0.034, 0.056, 0.016), 0.9),
+                "veg_canopy_far": ((0.027, 0.046, 0.012), 0.85), "veg_timber": ((0.20, 0.14, 0.08), 0.8)}[slot]
         at = nodes.new("ShaderNodeAttribute")
         at.attribute_type = 'OBJECT'
         at.attribute_name = '["tint"]'
@@ -252,8 +252,8 @@ class VMesh:
             self.face([ia, ib, jb, ja], mat,
                       [(u0, v0 + (v1 - v0) * t0), (u1, v0 + (v1 - v0) * t0), (u1, v0 + (v1 - v0) * t1), (u0, v0 + (v1 - v0) * t1)],
                       [s] * 4,
-                      [(t0 * wind_scale, phase, 0.5 + 0.5 * t0), (t0 * wind_scale, phase, 0.5 + 0.5 * t0),
-                       (t1 * wind_scale, phase, 0.5 + 0.5 * t1), (t1 * wind_scale, phase, 0.5 + 0.5 * t1)])
+                      [(t0 * wind_scale, phase, 0.7 + 0.3 * t0), (t0 * wind_scale, phase, 0.7 + 0.3 * t0),
+                       (t1 * wind_scale, phase, 0.7 + 0.3 * t1), (t1 * wind_scale, phase, 0.7 + 0.3 * t1)])
 
     # tapered tube along a polyline (parallel-transport frames); radii per point; open ends
     def tube(self, pts, radii, sides, mat="veg_bark", wind_fn=None, uv_scale=1.0):

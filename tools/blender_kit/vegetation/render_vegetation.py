@@ -51,6 +51,17 @@ def rtint(rng, spread=0.12, warm=0.06):
     return (k * (1 + rng.uniform(-warm, warm)), k, k * (1 + rng.uniform(-warm, warm) - 0.02))
 
 
+def gtint(rng, spread=0.1):
+    """Verge grass tint groups: 22 percent yellowish/dry, 58 percent normal, 20 percent darker/bluer (photos 35, 68, 76)."""
+    r = rng.random()
+    k = 1 + rng.uniform(-spread, spread)
+    if r < 0.22:
+        return (k * 1.14, k * 1.07, k * 0.74)
+    if r < 0.80:
+        return (k, k, k * 0.97)
+    return (k * 0.78, k * 0.9, k * 0.78)
+
+
 def clear_scene_objects(keep_base=True):
     for o in list(bpy.data.objects):
         if o not in _base.values() and o.type in ('MESH', 'FONT'):
@@ -171,11 +182,11 @@ class Scene:
 
 
 def ground_and_road(half_len, road_w=7.3, x0=-5, ground_rgb=(0.07, 0.115, 0.03), width=120):
-    R.plane("field", x0, x0 + half_len, -width, width, -0.02, R.flat_material("field", (0.07, 0.115, 0.03)))
-    R.plane("road", x0, x0 + half_len, -road_w / 2, road_w / 2, 0.0, R.flat_material("asphalt", (0.075, 0.075, 0.08), 0.85))
+    R.plane("field", x0, x0 + half_len, -width, width, -0.02, R.flat_material("field", (0.13, 0.20, 0.04)))
+    R.plane("road", x0, x0 + half_len, -road_w / 2, road_w / 2, 0.0, R.flat_material("asphalt", (0.19, 0.19, 0.19), 0.85))
     for sgn in (-1, 1):  # gravel / soil edge strip 0.4 m
         R.plane("edge", x0, x0 + half_len, sgn * road_w / 2, sgn * (road_w / 2 + 0.4) if sgn > 0 else sgn * (road_w / 2) - 0.4, 0.001,
-                R.flat_material("gravel", (0.13, 0.1, 0.07), 0.95))
+                R.flat_material("gravel", (0.26, 0.20, 0.14), 0.95))
 
 
 def scene_a(rng, quality_name="scene_a_rural_single_carriageway"):
@@ -192,19 +203,36 @@ def scene_a(rng, quality_name="scene_a_rural_single_carriageway"):
             if rng.random() < 0.75:
                 v = "V%02d" % rng.randint(0, 2)
                 o = S.put("grass_edge_creep_strip", v, (i + 0.5, sgn * (half + 0.2), 0.0), 0 if sgn > 0 else math.pi, 1.0, rtint(rng), cuts=(12, 40), max_lod=1, cull=70)
-    # mown strip with width varying 2.2-4 m, then rough fringe 1 m
+    # mown strip 2.2-4 m, then a rough zone up to the hedge foot: tufts, seed-head grass, cow parsley at the foot, nettle patches
+    hedge_y = {-1: half + 4.6, 1: half + 6.2}
     for sgn in (-1, 1):
-        for xi in np.arange(0.0, 70.0, 0.14):
+        for xi in np.arange(0.0, 42.0, 0.14):
             wmown = 3.0 + 0.8 * math.sin(xi * 0.13 + sgn) + rng.uniform(-0.1, 0.1)
-            for k in range(int(wmown * 7)):
+            for k in range(int(wmown * 11)):
                 y = half + 0.5 + rng.uniform(0, wmown)
-                if rng.random() < 0.8:
+                if rng.random() < 0.85:
                     S.put("grass_mown_clump", "V%02d" % rng.randint(0, 3), (xi + rng.uniform(0, 0.14), sgn * y, 0), rng.uniform(0, 6.28),
-                          rng.uniform(0.9, 1.4), rtint(rng, 0.12), cuts=(10, 26), max_lod=1, cull=40)
-            for k in range(int(1.0 * 1.2)):
-                y = half + 0.5 + wmown + rng.uniform(0, 1.3)
+                          rng.uniform(0.9, 1.5), gtint(rng), cuts=(10, 26), max_lod=1, cull=40)
+            y0 = half + 0.5 + wmown
+            y1 = hedge_y[sgn] - 0.35
+            zone = max(0.3, y1 - y0)
+            for k in range(int(zone * 1.4 * 1.6)):
+                y = y0 + rng.uniform(0, zone)
                 S.put("grass_rough_tuft", "V%02d" % rng.randint(0, 3), (xi + rng.uniform(0, 0.14), sgn * y, 0), rng.uniform(0, 6.28),
-                      rng.uniform(0.8, 1.3), rtint(rng, 0.15), cuts=(10, 28), max_lod=1, cull=45)
+                      rng.uniform(0.8, 1.4), gtint(rng, 0.15), cuts=(10, 28), max_lod=1, cull=45)
+            for k in range(int(zone * 0.14 * 1.6) + (1 if rng.random() < 0.3 else 0)):
+                y = y0 + rng.uniform(0, zone)
+                S.put("grass_seedhead_clump", "V%02d" % rng.randint(0, 2), (xi + rng.uniform(0, 0.14), sgn * y, 0), rng.uniform(0, 6.28),
+                      rng.uniform(0.8, 1.3), gtint(rng, 0.12), cuts=(10, 28), max_lod=1, cull=45)
+            foot = 1.3
+            if math.sin(xi * 0.17 + 1.3 * sgn) > 0.1 and rng.random() < 0.55:
+                y = y1 - rng.uniform(0, min(foot, zone))
+                S.put("verge_umbellifer_clump", "V%02d" % rng.randint(0, 2), (xi + rng.uniform(0, 0.14), sgn * y, 0), rng.uniform(0, 6.28),
+                      rng.uniform(0.8, 1.3), (1, 1, 1), cuts=(10, 28), max_lod=1, cull=45)
+            if math.sin(xi * 0.21 + 3 * sgn) > 0.45 and rng.random() < 0.7:
+                y = y1 - rng.uniform(0, min(foot, zone))
+                S.put("verge_nettle_clump", "V%02d" % rng.randint(0, 2), (xi + rng.uniform(0, 0.14), sgn * y, 0), rng.uniform(0, 6.28),
+                      rng.uniform(0.8, 1.2), (1, 1, 1), cuts=(10, 28), max_lod=1, cull=45)
     # hedges
     for sgn, kind, off, vars_ in ((-1, "hedge_trimmed", 4.6, ("V00", "V01", "V02", "V03")), (1, "hedge_overgrown", 6.2, ("V00", "V01", "V02", "V03"))):
         x = 0.0
@@ -220,7 +248,7 @@ def scene_a(rng, quality_name="scene_a_rural_single_carriageway"):
                 S.put(kind, "E01", (x + 2.0, sgn * (half + off), 0), math.pi, 1.0, rtint(rng, 0.1))
                 x += 4.0
                 continue
-            v = rng.choice(vars_)
+            v = rng.choice(vars_ + ("V04",) * (1 if kind == "hedge_overgrown" else 1) + (("V05",) if kind == "hedge_trimmed" else ()))
             L = ASSETS[(kind, v)]["module_length_m"]
             hs = rng.uniform(0.85, 1.2)
             S.put(kind, v, (x + L / 2, sgn * (half + off + rng.uniform(-0.35, 0.35)), 0), 0.0 if rng.random() < 0.5 else math.pi, (1, 1, hs), rtint(rng, 0.14, 0.09), cuts=(20, 55))
@@ -252,14 +280,14 @@ def scene_b(rng):
     cam = (0.0, -0.5, 1.7)
     S = Scene(cam)
     LEN = 190
-    R.plane("field", -5, LEN, -150, 150, -0.02, R.flat_material("field", (0.07, 0.115, 0.03)))
-    R.plane("road", -5, LEN, -7.5, 3.0, 0.0, R.flat_material("asphalt", (0.07, 0.07, 0.075), 0.85))
+    R.plane("field", -5, LEN, -150, 150, -0.02, R.flat_material("field", (0.10, 0.16, 0.03)))
+    R.plane("road", -5, LEN, -7.5, 3.0, 0.0, R.flat_material("asphalt", (0.19, 0.19, 0.19), 0.85))
     R.plane("line", -5, LEN, 2.75, 2.85, 0.002, R.flat_material("wline", (0.6, 0.6, 0.6), 0.7))
     # bank: rises from y=3.0 +4 m flat mown strip to 2 m height over 7 m (plane quad)
     me = bpy.data.meshes.new("bank")
     me.from_pydata([(-5, 3, 0), (LEN, 3, 0), (LEN, 8.5, 0.05), (-5, 8.5, 0.05), (-5, 16, 2.2), (LEN, 16, 2.2), (-5, 40, 2.4), (LEN, 40, 2.4)],
                    [], [(0, 1, 2, 3), (3, 2, 5, 4), (4, 5, 7, 6)])
-    me.materials.append(R.flat_material("bank", (0.05, 0.07, 0.022)))
+    me.materials.append(R.flat_material("bank", (0.09, 0.14, 0.03)))
     ob = bpy.data.objects.new("bank", me)
     bpy.context.scene.collection.objects.link(ob)
 
@@ -270,16 +298,17 @@ def scene_b(rng):
             return 0.05 + (y - 8.5) / 7.5 * 2.15
         return 2.2 + (min(y, 40) - 16) / 24 * 0.2
     for xi in np.arange(0.0, 70.0, 0.14):
-        for k in range(16):
+        for k in range(26):
             y = 3.3 + rng.uniform(0, 4.5)
-            S.put("grass_mown_clump", "V%02d" % rng.randint(0, 3), (xi + rng.uniform(0, 0.14), y, bank_z(y)), rng.uniform(0, 6.28), rng.uniform(0.9, 1.4), rtint(rng, 0.12),
+            S.put("grass_mown_clump", "V%02d" % rng.randint(0, 3), (xi + rng.uniform(0, 0.14), y, bank_z(y)), rng.uniform(0, 6.28), rng.uniform(0.9, 1.5), gtint(rng),
                   cuts=(10, 26), max_lod=1, cull=40)
-        for k in range(4):
+        for k in range(9):
             y = rng.uniform(8.0, 16.5)
             vv = rng.random()
-            tid = "grass_tussock" if vv < 0.3 else "grass_rough_tuft"
-            S.put(tid, "V%02d" % rng.randint(0, 3), (xi + rng.uniform(0, 0.14), y, bank_z(y)), rng.uniform(0, 6.28), rng.uniform(0.8, 1.4), rtint(rng, 0.15, 0.12),
-                  cuts=(10, 28), max_lod=1, cull=50)
+            tid = "grass_tussock" if vv < 0.25 else ("grass_seedhead_clump" if vv < 0.4 else "grass_rough_tuft")
+            nv = 3 if tid == "grass_seedhead_clump" else 4
+            S.put(tid, "V%02d" % rng.randint(0, nv - 1), (xi + rng.uniform(0, 0.14), y, bank_z(y)), rng.uniform(0, 6.28), rng.uniform(0.8, 1.4), gtint(rng, 0.15),
+                  cuts=(10, 28), max_lod=1, cull=90)
     for i in range(0, 120):
         if rng.random() < 0.6:
             S.put("grass_edge_creep_strip", "V%02d" % rng.randint(0, 2), (i + 0.5, 3.2, 0.0), 0.0, 1.0, rtint(rng), cuts=(12, 40), max_lod=1, cull=70)
@@ -314,20 +343,20 @@ def scene_c(rng):
     cam = (-13.0, -22.0, 5.2)
     S = Scene(cam)
     Rad = 11.0
-    R.plane("field", -90, 90, -90, 90, -0.02, R.flat_material("field", (0.07, 0.115, 0.03)))
+    R.plane("field", -90, 90, -90, 90, -0.02, R.flat_material("field", (0.10, 0.16, 0.03)))
     # asphalt: big disk with island on top (disk of radius 20 built as polygon fan)
     n = 72
     verts = [(0, 0, 0.0)] + [(21 * math.cos(2 * math.pi * i / n), 21 * math.sin(2 * math.pi * i / n), 0.0) for i in range(n)]
     faces = [(0, 1 + i, 1 + (i + 1) % n) for i in range(n)]
     me = bpy.data.meshes.new("rb")
     me.from_pydata(verts, [], faces)
-    me.materials.append(R.flat_material("asphalt", (0.07, 0.07, 0.075), 0.85))
+    me.materials.append(R.flat_material("asphalt", (0.19, 0.19, 0.19), 0.85))
     bpy.context.scene.collection.objects.link(bpy.data.objects.new("rb", me))
     # raised island 0.12 m with kerb wall
     verts2 = [(0, 0, 0.12)] + [(Rad * math.cos(2 * math.pi * i / n), Rad * math.sin(2 * math.pi * i / n), 0.12) for i in range(n)]
     me2 = bpy.data.meshes.new("island")
     me2.from_pydata(verts2, [], faces)
-    me2.materials.append(R.flat_material("islandg", (0.045, 0.08, 0.02)))
+    me2.materials.append(R.flat_material("islandg", (0.09, 0.14, 0.03)))
     bpy.context.scene.collection.objects.link(bpy.data.objects.new("island", me2))
     kv, kf = [], []
     for i in range(n):
@@ -342,10 +371,10 @@ def scene_c(rng):
     bpy.context.scene.collection.objects.link(bpy.data.objects.new("kerb", me3))
     # grass on island
     area = math.pi * (Rad - 0.3) ** 2
-    for k in range(int(area * 45)):
+    for k in range(int(area * 62)):
         r = (Rad - 0.35) * math.sqrt(rng.random())
         a = rng.uniform(0, 6.28)
-        S.put("grass_mown_clump", "V%02d" % rng.randint(0, 3), (r * math.cos(a), r * math.sin(a), 0.12), rng.uniform(0, 6.28), rng.uniform(0.9, 1.4), rtint(rng, 0.1),
+        S.put("grass_mown_clump", "V%02d" % rng.randint(0, 3), (r * math.cos(a), r * math.sin(a), 0.12), rng.uniform(0, 6.28), rng.uniform(0.9, 1.5), gtint(rng, 0.1),
               cuts=(10, 26), max_lod=1, cull=45)
     # ragged creep around the kerb (strips are along +X, +Y toward carriageway -> rotate so +Y points outward)
     for i in range(0, 64):

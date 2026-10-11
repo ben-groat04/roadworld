@@ -117,12 +117,20 @@ def build_hedge(kind, spec, lod):
                 nn = -nn
                 q = q[::-1]
             if not gappy or lod > 0:
-                bshade = 0.35 + 0.35 * min(1.0, cen.z / H) + rng.uniform(-0.05, 0.05)
+                bshade = (0.35 + 0.35 * min(1.0, cen.z / H) + rng.uniform(-0.05, 0.05)) if lod < 2 else (0.18 + 0.22 * (0.5 + 0.5 * math.sin(1.7 * cen.x + 2.1 * cen.z)) + rng.uniform(-0.04, 0.04))
                 vm.face(q, core_mat, [(vm.verts[k][0], vm.verts[k][2]) for k in q], [None] * 4,
                         [(min(1, vm.verts[k][2] / H), 0, bshade) for k in q])
             tris.append((P[0], P[1], P[2], nn, (P[1] - P[0]).cross(P[2] - P[0]).length / 2))
             tris.append((P[0], P[2], P[3], nn, (P[2] - P[0]).cross(P[3] - P[0]).length / 2))
-    end_area_boost = 1.0
+    # module joints: neighbours differ in height/offset, so the open end faces get cards too (no flat pale core faces)
+    for ring_i, sgn_x in ((0, -1.0), (nseg, 1.0)):
+        if ring_i == nseg and end is not None:
+            continue
+        Pj = [Vector(vm.verts[k]) for k in ids[ring_i]]
+        cj = sum(Pj, Vector()) / len(Pj)
+        for a in range(len(Pj) - 1):
+            area = (Pj[a] - cj).cross(Pj[a + 1] - cj).length / 2
+            tris.append((cj, Pj[a], Pj[a + 1], Vector((sgn_x, 0, 0)), area * (0.8 if lod == 0 else 2.6)))
     if end == "cut":
         ring = ids[nseg]
         face = ring[::-1]
@@ -132,13 +140,13 @@ def build_hedge(kind, spec, lod):
         c0 = sum(P, Vector()) / len(P)
         for a in range(len(P) - 1):
             area = (P[a] - c0).cross(P[a + 1] - c0).length / 2
-            tris.append((c0, P[a], P[a + 1], Vector((1, 0, 0)), area * 1.25))  # end faces get 25 percent more cards (no bare core)
+            tris.append((c0, P[a], P[a + 1], Vector((1, 0, 0)), area * (1.25 if lod == 0 else 3.0)))  # end faces get 25 percent more cards (no bare core)
     ends = [(ids[0], False)] + ([(ids[nseg], True)] if end != "cut" else [])
     for ring, plus in ends:
         if gappy and lod == 0:
             continue
         face = ring[::-1] if plus else list(ring)
-        vm.face(face, core_mat, [(vm.verts[k][1], vm.verts[k][2]) for k in face], [None] * len(face), [(0.3, 0, 0.55)] * len(face))
+        vm.face(face, core_mat, [(vm.verts[k][1], vm.verts[k][2]) for k in face], [None] * len(face), [(0.3, 0, 0.3 if lod == 0 else 0.5)] * len(face))
     _fix_core_normals(vm)
 
     # ---- leaf cards ---------------------------------------------------------------------------------------------
