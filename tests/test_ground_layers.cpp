@@ -263,6 +263,45 @@ TEST_CASE("ground layers: walls and bridges appear on the structures layer") {
     CHECK(matches_fresh(n));
 }
 
+TEST_CASE("ground layers: a tunnel gives bores on the ground tiles and a lining on the structures layer, and removing it takes them away") {
+    GNet n(make_hill(900, 3, 0.10));
+    const EdgeId a = n.road(n.on_ground(-120, 0, 14), n.on_ground(120, 0, 14), "b_road");  // 14 m above the ground at both ends: the middle is in cutting
+    REQUIRE(a.valid());
+    const double len = n.g.edge(a)->horizontal.length();
+    REQUIRE(n.st.execute(make_set_structure_span(a, len * 0.35, len * 0.65, StructureKind::Tunnel)));
+    n.update();
+    std::size_t bores = 0;
+    for (const TileKey& t : n.cache->tiles(kLayerGradedGround))
+        for (const GradedBore& b : n.cache->tile<GradedGround>(kLayerGradedGround, t)->bores) {
+            ++bores;
+            CHECK(b.edge == a);
+            CHECK(b.volume.st.size() >= 10);
+        }
+    CHECK(bores >= 1);
+    CHECK(has_surface(*n.cache, structure_surface::lining));
+    CHECK(matches_fresh(n));
+    REQUIRE(n.st.execute(make_set_structure_span(a, 0, len, StructureKind::Ground)));
+    n.update();
+    for (const TileKey& t : n.cache->tiles(kLayerGradedGround)) CHECK(n.cache->tile<GradedGround>(kLayerGradedGround, t)->bores.empty());
+    CHECK(!has_surface(*n.cache, structure_surface::lining));
+    CHECK(matches_fresh(n));
+}
+
+TEST_CASE("ground layers: GradedGround::sample is the bilinear height of the texels") {
+    GNet n(make_flat(20));
+    REQUIRE(n.road({-100, 5, 20}, {100, 5, 20}).valid());
+    n.update();
+    const auto g = n.cache->tile<GradedGround>(kLayerGradedGround, tile_of({0, 5}, 128));
+    REQUIRE(g);
+    const auto h = [&](int i, int j) { return static_cast<double>(g->height[static_cast<std::size_t>(j) * static_cast<std::size_t>(g->nx) + static_cast<std::size_t>(i)]); };
+    for (const auto& [i, j] : {std::pair{10, 20}, std::pair{128, 128}, std::pair{255, 3}}) {
+        const double x = g->origin.x + i * g->res, y = g->origin.y + j * g->res;
+        CHECK(g->sample(x, y) == doctest::Approx(h(i, j)).epsilon(1e-9));
+        CHECK(g->sample(x + g->res / 2, y) == doctest::Approx((h(i, j) + h(i + 1, j)) / 2).epsilon(1e-9));
+        CHECK(g->sample(x + g->res / 2, y + g->res / 2) == doctest::Approx((h(i, j) + h(i + 1, j) + h(i, j + 1) + h(i + 1, j + 1)) / 4).epsilon(1e-9));
+    }
+}
+
 TEST_CASE("ground layers: undo restores the graded ground bit for bit, and only the tiles of the edit change") {
     GNet n(make_hill());
     const EdgeId a = n.road(n.on_ground(-120, 0), n.on_ground(120, 0), "b_road");
@@ -577,6 +616,44 @@ TEST_CASE("ground layers: 20 km from the origin (negative and large tile keys) b
     REQUIRE(n.st.undo());
     n.update();
     CHECK(n.cache->tiles(kLayerGradedGround).empty());
+}
+
+TEST_CASE("ground layers: another texel size (1 m) and tile size (200 m) are honoured and still equal a rebuild") {
+    auto hf = make_hill();
+    auto p = load_region_pack_by_id(CP_DATA_DIR, "uk");
+    REQUIRE(p);
+    auto region = std::make_shared<const RegionPack>(*p);
+    RoadGraph g;
+    g.set_region(region);
+    CommandStack<RoadGraph> st(g);
+    auto cfg = std::make_shared<GroundLayerConfig>();
+    cfg->natural = hf;
+    cfg->res = 1.0;
+    cfg->block_cells = 40;
+    WorldCacheParams params;
+    params.tile_size = 200;
+    params.generate_markings = false;
+    params.generate_street_lights = false;
+    params.ground = cfg;
+    WorldCache cache(g, region, nullptr, params);
+    REQUIRE(cache.layer_errors().empty());
+    DrawRoadSpec s;
+    s.road_type = "b_road";
+    s.start.pos = {-120, 0, hf->height(-120, 0)};
+    s.end.pos = {120, 0, hf->height(120, 0)};
+    REQUIRE(st.execute(make_draw_road(s)));
+    cache.update();
+    const auto tiles = cache.tiles(kLayerGradedGround);
+    REQUIRE(!tiles.empty());
+    const auto t0 = cache.tile<GradedGround>(kLayerGradedGround, tiles.front());
+    CHECK(t0->nx == 201);
+    CHECK(t0->res == 1.0);
+    WorldCache fresh(g, region, nullptr, params);
+    fresh.rebuild_all();
+    CHECK(diff_layers(cache, fresh).empty());
+    // the halo is grading's own: (iterations + margin / res + 2) texels
+    const auto* gs = cache.layer_state<GradingState>(kLayerGradedGround);
+    CHECK(gs->halo_m == doctest::Approx((gs->params->relax_iters + std::ceil(gs->params->relax_margin / 1.0) + 2) * 1.0));
 }
 
 TEST_CASE("ground layers: a dual carriageway pair (medians), edits equal a rebuild") {
