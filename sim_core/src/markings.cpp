@@ -2842,8 +2842,10 @@ MarkingSet generate_splitter_markings(const RoadGraph& graph, const RegionPack& 
         // end): follow that surface (as JGen does for entry lines) or the splitter paint is buried under it.
         const JunctionSurface jsurf(graph, region, *jn);
         const bool follow_junction = !params_in.surface_height && jsurf.valid();
+        // The junction mesh is triangulated: between its vertices it can sit up to the chord tolerance above the smooth surface
+        // function, which buries a flat bar or line in the top-down view (seen at the crown of the wedge): lift by that tolerance.
         auto z_of = [&](Vec2 p) {
-            if (follow_junction) return jsurf.z(p);
+            if (follow_junction) return jsurf.z(p) + params.chord_tolerance;
             const SL sl = frame(p);
             return arm_surface_z(params, *arm, sl.first, sl.second, arm_point(*arm, sl.first, sl.second).pos.z);
         };
@@ -2944,7 +2946,7 @@ MarkingSet generate_splitter_markings(const RoadGraph& graph, const RegionPack& 
                     };
                     for (int k = 0; k <= nseg; ++k) push(s0b + bw, a1 + (b1 - a1) * k / nseg);
                     for (int k = nseg; k >= 0; --k) push(s0b, a0 + (b0 - a0) * k / nseg);
-                    b.add(MarkingCategory::Hatching, sr.hatch_style, r, false);
+                    b.add(MarkingCategory::Hatching, sr.hatch_style, r, true);  // strip: quads between matching laterals, so the bar keeps the road camber
                 };
                 bool entry_left = false;
                 for (const LaneRef& l : arm->lanes)
