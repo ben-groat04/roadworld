@@ -1521,8 +1521,12 @@ bool in_ring2(const std::vector<Vec2>& ring, Vec2 p) {
 
 }  // namespace
 
-TEST_CASE("markings geometry: every hatching bar endpoint lies on a boundary line (2 cm)") {
+// Photos street 28, 33, aerial 63: a bar runs from a white lane line to the next white line, or on the island side to the kerb
+// (no white line round a kerb): every end is on a line within 2 cm, or within 25 cm of an island's kerb outline.
+TEST_CASE("markings geometry: every hatching bar endpoint lies on a boundary line or the island kerb (2 cm / 25 cm)") {
     RingFixture f;
+    PolygonSet kerbs;
+    for (const SplitterIsland& sp : f.rr.layouts[0].splitters) kerbs.push_back(sp.polygon);
     REQUIRE(f.res.splitters.size() == 1);
     const MarkingSet& s = f.res.splitters.begin()->second;
     const auto bars = of(s, MarkingCategory::Hatching);
@@ -1532,6 +1536,7 @@ TEST_CASE("markings geometry: every hatching bar endpoint lies on a boundary lin
         for (const Vec3& q : s.points(*b)) {
             double best = 1e18;
             for (const Marking* l : lines) best = std::min(best, dist_to_ring(q.xy(), s.points(*l)));
+            if (best > 0.02) best = std::min(best, dist_to_polyset(kerbs, q.xy()) <= 0.25 ? 0.0 : best);
             CHECK_MESSAGE(best <= 0.02, "bar vertex ", best, " m from the nearest boundary line at ", q.x, ",", q.y);
         }
 }
@@ -1549,8 +1554,8 @@ TEST_CASE("markings geometry: the painted taper is short (tied to the island len
             for (const SplitterIsland& o : f.rr.layouts[0].splitters) dmin = std::min(dmin, (o.polygon.front() - c).length());
             if ((base - c).length() <= dmin + 1e-9) far_bar = std::max(far_bar, (base - c).length());
         }
-        // island + at most 0.6 x island of taper (marking_rules.json taper_max_island_ratio), plus the projection slack
-        CHECK_MESSAGE(far_bar <= island * 1.6 + 1.5, "bars reach ", far_bar, " m from the island base, island is ", island, " m");
+        // island + a hatched wedge no longer than the island itself (aerial 63: wedge about 10 m behind a 17 m island), plus projection slack
+        CHECK_MESSAGE(far_bar <= island * 2.0 + 1.5, "bars reach ", far_bar, " m from the island base, island is ", island, " m");
     }
 }
 

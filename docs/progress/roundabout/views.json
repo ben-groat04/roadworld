@@ -1,0 +1,7 @@
+[
+  { "name": "R1_whole_topdown", "pos": [0, -1, 75], "target": [0, 0, 0], "fov": 50, "near": 1, "shadow": 90, "exposure": 0.9 },
+  { "name": "R2_south_arm_topdown", "pos": [0, -44, 54], "target": [0, -43.5, 0], "fov": 50, "near": 1, "shadow": 90, "exposure": 0.9 },
+  { "name": "R3_south_arm_drivers_eye", "rel": true, "pos": [-1.6, -60, 1.6], "target": [-1.2, -18, 0.5], "fov": 55, "near": 0.2, "shadow": 80, "exposure": 0.9 },
+  { "name": "R4_oblique_whole", "pos": [0, -55, 40], "target": [0, 0, 0], "fov": 50, "near": 1, "shadow": 90, "exposure": 0.9 },
+  { "name": "R5_south_arm_elevated", "pos": [-3.5, -52, 7.0], "target": [0.5, -28, 0], "fov": 55, "near": 0.5, "shadow": 90, "exposure": 0.9 }
+]
