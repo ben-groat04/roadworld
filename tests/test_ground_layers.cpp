@@ -429,3 +429,158 @@ TEST_CASE("ground layers: tile results do not depend on the block size or the or
     }
     CHECK(seams >= 4);
 }
+
+TEST_CASE("ground layers: a street grid is one cluster, an edit re-prepares it, the result equals a rebuild") {
+    GNet n(make_hill(900, 3, 0.12));
+    constexpr int K = 4;
+    constexpr double S = 70;
+    std::map<std::pair<int, int>, NodeId> node;
+    const auto pos = [&](int i, int j) { return n.on_ground(-105 + i * S, -105 + j * S); };
+    const auto link = [&](int i0, int j0, int i1, int j1) {
+        const auto a = node.find({i0, j0}), b = node.find({i1, j1});
+        const EdgeId e = n.road(pos(i0, j0), pos(i1, j1), "residential", a == node.end() ? NodeId{} : a->second, b == node.end() ? NodeId{} : b->second);
+        REQUIRE(e.valid());
+        node[{i0, j0}] = n.g.edge(e)->a;
+        node[{i1, j1}] = n.g.edge(e)->b;
+    };
+    for (int j = 0; j < K; ++j)
+        for (int i = 0; i < K; ++i) {
+            if (i + 1 < K) link(i, j, i + 1, j);
+            if (j + 1 < K) link(i, j, i, j + 1);
+        }
+    const double t0 = now_ms();
+    n.update();
+    const double t_build = now_ms() - t0;
+    const auto* st = n.cache->layer_state<GradingState>(kLayerGradedGround);
+    REQUIRE(st);
+    const std::size_t roads = n.g.edges().size();
+    CHECK(roads == 24);
+    CHECK(matches_fresh(n));
+    const auto before = snapshot<GradedGround>(*n.cache, kLayerGradedGround);
+    const double t1 = now_ms();
+    REQUIRE(n.st.execute(make_move_node(node[{1, 1}], n.on_ground(-105 + S + 8, -105 + S - 6))));
+    n.update();
+    const double t_edit = now_ms() - t1;
+    {   // a dense grid exercises the neighbour rule of the dirty region: nothing outside it may change
+        std::size_t outside = 0;
+        const std::size_t diff = check_dirty_bound(n, before, &outside);
+        CHECK(diff > 0);
+        CHECK_MESSAGE(outside == 0, outside << " of " << diff << " changed texels lie outside the dirty set");
+    }
+    const std::size_t cluster = st->cluster.size();
+    if (verbose())
+        std::fprintf(stderr, "[ground layers] street grid %zu roads: first build %.0f ms, one moved node: cluster %zu roads, prepare %.1f ms, tiles %.1f ms (%zu blocks graded), total %.0f ms\n", roads,
+                     t_build, cluster, st->stats.prepare_ms, st->stats.tiles_ms, st->stats.blocks_graded, t_edit);
+    CHECK(cluster >= 4);  // the four streets at the node and their neighbours
+    CHECK(matches_fresh(n));
+    REQUIRE(n.st.undo());
+    n.update();
+    CHECK(matches_fresh(n));
+}
+
+TEST_CASE("ground layers: fuzz, random draws, deletes, moves, bridges, undo and redo equal a rebuild at every step") {
+    for (const std::uint64_t seed : {7ull, 21ull}) {
+        GNet n(make_hill(900, 3, 0.20));
+        PortableRng rng{seed};
+        const auto rp = [&](double lo, double hi) { return rng.uniform(lo, hi); };
+        std::vector<NodeId> nodes;
+        for (int step = 0; step < 14; ++step) {
+            const int op = static_cast<int>(rng.uniform(0, 10));
+            std::string what;
+            if (op <= 3 || n.g.edges().empty()) {
+                const bool attach = !n.g.nodes().empty() && rng.uniform(0, 1) < 0.5;
+                const Vec3 a = n.on_ground(rp(-200, 200), rp(-200, 200));
+                NodeId na;
+                Vec3 start = a;
+                if (attach) {
+                    auto it = n.g.nodes().begin();
+                    std::advance(it, static_cast<long>(rng.uniform(0, static_cast<double>(n.g.nodes().size()) - 0.01)));
+                    na = it->first;
+                    start = it->second.pos;
+                }
+                const double ang = rp(0, 6.2831853), len = rp(60, 160);
+                const Vec3 b = n.on_ground(std::clamp(start.x + len * std::cos(ang), -300.0, 300.0), std::clamp(start.y + len * std::sin(ang), -300.0, 300.0));
+                what = "draw";
+                n.road(start, b, rng.uniform(0, 1) < 0.5 ? "residential" : "b_road", na);
+            } else if (op == 4 && !n.g.edges().empty()) {
+                auto it = n.g.edges().begin();
+                std::advance(it, static_cast<long>(rng.uniform(0, static_cast<double>(n.g.edges().size()) - 0.01)));
+                what = "delete";
+                n.st.execute(make_delete_edge(it->first));
+            } else if (op == 5 && !n.g.nodes().empty()) {
+                auto it = n.g.nodes().begin();
+                std::advance(it, static_cast<long>(rng.uniform(0, static_cast<double>(n.g.nodes().size()) - 0.01)));
+                what = "move node";
+                n.st.execute(make_move_node(it->first, n.on_ground(it->second.pos.x + rp(-25, 25), it->second.pos.y + rp(-25, 25))));
+            } else if (op == 6 && !n.g.edges().empty()) {
+                auto it = n.g.edges().begin();
+                std::advance(it, static_cast<long>(rng.uniform(0, static_cast<double>(n.g.edges().size()) - 0.01)));
+                const double len = it->second.horizontal.length(), s0 = rp(0.1, 0.5) * len;
+                what = "bridge";
+                n.st.execute(make_set_structure_span(it->first, s0, s0 + rp(0.15, 0.4) * len, rng.uniform(0, 1) < 0.7 ? StructureKind::Bridge : StructureKind::Tunnel));
+            } else if (op <= 8) {
+                what = "undo";
+                n.st.undo();
+            } else {
+                what = "redo";
+                n.st.redo();
+            }
+            n.update();
+            std::string why;
+            const bool ok = matches_fresh(n, &why);
+            CHECK_MESSAGE(ok, "seed " << seed << " step " << step << " (" << what << "): " << why);
+            if (!ok) break;
+        }
+    }
+}
+
+TEST_CASE("ground layers: update budget, a 300 m road on flat and on hilly ground") {
+    TestWorldParams wp;
+    wp.size_m = 1200;
+    wp.cell_m = 4;
+    const TestWorldBundle w = make_test_world(wp);
+    // Candidate 300 m lines (east-west): the flattest and the roughest by deviation of the ground from the straight profile.
+    struct Line { double x0, y0, rough; };
+    Line flat{0, 0, 1e9}, hilly{0, 0, -1};
+    for (double y = -450; y <= 450; y += 75)
+        for (double x = -450; x <= 150; x += 100) {
+            const double z0 = w.terrain->height(x, y), z1 = w.terrain->height(x + 300, y);
+            double dev = 0;
+            for (int k = 0; k <= 30; ++k) dev = std::max(dev, std::abs(w.terrain->height(x + k * 10.0, y) - (z0 + (z1 - z0) * k / 30.0)));
+            if (dev < flat.rough) flat = {x, y, dev};
+            if (dev > hilly.rough) hilly = {x, y, dev};
+        }
+    for (int pass = 0; pass < 2; ++pass) {
+        const Line& l = pass == 0 ? flat : hilly;
+        GNet n(w.terrain, 256, 128);  // production tile size and block
+        n.update();
+        const auto* st = n.cache->layer_state<GradingState>(kLayerGradedGround);
+        REQUIRE(st);
+        const char* kind = pass == 0 ? "flat " : "hilly";
+        const auto run = [&](const char* what, auto&& fn, bool tileprint = true) {
+            const double t0 = now_ms();
+            fn();
+            const ChangeList cl = n.update();
+            const double ms = now_ms() - t0;
+            const LayerChanges* lc = cl.find(kLayerGradedGround);
+            std::fprintf(stderr, "[ground layers budget] %s ground (max deviation %4.1f m) %-12s %7.1f ms total: prepare %6.1f, tiles %7.1f (%zu blocks graded, %zu natural), cluster %zu road(s); graded tiles added %zu changed %zu removed %zu\n", kind, l.rough, what, ms, st->stats.prepare_ms, st->stats.tiles_ms,
+                         st->stats.blocks_graded, st->stats.blocks_natural, st->stats.cluster_roads, lc ? lc->added.size() : 0, lc ? lc->changed.size() : 0, lc ? lc->removed.size() : 0);
+            (void)tileprint;
+            return ms;
+        };
+        EdgeId e;
+        const double draw = run("draw 300 m", [&] { e = n.road(n.on_ground(l.x0, l.y0), n.on_ground(l.x0 + 300, l.y0), "b_road"); });
+        REQUIRE(e.valid());
+        const double mv = run("move end 8 m", [&] { n.st.execute(make_move_node(n.g.edge(e)->b, n.on_ground(l.x0 + 300, l.y0 + 8))); });
+        const double un = run("undo move", [&] { n.st.undo(); });
+        const double del = run("delete", [&] { n.st.execute(make_delete_edge(e)); });
+        run("undo delete", [&] { n.st.undo(); });
+        const double t0 = now_ms();
+        n.cache->rebuild_all();
+        std::fprintf(stderr, "[ground layers budget] %s ground full rebuild of the same one-road world: %.1f ms\n", kind, now_ms() - t0);
+        CHECK(draw < 20000);  // generous: only guards against a pathological slowdown
+        CHECK(mv < 20000);
+        CHECK(un < 20000);
+        CHECK(del < 20000);
+    }
+}

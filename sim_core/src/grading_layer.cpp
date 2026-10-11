@@ -9,6 +9,7 @@
 #include "cp/grading_layer.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstring>
 #include <utility>
@@ -17,6 +18,11 @@
 
 namespace cp {
 namespace {
+
+double now_ms() {
+    using namespace std::chrono;
+    return duration<double, std::milli>(steady_clock::now().time_since_epoch()).count();
+}
 
 // ------------------------------------------------------------------ boxes
 
@@ -56,6 +62,44 @@ Box2 dependency_box(const SampledRoad& base, const SampledRoad& fin, const Gradi
     }
     b = merge(b, road_box(t, p));
     return merge(b, road_box(fin, p));
+}
+
+// ---- equality of prepared roads (everything grade_tile reads except the neighbour list, which is compared through the boxes).
+// WallPlan / TierSet are compared field by field; the size guards below fail to compile when either struct changes, so a
+// new field cannot be forgotten silently (add it here, then update the number).
+bool same_tier(const TierSet& a, const TierSet& b) {
+    if (a.n != b.n || a.cut != b.cut || a.plat != b.plat || a.nat != b.nat) return false;
+    for (int i = 0; i < kMaxWallTiers; ++i)
+        if (a.a[i] != b.a[i] || a.z[i] != b.z[i]) return false;
+    return true;
+}
+bool same_plan(const WallPlan& a, const WallPlan& b) {
+    return a.present == b.present && a.sup == b.sup && a.cut == b.cut && a.full == b.full && a.wing == b.wing && a.over == b.over && a.fw == b.fw &&
+           same_tier(a.t, b.t) && a.has_base == b.has_base && same_tier(a.base, b.base) && a.base_stairs == b.base_stairs && a.base_h == b.base_h &&
+           a.base_mt == b.base_mt && a.base_kind == b.base_kind && a.stairs == b.stairs && a.mt == b.mt && a.kind == b.kind && a.own == b.own &&
+           a.rock == b.rock && a.needs == b.needs && a.h == b.h && a.n_stairs == b.n_stairs && a.reach_e == b.reach_e && a.along_max == b.along_max &&
+           a.has_alt == b.has_alt && same_tier(a.alt, b.alt) && a.sw == b.sw;
+}
+static_assert(sizeof(WallPlan) == 360 && sizeof(TierSet) == 80 && sizeof(GradingSample) == 800 && sizeof(PortalPlane) == 40,
+              "a grading struct changed: update same_plan / same_tier / same_grading_road in grading_layer.cpp, then these sizes");
+bool same_box(const Box2& a, const Box2& b) { return a.x0 == b.x0 && a.y0 == b.y0 && a.x1 == b.x1 && a.y1 == b.y1; }
+bool same_grading_road(const GradingRoad& a, const GradingRoad& b) {
+    if (a.half_width != b.half_width || a.reach != b.reach || !same_box(a.bbox, b.bbox) || !same_box(a.core, b.core) || a.end_ext != b.end_ext ||
+        a.samples.size() != b.samples.size() || a.seg_boxes.size() != b.seg_boxes.size() || a.planes.size() != b.planes.size())
+        return false;
+    for (std::size_t i = 0; i < a.samples.size(); ++i) {
+        const GradingSample &x = a.samples[i], &y = b.samples[i];
+        if (x.x != y.x || x.y != y.y || x.z != y.z || x.wwL != y.wwL || x.wwR != y.wwR || x.wL != y.wL || x.wR != y.wR || x.br != y.br || x.tu != y.tu ||
+            x.supL != y.supL || x.supR != y.supR || x.fwL != y.fwL || x.fwR != y.fwR || !same_plan(x.pL, y.pL) || !same_plan(x.pR, y.pR))
+            return false;
+    }
+    for (std::size_t i = 0; i < a.seg_boxes.size(); ++i)
+        if (!same_box(a.seg_boxes[i], b.seg_boxes[i])) return false;
+    for (std::size_t i = 0; i < a.planes.size(); ++i) {
+        const PortalPlane &x = a.planes[i], &y = b.planes[i];
+        if (x.k0 != y.k0 || x.k1 != y.k1 || x.x != y.x || x.y != y.y || x.nx != y.nx || x.ny != y.ny) return false;
+    }
+    return true;
 }
 
 bool same_raw(const SampledRoad& a, const SampledRoad& b) {
@@ -137,13 +181,17 @@ public:
             }
         reset_run();
         state_.everything = true;
-        std::vector<Box2> old_infl;
-        run_cluster(changed, old_infl, std::vector<Box2>{});
+        const double t0 = now_ms();
+        Gone gone;
+        run_cluster(changed, gone);
+        state_.stats.prepare_ms = now_ms() - t0;
         // Every block of every tile with a hot block is built from scratch.
         std::map<TileKey, GradedGround> next;
         std::set<BlockId> all_blocks;
         for (const auto& [b, c] : hot_) all_blocks.insert(b);
+        const double t1 = now_ms();
         build_tiles(all_blocks, nullptr, false, next);
+        state_.stats.tiles_ms = now_ms() - t1;
         store_.commit_all(next, ctx.world_version(), out, [](const GradedGround& a, const GradedGround& b) { return same_content(a, b); });
         for (const auto& [id, rec] : recs_) out.objects.edges.insert(id);
     }
@@ -152,12 +200,13 @@ public:
         if (gr.everything) return rebuild_all(ctx, out);
         const RoadGraph& g = ctx.graph();
         reset_run();
+        const double t0 = now_ms();
         std::set<EdgeId> cand(gr.edges.begin(), gr.edges.end());
         for (NodeId n : gr.nodes)
             for (EdgeId e : g.edges_at(n)) cand.insert(e);
 
         std::set<EdgeId> changed, removed;
-        std::vector<Box2> old_infl, hot_dep;  // old influence boxes / old dependency boxes of roads that change
+        Gone gone;
         for (EdgeId id : cand) {
             const Edge* e = g.edge(id);
             std::optional<SampledRoad> nr;
@@ -169,30 +218,35 @@ public:
             }
             if (it != recs_.end() && same_raw(it->second.raw, *nr)) continue;
             Rec& rec = it != recs_.end() ? it->second : recs_[id];
-            if (it != recs_.end()) take_old(rec, old_infl, hot_dep);
             rec.raw = *nr;
             rec.base = std::move(*nr);
             classify_road(rec.base, state_.natural, gp_, StructureMode::Authored);
             changed.insert(id);
         }
         for (EdgeId id : removed) {
-            take_old(recs_[id], old_infl, hot_dep);
-            unhot(recs_[id]);
+            Rec& rec = recs_[id];
+            gone.infl.insert(gone.infl.end(), rec.infl.begin(), rec.infl.end());
+            if (box_valid(rec.bbox)) gone.foot.push_back({rec.bbox, rec.core});
+            if (box_valid(rec.dep)) gone.dep.push_back(rec.dep);
+            unhot(rec);
             recs_.erase(id);
             state_.roads.erase(id);
         }
         state_.removed = removed;
         if (changed.empty() && removed.empty()) return;
 
-        std::set<BlockId> dirty;
-        for (const Box2& b : old_infl) blocks_of(b, dirty);
-        run_cluster(changed, old_infl, hot_dep, &dirty);
+        run_cluster(changed, gone);
+        state_.stats.prepare_ms = now_ms() - t0;
+        const double t1 = now_ms();
 
+        std::set<BlockId> dirty;
+        for (const Box2& b : state_.influence_dirty) blocks_of(b, dirty);
         std::map<TileKey, GradedGround> next;
         std::set<TileKey> cand_tiles;
         for (const BlockId& b : dirty) cand_tiles.insert(tile_of_block(b));
         build_tiles(dirty, &cand_tiles, true, next);
         store_.commit(cand_tiles, next, ctx.world_version(), out, [](const GradedGround& a, const GradedGround& b) { return same_content(a, b); });
+        state_.stats.tiles_ms = now_ms() - t1;
         out.objects.edges = state_.cluster;
         out.objects.edges.insert(removed.begin(), removed.end());
     }
@@ -201,6 +255,8 @@ private:
     struct Rec {
         SampledRoad raw, base;
         Box2 dep = kNoBox;
+        Box2 bbox = kNoBox;  // GradingRoad::bbox of the prepared road
+        Box2 core = kNoBox;  // GradingRoad::core
         bool has_prep = false;
         std::vector<Box2> infl;
         std::vector<GradedBore> bores;
@@ -220,6 +276,7 @@ private:
         state_.removed.clear();
         state_.influence_dirty.clear();
         state_.changed_rects.clear();
+        state_.stats = {};
     }
 
     std::optional<SampledRoad> sample_road(const LayerContext& ctx, const Edge& e) const {
@@ -227,12 +284,6 @@ private:
         if (!rt) return std::nullopt;
         const double hw = cross_section_width(instantiate_lanes(e, *rt, ctx.region().driving_side)) / 2;
         return sample_edge_for_grading(e, rt->id, hw, rt->dual, rt->median_gap, gp_);
-    }
-
-    // Remembers what a road used to cover before it is replaced.
-    void take_old(const Rec& rec, std::vector<Box2>& old_infl, std::vector<Box2>& hot_dep) const {
-        old_infl.insert(old_infl.end(), rec.infl.begin(), rec.infl.end());
-        if (box_valid(rec.dep)) hot_dep.push_back(rec.dep);
     }
 
     // ---- hot blocks: blocks (global grid) whose halo-grown rectangle overlaps an influence box of some road
@@ -257,17 +308,42 @@ private:
 
     TileKey tile_of_block(const BlockId& b) const { return {floor_div(b.i, nb_), floor_div(b.j, nb_)}; }
 
-    // ---- the cluster: prepare + bookkeeping. `dirty` (optional) collects the blocks of old and new influence boxes.
-    void run_cluster(const std::set<EdgeId>& changed, std::vector<Box2>& old_infl, std::vector<Box2> hot_dep, std::set<BlockId>* dirty = nullptr) {
-        std::set<EdgeId> S = changed;
-        // Release the coverage of every road that is about to be replaced (updated again with the new boxes).
-        for (EdgeId id : S) {
+    // What removed roads covered (their dependency box, influence boxes and box), for the dirty region and the closure.
+    struct Foot {
+        Box2 bbox, core;
+    };
+    struct Gone {
+        std::vector<Box2> infl, dep;
+        std::vector<Foot> foot;
+    };
+    // Snapshot of a cluster road before this update touched it.
+    struct Before {
+        bool had = false;
+        std::size_t pos = 0;
+        Box2 bbox = kNoBox, core = kNoBox;
+        std::vector<Box2> infl;
+    };
+
+    // ---- the cluster: re-prepares the edited roads and everything they can influence or be influenced by, then works
+    // out which of those roads really changed (their influence boxes, old and new, are the dirty region).
+    void run_cluster(const std::set<EdgeId>& edited, const Gone& gone) {
+        std::set<EdgeId> S = edited;
+        std::vector<Box2> hot_dep = gone.dep;
+        std::map<EdgeId, Before> before;
+        const auto join = [&](EdgeId id) {  // a road enters the cluster: remember and release what it covered
             Rec& r = recs_[id];
-            if (!r.infl.empty()) {
-                unhot(r);
-                r.infl.clear();
-            }
-        }
+            Before b;
+            b.had = r.has_prep;
+            b.pos = r.pos;
+            b.bbox = r.bbox;
+            b.core = r.core;
+            b.infl = r.infl;
+            before[id] = std::move(b);
+            if (box_valid(r.dep)) hot_dep.push_back(r.dep);
+            unhot(r);
+            r.infl.clear();
+        };
+        for (EdgeId id : S) join(id);
         bool prepared = false;
         std::map<EdgeId, GradingRoad> fresh;
         for (;;) {
@@ -277,15 +353,11 @@ private:
                 for (const Box2& h : hot_dep)
                     if (overlap(r.dep, h)) {
                         S.insert(id);
-                        old_infl.insert(old_infl.end(), r.infl.begin(), r.infl.end());
-                        if (dirty)
-                            for (const Box2& b : r.infl) blocks_of(b, *dirty);
-                        hot_dep.push_back(r.dep);
-                        unhot(r);
-                        r.infl.clear();
+                        join(id);
                         grew = true;
                         break;
                     }
+                if (grew) break;
             }
             if (grew) {
                 prepared = false;
@@ -298,9 +370,24 @@ private:
                 if (recs_[id].has_prep) hot_dep.push_back(recs_[id].dep);
         }
         state_.cluster = S;
+        state_.stats.cluster_roads = S.size();
+
+        // Which cluster roads changed: edited ones, and those whose prepared data differs from before.
+        std::set<EdgeId> chg;
+        std::vector<Foot> chg_foot = gone.foot;
+        for (EdgeId id : S) {
+            const Rec& r = recs_[id];
+            const Before& b = before[id];
+            bool diff = edited.count(id) != 0 || b.had != r.has_prep;
+            if (!diff && r.has_prep) diff = !same_grading_road(all_[b.pos], fresh[id]);
+            if (!diff) continue;
+            chg.insert(id);
+            if (b.had) chg_foot.push_back({b.bbox, b.core});
+            if (r.has_prep) chg_foot.push_back({fresh[id].bbox, fresh[id].core});
+        }
+
         // Assemble all_ in edge-id order; fresh roads replace the old ones.
         std::vector<GradingRoad> next_all;
-        std::map<EdgeId, std::size_t> pos;
         next_all.reserve(recs_.size());
         for (auto& [id, r] : recs_) {
             if (!r.has_prep) continue;
@@ -317,17 +404,32 @@ private:
                 const Box2 &x = all_[a].bbox, &y = all_[b].bbox;
                 if (!(y.x1 < x.x0 || y.x0 > x.x1 || y.y1 < x.y0 || y.y0 > x.y1)) all_[a].nbr.push_back(static_cast<int>(b));
             }
-        // New coverage of the cluster.
+
+        // New coverage. The dirty region is the old and new influence of every road that changed or touches a changed
+        // one (a neighbour footprint blocks slopes, and its list of neighbours changes with the changed road box).
         for (EdgeId id : S) {
             Rec& r = recs_[id];
             r.infl.clear();
-            if (r.has_prep) r.infl = influence_boxes(all_[r.pos]);
+            r.bbox = r.core = kNoBox;
+            if (r.has_prep) {
+                r.infl = influence_boxes(all_[r.pos]);
+                r.bbox = all_[r.pos].bbox;
+                r.core = all_[r.pos].core;
+            }
             hot_add(r, +1);
-            state_.influence_dirty.insert(state_.influence_dirty.end(), r.infl.begin(), r.infl.end());
-            if (dirty)
-                for (const Box2& b : r.infl) blocks_of(b, *dirty);
+            const Before& b = before[id];
+            if (chg.count(id)) {
+                state_.influence_dirty.insert(state_.influence_dirty.end(), r.infl.begin(), r.infl.end());
+                state_.influence_dirty.insert(state_.influence_dirty.end(), b.infl.begin(), b.infl.end());
+            } else if (r.has_prep) {
+                // Unchanged road: its slopes stop at a neighbour footprint (the core of a road whose box overlaps its own), so
+                // only ground within its reach of a changed neighbour core can differ.
+                const double m = all_[r.pos].reach + 2.0;
+                for (const Foot& c : chg_foot)
+                    if (overlap(r.bbox, c.bbox)) state_.influence_dirty.push_back({c.core.x0 - m, c.core.y0 - m, c.core.x1 + m, c.core.y1 + m});
+            }
         }
-        state_.influence_dirty.insert(state_.influence_dirty.end(), old_infl.begin(), old_infl.end());
+        state_.influence_dirty.insert(state_.influence_dirty.end(), gone.infl.begin(), gone.infl.end());
     }
 
     // prepare_grading_roads on the cluster; fills each member's final sampled road, dependency box and bores.
@@ -415,8 +517,10 @@ private:
         std::vector<float> h(static_cast<std::size_t>(W) * static_cast<std::size_t>(W));
         std::vector<std::uint8_t> fp(h.size(), 0);
         if (hot_.count(b)) {
+            ++state_.stats.blocks_graded;
             grade_tile_smooth_into(all_, gp_, spec, state_.natural, h.data(), fp.data(), ws);
         } else {  // no road within the halo: the ground is natural (exactly what the smoothing returns there)
+            ++state_.stats.blocks_natural;
             h = sample_natural_tile(state_.natural, spec);
         }
         bool differs = !old;

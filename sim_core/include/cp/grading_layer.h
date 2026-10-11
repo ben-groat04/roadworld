@@ -108,6 +108,14 @@ struct GradingState {
     std::set<EdgeId> removed;               // roads gone in the last update()
     std::vector<Box2> influence_dirty;      // old + new influence boxes of cluster and removed roads (before the halo)
     std::vector<Box2> changed_rects;        // blocks whose content really changed in the last update (world rectangles)
+    // Cost of the last run (wall clock, ms; for budgets and tests).
+    struct Stats {
+        double prepare_ms = 0;        // sampling, classification, cluster closure, prepare_grading_roads, neighbour lists
+        double tiles_ms = 0;          // grading of the dirty blocks and assembly of the tiles
+        std::size_t cluster_roads = 0;
+        std::size_t blocks_graded = 0;   // blocks run through grade_tile_smooth_into
+        std::size_t blocks_natural = 0;  // dirty blocks with no road in reach (natural ground copied)
+    } stats;
     // Wiring (set by the layer).
     const TileStore<GradedGround>* store = nullptr;
     std::map<EdgeId, SampledRoad> roads;    // final sampled roads (after prepare_grading_roads), by edge
