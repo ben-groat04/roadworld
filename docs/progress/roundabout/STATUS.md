@@ -49,7 +49,7 @@ Three passes, full text in FAULTS.md. Pass 1: island length, both-side bars, mis
 
 ## Suite and checks
 
-Clean builds in `build-gcc` (MinGW g++, Release) and `build-msvc` (VS 2022 generator, Release), both from scratch at the first full run; final state rebuilt incrementally and the roundabout, markings, round3 and region tests re-run on both.
+Clean builds of the final commit on both compilers: `build-gcc` (MinGW g++, Release, deleted and rebuilt from scratch) and `build-msvc` (VS 2022 generator, Release, deleted and rebuilt from scratch before the last one-line shadow-warning fix; after it, rebuilt incrementally and the roundabout, markings, round3 and region tests re-run).
 - gcc: full suite 411 of 411 test cases passed (2 assertion failures belong to the structure-mesh test marked should-fail upstream: "Failed as expected").
 - MSVC: full suite 411 of 411 test cases passed (same expected-fail note).
 - One new MSVC warning of mine (C4456 in `entry_arc`) was fixed; the other MSVC warnings are in files I did not touch (grading.cpp, render_mesh.cpp, street_lights.cpp, junction_roundabout.cpp line 876, existing dual-carriageway code).
