@@ -10,7 +10,7 @@
 - References not opened: 53_wall-slope-netting-retaining.jpg and 57_wall-in-dale.jpg (listed in the brief; not opened because 55, 56, 46, 04, 06 already cover the wall-end case with at least 3 photos). Also: street/06 and street/46 rendered identically when opened (same photo content under two names; I noted it, did not investigate).
 - No new reference photos were needed or fetched.
 - `unreal/` untouched. Nothing pushed or merged (merged main into the branch for check_handin only).
-- Suites: gcc 16 clean-ish build (build-g9, built incrementally from a clean configure) full suite: only the 2 known should_fail interchange-bridge assertions fail. MSVC: see the Suite section (result recorded there when the run finished).
+- Suites: gcc 16 clean-ish build (build-g9, built incrementally from a clean configure) full suite: only the 2 known should_fail interchange-bridge assertions fail. MSVC (VS 18, Release, build-msvc9): full suite, same result (2126919 assertions, only the 2 known failures).
 
 References opened: 13 of 15
 
@@ -54,7 +54,7 @@ FAULTS.md: Step A (what the ground does beyond the road, from the new views), Pa
 ## Suite and checks
 
 - gcc 16 (build-g9, Release): full `sim_core_tests.exe`: 2126919 assertions, 2 failed = the 2 known should_fail interchange-bridge ones; 32 grading test cases pass incl. the new hard-bound test; the golden match JS vs C++ within 0.15 mm holds on all 18 cases.
-- MSVC: build-msvc9 (Release): result below if present.
+- MSVC (VS 18, Release, build-msvc9): full `sim_core_tests.exe`: 2126919 assertions, 2 failed = the same 2 known ones.
 - JS: `scene.mjs --check` 17/21 (see the first section).
 - Not verified: Unreal side (untouched), look of the 3D result beyond the images named above, the other render cameras of s1-s3, s5, s6, s8 (regenerated, not opened).
 
