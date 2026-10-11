@@ -1,0 +1,106 @@
+graded 1041 x 1201 texels (520 x 600 m), 2 roads
+  wall run side=L cut=0 tier=0 over=0 pts=4 retained 0.00..7.35 m x -4.7..-4.7
+  wall run side=L cut=0 tier=0 over=0 pts=4 retained 0.00..7.35 m x -4.7..-4.7
+  wall run side=R cut=0 tier=0 over=0 pts=4 retained 0.00..7.35 m x 4.7..4.7
+  wall run side=R cut=0 tier=0 over=0 pts=4 retained 0.00..7.35 m x 4.7..4.7
+wall runs: 4
+C:/Users/bgbg0/AppData/Local/Temp/structures-r9-export/s1_bridge_over_road\s1_bridge_over_road_terrain.obj: 78561 vertices, 156000 triangles
+C:/Users/bgbg0/AppData/Local/Temp/structures-r9-export/s1_bridge_over_road\s1_bridge_over_road_structure_coping.obj: 432 vertices, 144 triangles
+C:/Users/bgbg0/AppData/Local/Temp/structures-r9-export/s1_bridge_over_road\s1_bridge_over_road_structure_parapet.obj: 696 vertices, 232 triangles
+C:/Users/bgbg0/AppData/Local/Temp/structures-r9-export/s1_bridge_over_road\s1_bridge_over_road_structure_structural_concrete.obj: 2508 vertices, 836 triangles
+tunnels: 0, bridges: 1, structure elements: 21
+bridge s 240.0..280.0 solid_block=0 crosses_road=1 piers=2 span_too_long=0
+graded 162 x 761 texels (81 x 380 m), 1 roads
+  wall run side=L cut=0 tier=0 over=0 pts=2 retained 0.00..0.70 m x -4.7..-4.7
+  wall run side=L cut=0 tier=0 over=0 pts=2 retained 0.00..0.70 m x -4.7..-4.7
+  wall run side=R cut=0 tier=0 over=0 pts=2 retained 0.00..0.70 m x 4.7..4.7
+  wall run side=R cut=0 tier=0 over=0 pts=2 retained 0.00..0.70 m x 4.7..4.7
+wall runs: 4
+C:/Users/bgbg0/AppData/Local/Temp/structures-r9-export/s2_bridge_short_gap\s2_bridge_short_gap_terrain.obj: 123282 vertices, 244720 triangles
+C:/Users/bgbg0/AppData/Local/Temp/structures-r9-export/s2_bridge_short_gap\s2_bridge_short_gap_structure_parapet.obj: 408 vertices, 136 triangles
+C:/Users/bgbg0/AppData/Local/Temp/structures-r9-export/s2_bridge_short_gap\s2_bridge_short_gap_structure_structural_concrete.obj: 636 vertices, 212 triangles
+tunnels: 0, bridges: 1, structure elements: 5
+bridge s 143.0..157.0 solid_block=1 crosses_road=0 piers=0 span_too_long=0
+graded 1361 x 481 texels (680 x 240 m), 1 roads
+  wall run side=L cut=0 tier=0 over=0 pts=31 retained 0.00..3.00 m x -220.0..-160.0
+  wall run side=L cut=1 tier=0 over=0 pts=5 retained 0.00..8.05 m x -72.0..-65.0
+  wall run side=L cut=1 tier=0 over=0 pts=5 retained 0.00..8.05 m x 65.0..72.0
+  wall run side=L cut=0 tier=0 over=0 pts=31 retained 0.00..3.00 m x 160.0..220.0
+  wall run side=R cut=0 tier=0 over=0 pts=31 retained 0.00..3.00 m x -220.0..-160.0
+  wall run side=R cut=1 tier=0 over=0 pts=5 retained 0.00..8.05 m x -72.0..-65.0
+  wall run side=R cut=1 tier=0 over=0 pts=5 retained 0.00..8.05 m x 65.0..72.0
+  wall run side=R cut=0 tier=0 over=0 pts=31 retained 0.00..3.00 m x 160.0..220.0
+wall runs: 8
+C:/Users/bgbg0/AppData/Local/Temp/structures-r9-export/s3_tunnel_portal\s3_tunnel_portal_terrain.obj: 164121 vertices, 326272 triangles
+C:/Users/bgbg0/AppData/Local/Temp/structures-r9-export/s3_tunnel_portal\s3_tunnel_portal_structure_coping.obj: 7512 vertices, 2504 triangles
+C:/Users/bgbg0/AppData/Local/Temp/structures-r9-export/s3_tunnel_portal\s3_tunnel_portal_structure_structural_concrete.obj: 960 vertices, 320 triangles
+C:/Users/bgbg0/AppData/Local/Temp/structures-r9-export/s3_tunnel_portal\s3_tunnel_portal_structure_tunnel_lining.obj: 3672 vertices, 1224 triangles
+C:/Users/bgbg0/AppData/Local/Temp/structures-r9-export/s3_tunnel_portal\s3_tunnel_portal_structure_wall_facing.obj: 7248 vertices, 2416 triangles
+C:/Users/bgbg0/AppData/Local/Temp/structures-r9-export/s3_tunnel_portal\s3_tunnel_portal_structure_wall_joint.obj: 2448 vertices, 816 triangles
+tunnels: 1, bridges: 0, structure elements: 29
+graded 761 x 241 texels (380 x 120 m), 1 roads
+  surface run side=L cut=1 rock_cut=1 needs_structure=0 samples 0..130
+  surface run side=R cut=0 rock_cut=0 needs_structure=1 samples 0..130
+wall runs: 0
+C:/Users/bgbg0/AppData/Local/Temp/structures-r9-export/s4_retaining_wall_run\s4_retaining_wall_run_terrain.obj: 183401 vertices, 235098 triangles
+C:/Users/bgbg0/AppData/Local/Temp/structures-r9-export/s4_retaining_wall_run\s4_retaining_wall_run_terrain_rock.obj: 183401 vertices, 50602 triangles
+C:/Users/bgbg0/AppData/Local/Temp/structures-r9-export/s4_retaining_wall_run\s4_retaining_wall_run_terrain_needs.obj: 183401 vertices, 79100 triangles
+tunnels: 0, bridges: 0, structure elements: 0
+graded 761 x 241 texels (380 x 120 m), 1 roads
+  surface run side=L cut=1 rock_cut=1 needs_structure=0 samples 0..33
+  wall run side=L cut=1 tier=0 over=0 pts=102 retained 0.45..3.00 m x -72.0..130.0
+  wall run side=L cut=1 tier=1 over=0 pts=32 retained 0.97..2.30 m x 4.0..66.0
+  wall run side=R cut=0 tier=0 over=1 pts=130 retained 0.00..5.92 m x -130.0..128.0
+  wall run side=R cut=0 tier=1 over=0 pts=48 retained 0.93..3.00 m x -80.0..14.0
+wall runs: 4
+C:/Users/bgbg0/AppData/Local/Temp/structures-r9-export/s4b_side_hill_realistic\s4b_side_hill_realistic_terrain.obj: 183401 vertices, 359350 triangles
+C:/Users/bgbg0/AppData/Local/Temp/structures-r9-export/s4b_side_hill_realistic\s4b_side_hill_realistic_terrain_rock.obj: 183401 vertices, 5450 triangles
+C:/Users/bgbg0/AppData/Local/Temp/structures-r9-export/s4b_side_hill_realistic\s4b_side_hill_realistic_structure_coping.obj: 14832 vertices, 4944 triangles
+C:/Users/bgbg0/AppData/Local/Temp/structures-r9-export/s4b_side_hill_realistic\s4b_side_hill_realistic_structure_wall_facing.obj: 21192 vertices, 7064 triangles
+C:/Users/bgbg0/AppData/Local/Temp/structures-r9-export/s4b_side_hill_realistic\s4b_side_hill_realistic_structure_wall_joint.obj: 5688 vertices, 1896 triangles
+tunnels: 0, bridges: 0, structure elements: 12
+graded 1161 x 281 texels (580 x 140 m), 1 roads
+  wall run side=L cut=1 tier=0 over=0 pts=33 retained 0.00..3.00 m x -32.0..32.0
+  wall run side=R cut=1 tier=0 over=0 pts=33 retained 0.00..3.00 m x -32.0..32.0
+wall runs: 2
+C:/Users/bgbg0/AppData/Local/Temp/structures-r9-export/s5_cutting\s5_cutting_terrain.obj: 326241 vertices, 649600 triangles
+C:/Users/bgbg0/AppData/Local/Temp/structures-r9-export/s5_cutting\s5_cutting_structure_coping.obj: 3096 vertices, 1032 triangles
+C:/Users/bgbg0/AppData/Local/Temp/structures-r9-export/s5_cutting\s5_cutting_structure_wall_facing.obj: 6192 vertices, 2064 triangles
+C:/Users/bgbg0/AppData/Local/Temp/structures-r9-export/s5_cutting\s5_cutting_structure_wall_joint.obj: 1224 vertices, 408 triangles
+tunnels: 0, bridges: 0, structure elements: 6
+graded 1321 x 281 texels (660 x 140 m), 1 roads
+wall runs: 0
+C:/Users/bgbg0/AppData/Local/Temp/structures-r9-export/s6_embankment\s6_embankment_terrain.obj: 93201 vertices, 184800 triangles
+tunnels: 0, bridges: 0, structure elements: 0
+graded 841 x 273 texels (420 x 136 m), 2 roads
+  wall run side=L cut=1 tier=0 over=1 pts=151 retained 0.00..5.50 m x -150.0..150.0
+  wall run side=R cut=0 tier=0 over=0 pts=151 retained 0.00..2.50 m x -150.0..150.0
+  wall run side=L cut=1 tier=0 over=0 pts=151 retained 0.00..2.50 m x -150.0..150.0
+wall runs: 3
+C:/Users/bgbg0/AppData/Local/Temp/structures-r9-export/s7_adjacent_levels\s7_adjacent_levels_terrain.obj: 229593 vertices, 456960 triangles
+C:/Users/bgbg0/AppData/Local/Temp/structures-r9-export/s7_adjacent_levels\s7_adjacent_levels_structure_coping.obj: 21636 vertices, 7212 triangles
+C:/Users/bgbg0/AppData/Local/Temp/structures-r9-export/s7_adjacent_levels\s7_adjacent_levels_structure_wall_facing.obj: 36060 vertices, 12020 triangles
+C:/Users/bgbg0/AppData/Local/Temp/structures-r9-export/s7_adjacent_levels\s7_adjacent_levels_structure_wall_joint.obj: 8352 vertices, 2784 triangles
+tunnels: 0, bridges: 0, structure elements: 9
+graded 1721 x 1321 texels (860 x 660 m), 21 roads
+  wall run side=L cut=1 tier=0 over=0 pts=18 retained 0.00..1.51 m x -212.0..-178.0
+  wall run side=L cut=1 tier=0 over=0 pts=18 retained 0.00..1.49 m x 178.0..212.0
+  wall run side=R cut=0 tier=0 over=0 pts=30 retained 0.00..1.08 m x 253.1..196.0
+  wall run side=L cut=1 tier=0 over=0 pts=18 retained 0.00..1.51 m x 212.0..178.0
+  wall run side=L cut=1 tier=0 over=0 pts=18 retained 0.00..1.49 m x -178.0..-212.0
+  wall run side=R cut=0 tier=0 over=0 pts=28 retained 0.00..1.10 m x -196.0..-249.2
+  wall run side=R cut=0 tier=0 over=0 pts=30 retained 0.00..1.08 m x -253.1..-196.0
+  wall run side=R cut=0 tier=0 over=0 pts=29 retained 0.00..1.08 m x 196.0..251.2
+  wall run side=L cut=0 tier=0 over=0 pts=4 retained 0.00..6.85 m x -5.4..-5.4
+  wall run side=L cut=0 tier=0 over=0 pts=4 retained 0.00..6.85 m x -5.4..-5.4
+  wall run side=R cut=0 tier=0 over=0 pts=4 retained 0.00..6.85 m x 5.4..5.4
+  wall run side=R cut=0 tier=0 over=0 pts=4 retained 0.00..6.85 m x 5.4..5.4
+wall runs: 12
+C:/Users/bgbg0/AppData/Local/Temp/structures-r9-export/s8_interchange\interchange_terrain.obj: 142661 vertices, 283800 triangles
+C:/Users/bgbg0/AppData/Local/Temp/structures-r9-export/s8_interchange\interchange_structure_coping.obj: 8028 vertices, 2676 triangles
+C:/Users/bgbg0/AppData/Local/Temp/structures-r9-export/s8_interchange\interchange_structure_parapet.obj: 696 vertices, 232 triangles
+C:/Users/bgbg0/AppData/Local/Temp/structures-r9-export/s8_interchange\interchange_structure_structural_concrete.obj: 2580 vertices, 860 triangles
+C:/Users/bgbg0/AppData/Local/Temp/structures-r9-export/s8_interchange\interchange_structure_wall_facing.obj: 10908 vertices, 3636 triangles
+C:/Users/bgbg0/AppData/Local/Temp/structures-r9-export/s8_interchange\interchange_structure_wall_joint.obj: 2772 vertices, 924 triangles
+tunnels: 0, bridges: 1, structure elements: 36
+bridge s 60.0..100.0 solid_block=0 crosses_road=1 piers=0 span_too_long=1
