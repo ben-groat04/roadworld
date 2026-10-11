@@ -10,4 +10,3 @@ No renders (engine work). Files of this round:
 | `tests/test_ground_layers.cpp` | 16 test cases (see COMPARE.md and STATUS.md) |
 | `unreal/.../CityPainterSim/Private/SimCore/Wrap_grading_layer.cpp`, `Wrap_structure_layer.cpp` | wrappers the Build.cs guard needs (not compiled in Unreal) |
 | `docs/unreal-architecture.md` section 8 | host contract and the calls the Unreal side must make |
-| `budget.txt` | update budget output (both compilers) and dirty-bound / street-grid numbers |
