@@ -1891,7 +1891,7 @@ std::vector<float> dilate_max(const std::vector<float>& a, int nx, int ny, int r
         }
     return o;
 }
-void apply_bound(float* g, const float* nat, const std::vector<double>& e2, const std::vector<float>& bw, int nx, int ny, double res, const GradingParams& p, const std::vector<std::uint8_t>& keep) {
+void apply_bound(float* g, const float* nat, const std::vector<double>& e2, const std::vector<float>& bw, int nx, int ny, double res, const GradingParams& p, const std::vector<std::uint8_t>& keep, bool after_relax = false) {
     if (p.side_bound_run <= 0) return;
     const double Bfull = p.verge + p.side_bound_run + p.round_daylight + p.round_hinge / 2 + p.toe_ditch_width, Bmin = std::min(Bfull, p.end_run_out > 0 ? p.end_run_out : Bfull), bt = std::max(1.0, p.batter);
     const std::size_t N = static_cast<std::size_t>(nx) * static_cast<std::size_t>(ny);
@@ -1900,12 +1900,19 @@ void apply_bound(float* g, const float* nat, const std::vector<double>& e2, cons
         const double B = bw[o] >= 1.0f ? Bmin + (static_cast<double>(bw[o]) - 1.0) * (Bfull - Bmin) : 0.0;
         const double e = std::sqrt(e2[o]) * res, cap = e >= B ? 0.0 : (B - e) / bt;
         double d = static_cast<double>(g[o]) - nat[o];
+        if (after_relax) {  // the smoothing spreads by about a metre only: cut what it left beyond the bound (a tail under 0.1 m, no crease)
+            if (e >= B + 1.5) g[o] = nat[o];
+            continue;
+        }
         if (e > kTailFrom) {  // far from every solid a displacement under about 0.15 m is a tail of the rounding, not an earthwork: fade it out (smooth in |d|, no step)
             const double w = std::min(1.0, std::max(0.0, (std::abs(d) - 0.08) / 0.10));
             d *= w * w * (3 - 2 * w);
         }
-        if (d > cap) d = cap;
-        else if (d < -cap) d = -cap;
+        if (cap <= 0) d = 0;
+        else if (std::abs(d) > 0.7 * cap) {  // soft clamp (C1): unchanged below 0.7 cap, saturating at cap, so the bound makes no crease
+            const double k = 0.3 * cap, ex = std::abs(d) - 0.7 * cap;
+            d = (d < 0 ? -1.0 : 1.0) * (0.7 * cap + k * std::tanh(ex / k));
+        }
         g[o] = static_cast<float>(nat[o] + d);
     }
 }
@@ -1947,7 +1954,7 @@ void grade_tile_smooth_into(const std::vector<GradingRoad>& roads, const Grading
     if (p.side_bound_run > 0) {  // and again after: the smoothing never moves ground outside the bound
         std::vector<float> rf(NE);
         for (std::size_t o = 0; o < NE; ++o) rf[o] = static_cast<float>(r[o]);
-        apply_bound(rf.data(), nat.data(), e2, bwd, e.nx, e.ny, t.res, p, keep);
+        apply_bound(rf.data(), nat.data(), e2, bwd, e.nx, e.ny, t.res, p, keep, true);
         for (std::size_t o = 0; o < NE; ++o) r[o] = rf[o];
     }
     for (int j = 0; j < t.ny; ++j)
