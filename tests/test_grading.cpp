@@ -134,6 +134,8 @@ GradingParams parse_params(const json& j) {
     p.wall_vis_min = j["wallVisMin"];
     p.toe_ditch_width = j["toeDitchWidth"];
     p.end_taper_batter = j["endTaperBatter"];
+    p.end_run_out = j["endRunOut"];
+    p.side_bound_run = j["slopeMaxRun"];
     p.reach_fade = j["reachFade"];
     p.relax_iters = j["relaxIters"];
     p.relax_strength = j["relaxStrength"];
@@ -366,7 +368,7 @@ TEST_CASE("grading: graded tiles match the prototype within 0.15 mm") {
     for (const char* name : kCases) {
         auto c = make_case(name);
         INFO("case " << std::string(name));
-        double worst = 0;
+        double worst = 0, wx = 0, wy = 0, gv = 0, jv = 0, nv = 0;
         std::size_t texels = 0, over = 0;
         for (const json& tj : c->g["tiles"]) {
             const TileSpec t = golden_tile(tj);
@@ -375,13 +377,14 @@ TEST_CASE("grading: graded tiles match the prototype within 0.15 mm") {
             REQUIRE(gt.height.size() == tj["h"].size());
             for (std::size_t o = 0; o < gt.height.size(); ++o) {
                 const double d = std::abs(static_cast<double>(gt.height[o]) - tj["h"][o].get<double>() * 1e-4);
+                if (d > worst) { gv = gt.height[o]; jv = tj["h"][o].get<double>() * 1e-4; nv = nat[o]; wx = t.x0 + (static_cast<double>(o % static_cast<std::size_t>(t.nx))) * t.res; wy = t.y0 + static_cast<double>(o / static_cast<std::size_t>(t.nx)) * t.res; }
                 worst = std::max(worst, d);
                 over += d > kTolHeight;
                 ++texels;
             }
         }
         if (verbose()) std::fprintf(stderr, "[grading golden] %-24s %zu texels, max |dh| = %.3g mm\n", name, texels, worst * 1000);
-        CHECK_MESSAGE(over == 0, over << " texels differ by more than " << kTolHeight * 1000 << " mm, worst " << worst * 1000 << " mm");
+        CHECK_MESSAGE(over == 0, over << " texels differ by more than " << kTolHeight * 1000 << " mm, worst " << worst * 1000 << " mm at (" << wx << ", " << wy << ") cpp " << gv << " js " << jv << " nat " << nv);
     }
 }
 

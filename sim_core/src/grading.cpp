@@ -1614,8 +1614,8 @@ void grade_tile_into(const std::vector<GradingRoad>& roads, const GradingParams&
             }
             double rfs = rf * (1.0 - static_cast<double>(rq_sp[o]));
             if (rq_by[o] == 2 && p.end_run_out > 0) {  // beyond a free end the changed ground dies out within end_run_out of the end cap (round 9: no cone / fan out into the hillside)
-                const double al = rq_al[o], pp2 = std::sqrt(std::max(0.0, dd * dd - al * al)), ee = std::hypot(std::max(0.0, pp2 - hw), al);  // distance from the end edge of the formation
-                const double u = std::min(1.0, std::max(0.0, ee / p.end_run_out));
+                const double al = rq_al[o];  // distance beyond the end plane: continuous with the full-weight side slopes just inside it (the lateral extent is the bound's job)
+                const double u = std::min(1.0, std::max(0.0, al / p.end_run_out));
                 rfs *= 1.0 - u * u * (3 - 2 * u);
             }
             if (wf && pl && pl->stairs && rq_by[o] == 2) continue;  // beyond the run-out of a terraced free end: natural ground (no cone)

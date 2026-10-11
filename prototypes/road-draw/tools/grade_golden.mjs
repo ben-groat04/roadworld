@@ -91,10 +91,10 @@ function buildCase(c) {
   }
   const rd = run('roadsData()');   // markMedians, wallWeights, slopeReach, decimation, portal planes
   const rsJs = run('roads');
-  const params = { formDrop: run('FORM_DROP'), batter: run('T.batter'), wallThick: run('WALL_THICK'), verge: run('VERGE'), planeC: run('PLANE_OVER'), roundK: run('ROUND_DAYLIGHT / (2 * T.batter)'), roundHinge: run('ROUND_HINGE'), ditchD: run('DITCH_D'), ditchW: run('DITCH_W'), endBatter: run('END_BATTER'), reachFade: run('REACH_FADE') };
+  const params = { formDrop: run('FORM_DROP'), batter: run('T.batter'), wallThick: run('WALL_THICK'), verge: run('VERGE'), planeC: run('PLANE_OVER'), roundK: run('ROUND_DAYLIGHT / (2 * T.batter)'), roundHinge: run('ROUND_HINGE'), ditchD: run('DITCH_D'), ditchW: run('DITCH_W'), endBatter: run('END_BATTER'), endRunOut: run('END_RUN_OUT'), sideBoundRun: run('SLOPE_MAX_RUN'), roundDaylight: run('ROUND_DAYLIGHT'), reachFade: run('REACH_FADE') };
   const out = {
     name: c.name, version: 2, authored: c.authored || null, quant: 1e-4, terrain,
-    params: { ...params, wallStart: run('T.wallStart'), wallCap: run('T.wallCap'), wallSlack: run('WALL_SLACK'), wingMax: run('WING_MAX'), wingRatio: run('WING_RATIO'), wingMinH: run('WING_MIN_H'), roundDaylight: run('ROUND_DAYLIGHT'), roundHinge: run('ROUND_HINGE'), roundReach: run('ROUND_REACH'), wallRamp: run('WALL_RAMP'), planeMargin: run('PLANE_MARGIN'), wallMaxHeight: run('WALL_MAX_H'), maxTiers: run('MAX_TIERS'), wallSlopeExtra: run('WALL_SLOPE_EXTRA'), slopeMaxRatio: run('SLOPE_MAX_RATIO'), slopeRunSlack: run('SLOPE_RUN_SLACK'), slopeMaxRun: run('SLOPE_MAX_RUN'), bermSlope: run('BERM_SLOPE'), wallHardMax: run('WALL_HARD_MAX'), rockBatter: run('ROCK_BATTER'), rockBerm: run('ROCK_BERM'), rockBenchH: run('ROCK_BENCH_H'), fillSteep: run('FILL_STEEP'), corridorMax: run('CORRIDOR_MAX'), wallVisMin: run('WALL_VIS_MIN'), benchMinWidth: run('BENCH_MIN'), wallMinLength: run('WALL_MIN_LEN'), sampleStep: run('SAMPLE_STEP'), toeDitchDepth: run('DITCH_D'), toeDitchWidth: run('DITCH_W'), endTaperBatter: run("END_BATTER"), relaxIters: run("RELAX_ITERS"), relaxStrength: run("RELAX_STRENGTH"), relaxMargin: run("RELAX_MARGIN"), relaxMaxDelta: run("RELAX_MAX_DELTA"), tunnel: { lining: run('TUN.lining'), margin: run('TUN.margin'), floorDepth: run('TUN.floorDepth'), riseK: run('TUN.riseK'), clearHeight: run('TUNNEL_H'), headT: run('TUN.headT'), chunk: run('TUN.chunk') } },
+    params: { ...params, wallStart: run('T.wallStart'), wallCap: run('T.wallCap'), wallSlack: run('WALL_SLACK'), wingMax: run('WING_MAX'), wingRatio: run('WING_RATIO'), wingMinH: run('WING_MIN_H'), roundDaylight: run('ROUND_DAYLIGHT'), roundHinge: run('ROUND_HINGE'), roundReach: run('ROUND_REACH'), wallRamp: run('WALL_RAMP'), planeMargin: run('PLANE_MARGIN'), wallMaxHeight: run('WALL_MAX_H'), maxTiers: run('MAX_TIERS'), wallSlopeExtra: run('WALL_SLOPE_EXTRA'), slopeMaxRatio: run('SLOPE_MAX_RATIO'), slopeRunSlack: run('SLOPE_RUN_SLACK'), slopeMaxRun: run('SLOPE_MAX_RUN'), bermSlope: run('BERM_SLOPE'), wallHardMax: run('WALL_HARD_MAX'), rockBatter: run('ROCK_BATTER'), rockBerm: run('ROCK_BERM'), rockBenchH: run('ROCK_BENCH_H'), fillSteep: run('FILL_STEEP'), corridorMax: run('CORRIDOR_MAX'), wallVisMin: run('WALL_VIS_MIN'), benchMinWidth: run('BENCH_MIN'), wallMinLength: run('WALL_MIN_LEN'), sampleStep: run('SAMPLE_STEP'), toeDitchDepth: run('DITCH_D'), toeDitchWidth: run('DITCH_W'), endTaperBatter: run("END_BATTER"), endRunOut: run("END_RUN_OUT"), relaxIters: run("RELAX_ITERS"), relaxStrength: run("RELAX_STRENGTH"), relaxMargin: run("RELAX_MARGIN"), relaxMaxDelta: run("RELAX_MAX_DELTA"), tunnel: { lining: run('TUN.lining'), margin: run('TUN.margin'), floorDepth: run('TUN.floorDepth'), riseK: run('TUN.riseK'), clearHeight: run('TUNNEL_H'), headT: run('TUN.headT'), chunk: run('TUN.chunk') } },
     roads: [], tiles: [],
   };
   rsJs.forEach((r, ri) => {
@@ -119,7 +119,7 @@ function buildCase(c) {
       const ch = i === 0 || i === S.length - 1 || a.br !== b.br || a.tu !== b.tu || a.wL !== b.wL || a.wR !== b.wR;
       if (ch && picks.length < 5 && farFromPicked(a.x, a.y)) picks.push([a.x, a.y]); } });
   rsJs.forEach(r => { const m = r.samples[r.samples.length >> 1]; if (picks.length < 5 && farFromPicked(m.x, m.y)) picks.push([m.x, m.y]); });
-  const gp = run('({ formDrop: FORM_DROP, batter: T.batter, wallThick: WALL_THICK, verge: VERGE, planeC: PLANE_OVER, roundK: ROUND_DAYLIGHT / (2 * T.batter), roundHinge: ROUND_HINGE, ditchD: DITCH_D, ditchW: DITCH_W, endBatter: END_BATTER, reachFade: REACH_FADE, relaxIters: RELAX_ITERS, relaxStrength: RELAX_STRENGTH, relaxMargin: RELAX_MARGIN, relaxMaxDelta: RELAX_MAX_DELTA })');
+  const gp = run('({ formDrop: FORM_DROP, batter: T.batter, wallThick: WALL_THICK, verge: VERGE, planeC: PLANE_OVER, roundK: ROUND_DAYLIGHT / (2 * T.batter), roundHinge: ROUND_HINGE, ditchD: DITCH_D, ditchW: DITCH_W, endBatter: END_BATTER, endRunOut: END_RUN_OUT, sideBoundRun: SLOPE_MAX_RUN, roundDaylight: ROUND_DAYLIGHT, reachFade: REACH_FADE, relaxIters: RELAX_ITERS, relaxStrength: RELAX_STRENGTH, relaxMargin: RELAX_MARGIN, relaxMaxDelta: RELAX_MAX_DELTA })');
   for (const [cx, cy] of picks) {
     const x0 = Math.round(cx / 0.5) * 0.5 - 16, y0 = Math.round(cy / 0.5) * 0.5 - 16, nx = 64, ny = 64, res = 0.5, o = new Float32Array(nx * ny);
     ctx.__gp = gp; ctx.__rd = rd; ctx.__o = o;
@@ -134,7 +134,6 @@ function buildCase(c) {
   ctx.__data = data; ctx.__vols = vols;
   const rows = run(`packTunnels(__data, ${W}, ${maxRows}, __vols)`);
   const probes = []; let seed = 12345; const rnd = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
-  ctx.__probe = null;
   for (const v of vols) { const m = v.st.length, off = out.params.tunnel.lining + out.params.tunnel.margin, p = v.prof;
     for (let n = 0; n < 500; n++) {
       const i = Math.floor(rnd() * (m - 1)), f = rnd(), a = v.st[i], b = v.st[i + 1], h = Math.atan2(b.y - a.y, b.x - a.x);
@@ -159,7 +158,7 @@ function disturbed(c) {
   const rd = run('roadsData()'), rsJs = run('roads'), res = 0.5;
   let X0 = 1e9, Y0 = 1e9, X1 = -1e9, Y1 = -1e9; for (const r of rd) { X0 = Math.min(X0, r.bbox.x0); Y0 = Math.min(Y0, r.bbox.y0); X1 = Math.max(X1, r.bbox.x1); Y1 = Math.max(Y1, r.bbox.y1); }
   X0 = Math.floor(X0 / res) * res; Y0 = Math.floor(Y0 / res) * res; const nx = Math.ceil((X1 - X0) / res) + 1, ny = Math.ceil((Y1 - Y0) / res) + 1, o = new Float32Array(nx * ny);
-  ctx.__gp = run('({ formDrop: FORM_DROP, batter: T.batter, wallThick: WALL_THICK, verge: VERGE, planeC: PLANE_OVER, roundK: ROUND_DAYLIGHT / (2 * T.batter), roundHinge: ROUND_HINGE, ditchD: DITCH_D, ditchW: DITCH_W, endBatter: END_BATTER, reachFade: REACH_FADE, relaxIters: RELAX_ITERS, relaxStrength: RELAX_STRENGTH, relaxMargin: RELAX_MARGIN, relaxMaxDelta: RELAX_MAX_DELTA })');
+  ctx.__gp = run('({ formDrop: FORM_DROP, batter: T.batter, wallThick: WALL_THICK, verge: VERGE, planeC: PLANE_OVER, roundK: ROUND_DAYLIGHT / (2 * T.batter), roundHinge: ROUND_HINGE, ditchD: DITCH_D, ditchW: DITCH_W, endBatter: END_BATTER, endRunOut: END_RUN_OUT, sideBoundRun: SLOPE_MAX_RUN, roundDaylight: ROUND_DAYLIGHT, reachFade: REACH_FADE, relaxIters: RELAX_ITERS, relaxStrength: RELAX_STRENGTH, relaxMargin: RELAX_MARGIN, relaxMaxDelta: RELAX_MAX_DELTA })');
   ctx.__rd = rd; ctx.__o = o; run(`gradeTile(hBaseFine, __rd, __gp, ${X0}, ${Y0}, ${nx}, ${ny}, ${res}, __o)`);
   const nat = (x, y) => ctx.__terrain(x, y), at = (x, y) => { const i = Math.round((x - X0) / res), j = Math.round((y - Y0) / res); return i < 0 || j < 0 || i >= nx || j >= ny ? nat(x, y) : o[j * nx + i]; };
   const rows = [];
@@ -179,7 +178,7 @@ function faces(c, maxSlope, dump) {
   const rd = run('roadsData()'), res = 0.5;
   let X0 = 1e9, Y0 = 1e9, X1 = -1e9, Y1 = -1e9; for (const r of rd) { X0 = Math.min(X0, r.bbox.x0); Y0 = Math.min(Y0, r.bbox.y0); X1 = Math.max(X1, r.bbox.x1); Y1 = Math.max(Y1, r.bbox.y1); }
   X0 = Math.floor(X0 / res) * res; Y0 = Math.floor(Y0 / res) * res; const nx = Math.ceil((X1 - X0) / res) + 1, ny = Math.ceil((Y1 - Y0) / res) + 1, o = new Float32Array(nx * ny), fx = new Uint8Array(nx * ny);
-  ctx.__gp = run('({ formDrop: FORM_DROP, batter: T.batter, wallThick: WALL_THICK, verge: VERGE, planeC: PLANE_OVER, roundK: ROUND_DAYLIGHT / (2 * T.batter), roundHinge: ROUND_HINGE, ditchD: DITCH_D, ditchW: DITCH_W, endBatter: END_BATTER, reachFade: REACH_FADE, relaxIters: RELAX_ITERS, relaxStrength: RELAX_STRENGTH, relaxMargin: RELAX_MARGIN, relaxMaxDelta: RELAX_MAX_DELTA })');
+  ctx.__gp = run('({ formDrop: FORM_DROP, batter: T.batter, wallThick: WALL_THICK, verge: VERGE, planeC: PLANE_OVER, roundK: ROUND_DAYLIGHT / (2 * T.batter), roundHinge: ROUND_HINGE, ditchD: DITCH_D, ditchW: DITCH_W, endBatter: END_BATTER, endRunOut: END_RUN_OUT, sideBoundRun: SLOPE_MAX_RUN, roundDaylight: ROUND_DAYLIGHT, reachFade: REACH_FADE, relaxIters: RELAX_ITERS, relaxStrength: RELAX_STRENGTH, relaxMargin: RELAX_MARGIN, relaxMaxDelta: RELAX_MAX_DELTA })');
   ctx.__rd = rd; ctx.__o = o; ctx.__fx = fx; run(`gradeTile(hBaseFine, __rd, __gp, ${X0}, ${Y0}, ${nx}, ${ny}, ${res}, __o, __fx)`);
   if (dump) { const [dx0, dx1, dy] = dump; const row = []; for (let x = dx0; x <= dx1; x += 1) { const i = Math.round((x + ox - X0) / res), j = Math.round((dy + oy - Y0) / res); row.push(`${x}:${o[j * nx + i].toFixed(2)}/${ctx.__terrain(x + ox, dy + oy).toFixed(2)}f${fx[j * nx + i]}`); } return row.join(' '); }
   const bad = []; let n = 0;

@@ -28,6 +28,7 @@ const SAMPLE_STEP = 2.0;    // m: nominal station spacing (adds one step to a ru
 const DITCH_D = 0.4;        // m: depth of the shallow ditch at the toe of a cutting slope (toe_ditch_depth; 0 disables)
 const DITCH_W = 1.5;        // m: width of that ditch (toe_ditch_width)
 const END_BATTER = 4.0;     // horizontal : vertical of the run-out beyond a free road end (end_taper_batter); gentler than the side batter so an embankment / cutting eases into the ground along the road
+const END_RUN_OUT = 10.0;   // m: ground changed beyond a free road end fades to natural within this distance of the end plane (end_run_out_m, round 9 hard bound)
 const REACH_FADE = 8;       // m: a plain slope that has not met the natural ground by the end of the road's reach fades into it over this run (grading reach_fade)
 const MAX_TIERS = 2;        // stacked walls per side at most (max_tiers): two tiers separated by a real berm, or the shared structure between two roads (ownerTiers)
 const WALL_SLOPE_EXTRA = 15; // m: reach / box margin only (wall_slope_extra); the slope beyond a wall is bounded by SLOPE_MAX_RUN and SLOPE_MAX_RATIO, not by this
@@ -216,7 +217,7 @@ function profilePlan(cut, z0, N, run, own) {
   const sg = cut ? 1 : -1; let reachE = 0, n = 0;
   if (run.kind === 'terrace') { const pr = stairProfile(cut, z0, run.h, N, run.mt).tiers; n = pr.length; reachE = n ? pr[n - 1].a + WALL_THICK : 0; }
   else { const lim = run.kind === 'sfill' ? Math.min(CORRIDOR_MAX, STEEP_REACH) : CORRIDOR_MAX; for (let e = 0.5; e <= lim; e += 1) { reachE = e; const z = surfZ(run.kind, cut, e, z0); if (cut ? z >= N(e) : z <= N(e)) break; } reachE += 2; }
-  return { cut, n, a: [], z: [], plat: false, nat: false, over: run.kind === 'terrace' && run.h > WALL_MAX_H + 1e-9, full: false, stairs: true, kind: run.kind, own, h: run.h || 0, mt: run.mt || 0, rock: run.kind === 'rock', needs: own === 'sfill', reachE, alongMax: Math.max(0, sg * (N(WALL_THICK) - z0)) * Math.max(END_BATTER, 1) };
+  return { cut, n, a: [], z: [], plat: false, nat: false, over: run.kind === 'terrace' && run.h > WALL_MAX_H + 1e-9, full: false, stairs: true, kind: run.kind, own, h: run.h || 0, mt: run.mt || 0, rock: run.kind === 'rock', needs: own === 'sfill', reachE, alongMax: Math.min(END_RUN_OUT, Math.max(0, sg * (N(WALL_THICK) - z0)) * Math.max(END_BATTER, 1)) };
 }
 // The candidate plan of one station when one wall and a slope do not do (preference: two tiers <= cap; fill: one wall <= wall_hard_max; else rock cut / steep fill).
 function stairsPlan(cut, z0, N) {
@@ -450,7 +451,7 @@ function fullEval(cutP, e, zf, b, res, wallT, verge, bt) {
 // ---- Pure core (portable to C++): plain arrays and numbers only, no THREE / DOM / globals. ----
 // roadsData: [{ hw, reach, bbox:{x0,y0,x1,y1}, samples:[{x,y,z,h,br,tu,wL,wR}] }]; params: { formDrop, batter, wallThick, verge }.
 // baseSampler(x, y) -> base height. Writes nx*ny graded heights to out (row-major, texel (i,j) at x0+i*res, y0+j*res).
-function gradeTileCore(baseSampler, roadsData, params, x0, y0, nx, ny, res, out, fixOut) {
+function gradeTileCore(baseSampler, roadsData, params, x0, y0, nx, ny, res, out, fixOut, bwOut) {
   const N = nx * ny, bt = params.batter, fd = params.formDrop, half = params.wallThick - res;   // wall band: texels with e <= wallThick-res take the inside (formation) value, so the one-texel ramp to natural lies inside the solid
   const verge = params.verge, hb = params.roundHinge || 0, rk = params.roundK || 0, dD = params.ditchD || 0, dW = params.ditchW || 0, eB = params.endBatter || bt, rfL = params.reachFade || 0;
   let hbc = hb, rkc = rk;   // per-texel rounding: the hinge and the daylight roll-over never take more than a third of the slope's length each (short banks are not all rounding)
@@ -458,9 +459,9 @@ function gradeTileCore(baseSampler, roadsData, params, x0, y0, nx, ny, res, out,
   const smax = (d, k) => d >= k ? d : d <= -k ? 0 : (d + k) * (d + k) / (4 * k);   // smooth max(d, 0) over +-rk: rolls the slope over into natural ground
   const dC = (v, b, r, k) => v >= 1e8 ? 0 : r * (k > 0 ? smax(b - v, k) : Math.max(0, b - v)), dF = (v, b, r, k) => v <= -1e8 ? 0 : r * (k > 0 ? smax(v - b, k) : Math.max(0, v - b));   // the displacement a recorded cut / fill surface causes at base b (weight r): the winner across roads is the one that moves the ground most, not the one that is highest (a faded-in neighbour's high slope must not hide a structure's full-weight level)
   // best candidate (cutM/E/R) + the second-best weighted displacement (D2) + the largest unweighted one (U): where a structure tapers out and a neighbour's own slope fades in, the two weighted displacements ADD (a crossfade), capped by the largest full one
-  const recC = (o, v, e, b, r, dit) => { const d = dC(v, b, r, rkc), u = dC(v, b, 1, rkc), c = dC(cutM[o], b, cutR[o], cutK[o]); if (u > cutU[o]) cutU[o] = u; if (d > c) { if (c > cutD2[o]) cutD2[o] = c; cutM[o] = v; cutE[o] = e; cutR[o] = r; cutK[o] = rkc; cutDit[o] = dit || 0; return true; } else if (d > cutD2[o]) cutD2[o] = d; return false; };
-  const recF = (o, v, e, b, r) => { const d = dF(v, b, r, rkc), u = dF(v, b, 1, rkc), c = dF(fillM[o], b, fillR[o], fillK[o]); if (u > fillU[o]) fillU[o] = u; if (d > c) { if (c > fillD2[o]) fillD2[o] = c; fillM[o] = v; fillE[o] = e; fillR[o] = r; fillK[o] = rkc; } else if (d > fillD2[o]) fillD2[o] = d; };
-  const base = new Float32Array(N), fpD = new Float32Array(N).fill(9), fpZ = new Float32Array(N).fill(1e9), cutM = new Float32Array(N).fill(1e9), fillM = new Float32Array(N).fill(-1e9), rqW = new Uint8Array(N), rqP = new Array(N).fill(null), rqBt = new Float32Array(N), rqFw = new Float32Array(N), rqWw = new Float32Array(N), rqD = new Float32Array(N), rqZ = new Float32Array(N), rqEx = new Float32Array(N), rqEy = new Float32Array(N), cutE = new Float32Array(N), fillE = new Float32Array(N), rqAl = new Float32Array(N), rqFs = new Float32Array(N), rqFl = new Uint8Array(N), rqBy = new Uint8Array(N), rqSp = new Float32Array(N), rqSv = new Float32Array(N), cutR = new Float32Array(N).fill(1), fillR = new Float32Array(N).fill(1), cutD2 = new Float32Array(N), fillD2 = new Float32Array(N), cutU = new Float32Array(N), fillU = new Float32Array(N), cutK = new Float32Array(N), fillK = new Float32Array(N), cutDit = new Float32Array(N), endCeil = new Float32Array(N).fill(1e9), capF = new Uint8Array(N), rqSt = new Uint8Array(N), rockF = new Uint8Array(N), fixF = new Uint8Array(N);   // fixF bits: 1 footprint / wall solid, 2 rock-cut face, 4 beside a structure or past a portal plane, 8 toe ditch (the smoothing pass leaves them alone)
+  const recC = (o, v, e, b, r, dit) => { if (1 + curBw > bwA[o]) bwA[o] = 1 + curBw; const d = dC(v, b, r, rkc), u = dC(v, b, 1, rkc), c = dC(cutM[o], b, cutR[o], cutK[o]); if (u > cutU[o]) cutU[o] = u; if (d > c) { if (c > cutD2[o]) cutD2[o] = c; cutM[o] = v; cutE[o] = e; cutR[o] = r; cutK[o] = rkc; cutDit[o] = dit || 0; return true; } else if (d > cutD2[o]) cutD2[o] = d; return false; };
+  const recF = (o, v, e, b, r) => { if (1 + curBw > bwA[o]) bwA[o] = 1 + curBw; const d = dF(v, b, r, rkc), u = dF(v, b, 1, rkc), c = dF(fillM[o], b, fillR[o], fillK[o]); if (u > fillU[o]) fillU[o] = u; if (d > c) { if (c > fillD2[o]) fillD2[o] = c; fillM[o] = v; fillE[o] = e; fillR[o] = r; fillK[o] = rkc; } else if (d > fillD2[o]) fillD2[o] = d; };
+  const base = new Float32Array(N), fpD = new Float32Array(N).fill(9), fpZ = new Float32Array(N).fill(1e9), cutM = new Float32Array(N).fill(1e9), fillM = new Float32Array(N).fill(-1e9), rqW = new Uint8Array(N), rqP = new Array(N).fill(null), rqBt = new Float32Array(N), rqFw = new Float32Array(N), rqWw = new Float32Array(N), rqD = new Float32Array(N), rqZ = new Float32Array(N), rqEx = new Float32Array(N), rqEy = new Float32Array(N), cutE = new Float32Array(N), fillE = new Float32Array(N), rqAl = new Float32Array(N), rqFs = new Float32Array(N), rqFl = new Uint8Array(N), rqBy = new Uint8Array(N), rqSp = new Float32Array(N), rqSv = new Float32Array(N), cutR = new Float32Array(N).fill(1), fillR = new Float32Array(N).fill(1), cutD2 = new Float32Array(N), fillD2 = new Float32Array(N), cutU = new Float32Array(N), fillU = new Float32Array(N), cutK = new Float32Array(N), fillK = new Float32Array(N), cutDit = new Float32Array(N), endCeil = new Float32Array(N).fill(1e9), capF = new Uint8Array(N), rqSt = new Uint8Array(N), rockF = new Uint8Array(N), fixF = new Uint8Array(N), bwA = new Float32Array(N), rqEndw = new Float32Array(N); let curBw = 1;   // fixF bits: 1 footprint / wall solid, 2 rock-cut face, 4 beside a structure or past a portal plane, 8 toe ditch (the smoothing pass leaves them alone)
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) base[j * nx + i] = baseSampler(x0 + i * res, y0 + j * res);
   const tx1 = x0 + (nx - 1) * res, ty1 = y0 + (ny - 1) * res;
   for (let ri = 0; ri < roadsData.length; ri++) {
@@ -508,19 +509,20 @@ function gradeTileCore(baseSampler, roadsData, params, x0, y0, nx, ny, res, out,
           if (!pro && d2 > R2) continue;
           const dd = Math.sqrt(d2), o = j * nx + i; if (dd >= rqD[o]) continue;   // nearest station of this road decides (one zf, one wall flag per texel)
           rqAl[o] = alongV; rqFl[o] = pro === 2 ? 1 : 0; rqFs[o] = fs; rqBy[o] = !pro && (tRaw < 0 || tRaw > 1) ? (((k === 0 && tRaw < 0 && !A.br && !A.tu) || (k === S.length - 2 && tRaw > 1 && !B.br && !B.tu)) ? 2 : 1) : 0;
-          rqSt[o] = (A.br || A.tu || B.br || B.tu) ? 1 : 0; rqD[o] = dd; rqEx[o] = ex; rqEy[o] = ey; rqZ[o] = A.z + t * dz - fd; { let bte = bt; if (eB > bt && dd > 0 && ((k === 0 && tRaw < 0 && !A.br && !A.tu) || (k === S.length - 2 && tRaw > 1 && !B.br && !B.tu))) { const sq = Math.sqrt(L2), along = tRaw < 0 ? -(rx * dx + ry * dy) / sq : (rx * dx + ry * dy) / sq - sq; bte = bt + (eB - bt) * Math.min(1, along / dd); } rqBt[o] = bte; } const E = (A.br || A.tu) ? B : (B.br || B.tu) ? A : t < 0.5 ? A : B; const lf = (dx * ry - dy * rx) > 0; rqW[o] = lf ? E.wL : E.wR; rqSp[o] = lf ? E.sL : E.sR; { const pa = lf ? A.pL : A.pR, pb = lf ? B.pL : B.pR, ya = pa && pa.stairs ? (pa.alt ? pa.sw : 1) : 0, yb = pb && pb.stairs ? (pb.alt ? pb.sw : 1) : 0; rqSv[o] = (A.br || A.tu) ? yb : (B.br || B.tu) ? ya : ya + (yb - ya) * t; } /* the terraces' share beside a terraced run, interpolated between the stations like the other weights */ rqP[o] = lf ? E.pL : E.pR; { const fa = lf ? A.fwL : A.fwR, fb = lf ? B.fwL : B.fwR; rqFw[o] = (A.br || A.tu) ? fb : (B.br || B.tu) ? fa : fa + (fb - fa) * t; } { const wa = (lf ? A.wwL : A.wwR) ?? 1, wb = (lf ? B.wwL : B.wwR) ?? 1; rqWw[o] = (A.br || A.tu) ? wb : (B.br || B.tu) ? wa : wa + (wb - wa) * t; }   // cross > 0: texel on the left
+          rqSt[o] = (A.br || A.tu || B.br || B.tu) ? 1 : 0; rqD[o] = dd; rqEx[o] = ex; rqEy[o] = ey; rqZ[o] = A.z + t * dz - fd; { let bte = bt; if (eB > bt && dd > 0 && ((k === 0 && tRaw < 0 && !A.br && !A.tu) || (k === S.length - 2 && tRaw > 1 && !B.br && !B.tu))) { const sq = Math.sqrt(L2), along = tRaw < 0 ? -(rx * dx + ry * dy) / sq : (rx * dx + ry * dy) / sq - sq; bte = bt + (eB - bt) * Math.min(1, along / dd); rqAl[o] = along; } rqBt[o] = bte; } const E = (A.br || A.tu) ? B : (B.br || B.tu) ? A : t < 0.5 ? A : B; const lf = (dx * ry - dy * rx) > 0; rqW[o] = lf ? E.wL : E.wR; rqSp[o] = lf ? E.sL : E.sR; { const pa = lf ? A.pL : A.pR, pb = lf ? B.pL : B.pR, ya = pa && pa.stairs ? (pa.alt ? pa.sw : 1) : 0, yb = pb && pb.stairs ? (pb.alt ? pb.sw : 1) : 0; rqSv[o] = (A.br || A.tu) ? yb : (B.br || B.tu) ? ya : ya + (yb - ya) * t; } /* the terraces' share beside a terraced run, interpolated between the stations like the other weights */ rqP[o] = lf ? E.pL : E.pR; { const fa = lf ? A.fwL : A.fwR, fb = lf ? B.fwL : B.fwR; rqFw[o] = (A.br || A.tu) ? fb : (B.br || B.tu) ? fa : fa + (fb - fa) * t; } rqEndw[o] = (A.br || A.tu) ? B.endW : (B.br || B.tu) ? A.endW : A.endW + (B.endW - A.endW) * t; { const wa = (lf ? A.wwL : A.wwR) ?? 1, wb = (lf ? B.wwL : B.wwR) ?? 1; rqWw[o] = (A.br || A.tu) ? wb : (B.br || B.tu) ? wa : wa + (wb - wa) * t; }   // cross > 0: texel on the left
         }
       }
     }
     for (let o = 0; o < N; o++) {
-      const dd = rqD[o]; if (dd > 1e8) continue; const zf = rqZ[o]; if (rqSt[o]) fixF[o] |= 4;
+      const dd = rqD[o]; if (dd > 1e8) continue; const zf = rqZ[o]; curBw = rqEndw[o]; if (rqSt[o]) fixF[o] |= 4;
       if (rqBy[o] === 2 && !rqFl[o]) { const c = zf + dd / eB; if (c < endCeil[o]) endCeil[o] = c; if (dd <= hw) capF[o] = 1; }   // beyond a free end the road's own run-out ceiling (rising at the end batter from the end station): where another road's fill stands there, it is cut down to it, so the road does not end against a cliff
       if (rqFl[o]) {   // ahead of a free end of a terraced road: the floor rises / falls with the run-out batter (cut / fill side), across the width it is a crossfall between the two
         const lift = rqAl[o] / eB, fs = rqFs[o], zl = zf + fs * lift, b0 = base[o]; let zz = zf; if (fs > 0) zz = Math.min(b0, zl); else if (fs < 0) zz = Math.max(b0, zl);
         fpD[o] = 0; if (zz < fpZ[o]) fpZ[o] = zz; continue; }
       if (dd <= hw) { if (rqBy[o] === 2) {   // the round end cap of a FREE end is only a temporary finish (the player will extend the road): it is a zero-width cut / fill surface at formation level in the ordinary displacement machinery, so it never overrides another road's earthworks and meets them without a step
           const b0 = base[o], H3c = Math.abs(b0 - zf) / 3; hbc = hb > 0 ? Math.max(0.05, Math.min(hb, H3c * bt)) : 0; rkc = rk > 0 ? Math.max(0.01, Math.min(rk, H3c)) : 0;
-          if (b0 > zf) { if (dC(zf, b0, 1, rkc) > cutD2[o]) recC(o, zf, 0, b0, 1); } else if (dF(zf, b0, 1, rkc) > fillD2[o]) recF(o, zf, 0, b0, 1);
+          let cw = 1; if (params.endRunOut > 0) { const u = Math.min(1, Math.max(0, rqAl[o] / params.endRunOut)); cw = 1 - u * u * (3 - 2 * u); }   // the pad beyond the end plane eases back into the ground with the distance beyond the plane (round 9)
+          if (b0 > zf) { if (dC(zf, b0, cw, rkc) > cutD2[o]) recC(o, zf, 0, b0, cw); } else if (dF(zf, b0, cw, rkc) > fillD2[o]) recF(o, zf, 0, b0, cw);
           continue; }
         fpD[o] = 0; if (zf < fpZ[o]) fpZ[o] = zf; continue; }   // union of footprints: lowest formation wins (never pokes through any road)
       if (rqSp[o] >= 1) continue;   // the neighbour's structure reaches this road: no earthworks of its own on this side (they fade back in as the structure tapers)
@@ -528,7 +530,8 @@ function gradeTileCore(baseSampler, roadsData, params, x0, y0, nx, ny, res, out,
        let wf = rqW[o], ww = wf ? rqWw[o] : 0, pl = wf ? rqP[o] : null; const bte = rqBt[o];
       const blk = () => blocked(o, o % nx, (o / nx) | 0, dd);   // evaluated only when a slope would be recorded
       const rf = rfL > 0 && dd > R - rfL ? (() => { const u = (R - dd) / rfL; return u <= 0 ? 0 : u * u * (3 - 2 * u); })() : 1;   // a plain slope that has not met the ground by the end of the road's reach fades into it (no cut face / pit at the reach limit)
-      const rfs = rf * (1 - rqSp[o]);
+      let rfs = rf * (1 - rqSp[o]);
+      if (rqBy[o] === 2 && params.endRunOut > 0) { const u = Math.min(1, Math.max(0, rqAl[o] / params.endRunOut)); rfs *= 1 - u * u * (3 - 2 * u); }   // beyond a free end the changed ground dies out within endRunOut of the end plane (round 9)
       if (wf && pl && pl.stairs && rqBy[o] === 2) continue;   // beyond the run-out of a terraced free end: natural ground (no cone)
       if (wf && pl && pl.stairs && rqBy[o]) { wf = 0; ww = 0; pl = null; }
       if (wf && rqBy[o] === 2 && !(pl && pl.stairs)) { wf = 0; ww = 0; pl = null; }   // beyond a free end the wall band does not wrap around the road end as a ring of formation-level ground: the plain run-out slope   // terraces do not wrap around a bridge abutment / portal (the wing wall does that): plain run-out slope
@@ -586,6 +589,7 @@ function gradeTileCore(baseSampler, roadsData, params, x0, y0, nx, ny, res, out,
     if (fpD[o] < 9) fixF[o] |= 1; else if (rockF[o] && g < base[o] - 0.05) fixF[o] |= 2;
   }
   if (fixOut) fixOut.set(fixF);
+  if (bwOut) bwOut.set(bwA);
   return base;
 }
 
@@ -627,12 +631,62 @@ function relaxTile(g0, nat, fix, nx, ny, iters, s, mTex, maxD) {
   for (let o = 0; o < N; o++) a[o] += nat[o];
   return a;
 }
+// Exact squared Euclidean distance (texels) to the nearest flagged texel (Felzenszwalb and Huttenlocher); 1e20 where nothing is flagged.
+function edtSq(solid, nx, ny) {
+  const INF = 1e20, N = nx * ny, d = new Float64Array(N).fill(INF); for (let o = 0; o < N; o++) if (solid[o]) d[o] = 0;
+  const m = Math.max(nx, ny), f = new Float64Array(m), z = new Float64Array(m + 1), out = new Float64Array(m), v = new Int32Array(m);
+  const pass = n => {
+    let k = 0; v[0] = 0; z[0] = -INF; z[1] = INF;
+    for (let q = 1; q < n; q++) {
+      let sx;
+      for (;;) { const r = v[k]; sx = ((f[q] + q * q) - (f[r] + r * r)) / (2 * q - 2 * r); if (sx <= z[k] && k > 0) k--; else break; }
+      if (sx <= z[k]) { v[k] = q; z[k] = -INF; z[k + 1] = INF; continue; }
+      k++; v[k] = q; z[k] = sx; z[k + 1] = INF;
+    }
+    k = 0; for (let q = 0; q < n; q++) { while (z[k + 1] < q) k++; const r = v[k]; out[q] = (q - r) * (q - r) + f[r]; }
+  };
+  for (let i = 0; i < nx; i++) { for (let j = 0; j < ny; j++) f[j] = d[j * nx + i]; pass(ny); for (let j = 0; j < ny; j++) d[j * nx + i] = out[j]; }
+  for (let j = 0; j < ny; j++) { for (let i = 0; i < nx; i++) f[i] = d[j * nx + i]; pass(nx); for (let i = 0; i < nx; i++) d[j * nx + i] = out[i]; }
+  return d;
+}
+function dilateMax(a, nx, ny, r) {
+  const t = new Float32Array(a.length), o = new Float32Array(a.length);
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { let m = 0; for (let k = Math.max(0, i - r); k <= Math.min(nx - 1, i + r); k++) m = Math.max(m, a[j * nx + k]); t[j * nx + i] = m; }
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { let m = 0; for (let k = Math.max(0, j - r); k <= Math.min(ny - 1, j + r); k++) m = Math.max(m, t[k * nx + i]); o[j * nx + i] = m; }
+  return o;
+}
+const BOUND_TAIL_FROM = 6.0;   // m from the nearest solid beyond which sub-0.15 m displacements are faded out
+// Round 9 hard bound: the displacement of a free texel e metres from the nearest solid (road formation / wall solid) never exceeds (B - e) / batter, B = verge + sideBoundRun +
+// roll-over + ditch (B shrinks to endRunOut at a free road end: bw = end weight + 1, 0 = no candidate there): zero at B whatever the plan did, so earthworks and smoothing never chase a hillside.
+function applyBound(g, nat, e2, bw, nx, ny, res, params, keep, afterRelax) {
+  if (!(params.sideBoundRun > 0)) return;
+  const Bfull = params.verge + params.sideBoundRun + params.roundDaylight + params.roundHinge / 2 + params.ditchW, Bmin = Math.min(Bfull, params.endRunOut > 0 ? params.endRunOut : Bfull), bt = Math.max(1, params.batter), N = nx * ny;
+  for (let o = 0; o < N; o++) {
+    if (keep[o]) continue;
+    const B = bw[o] >= 1 ? Bmin + (bw[o] - 1) * (Bfull - Bmin) : 0, e = Math.sqrt(e2[o]) * res, cap = e >= B ? 0 : (B - e) / bt;
+    let d = g[o] - nat[o];
+    if (afterRelax) { if (e >= B + 1.5) g[o] = nat[o]; continue; }   // the smoothing spreads by about a metre only: cut what it left beyond the bound
+    if (e > BOUND_TAIL_FROM) { const w = Math.min(1, Math.max(0, (Math.abs(d) - 0.08) / 0.10)); d *= w * w * (3 - 2 * w); }
+    if (cap <= 0) d = 0;
+    else if (Math.abs(d) > 0.7 * cap) { const k = 0.3 * cap, ex = Math.abs(d) - 0.7 * cap; d = (d < 0 ? -1 : 1) * (0.7 * cap + k * Math.tanh(ex / k)); }   // soft clamp (C1): no crease
+    g[o] = nat[o] + d;
+  }
+}
 function gradeTile(baseSampler, roadsData, params, x0, y0, nx, ny, res, out, fixOut) {
   const it = params.relaxIters || 0;
   if (it <= 0) return gradeTileCore(baseSampler, roadsData, params, x0, y0, nx, ny, res, out, fixOut);
-  const mTex = Math.ceil((params.relaxMargin || 0) / res), H = it + mTex + 2, ex = nx + 2 * H, ey = ny + 2 * H;
-  const g0 = new Float32Array(ex * ey), fx = new Uint8Array(ex * ey), nat = gradeTileCore(baseSampler, roadsData, params, x0 - H * res, y0 - H * res, ex, ey, res, g0, fx);
-  const r = relaxTile(g0, nat, fx, ex, ey, it, params.relaxStrength, mTex, params.relaxMaxDelta);
+  const mTex = Math.ceil((params.relaxMargin || 0) / res), bnd = params.sideBoundRun > 0;
+  const Bfull = bnd ? params.verge + params.sideBoundRun + params.roundDaylight + params.roundHinge / 2 + params.ditchW : 0;
+  const H = Math.max(it + mTex + 2, bnd ? Math.ceil(Bfull / res) + 3 : 0), ex = nx + 2 * H, ey = ny + 2 * H;
+  const g0 = new Float32Array(ex * ey), fx = new Uint8Array(ex * ey), bw = new Float32Array(ex * ey), nat = gradeTileCore(baseSampler, roadsData, params, x0 - H * res, y0 - H * res, ex, ey, res, g0, fx, bw);
+  let e2 = null, bwd = null, keep = null;
+  if (bnd) {
+    const solid = new Uint8Array(ex * ey); keep = new Uint8Array(ex * ey); for (let o = 0; o < ex * ey; o++) { solid[o] = fx[o] & 1; keep[o] = (fx[o] & 1) || (fx[o] & 4) ? 1 : 0; }
+    e2 = edtSq(solid, ex, ey); bwd = dilateMax(bw, ex, ey, 4);
+    applyBound(g0, nat, e2, bwd, ex, ey, res, params, keep, false);
+  }
+  let r = relaxTile(g0, nat, fx, ex, ey, it, params.relaxStrength, mTex, params.relaxMaxDelta);
+  if (bnd) { const rf = Float32Array.from(r); applyBound(rf, nat, e2, bwd, ex, ey, res, params, keep, true); r = rf; }
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const oe = (j + H) * ex + i + H; out[j * nx + i] = r[oe]; if (fixOut) fixOut[j * nx + i] = fx[(j + H) * ex + i + H]; }
 }
 // ---- THREE-facing glue: tiles the box into 64 m tiles, feeds gradeTile, writes GH. ----
@@ -699,8 +753,10 @@ function roadsData() {
     let best = 1e18, w = 0; for (const o of rs) { if (o === r || o.bbox.x1 < r.bbox.x0 || o.bbox.x0 > r.bbox.x1 || o.bbox.y1 < r.bbox.y0 || o.bbox.y0 > r.bbox.y1) continue;
       for (const q of o.samples) { const pl = q.wL && q.pL && q.pL.plat ? 1 : q.wR && q.pR && q.pR.plat ? 2 : 0; if (!pl) continue; const d = (q.x - s.x) ** 2 + (q.y - s.y) ** 2; if (d < best) { best = d; w = pl === 1 ? q.wwL : q.wwR; } } }
     if (best < 1e17) { if (s.sL) s.supL = w; if (s.sR) s.supR = w; } }
-  const rdOut = roads.filter(r => r.samples && r.samples.length > 1).map(r => { const ty = ROAD_TYPES[r.type]; const R = slopeReach(r, ty), sb = [], full = r.samples, dec = [];
-    const pk = a => ({ x: a.x, y: a.y, z: a.z, h: a.h, wL: a.wL, wR: a.wR, sL: a.supL || 0, sR: a.supR || 0, pL: a.pL, pR: a.pR, fwL: a.pL && a.pL.wing ? a.pL.fw : 0, fwR: a.pR && a.pR.wing ? a.pR.fw : 0, wwL: a.wwL, wwR: a.wwR, br: a.br, tu: a.tu, mL: a.mL, mR: a.mR });
+  const rdOut = roads.filter(r => r.samples && r.samples.length > 1).map(r => { const ty = ROAD_TYPES[r.type]; let R = slopeReach(r, ty); { let tierE = 0; for (const q of r.samples) for (const pp of [q.wL && q.pL, q.wR && q.pR]) if (pp && pp.stairs) tierE = Math.max(tierE, pp.reachE); R = Math.min(R, ty.total / 2 + VERGE + tierE + SLOPE_MAX_RUN + ROUND_REACH + DITCH_W); }   // round 9 hard bound on the reach
+    const sb = [], full = r.samples, dec = [];
+    const endW = a => { const f0 = !full[0].br && !full[0].tu, f1 = !full[full.length - 1].br && !full[full.length - 1].tu; let dist = 1e9; if (f0) dist = Math.min(dist, a.s - full[0].s); if (f1) dist = Math.min(dist, full[full.length - 1].s - a.s); const u = END_RUN_OUT > 0 ? Math.min(1, Math.max(0, dist / END_RUN_OUT)) : 1; return u * u * (3 - 2 * u); };
+    const pk = a => ({ x: a.x, y: a.y, z: a.z, h: a.h, wL: a.wL, wR: a.wR, sL: a.supL || 0, sR: a.supR || 0, pL: a.pL, pR: a.pR, fwL: a.pL && a.pL.wing ? a.pL.fw : 0, fwR: a.pR && a.pR.wing ? a.pR.fw : 0, wwL: a.wwL, wwR: a.wwR, br: a.br, tu: a.tu, mL: a.mL, mR: a.mR, endW: endW(a) });
     for (let i = 0; i < full.length; i++) { const a = full[i]; if (i % 2 === 0 || i === full.length - 1 || !!full[i - 1].tu !== !!a.tu || !!full[i + 1].tu !== !!a.tu || !!full[i - 1].br !== !!a.br || !!full[i + 1].br !== !!a.br) dec.push(pk(a)); }   // every 2nd sample, plus the last graded / first tunnel sample at each portal (the portal plane stays exact)   // 4 m chords (sag < 0.1 m at minR 20) halve the rasterising cost
     for (let i = 0; i + 1 < dec.length; i += 2) { const a = dec[i], b = dec[Math.min(i + 2, dec.length - 1)]; sb.push([Math.min(a.x, b.x) - R, Math.min(a.y, b.y) - R, Math.max(a.x, b.x) + R, Math.max(a.y, b.y) + R]); }   // coarse reach boxes for tile culling
     const planes = [];   // portal planes: decimated-segment range they cut, plane point, unit normal pointing into the tunnel
@@ -718,7 +774,7 @@ function gradeRegion(box) {
   const gi0 = clamp(Math.floor(box.x0 / GRID_RES), 0, GN - 1), gj0 = clamp(Math.floor(box.y0 / GRID_RES), 0, GN - 1);
   const gi1 = clamp(Math.ceil(box.x1 / GRID_RES), 0, GN - 1), gj1 = clamp(Math.ceil(box.y1 / GRID_RES), 0, GN - 1);
   if (gi1 < gi0 || gj1 < gj0) return;
-  const rd = roadsData(), TS = TILE_M / GRID_RES, params = { formDrop: FORM_DROP, batter: T.batter, wallThick: WALL_THICK, verge: VERGE, planeC: PLANE_OVER, roundK: ROUND_DAYLIGHT / (2 * T.batter), roundHinge: ROUND_HINGE, ditchD: DITCH_D, ditchW: DITCH_W, endBatter: END_BATTER, reachFade: REACH_FADE, relaxIters: RELAX_ITERS, relaxStrength: RELAX_STRENGTH, relaxMargin: RELAX_MARGIN, relaxMaxDelta: RELAX_MAX_DELTA };
+  const rd = roadsData(), TS = TILE_M / GRID_RES, params = { formDrop: FORM_DROP, batter: T.batter, wallThick: WALL_THICK, verge: VERGE, planeC: PLANE_OVER, roundK: ROUND_DAYLIGHT / (2 * T.batter), roundHinge: ROUND_HINGE, ditchD: DITCH_D, ditchW: DITCH_W, endBatter: END_BATTER, endRunOut: END_RUN_OUT, sideBoundRun: SLOPE_MAX_RUN, roundDaylight: ROUND_DAYLIGHT, reachFade: REACH_FADE, relaxIters: RELAX_ITERS, relaxStrength: RELAX_STRENGTH, relaxMargin: RELAX_MARGIN, relaxMaxDelta: RELAX_MAX_DELTA };
   for (let tj = gj0; tj <= gj1; tj += TS) for (let ti = gi0; ti <= gi1; ti += TS) {
     const nx = Math.min(TS, gi1 - ti + 1), ny = Math.min(TS, gj1 - tj + 1);
     const tx0 = ti * GRID_RES, ty0 = tj * GRID_RES, tx1 = tx0 + nx * GRID_RES, ty1 = ty0 + ny * GRID_RES;
