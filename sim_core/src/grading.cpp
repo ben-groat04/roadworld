@@ -1497,7 +1497,7 @@ void grade_tile_into(const std::vector<GradingRoad>& roads, const GradingParams&
                             const double crs = dx * ry - dy * rx, perp = crs / sq,
                                          along = t_raw < 0 ? -(rx * dx + ry * dy) / sq : (rx * dx + ry * dy) / sq - sq;
                             const double aL = sdL ? Eq.pL.along_max : 0.0, aR = sdR ? Eq.pR.along_max : 0.0;
-                            if (std::abs(perp) <= R && along <= (perp > 0 ? aL : aR) + hw) {
+                            if (std::abs(perp) <= R && along <= std::min((perp > 0 ? aL : aR) + hw, p.end_run_out > 0 ? p.end_run_out + 4.0 : 1e9)) {
                                 pro = 1;
                                 along_v = along;
                                 ex = rx - t_raw * dx;
@@ -1898,7 +1898,7 @@ void apply_bound(float* g, const float* nat, const std::vector<double>& e2, cons
     for (std::size_t o = 0; o < N; ++o) {
         if (keep[o]) continue;
         const double B = bw[o] >= 1.0f ? Bmin + (static_cast<double>(bw[o]) - 1.0) * (Bfull - Bmin) : 0.0;
-        const double e = std::sqrt(e2[o]) * res, cap = e >= B ? 0.0 : (B - e) / bt;
+        const double e = std::sqrt(e2[o]) * res, cap = e >= B ? 0.0 : (B - e) / bt + 2.0 * std::max(0.0, 1.0 - e / 4.0);  // +2 m of room right beside a solid (fades out by 4 m): the wall back / formation edge are not clipped
         double d = static_cast<double>(g[o]) - nat[o];
         if (after_relax) {  // the smoothing spreads by about a metre only: cut what it left beyond the bound (a tail under 0.1 m, no crease)
             if (e >= B + 1.5) g[o] = nat[o];

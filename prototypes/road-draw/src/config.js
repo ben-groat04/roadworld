@@ -11,7 +11,7 @@ const ROAD_TYPES = {
   3: { id: 'a_road_dual', name: 'A road / dual c\'way', carriageway: 8.8, total: 10.8, lanes: 2, speedKph: 100, minR: 720,  maxGrade: 6,  kc: 100, ks: 26, dual: true, gap: 2.5, edge: '#5f7d4a' },
   4: { id: 'motorway',    name: 'Motorway',           carriageway: 14.95, total: 17.45, lanes: 3, speedKph: 120, minR: 1020, maxGrade: 4, kc: 182, ks: 37, dual: true, gap: 3.0, edge: '#5f7d4a' },
 };
-const T = { snapAngle: 15, snapLen: 8, wallCap: 12, wallStart: 12, batter: 2, kMul: 1, minSpan: 4, water: 14 };
+const T = { snapAngle: 15, snapLen: 8, wallCap: 12, wallStart: 7, batter: 2, kMul: 1, minSpan: 4, water: 14 };
 const SHOULDER = 1.0, FORM_DROP = 0.15, PAVE_H = 0.12, DECK_T = 1.5, TUNNEL_H = 5.5, PARAPET_H = 1.0;
 // Tunnel bore (all metres). Inner clear profile: vertical side walls from the walkway up to TUNNEL_H (springline, = minimum headroom at the walls), then a circular arch rising
 // RISE_K * half-width to the crown. Outer (excavation) profile = inner offset by LINING_T + BORE_MARGIN, used by the terrain discard volume.

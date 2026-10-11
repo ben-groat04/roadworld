@@ -500,7 +500,7 @@ function gradeTileCore(baseSampler, roadsData, params, x0, y0, nx, ny, res, out,
             if (sdL || sdR) {
               const sq = Math.sqrt(L2), crs = dx * ry - dy * rx, perp = crs / sq, along = tRaw < 0 ? -(rx * dx + ry * dy) / sq : (rx * dx + ry * dy) / sq - sq;
               const aL = sdL ? Eq.pL.alongMax : 0, aR = sdR ? Eq.pR.alongMax : 0;
-              if (Math.abs(perp) <= R && along <= (perp > 0 ? aL : aR) + hw) {
+              if (Math.abs(perp) <= R && along <= Math.min((perp > 0 ? aL : aR) + hw, params.endRunOut > 0 ? params.endRunOut + 4 : 1e9)) {
                 pro = 1; alongV = along; ex = rx - tRaw * dx; ey = ry - tRaw * dy; d2 = perp * perp;
                 if (Math.abs(perp) < hw) { pro = 2; const sL = sdL ? (Eq.pL.cut ? 1 : -1) : 0, sR = sdR ? (Eq.pR.cut ? 1 : -1) : 0, u0 = (perp + hw) / (2 * hw), u1 = Math.min(1, Math.max(0, (u0 - 0.35) / 0.3)), u = u1 * u1 * (3 - 2 * u1); fs = sR + (sL - sR) * u; }
               }
@@ -663,7 +663,7 @@ function applyBound(g, nat, e2, bw, nx, ny, res, params, keep, afterRelax) {
   const Bfull = params.verge + params.sideBoundRun + params.roundDaylight + params.roundHinge / 2 + params.ditchW, Bmin = Math.min(Bfull, params.endRunOut > 0 ? params.endRunOut : Bfull), bt = Math.max(1, params.batter), N = nx * ny;
   for (let o = 0; o < N; o++) {
     if (keep[o]) continue;
-    const B = bw[o] >= 1 ? Bmin + (bw[o] - 1) * (Bfull - Bmin) : 0, e = Math.sqrt(e2[o]) * res, cap = e >= B ? 0 : (B - e) / bt;
+    const B = bw[o] >= 1 ? Bmin + (bw[o] - 1) * (Bfull - Bmin) : 0, e = Math.sqrt(e2[o]) * res, cap = e >= B ? 0 : (B - e) / bt + 2.0 * Math.max(0, 1 - e / 4);
     let d = g[o] - nat[o];
     if (afterRelax) { if (e >= B + 1.5) g[o] = nat[o]; continue; }   // the smoothing spreads by about a metre only: cut what it left beyond the bound
     if (e > BOUND_TAIL_FROM) { const w = Math.min(1, Math.max(0, (Math.abs(d) - 0.08) / 0.10)); d *= w * w * (3 - 2 * w); }

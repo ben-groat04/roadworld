@@ -21,7 +21,7 @@
     "batter": 2.0,
     "verge_m": 1.5,
     "wall_thickness_m": 1.5,
-    "wall_start_m": 12,
+    "wall_start_m": 7,
     "wall_cap_m": 12,
     "wall_slack_m": 0.75,
     "tunnel_clear_height_m": 5.5,
