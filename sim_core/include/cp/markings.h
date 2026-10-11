@@ -212,6 +212,14 @@ struct GiveWayRule {
     double triangle_base_m = 1.8;
     double triangle_height_m = 3.0;
     double triangle_stroke_m = 0.2;
+    // Priority-junction mouth (photos street/26, gsv 180248 / 180653, aerial/15): the line lies at the major road's edge, not at the
+    // junction trim; it spans the whole inbound approach out to the bellmouth kerb; the minor road's centre line runs on to the triangle.
+    bool at_major_edge = false;      // line near edge = major road's facing edge + major_edge_clear_m (never beyond the trim)
+    double major_edge_clear_m = 0.3;
+    bool span_to_kerb = false;       // line runs from the inbound lane out to the corner kerb (less span_inset_m)
+    double span_inset_m = 0.3;
+    bool centre_stub = false;        // approach centre/warning line carried from the trim on to the triangle
+    double centre_stub_end_m = 1.0;  // ... stopping this far before the triangle
     // Junctions whose arms all share one road class: the straightest pair of arms is the through route
     // and the rest give way ("straightest_pair_has_priority"), or nobody is marked ("none"). The pair must
     // be within equal_class_max_deviation_deg of straight, so a symmetric Y stays unmarked.
