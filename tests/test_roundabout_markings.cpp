@@ -192,9 +192,13 @@ TEST_CASE("roundabout photos: give-way line spans the whole entry width on every
         }
         REQUIRE_MESSAGE(n >= 3, "arm ", ai, " has ", n, " give-way dashes");
         const double shift = left_side ? spread : -flare_spread(*arm, 0, false);
-        // spans the whole inbound lane (shifted out with its kerb), within one stroke half-width (0.15 m) each end, and stays on the entry side
+        // spans at least the whole inbound lane (shifted out with its kerb)
         CHECK_MESSAGE(mx - mn >= (hi - lo) - 0.1, "arm ", ai, ": line spans ", mx - mn, " m of a ", hi - lo, " m entry");
-        CHECK_MESSAGE((mn >= lo + shift - 0.2 && mx <= hi + shift + 0.2), "arm ", ai, ": line [", mn, ",", mx, "] outside the entry lane [", lo + shift, ",", hi + shift, "]");
+        // The island-side end is the entering lane's own edge (shifted out with its kerb); the other end runs on to the kerb, where the
+        // fillet leaves the ring (aerial 64, 68: the dashes cross the whole entry, about 10 m, not just the 3.25 m lane; round 1's stub
+        // and this test's old upper bound on the lane window pinned the fault).
+        CHECK_MESSAGE((left_side ? mn >= lo + shift - 0.2 : mx <= hi + shift + 0.2), "arm ", ai, ": line [", mn, ",", mx, "] starts off the island-side lane edge ", lo + shift, "/", hi + shift);
+        CHECK_MESSAGE(mx - mn >= 1.5 * (hi - lo), "arm ", ai, ": line spans only ", mx - mn, " m, not the whole entry");
         // follows the ring: every point lies on one circle about the centre (a straight bar across a 3 m lane would differ by >5 cm
         // only slightly, so also require the circle radius to be the ring's outer kerb plus setback)
         CHECK_MESSAGE(rmax - rmin < 0.4, "arm ", ai, ": line is not on one circle, radii ", rmin, "..", rmax);

@@ -154,13 +154,17 @@ int count_overlaps(const MarkingSet& s) {
     for (std::size_t i = 0; i < s.marks.size(); ++i)
         for (std::size_t k = i + 1; k < s.marks.size(); ++k) {
             if (s.marks[i].category == MarkingCategory::Arrow && s.marks[k].category == MarkingCategory::Arrow) continue;
+            // Slabs of one gore polygon (vertex density rule) touch along their cuts and share one wear value: not an overlap.
+            if (s.marks[i].category == s.marks[k].category && s.marks[i].wear == s.marks[k].wear && !s.marks[i].strip && !s.marks[k].strip &&
+                (s.marks[i].category == MarkingCategory::Chevron || s.marks[i].category == MarkingCategory::Hatching || s.marks[i].category == MarkingCategory::EdgeLine))
+                continue;
             if (marks_overlap(s, s.marks[i], s.marks[k])) {
                 if (++n <= 6) {
                     const Vec2 a = centroid(s, s.marks[i]), b = centroid(s, s.marks[k]);
                     const Marking &ma = s.marks[i], &mb = s.marks[k];
                     MESSAGE("overlap: ", std::string(marking_category_name(ma.category)), "/", s.style_id(ma), " e", ma.edge.value, " n", ma.node.value,
                             " (", a.x, ",", a.y, ") vs ", std::string(marking_category_name(mb.category)), "/", s.style_id(mb), " e", mb.edge.value,
-                            " n", mb.node.value, " (", b.x, ",", b.y, ")");
+                            " n", mb.node.value, " (", b.x, ",", b.y, ") wear ", ma.wear, " ", mb.wear, " strips ", ma.strip, mb.strip);
                 }
             }
         }
@@ -787,12 +791,16 @@ void check_chevron_direction(const MarkingSet& s, const Junction& j) {
     f = f * (1.0 / f.length());
     const Vec2 side{-f.y, f.x};
     int checked = 0;
-    for (const Marking* m : of(s, MarkingCategory::Chevron)) {
+    // A chevron is cut into 0.5 m slabs (vertex density rule); the slabs of one chevron share one wear value, so group by it.
+    std::map<float, std::vector<Vec3>> chevrons;
+    for (const Marking* m : of(s, MarkingCategory::Chevron))
+        for (const Vec3& p : s.points(*m)) chevrons[m->wear].push_back(p);
+    for (const auto& [wear, pts] : chevrons) {
         double u_axis = 0, u_wing = 0, lat_max = 0;
         int n_axis = 0;
-        for (const Vec3& p : s.points(*m)) lat_max = std::max(lat_max, std::fabs(side.dot(p.xy() - c)));
+        for (const Vec3& p : pts) lat_max = std::max(lat_max, std::fabs(side.dot(p.xy() - c)));
         if (lat_max < 0.6) continue;  // small pieces are clipped by the border and the polygon
-        for (const Vec3& p : s.points(*m)) {
+        for (const Vec3& p : pts) {
             const double lat = std::fabs(side.dot(p.xy() - c)), u = f.dot(p.xy() - c);
             if (lat < 1e-6) u_axis += u, ++n_axis;
             if (lat > lat_max - 1e-6) u_wing = u;
@@ -1315,7 +1323,7 @@ TEST_CASE("markings: gore marks lie on the paved surface and chevrons are comple
             if (m.category == MarkingCategory::Chevron) {
                 ++chev;
                 // A V: the polygon has at least two edges whose directions differ by the wing angle (it is not a sliver).
-                CHECK(m.count >= 4);
+                CHECK(m.count >= 3);  // a 0.5 m slab of a V may be a triangle
             }
         }
         return chev;

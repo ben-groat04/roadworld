@@ -2319,7 +2319,7 @@ struct JGen {
         }
     }
 
-    void emit_gore_poly(MarkingCategory cat, const std::string& style, const std::vector<Vec2>& poly, double min_area) {
+    void emit_gore_poly(MarkingCategory cat, const std::string& style, const std::vector<Vec2>& poly, double min_area, const Vec2* wear_at = nullptr) {
         if (poly.size() < 3) return;
         double area2 = 0;
         for (std::size_t k = 0; k < poly.size(); ++k) area2 += poly[k].cross(poly[(k + 1) % poly.size()]);
@@ -2340,7 +2340,7 @@ struct JGen {
         double tmin = 1e18, tmax = -1e18;
         for (const Vec2& p : poly) tmin = std::min(tmin, ax.dot(p - c0)), tmax = std::max(tmax, ax.dot(p - c0));
         const int slabs = std::max(1, static_cast<int>(std::ceil((tmax - tmin) / 0.5 - 1e-9)));
-        b.anchor = c0;
+        b.anchor = wear_at ? *wear_at : c0;
         b.has_anchor = true;
         for (int s = 0; s < slabs; ++s) {
             std::vector<Vec2> part = poly;
@@ -2432,7 +2432,22 @@ struct JGen {
                 lmin = std::min(lmin, l);
             }
             if (lmax < 0.4 || lmin > -0.4) continue;  // a wing is cut short: not a complete V
-            emit_gore_poly(MarkingCategory::Chevron, cp.style, v, rules.gore.min_area_m2 * 0.2);
+            double varea2 = 0;
+            for (std::size_t k = 0; k < v.size(); ++k) varea2 += v[k].cross(v[(k + 1) % v.size()]);
+            if (std::fabs(varea2) / 2 < rules.gore.min_area_m2 * 0.2) continue;
+            // A V is two straight wings: each is cut into 0.5 m slabs along its own long axis (a slab across the whole V would join the
+            // two wings by a zero-width bridge); both wear as the whole chevron.
+            Vec2 vc{0, 0};
+            for (const Vec2& p : v) vc = vc + p;
+            vc = vc * (1.0 / static_cast<double>(v.size()));
+            const std::vector<Vec2> wing_l{A, A + dl * Lw, B + dl * Lw, B}, wing_r{A, B, B + dr * Lw, A + dr * Lw};
+            for (std::vector<Vec2> wing : {wing_l, wing_r}) {
+                for (std::size_t i = 0; i < ring.size(); ++i) {
+                    const Vec2 a = ring[i], bq = ring[(i + 1) % ring.size()];
+                    wing = clip_halfplane(wing, left_normal(normalized(bq - a)), a, 0.0);
+                }
+                if (wing.size() >= 3) emit_gore_poly(MarkingCategory::Chevron, cp.style, wing, 0.0, &vc);
+            }
         }
     }
 
