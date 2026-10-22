@@ -1,0 +1,97 @@
+[
+ {
+  "name": "C1_whole_topdown",
+  "pos": [
+   0,
+   0,
+   139.39294983312132
+  ],
+  "target": [
+   0,
+   0,
+   0
+  ],
+  "fov": 50,
+  "near": 1,
+  "shadow": 90,
+  "exposure": 0.9,
+  "width": 1040,
+  "height": 1040
+ },
+ {
+  "name": "C2_arm_N_topdown",
+  "pos": [
+   0,
+   24.6,
+   53.612673012738966
+  ],
+  "target": [
+   0,
+   24.6,
+   0
+  ],
+  "fov": 50,
+  "near": 1,
+  "shadow": 90,
+  "exposure": 0.9,
+  "width": 800,
+  "height": 800
+ },
+ {
+  "name": "C2_arm_W_topdown",
+  "pos": [
+   -24.6,
+   0,
+   53.612673012738966
+  ],
+  "target": [
+   -24.6,
+   0,
+   0
+  ],
+  "fov": 50,
+  "near": 1,
+  "shadow": 90,
+  "exposure": 0.9,
+  "width": 800,
+  "height": 800
+ },
+ {
+  "name": "C3_drivers_eye_37m",
+  "pos": [
+   -1.6,
+   -55.4,
+   1.2
+  ],
+  "target": [
+   -1.2,
+   -14.399999999999999,
+   -2.6
+  ],
+  "hfov": 70,
+  "near": 0.2,
+  "shadow": 80,
+  "exposure": 0.9,
+  "width": 1600,
+  "height": 1200
+ },
+ {
+  "name": "C3_drivers_eye_27m",
+  "pos": [
+   -1.6,
+   -45.4,
+   1.2
+  ],
+  "target": [
+   -1.2,
+   -14.399999999999999,
+   -2.6
+  ],
+  "hfov": 70,
+  "near": 0.2,
+  "shadow": 80,
+  "exposure": 0.9,
+  "width": 1600,
+  "height": 1200
+ }
+]

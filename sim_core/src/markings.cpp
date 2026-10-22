@@ -1289,7 +1289,8 @@ std::vector<ArmLayout> compute_arm_layout(const RoadGraph& g, const RegionPack& 
                 // the OUTER kerb of the ring (a one-lane ring is not symmetric about its node radius): the side away from the centre
                 const ArmPoint ap = arm_point(ra, 0, 0);
                 const Vec2 nrm = left_normal({std::cos(ap.heading_out), std::sin(ap.heading_out)});
-                const bool centre_left = (c - ap.pos.xy()).dot(nrm) > 0;
+                const Vec2 to_centre{-std::cos(arm.heading_out), -std::sin(arm.heading_out)};  // the entry arm is radial: the ring centre lies behind it
+                const bool centre_left = to_centre.dot(nrm) > 0;
                 ring_ext = std::max(ring_ext, centre_left ? ra.kerb_right : ra.kerb_left);
             }
                         }
@@ -1990,28 +1991,65 @@ struct JGen {
         for (const JunctionArm& ra : j.arms) {
             const Edge* re = graph.edge(ra.edge);
             const RoadType* rrt = re ? region.road_type(re->road_type) : nullptr;
-            if (rrt && rrt->roundabout_ring) ring_ext = std::max({ring_ext, ra.kerb_left, ra.kerb_right});
+            if (rrt && rrt->roundabout_ring) {
+                // the OUTER carriageway kerb: a one-lane ring is not symmetric about its node radius (footway outside only)
+                const ArmPoint rp = arm_point(ra, 0, 0);
+                const Vec2 nrm = left_normal({std::cos(rp.heading_out), std::sin(rp.heading_out)});
+                const bool centre_left = (c - rp.pos.xy()).dot(nrm) > 0;
+                ring_ext = std::max(ring_ext, centre_left ? ra.kerb_right : ra.kerb_left);
+            }
         }
         const LineStyle* st = style_of(rules, *L.style);
         if (!st || st->strands.empty()) return false;
-        const double r_line = R + ring_ext + rules.roundabout_entry.setback_m + st->strands[0].width / 2;
-        std::vector<Vec3> pl;
-        const int n = 16;
-        for (int k = 0; k <= n; ++k) {
-            const double lat = lo + (hi - lo) * k / n;
+        // The line lies on the ring's outer circle (photos aerial 64, 68: it continues the ring edge across the mouth), 0.05 m inside it.
+        const double r_line = R + ring_ext - st->strands[0].width / 2 - 0.05;
+        const bool left_side = lo + hi > 0;
+        const double lat_in = left_side ? lo : hi;  // island-side lane edge (the flare has already moved it out)
+        const auto angle_at = [&](Vec2 p) { return std::atan2(p.y - c.y, p.x - c.x); };
+        double psi_in;
+        {
             double a = 0, bnd = std::min(arm.edge_length, 40.0);
-            if ((arm_point(arm, a, lat).pos.xy() - c).length() >= r_line) bnd = a;  // already outside: keep s = 0
+            if ((arm_point(arm, a, lat_in).pos.xy() - c).length() >= r_line) bnd = a;
             else
                 for (int it = 0; it < 40; ++it) {
                     const double mid = (a + bnd) / 2;
-                    if ((arm_point(arm, mid, lat).pos.xy() - c).length() < r_line) a = mid;
+                    if ((arm_point(arm, mid, lat_in).pos.xy() - c).length() < r_line) a = mid;
                     else bnd = mid;
                 }
-            const double s_pt = (a + bnd) / 2;
-            const Vec3 q = arm_point(arm, s_pt, lat).pos;
-            // Height: the caller's surface callback when there is one, else the junction surface (the entry line sits deep inside
-            // the ring node's blended mesh).
-            pl.push_back({q.x, q.y, params.surface_height ? arm_surface_z(params, arm, s_pt, lat, q.z) : surface_z(q.xy())});
+            psi_in = angle_at(arm_point(arm, (a + bnd) / 2, lat_in).pos.xy());
+        }
+        // Outer end: where this side's corner fillet meets the ring (all the way to the kerb), else the lane's outer edge.
+        double psi_out = psi_in;
+        bool have_corner = false;
+        {
+            const std::size_t na = j.arms.size();
+            const std::size_t ai = static_cast<std::size_t>(&arm - &j.arms[0]);
+            const std::size_t ci = left_side ? ai : (ai + na - 1) % na;
+            if (ci < j.corners.size() && j.corners[ci].kerb.size() >= 3) {
+                const Vec3& tp = left_side ? j.corners[ci].kerb.back() : j.corners[ci].kerb.front();
+                psi_out = angle_at(tp.xy());
+                have_corner = true;
+            }
+        }
+        if (!have_corner) {
+            const double lat_out = left_side ? hi : lo;
+            double a = 0, bnd = std::min(arm.edge_length, 40.0);
+            for (int it = 0; it < 40; ++it) {
+                const double mid = (a + bnd) / 2;
+                if ((arm_point(arm, mid, lat_out).pos.xy() - c).length() < r_line) a = mid;
+                else bnd = mid;
+            }
+            psi_out = angle_at(arm_point(arm, (a + bnd) / 2, lat_out).pos.xy());
+        }
+        double dpsi = psi_out - psi_in;
+        while (dpsi > kPi) dpsi -= 2 * kPi;
+        while (dpsi < -kPi) dpsi += 2 * kPi;
+        std::vector<Vec3> pl;
+        const int n = std::max(8, static_cast<int>(std::fabs(dpsi) * r_line / 0.5));  // a vertex every 0.5 m
+        for (int k = 0; k <= n; ++k) {
+            const double ang = psi_in + dpsi * k / n;
+            const Vec2 q{c.x + r_line * std::cos(ang), c.y + r_line * std::sin(ang)};
+            pl.push_back({q.x, q.y, surface_z(q)});
         }
         std::vector<double> cum{0.0};
         for (std::size_t k = 1; k < pl.size(); ++k) cum.push_back(cum.back() + (pl[k].xy() - pl[k - 1].xy()).length());
@@ -3016,7 +3054,7 @@ MarkingSet generate_splitter_markings(const RoadGraph& graph, const RegionPack& 
                 }
             }
             if (!sr.hatch_style.empty()) {
-                const double bw = sr.stripe_width_m, lw = ost && !ost->strands.empty() ? ost->strands[0].width : 0.1;
+                const double bw = sr.stripe_width_m;
                 // Painted taper: bars run past the nose only this far (data, by approach speed; at most a share of the
                 // island's length), not along the whole flare.
                 double taper = 6.0;
