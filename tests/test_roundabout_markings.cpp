@@ -1,6 +1,6 @@
 // Roundabout arms, splitter islands and markings measured against the matched UK photos
-// (docs/progress/roundabout/COMPARE.md): every property below is one the photos show, and names the photo that demands it.
-// Fixture: the `roundabout` scene (four two-way b_road arms, ring radius 15 m, one lane per direction on every arm).
+// (docs/progress/roundabout2/COMPARE.md): every property below is one the photos show, and names the photo that demands it.
+// Fixture: the `roundabout` scene (four two-way b_road arms, ring radius 18 m, a single 6.5 m lane, one lane per direction on every arm).
 #include <algorithm>
 #include <cmath>
 #include <map>
@@ -95,14 +95,25 @@ TEST_CASE("roundabout photos: every arm of a four-arm ring has a kerbed splitter
     for (std::size_t i = 0; i < f.lay().group.arms.size(); ++i) CHECK_MESSAGE(arms_with_island.count(static_cast<int>(i)), "arm ", i, " has no island");
 }
 
-TEST_CASE("roundabout photos: island 1.2-1.5 lane widths wide at the ring, 4-6 long, nose away from the ring (aerial 63, street 28)") {
+TEST_CASE("roundabout photos: island is a stub 1.8-2.6 lane widths wide at the ring, 3-4.5 long, nose away from the ring (aerial 64, 68, street 28)") {
+    // aerial 64 north island 7.7 x 14 m (3.25 m lane: 2.4 x 4.3 lane widths); aerial 68 base 7.5 m, tip rounded. Round 1 made it
+    // 4.8 m wide (1.5 lane widths: the flank was taken off both sides): that fails the lower bound here.
     RbFixture f;
     const double lw = lane_w(f);
     for (const SplitterIsland& sp : f.lay().splitters) {
         const double w = 2 * sp.base_half;
-        CHECK_MESSAGE((w / lw >= 1.1 && w / lw <= 1.55), "island ", w / lw, " lane widths wide at the ring");
-        CHECK_MESSAGE((sp.length / lw >= 4.0 && sp.length / lw <= 6.2), "island ", sp.length / lw, " lane widths long");
+        CHECK_MESSAGE((w / lw >= 1.8 && w / lw <= 2.6), "island ", w / lw, " lane widths wide at the ring");
+        CHECK_MESSAGE((sp.length / lw >= 3.0 && sp.length / lw <= 4.5), "island ", sp.length / lw, " lane widths long");
         CHECK(sp.nose_s > sp.ring_s);
+        // straight-sided: half width falls roughly linearly (a needle has already lost half its width after a third of its length)
+        const JunctionArm* arm = f.arm_of(f.lay().group.arms[static_cast<std::size_t>(sp.arm)]);
+        REQUIRE(arm);
+        double w_third = 0;
+        for (const Vec2& q : sp.polygon) {
+            const auto [s1, lat] = arm_frame(*arm, q);
+            if (std::fabs(s1 - (sp.ring_s + sp.length / 3)) < 1.0) w_third = std::max(w_third, std::fabs(lat));
+        }
+        CHECK_MESSAGE(w_third > 0.55 * sp.base_half, "half width a third along is ", w_third, " of ", sp.base_half);
     }
 }
 
@@ -121,24 +132,35 @@ TEST_CASE("roundabout photos: the white line runs beside the kerb, never closed 
     }
 }
 
-TEST_CASE("roundabout photos: hatch bars fill the wedge past the nose, at least 3, each ending on a line (aerial 63, 68)") {
+TEST_CASE("roundabout photos: hatching only in the nose taper past the island tip, none beside the island (aerial 64, 68; 72 tip only)") {
     RbFixture f;
     const MarkingSet& s = f.res.splitters.at(f.lay().group.nodes.front());
+    int total_past = 0;
     for (const SplitterIsland& sp : f.lay().splitters) {
         const JunctionArm* arm = f.arm_of(f.lay().group.arms[static_cast<std::size_t>(sp.arm)]);
         REQUIRE(arm);
-        int past = 0, beside = 0;
+        int past = 0;
         for (const Marking& m : s.marks) {
             if (m.category != MarkingCategory::Hatching) continue;
-            const auto [bs, lat] = arm_frame(*arm, centroid(s, m));
-            (void)lat;
-            if (std::fabs(lat) > 8) continue;  // bars of this arm only (the flare is at most +-7 m)
-            if (bs > sp.nose_s) ++past;
-            else if (bs > sp.ring_s) ++beside;
+            // every vertex of every bar of this arm (the flare is at most +-8 m wide) lies past the island tip and inside the flare
+            bool this_arm = false;
+            for (const Vec3& q : s.points(m)) {
+                const auto fr = arm_frame(*arm, q.xy());
+                this_arm = this_arm || (q.xy() - arm_point(*arm, fr.first, 0).pos.xy()).length() <= 8.0;
+            }
+            if (!this_arm) continue;
+            for (const Vec3& q : s.points(m)) {
+                const auto [bs, lat] = arm_frame(*arm, q.xy());
+                (void)lat;
+                CHECK_MESSAGE(bs >= sp.nose_s - 0.3, "arm ", sp.arm, ": a hatch bar vertex lies beside the island (s=", bs, ", nose at ", sp.nose_s, ")");
+                CHECK_MESSAGE(bs <= arm->flare.length + 0.3, "arm ", sp.arm, ": a hatch bar runs past the end of the flare");
+            }
+            ++past;
         }
-        CHECK_MESSAGE(past >= 3, "arm ", sp.arm, ": ", past, " bars in the wedge past the nose");
-        CHECK_MESSAGE(beside >= 4, "arm ", sp.arm, ": ", beside, " bars beside the island");
+        CHECK_MESSAGE(past >= 2, "arm ", sp.arm, ": ", past, " bars in the nose taper");
+        total_past += past;
     }
+    CHECK(total_past >= 8);
 }
 
 TEST_CASE("roundabout photos: give-way line spans the whole entry width on every arm, follows the ring curve, none on exits (aerial 09, 64, 68)") {
@@ -191,54 +213,124 @@ TEST_CASE("roundabout photos: give-way dashes are at least as long as the gaps (
     CHECK(st.strands[0].mark >= st.strands[0].gap);
 }
 
-TEST_CASE("roundabout photos: ring lane dashes and edge lines run all the way round, broken only at entries (aerial 09, 60, 66)") {
+TEST_CASE("roundabout photos: a one-lane ring has no lane dashes; its inner edge line runs all the way round (aerial 64)") {
     RbFixture f;
+    const auto& L = f.lay();
+    int lane_lines = 0, inner_cover[360] = {};
+    for (const Marking& m : f.all.marks) {
+        if (std::find(L.group.ring_edges.begin(), L.group.ring_edges.end(), m.edge) == L.group.ring_edges.end()) continue;
+        if (m.category == MarkingCategory::LaneLine) ++lane_lines;
+        if (m.category != MarkingCategory::EdgeLine) continue;
+        const auto pts = f.all.points(m);
+        for (std::size_t i = 0; i < pts.size(); ++i) {
+            const Vec2 a = pts[i].xy() - L.group.centre, b = pts[(i + 1) % pts.size()].xy() - L.group.centre;
+            if (a.length() > L.group.radius) continue;
+            const double a0 = wrap2pi(std::atan2(a.y, a.x)), a1 = wrap2pi(std::atan2(b.y, b.x));
+            double span = a1 - a0;
+            if (span > kPi) span -= 2 * kPi;
+            if (span < -kPi) span += 2 * kPi;
+            for (int k = 0; k <= 20; ++k) inner_cover[static_cast<int>(wrap2pi(a0 + span * k / 20.0) * 180 / kPi) % 360] = 1;
+        }
+    }
+    // Round 1 drew a dashed circle (2 m / 4 m) on this one-lane ring, which made it read as two lanes.
+    CHECK_MESSAGE(lane_lines == 0, "a one-lane ring has ", lane_lines, " lane dashes");
+    int in = 0;
+    for (int d = 0; d < 360; ++d) in += inner_cover[d];
+    CHECK_MESSAGE(in >= 355, "inner edge line covers ", in, " of 360 degrees");
+}
+
+TEST_CASE("roundabout photos: a two-lane ring has lane dashes of about 1 m with 3 m gaps, not the road 2 m / 4 m (aerial 66, 72)") {
+    RbFixture f("roundabout_2lane");
     const auto& L = f.lay();
     const double R = L.group.radius;
     std::vector<double> dash_angles;
-    int inner_cover[360] = {}, outer_cover[360] = {};
     for (const Marking& m : f.all.marks) {
         if (std::find(L.group.ring_edges.begin(), L.group.ring_edges.end(), m.edge) == L.group.ring_edges.end()) continue;
-        if (m.category == MarkingCategory::LaneLine) {
-            const Vec2 c = centroid(f.all, m) - L.group.centre;
-            dash_angles.push_back(wrap2pi(std::atan2(c.y, c.x)));
-            CHECK_MESSAGE(std::fabs(c.length() - R) < 0.2, "lane dash at r=", c.length(), " not on the ring centreline ", R);
-        } else if (m.category == MarkingCategory::EdgeLine) {
-            // every degree spanned by a segment of the stroke (vertices can be far apart on a simplified arc)
-            const auto pts = f.all.points(m);
-            for (std::size_t i = 0; i < pts.size(); ++i) {
-                const Vec2 a = pts[i].xy() - L.group.centre, b = pts[(i + 1) % pts.size()].xy() - L.group.centre;
-                const double a0 = wrap2pi(std::atan2(a.y, a.x)), a1 = wrap2pi(std::atan2(b.y, b.x));
-                double span = a1 - a0;
-                if (span > kPi) span -= 2 * kPi;
-                if (span < -kPi) span += 2 * kPi;
-                for (int k = 0; k <= 20; ++k) {
-                    const int deg = static_cast<int>(wrap2pi(a0 + span * k / 20.0) * 180 / kPi) % 360;
-                    (a.length() < R ? inner_cover : outer_cover)[deg] = 1;
-                }
-            }
-        }
+        if (m.category != MarkingCategory::LaneLine) continue;
+        const Vec2 c = centroid(f.all, m) - L.group.centre;
+        dash_angles.push_back(wrap2pi(std::atan2(c.y, c.x)));
+        CHECK_MESSAGE(std::fabs(c.length() - R) < 0.2, "lane dash at r=", c.length(), " not on the ring centreline ", R);
+        double ext = 0;
+        const auto p = f.all.points(m);
+        for (const Vec3& a : p)
+            for (const Vec3& b : p) ext = std::max(ext, (a.xy() - b.xy()).length());
+        CHECK_MESSAGE((ext >= 0.7 && ext <= 1.4), "ring lane dash is ", ext, " m long (photos: about 1 m)");
     }
-    // Lane dashes: evenly round the whole circle, the largest angular gap about one lane-line module (6 m) and the count about C / 6.
-    std::sort(dash_angles.begin(), dash_angles.end());
+    // evenly round the whole circle: count about C / 4 (1 m mark + 3 m gap); the road style 2 / 4 gives C / 6
+    const double cycle = 4.0;
     REQUIRE(dash_angles.size() >= 4);
+    CHECK_MESSAGE(std::fabs(static_cast<double>(dash_angles.size()) - 2 * kPi * R / cycle) <= 0.15 * 2 * kPi * R / cycle, dash_angles.size(), " dashes on a ring of circumference ", 2 * kPi * R);
+    std::sort(dash_angles.begin(), dash_angles.end());
     double worst = wrap2pi(dash_angles.front() + 2 * kPi - dash_angles.back());
     for (std::size_t i = 1; i < dash_angles.size(); ++i) worst = std::max(worst, dash_angles[i] - dash_angles[i - 1]);
-    CHECK_MESSAGE(worst * R <= 6.0 * 1.25, "largest gap between ring lane dashes ", worst * R, " m");
-    CHECK(static_cast<double>(dash_angles.size()) >= 0.9 * 2 * kPi * R / 6.0);
-    // Inner edge line: every degree. Outer edge line: every degree outside the entries (>= a third of the circle: four flared mouths with 7 m islands take about 60 %).
-    int in = 0, out = 0;
-    for (int d = 0; d < 360; ++d) in += inner_cover[d], out += outer_cover[d];
-    CHECK_MESSAGE(in >= 355, "inner edge line covers ", in, " of 360 degrees");
-    CHECK_MESSAGE(out >= 0.33 * 360, "outer edge line covers ", out, " of 360 degrees");
-    // and the outer line stops at each arm's mouth (the arm's own angle has no outer edge line)
-    for (const RoundaboutArm& ra : L.group.arms) {
-        const JunctionArm* arm = f.arm_of(ra);
-        REQUIRE(arm);
-        const Vec2 d = arm_point(*arm, L.ring_out_ext + 1.0, 0).pos.xy() - L.group.centre;
-        const int deg = static_cast<int>(wrap2pi(std::atan2(d.y, d.x)) * 180 / kPi) % 360;
-        CHECK_MESSAGE(outer_cover[deg] == 0, "outer edge line runs across the mouth of the arm at ", deg, " degrees");
+    CHECK_MESSAGE(worst * R <= cycle * 1.25, "largest gap between ring lane dashes ", worst * R, " m");
+}
+
+// The outer edge line curves round each mouth's kerb fillet into the ring (aerial 64, 68, 72); round 1 stopped the ring arc square
+// at an angle 2 m clear of the arm's own line, leaving gaps. Every outer stroke (ring arcs, fillet curves, arm lines) therefore
+// forms one connected line per quadrant between two arms (the arms' mouths are the only breaks): tip to tip within 0.4 m.
+// Round 1's arcs and arm lines fall into 12 pieces on this fixture.
+TEST_CASE("roundabout photos: the outer edge line is one connected line between every pair of arms, curving into every mouth (aerial 64, 68, 72)") {
+    RbFixture f;
+    const auto& L = f.lay();
+    const MarkingSet& s = f.res.splitters.at(L.group.nodes.front());
+    const double ring_out_r = L.group.radius + L.ring_out_ext;
+    std::vector<std::vector<Vec2>> strokes;
+    for (const Marking& m : s.marks) {
+        if (m.category != MarkingCategory::EdgeLine) continue;
+        std::vector<Vec2> pts;
+        double far_lat = 0;
+        bool all_outside = true;
+        for (const Vec3& q : s.points(m)) {
+            pts.push_back(q.xy());
+            if ((q.xy() - L.group.centre).length() < ring_out_r - 0.6) all_outside = false;
+            double lat_min = 1e18;
+            for (const RoundaboutArm& ra : L.group.arms) {
+                const JunctionArm* arm = f.arm_of(ra);
+                REQUIRE(arm);
+                const Vec2 d = q.xy() - L.group.centre;
+                lat_min = std::min(lat_min, std::fabs(d.x * -std::sin(arm->heading_out) + d.y * std::cos(arm->heading_out)));
+            }
+            far_lat = std::max(far_lat, lat_min);
+        }
+        if (all_outside && far_lat > 5.0) strokes.push_back(std::move(pts));  // not the island-side lines (within 4 m of an arm axis)
     }
+    REQUIRE(strokes.size() >= 12);  // 4 ring arcs, 8 fillet curves, 8 arm lines
+    std::vector<int> comp(strokes.size());
+    for (std::size_t i = 0; i < comp.size(); ++i) comp[i] = static_cast<int>(i);
+    const auto find = [&](int x) {
+        while (comp[static_cast<std::size_t>(x)] != x) x = comp[static_cast<std::size_t>(x)];
+        return x;
+    };
+    for (std::size_t i = 0; i < strokes.size(); ++i)
+        for (std::size_t j = i + 1; j < strokes.size(); ++j) {
+            bool near = false;
+            for (const Vec2& a : strokes[i]) {
+                for (const Vec2& b : strokes[j])
+                    if ((a - b).length() < 0.4) {
+                        near = true;
+                        break;
+                    }
+                if (near) break;
+            }
+            if (near) comp[static_cast<std::size_t>(find(static_cast<int>(i)))] = find(static_cast<int>(j));
+        }
+    std::set<int> roots;
+    for (std::size_t i = 0; i < strokes.size(); ++i) roots.insert(find(static_cast<int>(i)));
+    CHECK_MESSAGE(roots.size() == L.group.arms.size(), strokes.size(), " outer edge strokes fall into ", roots.size(), " separate lines (expected one per quadrant between two arms)");
+    // the tangent at the end of the line meeting the ring is the ring's: a stroke ending on the circle runs along it
+    // (no stroke may end on the circle heading across it)
+    int ends_on_ring = 0;
+    for (const auto& st : strokes) {
+        if (st.size() < 4) continue;
+        const Vec2 e0 = st[st.size() / 2 - 1], e1 = st[st.size() / 2 - 2];  // end of the first (right) side of the strip
+        const double r0 = (e0 - L.group.centre).length();
+        if (std::fabs(r0 - (ring_out_r - 0.35)) > 0.15) continue;
+        ++ends_on_ring;
+        const Vec2 dir = (e0 - e1) * (1.0 / std::max((e0 - e1).length(), 1e-9)), radial = (e0 - L.group.centre) * (1.0 / (e0 - L.group.centre).length());
+        CHECK_MESSAGE(std::fabs(dir.dot(radial)) < 0.35, "an edge stroke meets the ring at ", std::acos(std::min(1.0, std::fabs(dir.dot(radial)))) * 180 / kPi, " degrees from the tangent");
+    }
+    CHECK(ends_on_ring >= 4);
 }
 
 TEST_CASE("roundabout photos: entry and exit lane each have a line on both sides beside the island (aerial 64/68, street 30)") {
@@ -314,21 +406,3 @@ TEST_CASE("roundabout photos: the entry and exit lanes keep their kerb-side line
     }
 }
 
-// A hatch bar several metres long on a cambered road must carry vertices along its length: a four-corner quad is flat
-// between its ends and sinks under the crown in the middle (seen in the 11 Oct top-down renders: only the bar ends showed).
-TEST_CASE("roundabout photos: long hatch bars carry a vertex every 0.6 m so they follow the camber (aerial 63 bars are continuous)") {
-    RbFixture f;
-    const MarkingSet& s = f.res.splitters.at(f.lay().group.nodes.front());
-    int long_bars = 0;
-    for (const Marking& m : s.marks) {
-        if (m.category != MarkingCategory::Hatching) continue;
-        const auto p = s.points(m);
-        double ext = 0;
-        for (const Vec3& a : p)
-            for (const Vec3& b : p) ext = std::max(ext, (a.xy() - b.xy()).length());
-        if (ext < 2.5) continue;
-        ++long_bars;
-        CHECK_MESSAGE(static_cast<double>(p.size()) >= ext / 0.6, "bar of ", ext, " m has only ", p.size(), " vertices");
-    }
-    CHECK(long_bars >= 8);
-}

@@ -748,7 +748,7 @@ TEST_CASE("roundabout: polygons are valid, island inside the ring, splitters on 
 TEST_CASE("roundabout: ring on sloping ground, and a multi-lane ring") {
     Net net;
     net.spokes({0, 90, 180, 270}, 100, "b_road", 3.0);  // far ends 3 m up: a 3% gradient
-    REQUIRE(net.place(20, kRing, {0, 0, 0}));
+    REQUIRE(net.place(20, "roundabout_ring_2lane", {0, 0, 0}));  // the two-lane ring type (the default ring is one lane)
     const JunctionGroup g = the_group(net);
     for (NodeId n : g.nodes) CHECK(net.g.node(n)->pos.z == doctest::Approx(0.0));  // the ring is flat
     RoundaboutResult rr;

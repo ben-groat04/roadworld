@@ -4,14 +4,15 @@
 
 namespace cp::tools {
 
-bool place_interchange_roundabout(Scene& sc, NodeId node, double radius, std::string& error) {
+bool place_interchange_roundabout(Scene& sc, NodeId node, double radius, std::string& error, const std::string& ring_type) {
     const Node* n = sc.graph.node(node);
     if (!n) {
         error = "roundabout node missing";
         return false;
     }
-    if (!sc.stack.execute(make_place_roundabout(n->pos, radius, default_ring_road_type(*sc.region), *sc.region))) {
-        error = "place_roundabout failed: " + check_place_roundabout(sc.graph, n->pos, radius, default_ring_road_type(*sc.region), *sc.region);
+    const std::string ring = ring_type.empty() ? default_ring_road_type(*sc.region) : ring_type;
+    if (!sc.stack.execute(make_place_roundabout(n->pos, radius, ring, *sc.region))) {
+        error = "place_roundabout failed: " + check_place_roundabout(sc.graph, n->pos, radius, ring, *sc.region);
         return false;
     }
     error.clear();

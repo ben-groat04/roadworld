@@ -40,7 +40,8 @@
 
     "give_way_low":  { "colour": "white", "strands": [ { "width_m": 0.20, "mark_m": 0.6, "gap_m": 0.3 } ], "source": "estimate: give way line (diagram 1003), 200 mm broken, 600/300 (Chapter 3 not extracted)" },
     "give_way_high": { "colour": "white", "strands": [ { "width_m": 0.30, "mark_m": 1.0, "gap_m": 0.5 } ], "source": "estimate: give way line on faster roads, 300 mm broken, 1000/500" },
-    "give_way_ring": { "colour": "white", "strands": [ { "width_m": 0.30, "mark_m": 0.9, "gap_m": 0.6 } ], "source": "photos aerial 41, 09, GSV Brynich 180326: roundabout entry line is a broken line of roughly equal marks and gaps, about 0.3 m wide; chosen 0.9 m mark / 0.6 m gap (TSRGD 1003 gives 0.6/0.3 to 1.0/0.5 by speed; Chapter 3 not extracted)" },
+    "give_way_ring": { "colour": "white", "strands": [ { "width_m": 0.30, "mark_m": 0.8, "gap_m": 0.6 } ], "source": "photos aerial 64, 68 (Bloxham, 12.5 cm/px, 8 px/m): roundabout entry line is a broken line of marks about as long as the gaps (MATCHED.md: about 1 m / 1 m, two or three marks per entry), about 0.3 m wide; 0.8 / 0.6 keeps three marks across a 3.25 m entry lane (1 / 1 would give two)" },
+    "ring_lane": { "colour": "white", "strands": [ { "width_m": 0.10, "mark_m": 1.0, "gap_m": 3.0 } ], "source": "photos aerial 66, 72 (Bloxham north, 12.5 cm/px): ring lane line about 1 m mark / 3 m gap (MATCHED.md), unlike the 2 m / 4 m road lane line" },
     "stop_line":     { "colour": "white", "strands": [ { "width_m": 0.20, "mark_m": 1.0, "gap_m": 0.0 } ], "source": "estimate: stop line (diagram 1002), 200 mm continuous" },
     "zebra_give_way": { "colour": "white", "strands": [ { "width_m": 0.20, "mark_m": 0.6, "gap_m": 0.3 } ], "source": "estimate: zebra approach give way line" },
 
@@ -178,7 +179,7 @@
     "splitter": {
       "outline_style": [ { "if": { "speed_min": 40 }, "style": "edge_150" }, { "style": "edge_100" } ],
       "outline_gap_m": 0.15,
-      "hatch_style": "fill_white", "hatch_length_m": 12, "hatch_width_m": 1.4, "stripe_width_m": 0.3, "pitch_m": 1.0, "angle_deg": 60, "ladder_pitch_m": 2.0,
+      "hatch_style": "fill_white", "hatch_length_m": 12, "hatch_width_m": 1.4, "stripe_width_m": 0.3, "pitch_m": 1.0, "angle_deg": 60, "ladder_pitch_m": 2.0, "ring_lane_style": "ring_lane",
       "taper_length_m": [ { "if": { "speed_max": 30 }, "value": 6 }, { "if": { "speed_max": 40 }, "value": 8 }, { "if": { "speed_max": 50 }, "value": 10 }, { "value": 12 } ], "taper_max_island_ratio": 0.6,
       "source": "estimate (photos: GSV Brynich 'ladder bars approx 2 m apart', street 28, aerial 09): solid outline round the kerbed island, a solid line along the inner edge of each lane, and ladder bars (perpendicular to the road, 2 m apart) across the painted gap round and beyond the island's nose. hatch_length_m / hatch_width_m / pitch_m / angle_deg are for the diagonal triangle used only on dual-carriageway median splitters"
     },

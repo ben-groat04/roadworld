@@ -180,7 +180,29 @@
     },
     {
       "id": "roundabout_ring",
-      "name": "Roundabout circulatory carriageway",
+      "name": "Roundabout circulatory carriageway (single lane)",
+      "_source": "aerial 64, 66 (Bloxham, 12.5 cm/px): circulatory carriageway about 6.5 to 7 m kerb to kerb, one lane, no lane line; footway on the outside only (the island side is plain kerb with grass behind it; the single lane is asymmetric about the ring node radius: the lane spans R-4.25 to R+2.25)",
+      "roundabout_ring": true,
+      "speed_limit": 20,
+      "design_speed_kph": 40,
+      "road_class": 60,
+      "corner_radius_m": 8,
+      "one_way_variant": [
+        { "lane": "kerb",     "width_m": 0.15 },
+        { "lane": "driving",  "width_m": 6.5, "dir": "forward" },
+        { "lane": "kerb",     "width_m": 0.15 },
+        { "lane": "pavement", "width_m": 2.0 }
+      ],
+      "vertical_k": { "crest": 10, "sag": 9 },
+      "min_radius_m": 12,
+      "advisory_max_grade_pct": 5,
+      "markings": "urban_single",
+      "street_lights": { "lit": true, "spacing_m": 28, "arrangement": "single_side", "setback_m": 0.8, "footway_inset_m": 0.3, "mounting_height_m": 8, "outreach_m": 1.0, "style": "column_8m", "island_min_radius_m": 10 }
+    },
+    {
+      "id": "roundabout_ring_2lane",
+      "name": "Roundabout circulatory carriageway (two lanes)",
+      "_source": "two-lane ring for larger roundabouts (aerial 60, 66 show a lane line on a 7 m ring): lane dashes are drawn only on this type",
       "roundabout_ring": true,
       "speed_limit": 20,
       "design_speed_kph": 40,

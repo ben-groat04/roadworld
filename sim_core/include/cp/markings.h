@@ -323,6 +323,7 @@ struct SplitterRule {
     // REFERENCE_NOTES.md): the hatched wedge ahead of the nose is 0.5-1x the kerbed island, about 2-4 lane widths.
     ValueSel taper_length_m;
     double taper_max_island_ratio = 0.75;
+    std::string ring_lane_style;  // lane line style of a two-lane roundabout ring ("" = the ring road type's own lane line); a one-lane ring has none
     std::string source;
 };
 

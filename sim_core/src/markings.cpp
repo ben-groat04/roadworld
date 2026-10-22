@@ -697,7 +697,7 @@ void parse_junction(const json& root, double unit, MarkingRules& r, Err& err) {
     }
     if (const json* g = member(*jn, "splitter")) {
         check_keys(*g, {"outline_style", "outline_gap_m", "hatch_style", "hatch_length_m", "hatch_width_m", "stripe_width_m", "pitch_m",
-                        "angle_deg", "ladder_pitch_m", "taper_length_m", "taper_max_island_ratio", "source"}, "splitter", err);
+                        "angle_deg", "ladder_pitch_m", "taper_length_m", "taper_max_island_ratio", "ring_lane_style", "source"}, "splitter", err);
         SplitterRule& s = r.splitter;
         s.enabled = true;
         s.outline_style = parse_style_sel(member(*g, "outline_style"), unit, "splitter", err);
@@ -711,6 +711,7 @@ void parse_junction(const json& root, double unit, MarkingRules& r, Err& err) {
         s.ladder_pitch_m = num(*g, "ladder_pitch_m", 2.0, "splitter", err);
         s.taper_length_m = parse_value_sel(member(*g, "taper_length_m"), unit, "splitter taper_length_m", err);
         s.taper_max_island_ratio = num(*g, "taper_max_island_ratio", 0.75, "splitter", err);
+        s.ring_lane_style = str(*g, "ring_lane_style", "", "splitter", err);
         s.source = str(*g, "source", "", "splitter", err);
         if (!(s.ladder_pitch_m > s.stripe_width_m)) err.set("splitter: need ladder_pitch_m > stripe_width_m");
         if (!(s.pitch_m > s.stripe_width_m) || !(s.stripe_width_m > 0)) err.set("splitter: need 0 < stripe_width_m < pitch_m");
@@ -1284,7 +1285,13 @@ std::vector<ArmLayout> compute_arm_layout(const RoadGraph& g, const RegionPack& 
                         for (const JunctionArm& ra : j.arms) {
                             const Edge* re = g.edge(ra.edge);
                             const RoadType* rrt = re ? region.road_type(re->road_type) : nullptr;
-                            if (rrt && rrt->roundabout_ring) ring_ext = std::max({ring_ext, ra.kerb_left, ra.kerb_right});
+                            if (rrt && rrt->roundabout_ring) {
+                // the OUTER kerb of the ring (a one-lane ring is not symmetric about its node radius): the side away from the centre
+                const ArmPoint ap = arm_point(ra, 0, 0);
+                const Vec2 nrm = left_normal({std::cos(ap.heading_out), std::sin(ap.heading_out)});
+                const bool centre_left = (c - ap.pos.xy()).dot(nrm) > 0;
+                ring_ext = std::max(ring_ext, centre_left ? ra.kerb_right : ra.kerb_left);
+            }
                         }
                         L.line_s0 = std::min(trim, ring_ext) + rules.roundabout_entry.setback_m;
                     }
@@ -2681,9 +2688,12 @@ void ring_markings(Builder& b, const RoadGraph& graph, const RegionPack& region,
                 lane_sid = select_style(br.style, ctx);
                 break;
             }
+    // Lane line only on a ring with two driving lanes, in the ring's own dash style (photos aerial 66/72: about 1 m mark /
+    // 3 m gap); a one-lane ring carries none (aerial 64).
+    if (lane_sid && !rules.splitter.ring_lane_style.empty()) lane_sid = &rules.splitter.ring_lane_style;
     const std::string* edge_sid = select_style(rules.splitter.outline_style, ctx);
     const Vec2 c = g.centre;
-    const double R = g.radius, r_in = R - layout.ring_in_ext + 0.3, r_out = R + layout.ring_out_ext - 0.3;
+    const double R = g.radius, r_in = R - layout.ring_in_ext + 0.3, r_out = R + layout.ring_out_ext - 0.3 - 0.05;
     const double ring_out_r = R + layout.ring_out_ext;
     b.edge = g.ring_edges.front();
 
@@ -2723,10 +2733,60 @@ void ring_markings(Builder& b, const RoadGraph& graph, const RegionPack& region,
         return out;
     };
 
-    // Mouths: the angular range of every arm where it meets the ring's outer kerb.
+    // Mouths: the angular range of every arm where it meets the ring's outer kerb. The outer edge line follows each corner
+    // fillet round into the ring (aerial 64, 68, 72: the edge line curves into the circulatory carriageway; it does not stop
+    // square at the mouth), so the mouth is bounded by the two fillet tangent points on the ring. An arm with no fillet falls
+    // back to a straight cut across a mouth of the flared width.
+    const LineStyle* edge_style = edge_sid ? style_of(rules, *edge_sid) : nullptr;
+    const double edge_w = edge_style && !edge_style->strands.empty() ? edge_style->strands[0].width : 0.1;
+    std::set<EdgeId> ring_set(g.ring_edges.begin(), g.ring_edges.end());
+    std::map<EdgeId, std::vector<double>> corner_psi;  // per arm edge: ring angles of its fillet tangent points
+    std::vector<std::vector<Vec2>> corner_lines;       // inset fillet curves, arm tangent point -> ring tangent point
+    for (NodeId nd : g.nodes) {
+        const auto jt = layout.ring_junctions.find(nd);
+        if (jt == layout.ring_junctions.end()) continue;
+        const Junction& jn = jt->second;
+        for (const CornerCurve& cc : jn.corners) {
+            if (cc.kerb.size() < 3 || cc.arm_right < 0 || cc.arm_left < 0 || static_cast<std::size_t>(cc.arm_right) >= jn.arms.size() ||
+                static_cast<std::size_t>(cc.arm_left) >= jn.arms.size())
+                continue;
+            const JunctionArm& ar = jn.arms[static_cast<std::size_t>(cc.arm_right)];
+            const JunctionArm& al = jn.arms[static_cast<std::size_t>(cc.arm_left)];
+            const bool rr = ring_set.count(ar.edge) > 0, rl = ring_set.count(al.edge) > 0;
+            if (rr == rl) continue;  // ring to ring (the circle itself) or arm to arm
+            std::vector<Vec2> k;
+            for (const Vec3& q : cc.kerb) k.push_back(q.xy());
+            if (rr) std::reverse(k.begin(), k.end());  // now: arm tangent point first, ring tangent point last
+            // Fillet centre from three points; the line lies 0.3 m (plus half a stroke) from the kerb, on the carriageway side
+            // (away from the fillet centre).
+            const Vec2 p0 = k.front(), p1 = k[k.size() / 2], p2 = k.back();
+            const double d = 2 * (p0.x * (p1.y - p2.y) + p1.x * (p2.y - p0.y) + p2.x * (p0.y - p1.y));
+            if (std::fabs(d) < 1e-9) continue;
+            const double ux = ((p0.x * p0.x + p0.y * p0.y) * (p1.y - p2.y) + (p1.x * p1.x + p1.y * p1.y) * (p2.y - p0.y) + (p2.x * p2.x + p2.y * p2.y) * (p0.y - p1.y)) / d;
+            const double uy = ((p0.x * p0.x + p0.y * p0.y) * (p2.x - p1.x) + (p1.x * p1.x + p1.y * p1.y) * (p0.x - p2.x) + (p2.x * p2.x + p2.y * p2.y) * (p1.x - p0.x)) / d;
+            const Vec2 cen{ux, uy};
+            std::vector<Vec2> line;
+            for (const Vec2& q : k) {
+                const Vec2 rad = q - cen;
+                const double len = rad.length();
+                line.push_back(len > 1e-9 ? q + rad * ((0.3 + edge_w / 2) / len) : q);
+            }
+            const Vec2 qe = k.back() - c;
+            corner_psi[rr ? al.edge : ar.edge].push_back(std::atan2(qe.y, qe.x));
+            corner_lines.push_back(std::move(line));
+        }
+    }
     std::vector<std::pair<double, double>> mouths;
     for (const RoundaboutArm& ra : g.arms) {
         if (ra.ring_index < 0 || static_cast<std::size_t>(ra.ring_index) >= g.nodes.size()) continue;
+        const auto cp = corner_psi.find(ra.edge);
+        if (cp != corner_psi.end() && cp->second.size() == 2) {
+            double dpsi = cp->second[1] - cp->second[0];
+            while (dpsi > kPi) dpsi -= 2 * kPi;
+            while (dpsi < -kPi) dpsi += 2 * kPi;
+            mouths.push_back({std::min(cp->second[0], cp->second[0] + dpsi), std::max(cp->second[0], cp->second[0] + dpsi)});
+            continue;
+        }
         const auto jt = layout.ring_junctions.find(g.nodes[static_cast<std::size_t>(ra.ring_index)]);
         if (jt == layout.ring_junctions.end()) continue;
         const JunctionArm* ja = nullptr;
@@ -2744,9 +2804,9 @@ void ring_markings(Builder& b, const RoadGraph& graph, const RegionPack& region,
         const double s_root = (lo + hi) / 2;
         const Vec2 q = arm_point(*ja, s_root, 0).pos.xy() - c;
         const double psi = std::atan2(q.y, q.x);
-        const double hw = std::max(ja->kerb_left + flare_spread(*ja, s_root, true), ja->kerb_right + flare_spread(*ja, s_root, false)) + 2.0;
-        const double d = std::asin(std::min(0.95, hw / ring_out_r));
-        mouths.push_back({psi - d, psi + d});
+        const double hw = std::max(ja->kerb_left + flare_spread(*ja, s_root, true), ja->kerb_right + flare_spread(*ja, s_root, false));
+        const double dm = std::asin(std::min(0.95, hw / ring_out_r));
+        mouths.push_back({psi - dm, psi + dm});
     }
 
     const auto emit = [&](const std::vector<Vec2>& pts, const std::string& sid, MarkingCategory cat) {
@@ -2758,7 +2818,8 @@ void ring_markings(Builder& b, const RoadGraph& graph, const RegionPack& region,
 
     // Inner edge line: a continuous circle (the island kerb has no mouths).
     if (edge_sid && r_in > 1.0) emit(arc_points(c, r_in, 0.0, 2 * kPi), *edge_sid, MarkingCategory::EdgeLine);
-    // Outer edge line: the circle minus the mouths.
+    // Outer edge line: the circle minus the mouths, and the curve of each mouth's fillet.
+    if (edge_sid) for (const std::vector<Vec2>& cl : corner_lines) emit(cl, *edge_sid, MarkingCategory::EdgeLine);
     if (edge_sid && r_out > 1.0) {
         std::vector<std::pair<double, double>> m = mouths;
         for (auto& iv : m) {  // normalise to [0, 2pi)
@@ -2880,6 +2941,33 @@ MarkingSet generate_splitter_markings(const RoadGraph& graph, const RegionPack& 
         if (!sp.paint.empty() && sp.nose_s > sp.ring_s) {
             const double s_end = std::min(arm->flare.length, arm->edge_length - 1.0);
             const double g = sr.outline_gap_m;
+            // The island's lateral extent at s on each side, from its own polygon (arm frame). The lane lines beside the island
+            // hug its kerb (aerial 64, 68, 72: the entry lane widens toward the ring, the line follows the island side), and beyond
+            // the rounded tip they converge on the centre line over the rest of the flare: that wedge is the only hatching.
+            std::vector<SL> pf;
+            for (const Vec2& q : sp.polygon) pf.push_back(frame(q));
+            const auto island_lat = [&](double sx, bool left) {
+                double best = -1e18;
+                for (std::size_t k = 0; k < pf.size(); ++k) {
+                    const SL &a = pf[k], &c2 = pf[(k + 1) % pf.size()];
+                    if ((a.first - sx) * (c2.first - sx) > 0 || std::fabs(c2.first - a.first) < 1e-9) continue;
+                    const double t = (sx - a.first) / (c2.first - a.first);
+                    const double lat = a.second + (c2.second - a.second) * t;
+                    best = std::max(best, left ? lat : -lat);
+                }
+                return best;
+            };
+            const double s_cap = sp.nose_s - sp.nose_r;  // start of the rounded tip
+            const double lat_tip = sp.nose_r + g + (ost && !ost->strands.empty() ? ost->strands[0].width / 2 : 0.05);
+            const auto inner_lat = [&](double sx, bool left) {
+                if (sx <= s_cap) {
+                    const double h = island_lat(std::max(sx, sp.ring_s + 0.01), left);
+                    return (h > -1e17 ? std::max(h, 0.0) : sp.nose_r) + g + (ost && !ost->strands.empty() ? ost->strands[0].width / 2 : 0.05);
+                }
+                if (sx <= sp.nose_s) return lat_tip;
+                const double t = std::min(1.0, (sx - sp.nose_s) / std::max(s_end - sp.nose_s, 1e-6));
+                return lat_tip * (1.0 - t);
+            };
             if (ost && !ost->strands.empty()) {
                 const double w = ost->strands[0].width;
                 for (int side = 0; side < 2; ++side) {
@@ -2888,7 +2976,7 @@ MarkingSet generate_splitter_markings(const RoadGraph& graph, const RegionPack& 
                     // From the ring's outer edge (where the island starts) to the end of the flare, so the line meets the
                     // ring edge line at one end and the lane's own lines at the other.
                     for (double sx = sp.ring_s; sx < s_end + 1e-9; sx += 0.5) {
-                        const double lat = sg * (flare_spread(*arm, sx, side == 0) + g + w / 2);
+                        const double lat = sg * inner_lat(sx, side == 0);
                         const Vec2 q = arm_point(*arm, std::min(sx, s_end), lat).pos.xy();
                         pts.push_back({q.x, q.y, z_of(q)});
                     }
@@ -2904,7 +2992,19 @@ MarkingSet generate_splitter_markings(const RoadGraph& graph, const RegionPack& 
                     std::vector<Vec3> pts;
                     // ... and on up the approach (an edge line does not start where the flare ends): 40 m beyond it.
                     const double s_line_end = std::min(s_end + 40.0, arm->edge_length - 1.0);
-                    for (double sx = sp.ring_s; sx < s_line_end + 1e-9; sx += 0.5) {
+                    // The line starts where this side's corner fillet leaves the arm's kerb (the ring_markings code carries it on
+                    // round the fillet into the ring); with no fillet it starts at the ring.
+                    double s_start = sp.ring_s;
+                    {
+                        const std::size_t na = jn->arms.size();
+                        const std::size_t ai = static_cast<std::size_t>(arm - &jn->arms[0]);
+                        const std::size_t ci = side == 0 ? ai : (ai + na - 1) % na;
+                        if (ci < jn->corners.size() && jn->corners[ci].kerb.size() >= 3) {
+                            const Vec3& tp = side == 0 ? jn->corners[ci].kerb.front() : jn->corners[ci].kerb.back();
+                            s_start = std::max(s_start, frame(tp.xy()).first);
+                        }
+                    }
+                    for (double sx = s_start; sx < s_line_end + 1e-9; sx += 0.5) {
                         const double lat = sg * (kerb + flare_spread(*arm, sx, side == 0) - 0.3 - w / 2);
                         const ArmPoint ap = arm_point(*arm, std::min(sx, s_line_end), lat);
                         const Vec2 q = ap.pos.xy();
@@ -2925,14 +3025,7 @@ MarkingSet generate_splitter_markings(const RoadGraph& graph, const RegionPack& 
                 (void)taper;  // the hatched wedge is the whole gap up to where the lane lines meet: bars run to its end
                 const double s_bar_end = s_end - 0.5;
                 // Lateral of a boundary line's centre (the stroke drawn above) and of the island outline's centre.
-                const auto line_lat = [&](double sx, bool left) { return flare_spread(*arm, sx, left) + g + lw / 2; };
-                const auto island_half = [&](double sx) {  // the island's half width at sx (0 beyond its nose)
-                    if (sx >= sp.nose_s) return 0.0;
-                    const double s_c = sp.nose_s - sp.nose_r;
-                    const double h = sx > s_c ? std::sqrt(std::max(0.0, sp.nose_r * sp.nose_r - (sx - s_c) * (sx - s_c)))
-                                              : sp.nose_r + (sp.base_half - sp.nose_r) * std::pow(std::max(0.0, (s_c - sx) / std::max(s_c - sp.ring_s, 1e-6)), 0.6);  // 0.6 = kIslandShape in junction_roundabout.cpp
-                    return std::min(h, std::max(0.05, flare_spread(*arm, sx, true) - sp.flank));
-                };
+                const auto line_lat = [&](double sx, bool left) { return inner_lat(sx, left); };
                 // Each bar runs from one boundary stroke's centre line to the other's, so its ends lie on the strokes.
                 const auto bar = [&](double s0b, double a0, double b0, double a1, double b1) {
                     if (std::min(b0 - a0, b1 - a1) < 0.5) return;  // no ticks: a bar is at least half a metre long (aerial 63: 3-5 bars across the wedge)
@@ -2948,20 +3041,12 @@ MarkingSet generate_splitter_markings(const RoadGraph& graph, const RegionPack& 
                     for (int k = nseg; k >= 0; --k) push(s0b, a0 + (b0 - a0) * k / nseg);
                     b.add(MarkingCategory::Hatching, sr.hatch_style, r, true);  // strip: quads between matching laterals, so the bar keeps the road camber
                 };
-                bool entry_left = false;
-                for (const LaneRef& l : arm->lanes)
-                    if (l.inbound && l.lateral > 0) entry_left = true;
-                for (double sx = sp.ring_s + sr.ladder_pitch_m; sx + bw < s_bar_end; sx += sr.ladder_pitch_m) {
+                // Hatching only in the nose taper, past the island's tip and between the two boundary lines; nothing beside the
+                // island (photos aerial 64, 68: no ladder; round 1 drew 5-7 bars on every arm).
+                for (double sx = sp.nose_s + 0.5; sx + bw < s_bar_end; sx += sr.ladder_pitch_m) {
                     const double s1 = sx + bw;
                     const double ll0 = line_lat(sx, true), ll1 = line_lat(s1, true), lr0 = line_lat(sx, false), lr1 = line_lat(s1, false);
-                    if (sx > sp.nose_s) {
-                        bar(sx, -lr0, ll0, -lr1, ll1);
-                    } else if (s1 < sp.nose_s) {  // a bar straddling the nose has no island outline to end on: leave it out
-                        const double ih0 = island_half(sx) + g + lw / 2, ih1 = island_half(s1) + g + lw / 2;
-                        // Ladder bars on the entry side only: the exit lane runs straight beside the kerb (street 28).
-                        if (entry_left) bar(sx, ih0, ll0, ih1, ll1);
-                        else bar(sx, -lr0, -ih0, -lr1, -ih1);
-                    }
+                    bar(sx, -lr0, ll0, -lr1, ll1);
                 }
             }
         } else

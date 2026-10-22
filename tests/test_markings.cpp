@@ -976,7 +976,7 @@ TEST_CASE("markings: dash phase continues across plain joints, and closes evenly
     SUBCASE("closed roundabout ring") {
         Net n;
         n.centre = NodeId{};
-        REQUIRE(n.st.execute(make_place_roundabout({0, 0, 0}, 25, "roundabout_ring", *n.region)));
+        REQUIRE(n.st.execute(make_place_roundabout({0, 0, 0}, 25, "roundabout_ring_2lane", *n.region)));  // lane lines only on a two-lane ring
         const JunctionSet js = n.junctions();
         const MarkingSet s = all_marks(n, js);
         check_well_formed(s);
@@ -1143,7 +1143,7 @@ TEST_CASE("markings: through route edge line is carried across a side road mouth
 TEST_CASE("markings: surface height callback: every mark follows it within 1 mm") {
     auto camber = [](EdgeId, double, double lateral, double centre_z) { return centre_z - 0.025 * std::fabs(lateral); };
     SUBCASE("every UK road type") {
-        for (const char* type : {"residential", "b_road", "roundabout_ring", "a_road_dual", "motorway"}) {
+        for (const char* type : {"residential", "b_road", "roundabout_ring_2lane", "a_road_dual", "motorway"}) {
             Net n;
             const bool one_way = std::string(type) != "residential" && std::string(type) != "b_road";
             REQUIRE(n.polar(0, 150, type, one_way, false, 3.0));
@@ -1413,7 +1413,7 @@ TEST_CASE("markings: splitter paint: ladder bars lie in the gap round the island
             CHECK_MESSAGE(!on_island, "hatch bar on the kerbed island at ", q.x, ",", q.y);
         }
     }
-    CHECK(bars >= 4 * 5);  // a ladder on every approach (the old single 12 m triangle was about 10 bars on one)
+    CHECK(bars >= 4 * 2);  // two or more bars in the nose taper of every approach (round 1 drew a 5-7 bar ladder beside the island too: aerial 64/68 show none)
 }
 
 TEST_CASE("markings: default paint wear is 5-15% on a normal road and wear_scale gives an old minor road") {
@@ -1531,7 +1531,7 @@ TEST_CASE("markings geometry: every hatching bar endpoint lies on a boundary lin
     const MarkingSet& s = f.res.splitters.begin()->second;
     const auto bars = of(s, MarkingCategory::Hatching);
     const auto lines = of(s, MarkingCategory::EdgeLine);
-    REQUIRE(bars.size() >= 20);
+    REQUIRE(bars.size() >= 8);  // the nose taper of each of the four arms only (round 1: >= 20 with the ladder beside the island)
     for (const Marking* b : bars) {
         const auto bp = s.points(*b);
         for (std::size_t vi = 0; vi < bp.size(); ++vi) {

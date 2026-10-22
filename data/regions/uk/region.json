@@ -88,14 +88,14 @@
     "splitter_length_m": 14,
     "splitter_width_m": 3.0,
     "central_island_surface": "grass",
-    "splitter_surface": "grass",
+    "splitter_surface": "paving",
     "island_kerb_upstand_m": 0.125,
     "_size_classes": "estimate (UK roundabout practice, DMRB CD 116 style values recalled, not checked): by ring centreline radius. Entry fillets are tight (slow entries), exit fillets generous (easy exits); small rings get an over-run apron. splitter_length_m / splitter_width_m are the KERBED island: a short teardrop (roughly a triangle with a rounded nose) widest at the ring edge. Measured from the private reference photos (aerial 09 M181 and 41 Kolbaskowo, street 28, GSV Brynich and Thetford Rd): about 15-25 m long and 4-6 m wide at the base for a 2-lane approach, a length to width ratio of 3:1 to 5:1; any longer taper is painted ladder hatching, not kerb. Surface (reference photos: GSV Thetford Rd and Brynich show dark tarmac inside a pale kerb, street 28 a grassed 25 x 6 m island on a 20 mph street, aerial 09 grass on the large rural ring; Kolbaskowo, Poland, shows paving blocks, which is not the UK default): asphalt for the small and mid classes, grass for the largest class. The length is scaled by splitter_speed_factors (about 17 m at 30 mph, 26 m at 40-50 mph, 40 m at 60 mph on a ring of 25-50 m radius).",
     "size_classes": [
-      { "max_radius_m": 12,  "entry_corner_radius_m": 6,  "exit_corner_radius_m": 8,  "splitter_length_m": 12, "splitter_width_m": 4.0, "apron_width_m": 1.5 },
-      { "max_radius_m": 22,  "entry_corner_radius_m": 8,  "exit_corner_radius_m": 12, "splitter_length_m": 14, "splitter_width_m": 7.0 },
-      { "max_radius_m": 50,  "entry_corner_radius_m": 12, "exit_corner_radius_m": 18, "splitter_length_m": 18, "splitter_width_m": 7.5 },
-      {                      "entry_corner_radius_m": 18, "exit_corner_radius_m": 32, "splitter_length_m": 24, "splitter_width_m": 8.0, "splitter_surface": "grass" }
+      { "max_radius_m": 12,  "entry_corner_radius_m": 6,  "exit_corner_radius_m": 8,  "splitter_length_m": 7,  "splitter_width_m": 4.0, "apron_width_m": 1.5 },
+      { "max_radius_m": 22,  "entry_corner_radius_m": 10, "exit_corner_radius_m": 12, "splitter_length_m": 12, "splitter_width_m": 7.0 },
+      { "max_radius_m": 50,  "entry_corner_radius_m": 12, "exit_corner_radius_m": 16, "splitter_length_m": 16, "splitter_width_m": 7.5 },
+      {                      "entry_corner_radius_m": 18, "exit_corner_radius_m": 24, "splitter_length_m": 24, "splitter_width_m": 8.0, "splitter_surface": "grass" }
     ],
     "splitter_speed_factors": [
       { "max_speed_kph": 50, "factor": 0.65 },
@@ -104,8 +104,8 @@
       { "factor": 1.55 }
     ],
     "splitter_min_taper_m": 14,
-    "splitter_flank_m": 1.1,
-    "splitter_wedge_m": 9,
+    "splitter_flank_m": 0,
+    "splitter_wedge_m": 5,
     "_splitter_flank_wedge": "photos aerial 63 (Cutteslowe S arm, 12.5 cm/px), street 28, aerial 64/68 (Bloxham): a strip of about 0.3 lane widths (1 m) of ladder bars between the lane's inner line and the kerb, and a hatched wedge of about 9 m (2.8 lane widths) past the nose before the lines meet the centre line",
     "apron_island_radius_max_m": 9
   },

@@ -109,7 +109,7 @@ struct Builder {
 
 }  // namespace
 
-bool place_interchange_roundabout(Scene& sc, NodeId node, double radius, std::string& error);  // below
+bool place_interchange_roundabout(Scene& sc, NodeId node, double radius, std::string& error, const std::string& ring_type = {});  // scene_roundabout.cpp
 
 namespace {
 
@@ -182,15 +182,16 @@ bool build_interchange(Scene& sc, std::string& error) {
 
 namespace {
 
-// A plain UK four-arm roundabout: two B roads crossing, ring radius 15 m (about 44 m outer diameter), one lane per
-// direction on every arm, ring from the region's roundabout_ring road type.
-bool build_roundabout_fixture(Scene& sc, std::string& error) {
+// A plain UK roundabout: n B roads radiating from the centre (first arm points east, equal angles), ring radius R,
+// one lane per direction on every arm, ring from the region's roundabout_ring road type. Default 4 arms, R 18 m (about 42 m
+// outer diameter, like Bloxham aerial 64/66); the variants exist to look at 3 and 5 arms and small and large rings.
+bool build_roundabout_fixture(Scene& sc, std::string& error, int arms = 4, double ring_radius = 18.0, const std::string& ring_type = {}) {
     Builder b{sc, {}};
     const double L = 180;
-    b.draw({-L, 0, 0}, 0.0, {}, {0, 0, 0}, 0.0, "b_road", false, false, false);
-    b.draw({0, 0, 0}, 0.0, {}, {L, 0, 0}, 0.0, "b_road", false, true, false);
-    b.draw({0, -L, 0}, kPi / 2, {}, {0, 0, 0}, kPi / 2, "b_road", false, false, true);
-    b.draw({0, 0, 0}, kPi / 2, {}, {0, L, 0}, kPi / 2, "b_road", false, true, false);
+    for (int k = 0; k < arms; ++k) {
+        const double th = 2 * kPi * k / arms;
+        b.draw({0, 0, 0}, th, {}, {L * std::cos(th), L * std::sin(th), 0}, th, "b_road", false, k > 0, false);
+    }
     if (!b.err.empty()) {
         error = b.err;
         return false;
@@ -200,12 +201,12 @@ bool build_roundabout_fixture(Scene& sc, std::string& error) {
         error = "roundabout centre node missing";
         return false;
     }
-    return place_interchange_roundabout(sc, c, 15.0, error);
+    return place_interchange_roundabout(sc, c, ring_radius, error, ring_type);
 }
 
 }  // namespace
 
-std::vector<std::string> scene_names() { return {"interchange", "roundabout"}; }
+std::vector<std::string> scene_names() { return {"interchange", "roundabout", "roundabout3", "roundabout5", "roundabout_small", "roundabout_large", "roundabout_2lane"}; }
 
 std::unique_ptr<Scene> build_scene(const std::string& name, const std::string& data_dir, std::string& error) {
     auto sc = std::make_unique<Scene>();
@@ -223,6 +224,12 @@ std::unique_ptr<Scene> build_scene(const std::string& name, const std::string& d
     }
     if (name == "roundabout") {
         if (!build_roundabout_fixture(*sc, error)) return nullptr;
+        return sc;
+    }
+    if (name == "roundabout3" || name == "roundabout5" || name == "roundabout_small" || name == "roundabout_large" || name == "roundabout_2lane") {
+        const int arms = name == "roundabout3" ? 3 : name == "roundabout5" ? 5 : 4;
+        const double r = name == "roundabout_small" ? 8.0 : name == "roundabout_large" ? 30.0 : 18.0;
+        if (!build_roundabout_fixture(*sc, error, arms, r, name == "roundabout_2lane" ? "roundabout_ring_2lane" : "")) return nullptr;
         return sc;
     }
     error = "unknown scene '" + name + "'";

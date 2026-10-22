@@ -112,14 +112,19 @@ TEST_CASE("roundabout ring road type and tunables") {
         ++flagged;
         CHECK(!t.two_way);
         CHECK(!t.dual);
-        CHECK(id == "roundabout_ring");
+        CHECK(id.rfind("roundabout_ring", 0) == 0);
     }
-    CHECK(flagged == 1);
+    CHECK(flagged == 2);  // the one-lane default and the two-lane variant
     const RoadType* ring = pack->road_type("roundabout_ring");
     REQUIRE(ring);
     int driving = 0;
     for (const auto& s : ring->one_way_variant) driving += s.lane_type == "driving" ? 1 : 0;
-    CHECK(driving == 2);
+    CHECK(driving == 1);  // aerial 64: a single-lane ring, one 6.5 m lane, no lane line
+    const RoadType* ring2 = pack->road_type("roundabout_ring_2lane");
+    REQUIRE(ring2);
+    int driving2 = 0;
+    for (const auto& s : ring2->one_way_variant) driving2 += s.lane_type == "driving" ? 1 : 0;
+    CHECK(driving2 == 2);
     CHECK(pack->road_type("b_road")->roundabout_ring == false);
     const RoundaboutRules& r = pack->roundabout;
     CHECK(r.max_tool_radius == doctest::Approx(100));
@@ -188,7 +193,7 @@ TEST_CASE("roundabout island surfaces come from the region pack with defaults") 
     auto uk_pack = load_region_pack_by_id(CP_DATA_DIR, "uk");
     REQUIRE_MESSAGE(uk_pack, uk_pack.error);
     CHECK(uk_pack->roundabout.central_island_surface == "grass");
-    CHECK(uk_pack->roundabout.splitter_surface == "grass");  // photos 28, 41, 09, 175143: planted island inside a pale kerb; the dark-tarmac island of GSV Brynich is the exception
+    CHECK(uk_pack->roundabout.splitter_surface == "paving");  // aerial 64/65/68: pale paved islands  // photos 28, 41, 09, 175143: planted island inside a pale kerb; the dark-tarmac island of GSV Brynich is the exception
     CHECK(uk_pack->roundabout.island_kerb_upstand == doctest::Approx(0.125));
     auto lt = parse_lane_types(kLaneTypes);
     REQUIRE(lt);

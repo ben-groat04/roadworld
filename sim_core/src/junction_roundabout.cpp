@@ -31,7 +31,7 @@ std::string default_ring_road_type(const RegionPack& region) {
 
 namespace {
 
-constexpr double kIslandShape = 0.6;  // splitter island plan: half width ~ ((s_nose - s) / length)^kIslandShape (teardrop; 1 = straight triangle)
+constexpr double kIslandShape = 1.0;  // splitter island plan: half width ~ ((s_nose - s) / length)^kIslandShape (1 = straight-sided triangle: aerial 64, 68 show a blunt stub with straight sides)
 
 using Ring = std::vector<Vec2>;
 
@@ -769,7 +769,10 @@ RoundaboutLayout build_roundabout(const JunctionGroup& group, const RoadGraph& g
         // The kerbed island is a short teardrop: its length comes from the data (class length x approach speed
         // factor), never from the flare. The flare gap beyond it (corner fillets need it) is paint.
         const double want = cls.splitter_length * prm.splitter_speed_factor(gt ? gt->speed_limit : 0.0);
-        const double s_nose = std::max(std::min(s0 + want, s1 - 0.5), s0 + 3.0);
+        // The flare holds its full spread up to `full` (the corner fillets lie inside it): a nose short of that leaves a
+        // parallel-sided gap of paint beyond the island, so the tip sits at the end of the hold (aerial 64: the island runs
+        // out where the kerbs start to close).
+        const double s_nose = std::max(std::min(std::max(s0 + want, ja->flare.full - 1.0), s1 - 2.5), s0 + 3.0);
         SplitterIsland sp;
         sp.arm = static_cast<int>(gi);
         sp.length = s_nose - s0;
@@ -803,7 +806,7 @@ RoundaboutLayout build_roundabout(const JunctionGroup& group, const RoadGraph& g
         }
         // ---- the kerbed island: a triangle from the full gap width at the ring to a small rounded nose
         {
-            const double r_nose = std::min(0.45, 0.5 * h0);
+            const double r_nose = std::min(0.5, 0.5 * h0);  // blunt rounded tip, about 0.5 m (aerial 64, 68)
             sp.nose_r = r_nose;
             const double s_c = s_nose - r_nose;
             const auto half = [&](double s) {

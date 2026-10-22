@@ -301,9 +301,12 @@ TEST_CASE("round3: splitters exist on two-way approaches only, sized by ring cla
         REQUIRE(t);
         const double expect_len = cls.splitter_length * prm.splitter_speed_factor(t->speed_limit);
         CHECK(sp.width == doctest::Approx(cls.splitter_width).epsilon(0.02));
-        // The kerbed island is exactly the data length (class length x speed factor), whatever the flare needs for the
-        // corner fillets: the rest of the flare is paint (sp.paint), never more kerb.
-        CHECK(sp.length == doctest::Approx(expect_len).epsilon(0.02));
+        // The kerbed island is at least the data length (class length x speed factor) and runs on to the end of the flare's
+        // hold (the kerbs close only after its tip, aerial 64/68): a shorter island leaves a parallel-sided paint gap beyond it.
+        const JunctionArm* iarm = nullptr;
+        REQUIRE(ring_junction_of(js, lay.group, ra.edge, &iarm));
+        CHECK(sp.length >= expect_len * 0.98);
+        CHECK(sp.length <= std::max(expect_len, iarm->flare.full - 1.0 - sp.ring_s) + 0.1);
         CHECK(sp.length < 45.0);  // the old floor made a 30 m ring's b_road island 51.5 m long and its a_road_rural island 63 m
         lengths.push_back(sp.length);
         CHECK(simple(sp.polygon));
@@ -333,7 +336,7 @@ TEST_CASE("round3: splitter size follows the ring size class") {
         REQUIRE(lay.splitters.size() == 4);
         for (const SplitterIsland& sp : lay.splitters) {
             CHECK_MESSAGE(sp.width == doctest::Approx(cls.splitter_width).epsilon(0.02), "R=" << R);
-            CHECK_MESSAGE(sp.length == doctest::Approx(cls.splitter_length * f).epsilon(0.03), "R=" << R);
+            CHECK_MESSAGE(sp.length >= cls.splitter_length * f * 0.97, "R=" << R);  // longer only where the flare hold needs it (see above)
         }
         const double len = lay.splitters[0].length, wd = lay.splitters[0].width;
         CHECK_MESSAGE(len > prev_len, "R=" << R);
@@ -491,7 +494,7 @@ TEST_CASE("round3: apron appears per the size-class and island-radius rules") {
         CHECK(area(lay.island[0]) < area(outer));
         // the apron's outer edge is the island kerb of the ring: it must not overlap the circulatory carriageway
         const Vec2 c = lay.group.centre;
-        const double ring_inner = lay.group.radius - 3.5;  // two 3.5 m lanes
+        const double ring_inner = lay.group.radius - 4.25;  // one 6.5 m lane + kerb, the ring node radius is the middle of lane+kerb+footway (aerial 64: single-lane ring 6.5-7 m)
         for (const Vec2& p : outer) CHECK((p - c).length() <= ring_inner + 0.15);
         for (const Vec2& p : lay.island[0]) CHECK((p - c).length() <= ring_inner - apron_w + 0.15);
         CHECK(lay.apron_surface == uk_rules.apron_surface);
@@ -516,7 +519,7 @@ TEST_CASE("round3: apron appears per the size-class and island-radius rules") {
         REQUIRE_MESSAGE(lay.ok, lay.error);
         CHECK(lay.apron.empty());
         REQUIRE(lay.island.size() == 1);
-        CHECK(area(lay.island[0]) == doctest::Approx(kPi * 14.5 * 14.5).epsilon(0.03));
+        CHECK(area(lay.island[0]) == doctest::Approx(kPi * 13.75 * 13.75).epsilon(0.03));
     }
     {  // rule off: apron_island_radius_max = 0
         RegionPack p = *uk_pack();
@@ -554,7 +557,7 @@ TEST_CASE("round3: island, splitter and apron surface fields follow the region r
     CHECK(lay.island_surface == prm.central_island_surface);
     CHECK(lay.island_surface == "grass");
     CHECK(lay.splitter_surface == prm.splitter_surface);
-    CHECK(lay.splitter_surface == "grass");  // photos 28, 41, 09: planted island inside a pale kerb (visible, unlike tarmac on tarmac); aerial 63/64/68 show paved islands, but a paved island on this flat-shaded render is invisible, so the default stays grass
+    CHECK(lay.splitter_surface == "paving");  // aerial 64, 65, 68: Bloxham and Winterbrook splitters are pale paved stubs inside a kerb; the island is a distinct paving surface so it reads against the asphalt
     CHECK(lay.apron_surface == prm.apron_surface);
     CHECK(lay.island_kerb_upstand == doctest::Approx(prm.island_kerb_upstand));
     CHECK(lay.island_kerb_upstand == doctest::Approx(0.125));
