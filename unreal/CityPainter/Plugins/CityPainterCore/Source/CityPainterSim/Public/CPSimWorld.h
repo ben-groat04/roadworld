@@ -54,6 +54,16 @@ struct FCPGraphStats
 	bool bCanUndo = false, bCanRedo = false;
 };
 
+/** One road edge as the playtest and tools read it back: its end nodes and the clicked points between them (sim metres). */
+struct FCPEdgeSummary
+{
+	std::uint64_t Id = 0;
+	std::string RoadType;
+	bool bOneWay = false;
+	CPFrame::FD3 A, B;                       // end node positions
+	std::vector<CPFrame::FD3> Interior;      // clicked points between the ends
+};
+
 /** What one edit did: success, why not, the tiles it changed and the graph afterwards. */
 struct FCPEditResult
 {
@@ -97,6 +107,8 @@ public:
 	FCPEditResult Redo();
 
 	FCPGraphStats GraphStats() const;
+	/** Every edge of the road graph (control points as committed), for tests and the playtest. */
+	std::vector<FCPEdgeSummary> EdgeSummaries() const;
 	std::uint64_t WorldVersion() const;
 	/** Wall time of the first cache build done in Create (all layers on the empty graph). */
 	double PrimeMs() const { return PrimeMsValue; }

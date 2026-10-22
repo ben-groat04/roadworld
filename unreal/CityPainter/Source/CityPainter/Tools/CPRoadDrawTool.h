@@ -25,6 +25,10 @@ public:
 	virtual void OnSecondaryClick(const FCPToolContext& Context) override;
 	virtual void OnCancel(const FCPToolContext& Context) override;
 	virtual void OnKey(const FKey& Key, const FCPToolContext& Context) override;
+	/** Decision (docs/unreal-ui-parity.md I.1): with a stroke open, Ctrl+Z removes its last point and Ctrl+Y is refused; only with no stroke open do they act on finished roads. */
+	virtual bool OnUndo(const FCPToolContext& Context, FString& Status) override;
+	virtual bool OnRedo(const FCPToolContext& Context, FString& Status) override;
+	virtual int32 GetStrokePointCount(const FCPToolContext& Context) const override;
 
 private:
 	FCPToolSession* Session(const FCPToolContext& Context) const;

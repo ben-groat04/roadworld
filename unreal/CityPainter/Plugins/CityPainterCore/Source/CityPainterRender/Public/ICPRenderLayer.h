@@ -30,6 +30,8 @@ public:
 	virtual void Teardown() = 0;
 	/** The sim changed some tiles (an edit, undo or redo). Layers that follow edits override this; static layers ignore it. Game thread. */
 	virtual void OnTilesChanged(const FCPChangeSet& Changes) {}
+	/** Vertices currently shown by this layer (0 for layers that do not count): lets tests tell "drawn" from "nothing there". */
+	virtual int64 NumVertices() const { return 0; }
 };
 
 /** Where layers announce themselves; each layer's registration is a single line in the module startup. */

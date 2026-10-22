@@ -36,6 +36,11 @@ public:
 
 	/** The road tool HUD text shown right now (for the playtest and logs). */
 	FString GetToolHudText() const;
+	/** The bottom key cue and the open stroke's point count (for the playtest). */
+	FString GetToolCueText() const;
+	int32 GetToolStrokePoints() const;
+	/** The active tool's latest feedback (preview, refusal), or null; for the playtest. */
+	const struct FCPToolFeedback* GetToolFeedback() const;
 
 	/** Console: logs the ground pick at a screen point given as fractions of the viewport (0.5 0.5 = centre). */
 	UFUNCTION(Exec)

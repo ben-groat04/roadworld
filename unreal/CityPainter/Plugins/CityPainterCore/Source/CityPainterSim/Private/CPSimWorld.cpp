@@ -195,6 +195,23 @@ FCPGraphStats FCPSimWorld::GraphStats() const
 	return S;
 }
 
+std::vector<FCPEdgeSummary> FCPSimWorld::EdgeSummaries() const
+{
+	std::vector<FCPEdgeSummary> Out;
+	for (const auto& [Id, E] : Impl->Graph.edges())
+	{
+		FCPEdgeSummary S;
+		S.Id = Id.value;
+		S.RoadType = E.road_type;
+		S.bOneWay = E.one_way;
+		if (const cp::Node* A = Impl->Graph.node(E.a)) { S.A = {A->pos.x, A->pos.y, A->pos.z}; }
+		if (const cp::Node* B = Impl->Graph.node(E.b)) { S.B = {B->pos.x, B->pos.y, B->pos.z}; }
+		for (const cp::Vec3& P : E.interior) { S.Interior.push_back({P.x, P.y, P.z}); }
+		Out.push_back(std::move(S));
+	}
+	return Out;
+}
+
 std::uint64_t FCPSimWorld::WorldVersion() const
 {
 	return Impl->Cache ? Impl->Cache->world_version() : 0;

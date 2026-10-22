@@ -38,6 +38,8 @@ public:
 
 	/** The road tool feedback overlay (created with the layers); null before they are built. */
 	UCPOverlayComponent* GetOverlay() const;
+	/** Vertices a layer currently shows (e.g. FCPRoadSurfaceLayer::Name()); -1 when no such layer exists. For tests. */
+	int64 GetLayerVertexCount(FName LayerName) const;
 
 private:
 	void BuildLayers();

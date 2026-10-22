@@ -27,6 +27,10 @@ public:
 	FString RequestShot(const FString& Name);
 
 	int32 NumFailed() const;
+	int32 NumChecks() const { return Checks.Num(); }
+	int32 NumFailedSince(int32 FirstIndex) const;
+	/** Drops every check from FirstIndex on (used when a run is declared void, e.g. mouse input lost). */
+	void TruncateChecks(int32 FirstIndex) { if (Checks.IsValidIndex(FirstIndex)) { Checks.SetNum(FirstIndex); } }
 	/** Writes results.json; returns false on I/O failure. */
 	bool Write() const;
 

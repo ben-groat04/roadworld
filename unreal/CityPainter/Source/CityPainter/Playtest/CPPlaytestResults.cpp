@@ -30,6 +30,16 @@ int32 FCPPlaytestResults::NumFailed() const
 	return N;
 }
 
+int32 FCPPlaytestResults::NumFailedSince(int32 FirstIndex) const
+{
+	int32 N = 0;
+	for (int32 I = FirstIndex; I < Checks.Num(); ++I)
+	{
+		N += Checks[I].bPass ? 0 : 1;
+	}
+	return N;
+}
+
 bool FCPPlaytestResults::Write() const
 {
 	TSharedRef<FJsonObject> Root = MakeShared<FJsonObject>();

@@ -6,6 +6,7 @@
 #include "Components/LineBatchComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
+#include "Materials/Material.h"
 #include "Materials/MaterialInstanceDynamic.h"
 
 namespace
@@ -147,8 +148,23 @@ void UCPOverlayComponent::OnComponentDestroyed(bool bDestroyingHierarchy)
 	Super::OnComponentDestroyed(bDestroyingHierarchy);
 }
 
+bool UCPOverlayComponent::GhostDepthTestOff() const
+{
+	for (const UMaterialInstanceDynamic* Mid : {GhostNormal.Get(), GhostError.Get()})
+	{
+		const UMaterial* Base = Mid ? Mid->GetMaterial() : nullptr;
+		if (!Base || !Base->bDisableDepthTest)
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
 void UCPOverlayComponent::Clear()
 {
+	GhostVertices = 0;
+	bGhostRed = false;
 	if (Lines)
 	{
 		Lines->Flush();
@@ -209,7 +225,9 @@ void UCPOverlayComponent::DrawRibbon(const FCPUEToolPreview& Preview)
 	if (Ribbon)
 	{
 		// Red only for errors; advisories (amber) leave the ghost white (docs/unreal-ui-parity.md C.1, C.4).
-		UMaterialInterface* Material = Preview.HasErrors() ? GhostError.Get() : GhostNormal.Get();
+		bGhostRed = Preview.HasErrors();
+		GhostVertices = static_cast<int32>(M.Position.size());
+		UMaterialInterface* Material = bGhostRed ? GhostError.Get() : GhostNormal.Get();
 		Ribbon->SetSection(0, M, Material);
 	}
 }

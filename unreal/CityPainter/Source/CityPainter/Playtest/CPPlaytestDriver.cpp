@@ -71,6 +71,10 @@ void UCPPlaytestDriver::Tick(float DeltaTime)
 	LastWallSeconds = Now;
 	++Context.FrameIndex;
 
+	if (Context.bAbort)
+	{
+		StepIndex = Steps.Num();
+	}
 	if (StepIndex >= Steps.Num())
 	{
 		Finish();

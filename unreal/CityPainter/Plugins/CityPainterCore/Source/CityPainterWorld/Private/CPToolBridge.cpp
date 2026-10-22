@@ -84,6 +84,7 @@ FCPUEToolPreview PreviewToUE(const FCPToolPreview& In)
 	Out.Advisories = IssuesToUE(In.Advisories);
 	Out.Readouts = In.Readouts;
 	Out.bWouldFinish = In.bWouldFinish;
+	Out.bRefusalActive = In.bRefusalActive;
 	return Out;
 }
 }  // namespace CPToolBridge

@@ -52,6 +52,18 @@ UCPOverlayComponent* UCPRenderSubsystem::GetOverlay() const
 	return Overlay;
 }
 
+int64 UCPRenderSubsystem::GetLayerVertexCount(FName LayerName) const
+{
+	for (const TUniquePtr<ICPRenderLayer>& Layer : Layers)
+	{
+		if (Layer->LayerName() == LayerName)
+		{
+			return Layer->NumVertices();
+		}
+	}
+	return -1;
+}
+
 void UCPRenderSubsystem::HandleTilesChanged(const FCPChangeSet& Changes)
 {
 	for (TUniquePtr<ICPRenderLayer>& Layer : Layers)

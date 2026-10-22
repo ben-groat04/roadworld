@@ -123,7 +123,7 @@ FCPToolPreview FCPToolSession::Hover(const FCPPointerInput& Pointer, const FCPTo
 	{
 		if (const cp::RoadType* Type = Impl->Region->road_type(Out.RoadTypeId))
 		{
-			Out.RoadTypeName = Type->name;
+			Out.RoadTypeName = Type->hud_name();   // "A road / dual c'way": the prototype HUD name
 			Out.bRoadTypeDual = Type->dual;
 		}
 	}
@@ -144,6 +144,7 @@ FCPToolPreview FCPToolSession::Hover(const FCPPointerInput& Pointer, const FCPTo
 	Out.Errors = ToIssues(Pv.errors);
 	Out.Advisories = ToIssues(Pv.advisories);
 	Out.bWouldFinish = Pv.would_finish;
+	Out.bRefusalActive = Pv.refusal_active;
 	const cp::Readouts& R = Pv.readouts;
 	Out.Readouts = {R.length, R.span_length, R.min_radius, R.end_radius, R.max_grade_pct, R.grade_pct, R.height, R.heading_deg};
 

@@ -25,7 +25,8 @@ param(
     [int]$TimeoutMinutes = 25,
     [string]$LocalDdcPath = 'C:\UEDDC',
     [Nullable[int]]$GraphicsAdapter = $null,
-    [string[]]$ExtraArgs = @()
+    [string[]]$ExtraArgs = @(),
+    [switch]$NoRerun   # set on the automatic second run: a lost-mouse result is then reported, not rerun again
 )
 $ErrorActionPreference = 'Stop'
 
@@ -70,6 +71,13 @@ if (-not (Test-Path -LiteralPath $resultsPath)) {
     exit 3
 }
 $r = Get-Content -Raw -LiteralPath $resultsPath | ConvertFrom-Json
+if ($r.notes.mouse_input_lost -eq "1" -and -not $NoRerun) {
+    # The machine lost all synthetic mouse input (the playtest probe stopped the run with one check). Run once more.
+    Write-Host "MOUSE INPUT LOST: rerun (first run: $($r.checks[0].observed))"
+    $bound = @{} + $PSBoundParameters; $bound.Remove("NoRerun") | Out-Null
+    & $PSCommandPath @bound -NoRerun
+    exit $LASTEXITCODE
+}
 Write-Host ("{0} checks, {1} failed, {2:N0} s wall" -f $r.checks_total, $r.checks_failed, $sw.Elapsed.TotalSeconds)
 foreach ($c in $r.checks) {
     $tag = if ($c.pass) { 'PASS' } else { 'FAIL' }

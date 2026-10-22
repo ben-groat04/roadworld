@@ -27,6 +27,11 @@ const TCHAR* SnapWord(ECPSnapKind Kind)
 }
 
 const TCHAR* Dot() { return TEXT(" · "); }
+
+// The prototype prints a cross and a warning sign before errors and advisories (ui.js renderHud). The engine font (Roboto,
+// fallback DroidSansFallback) has the cross (U+2715) but NOT the warning sign (U+26A0, drawn as an empty box in the 22 Oct picture), so the amber lines use the black up-pointing triangle (U+25B2, in DroidSansFallback) instead: see STATUS m2fix.
+FString ErrorPrefix() { const TCHAR G[2] = {static_cast<TCHAR>(0x2715), 0}; return FString(G) + TEXT(" "); }
+FString AdvisoryPrefix() { const TCHAR G[2] = {static_cast<TCHAR>(0x25B2), 0}; return FString(G) + TEXT(" "); }
 }  // namespace
 
 namespace CPToolHudFormat
@@ -85,15 +90,21 @@ TArray<FCPHudLine> BuildLines(const FCPToolFeedback& F)
 	// 5. Errors (red), 6. advisories (amber), then a refusal that outlives the hover that caused it.
 	for (const FCPUEIssue& E : P.Errors)
 	{
-		Lines.Add({TEXT("X ") + E.Text, ErrorColour()});
+		Lines.Add({ErrorPrefix() + E.Text, ErrorColour()});
 	}
 	for (const FCPUEIssue& A : P.Advisories)
 	{
-		Lines.Add({TEXT("! ") + A.Text, WarningColour()});
+		Lines.Add({AdvisoryPrefix() + A.Text, WarningColour()});
 	}
-	if (!F.RefusalText.IsEmpty())
+	// A refusal the preview already lists as an error (same words) is not printed twice.
+	bool bListed = false;
+	for (const FCPUEIssue& E : P.Errors)
 	{
-		Lines.Add({TEXT("X refused: ") + F.RefusalText, ErrorColour()});
+		bListed |= F.bHasPreview && E.Text == F.RefusalText;
+	}
+	if (!F.RefusalText.IsEmpty() && !bListed)
+	{
+		Lines.Add({ErrorPrefix() + TEXT("refused: ") + F.RefusalText, ErrorColour()});
 	}
 	return Lines;
 }
@@ -104,6 +115,10 @@ FString BuildCue(const FCPToolFeedback& F)
 	if (!P.bStrokeActive)
 	{
 		return TEXT("Click to start a road   |   1-4 road type   O one-way   PgUp/PgDn height   Ctrl+Z / Ctrl+Y undo / redo");
+	}
+	if (P.bWouldFinish && P.ClickedCm.Num() < 2)
+	{
+		return TEXT("Click to add the next point   |   Backspace removes the last point   Esc cancels");
 	}
 	if (P.bWouldFinish)
 	{
