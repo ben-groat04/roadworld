@@ -199,6 +199,7 @@ struct GradingRoad {
     double half_width = 0;
     double reach = 0;                      // m from the centreline at which the ribbon may still change ground (the plan's reach)
     Box2 bbox;                             // ribbon extent
+    Box2 core;                             // the real samples grown by the half width: the footprint
     std::vector<RibbonStation> stations;
     std::vector<PortalPlane> planes;
     std::vector<int> nbr;                  // indices of the other prepared roads whose boxes overlap

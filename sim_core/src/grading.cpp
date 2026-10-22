@@ -1042,6 +1042,13 @@ std::vector<GradingRoad> prepare_grading_roads(std::vector<SampledRoad>& roads, 
             g.stations.push_back(std::move(q));
         }
         g.reach = reach;
+        g.core = {1e18, 1e18, -1e18, -1e18};
+        for (const RoadSample& q : r.samples) {
+            g.core.x0 = std::min(g.core.x0, q.x - r.half_width);
+            g.core.x1 = std::max(g.core.x1, q.x + r.half_width);
+            g.core.y0 = std::min(g.core.y0, q.y - r.half_width);
+            g.core.y1 = std::max(g.core.y1, q.y + r.half_width);
+        }
         // portal planes: segment range they cut, plane point, unit normal pointing into the tunnel
         const std::vector<RibbonStation>& dec = g.stations;
         const int nd = static_cast<int>(dec.size());

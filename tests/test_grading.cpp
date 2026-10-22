@@ -1275,106 +1275,198 @@ TEST_CASE("grading: region pack carries and validates the round 10 grading rules
     CHECK_FALSE(bad2);
 }
 
-// Debug probe: CP_GRADING_DEBUG="case:station:side" prints the plan and the raster profile along the station normal.
-TEST_CASE("grading debug: print a station's plan and profile" * doctest::skip(std::getenv("CP_GRADING_DEBUG") == nullptr)) {
-    const std::string spec = std::getenv("CP_GRADING_DEBUG") ? std::getenv("CP_GRADING_DEBUG") : "";
-    std::stringstream ss(spec);
-    std::string name, st, sd;
-    std::getline(ss, name, ':');
-    std::getline(ss, st, ':');
-    std::getline(ss, sd, ':');
-    auto c = make_case(name);
-    const Graded g = grade_region(*c);
-    const std::size_t si = static_cast<std::size_t>(std::atoi(st.c_str()));
-    const int side = std::atoi(sd.c_str());
-    const SampledRoad& r = c->roads[0];
-    const RoadSample& s = r.samples[si];
-    const SidePlan& pl = s.pl[side];
-    std::fprintf(stderr, "station %zu x=%.2f y=%.2f z=%.2f side %d: type %d cut %d wall_h %.2f top %.2f foot %.2f nat %d shared %d daylight %.2f e_end %.2f height %.2f n %d\n", si, s.x, s.y, s.z, side, static_cast<int>(pl.type), pl.cut, pl.wall_h, pl.wall_top, pl.wall_foot, pl.wall_nat, pl.shared, pl.daylight_e, pl.e_end, pl.height, pl.n);
-    for (int i = 0; i < pl.n; ++i) std::fprintf(stderr, "   pt %d e=%.2f z=%.2f cls %d\n", i, pl.e[i], pl.z[i], pl.seg[i]);
-    const double sg = side == 0 ? 1 : -1;
-    for (double e = -r.half_width; e <= 30; e += 1.0) {
-        const double d = r.half_width + e;
-        const double x = s.x - std::sin(s.h) * sg * d, y = s.y + std::cos(s.h) * sg * d;
-        std::fprintf(stderr, "   e=%6.2f nat=%7.3f graded=%7.3f diff=%7.3f  zf=%.2f\n", e, c->ground(x, y), g.at(x, y), g.at(x, y) - c->ground(x, y), s.z - 0.15);
-    }
-    for (std::size_t q = si > 3 ? si - 3 : 0; q < std::min(r.samples.size(), si + 4); ++q)
-        std::fprintf(stderr, "  neighbour %zu type %d wall_h %.2f e_end %.2f\n", q, static_cast<int>(r.samples[q].pl[side].type), r.samples[q].pl[side].wall_h, r.samples[q].pl[side].e_end);
-}
 
-// Debug dump: CP_GRADING_DUMP="case:dir" writes ground.json / ground.bin (natural, graded, footprint) of the whole case region for prototypes/mesh-view/tools or a hillshade.
-TEST_CASE("grading debug: dump a case region" * doctest::skip(std::getenv("CP_GRADING_DUMP") == nullptr)) {
-    const std::string spec = std::getenv("CP_GRADING_DUMP") ? std::getenv("CP_GRADING_DUMP") : "";
-    const std::size_t colon = spec.find(':');
-    auto c = make_case(spec.substr(0, colon));
-    const std::string dir = spec.substr(colon + 1);
-    const Graded g = grade_region(*c);
-    std::ofstream bf(dir + "/ground.bin", std::ios::binary);
-    bf.write(reinterpret_cast<const char*>(g.base.data()), static_cast<std::streamsize>(g.base.size() * 4));
-    bf.write(reinterpret_cast<const char*>(g.h.data()), static_cast<std::streamsize>(g.h.size() * 4));
-    bf.write(reinterpret_cast<const char*>(g.fp.data()), static_cast<std::streamsize>(g.fp.size()));
-    std::ofstream jf(dir + "/ground.json");
-    jf << "{\"x0\":" << g.t.x0 << ",\"y0\":" << g.t.y0 << ",\"res\":0.5,\"nx\":" << g.t.nx << ",\"ny\":" << g.t.ny << "}\n";
-}
-
-TEST_CASE("grading debug: print the run-out stations" * doctest::skip(std::getenv("CP_GRADING_RUNOUT") == nullptr)) {
-    auto c = make_case(std::getenv("CP_GRADING_RUNOUT") ? std::getenv("CP_GRADING_RUNOUT") : "");
-    const SampledRoad& r = c->roads[0];
-    for (const RoadSample& e : r.ext_front) {
-        std::fprintf(stderr, "ext x=%.1f y=%.1f z=%.2f hw=%.2f natc=%.2f |", e.x, e.y, e.z, e.hw, c->ground(e.x, e.y));
-        for (int sd = 0; sd < 2; ++sd) {
-            const SidePlan& pl = e.pl[sd];
-            std::fprintf(stderr, " side%d type %d wall_h %.2f e_end %.1f n %d z0 %.2f", sd, static_cast<int>(pl.type), pl.wall_h, pl.e_end, pl.n, pl.n ? pl.z[0] : 0.f);
-        }
-        std::fprintf(stderr, "\n");
-    }
-}
-
-TEST_CASE("grading debug: print the plan of one side" * doctest::skip(std::getenv("CP_GRADING_PLAN") == nullptr)) {
-    const std::string spec = std::getenv("CP_GRADING_PLAN") ? std::getenv("CP_GRADING_PLAN") : "";
-    const std::size_t colon = spec.find(':');
-    auto c = make_case(spec.substr(0, colon));
-    const int side = std::atoi(spec.substr(colon + 1).c_str());
-    const SampledRoad& r = c->roads[0];
-    for (std::size_t i = 0; i < r.samples.size(); ++i) {
-        const RoadSample& s = r.samples[i];
-        const SidePlan& pl = s.pl[side];
-        std::fprintf(stderr, "%3zu x=%.1f y=%.1f z=%.2f br %d tu %d type %d cut %d wall_h %.2f nat %d daylight %.1f e_end %.1f height %.1f\n", i, s.x, s.y, s.z, s.br, s.tu, static_cast<int>(pl.type), pl.cut, pl.wall_h, pl.wall_nat, pl.daylight_e, pl.e_end, pl.height);
-    }
-}
+// =============================================================================================
+// Round 10 gates: the ground is the same for any tile or block size, on real fixtures; one rule across roads, whatever the list order
+// =============================================================================================
+#include "cp/layout_io.h"
+#include "scene_fixture.h"
 
 namespace {
-double sp_eval_dbg(const SidePlan& s, double e, int& cls) {
-    cls = 0;
-    if (s.n < 2) return s.n ? s.z[0] : 0;
-    int i = 1;
-    while (i < s.n - 1 && static_cast<double>(s.e[i]) < e) ++i;
-    cls = s.seg[i];
-    return s.z[i - 1] + (s.z[i] - s.z[i - 1]) * (e - s.e[i - 1]) / (s.e[i] - s.e[i - 1]);
+
+// A graph fixture graded over its whole extent: the one-call build, and the same area in blocks of 32, 64, 128 and 256 m.
+struct GraphGrade {
+    std::vector<SampledRoad> roads;
+    std::vector<GradingRoad> prepared;
+    GradingParams p;
+    TileSpec whole;
+    std::vector<float> base, h;
+    std::vector<std::uint8_t> fp;
+};
+
+GraphGrade grade_graph(const RoadGraph& g, const GroundFn& ground, double margin = 70) {
+    GraphGrade r;
+    r.p = GradingParams::from_rules(g.region()->grading);
+    r.roads = sample_graph_for_grading(g, r.p);
+    for (SampledRoad& s : r.roads) classify_road(s, ground, r.p, StructureMode::Authored);
+    r.prepared = prepare_grading_roads(r.roads, ground, r.p);
+    double x0 = 1e18, y0 = 1e18, x1 = -1e18, y1 = -1e18;
+    for (const SampledRoad& s : r.roads)
+        for (const RoadSample& q : s.samples) {
+            x0 = std::min(x0, q.x); x1 = std::max(x1, q.x); y0 = std::min(y0, q.y); y1 = std::max(y1, q.y);
+        }
+    r.whole = {std::floor((x0 - margin) * 2) / 2, std::floor((y0 - margin) * 2) / 2, 0, 0, 0.5};
+    r.whole.nx = static_cast<int>(std::ceil((x1 + margin - r.whole.x0) * 2)) + 1;
+    r.whole.ny = static_cast<int>(std::ceil((y1 + margin - r.whole.y0) * 2)) + 1;
+    r.base = sample_natural_tile(ground, r.whole);
+    r.h.assign(r.base.size(), 0.f);
+    r.fp.assign(r.base.size(), 0);
+    GradeWorkspace ws;
+    grade_tile_into(r.prepared, r.p, r.whole, r.base.data(), r.h.data(), r.fp.data(), ws);
+    return r;
 }
+
+long long blocks_differ(const GraphGrade& r, const GroundFn& ground, int block_m, double* worst) {
+    const int cells = static_cast<int>(block_m / r.whole.res);
+    long long diff = 0;
+    *worst = 0;
+    for (int j0 = 0; j0 < r.whole.ny; j0 += cells)
+        for (int i0 = 0; i0 < r.whole.nx; i0 += cells) {
+            TileSpec ts = r.whole;
+            ts.x0 = r.whole.x0 + i0 * r.whole.res;
+            ts.y0 = r.whole.y0 + j0 * r.whole.res;
+            ts.nx = std::min(cells, r.whole.nx - i0);
+            ts.ny = std::min(cells, r.whole.ny - j0);
+            const std::vector<float> nat = sample_natural_tile(ground, ts);
+            std::vector<float> out(nat.size());
+            std::vector<std::uint8_t> fp(nat.size());
+            GradeWorkspace ws;
+            grade_tile_into(r.prepared, r.p, ts, nat.data(), out.data(), fp.data(), ws);
+            for (int j = 0; j < ts.ny; ++j)
+                for (int i = 0; i < ts.nx; ++i) {
+                    const std::size_t o = static_cast<std::size_t>(j) * static_cast<std::size_t>(ts.nx) + static_cast<std::size_t>(i);
+                    const std::size_t w = static_cast<std::size_t>(j0 + j) * static_cast<std::size_t>(r.whole.nx) + static_cast<std::size_t>(i0 + i);
+                    const double d = std::abs(static_cast<double>(out[o]) - r.h[w]);
+                    diff += d != 0.0;
+                    diff += fp[o] != r.fp[w];
+                    *worst = std::max(*worst, d);
+                }
+        }
+    return diff;
+}
+
+// Rolling hills and a cross slope: cuts and fills of several metres under the fixture roads, wherever they are (the fixtures are authored at z = 0 or a few metres).
+double hills(double x, double y) { return 0.12 * y + 3.0 * std::sin(x / 41.0) + 2.5 * std::sin(y / 33.0 + 0.7) + 1.5; }
+
 }  // namespace
-TEST_CASE("grading debug: which strips act on a texel" * doctest::skip(std::getenv("CP_GRADING_TEXEL") == nullptr)) {
-    std::stringstream ss(std::getenv("CP_GRADING_TEXEL") ? std::getenv("CP_GRADING_TEXEL") : "");
-    std::string name, xs, ys;
-    std::getline(ss, name, ':');
-    std::getline(ss, xs, ':');
-    std::getline(ss, ys, ':');
-    auto c = make_case(name);
-    const double x = std::atof(xs.c_str()), y = std::atof(ys.c_str());
-    const double b = c->ground(x, y);
-    const GradingRoad& rd = c->prepared[0];
-    for (std::size_t k = 0; k + 1 < rd.stations.size(); ++k) {
-        const RibbonStation &A = rd.stations[k], &B = rd.stations[k + 1];
-        const double dx = B.x - A.x, dy = B.y - A.y, L2 = dx * dx + dy * dy, rx = x - A.x, ry = y - A.y;
-        const double tr = (rx * dx + ry * dy) / L2;
-        const double tt = std::clamp(tr, 0.0, 1.0), ex = rx - tt * dx, ey = ry - tt * dy, dd = std::hypot(ex, ey);
-        if (dd > 40) continue;
-        const bool left = (dx * ry - dy * rx) > 0;
-        const int sd = left ? 0 : 1;
-        const double hw = A.hw + tt * (B.hw - A.hw), e = dd - hw;
-        const SidePlan &sa = A.side[sd], &sb = B.side[sd];
-        int ca = 0, cb = 0;
-        const double za = sa.n >= 2 ? sp_eval_dbg(sa, e, ca) : -1, zb = sb.n >= 2 ? sp_eval_dbg(sb, e, cb) : -1;
-        std::fprintf(stderr, "strip %zu t_raw %.3f dd %.2f e %.2f side %d  A: type %d e_end %.1f z(e)=%.2f cls %d  B: type %d e_end %.1f z(e)=%.2f cls %d  natural %.2f\n", k, tr, dd, e, sd, static_cast<int>(sa.type), sa.e_end, za, ca, static_cast<int>(sb.type), sb.e_end, zb, cb, b);
+
+TEST_CASE("grading gate: the ground is identical for any tile or block size on the interchange, the Watton roundabout and a dual carriageway end (max texel difference 0.000 m)") {
+    std::string err;
+    const GroundFn ground = hills;
+    struct Item { std::string name; std::unique_ptr<tools::Scene> sc; std::unique_ptr<LoadedLayout> lay; };
+    std::vector<Item> items;
+    {
+        Item it;
+        it.name = "interchange";
+        it.sc = tools::build_scene("interchange", CP_DATA_DIR, err);
+        REQUIRE_MESSAGE(it.sc, err);
+        items.push_back(std::move(it));
     }
+    {
+        Item it;
+        it.name = "watton_thetford_road_roundabout";
+        it.lay = load_layout_file(std::string(CP_DATA_DIR) + "/layouts/ref/watton_thetford_road_roundabout.json", CP_DATA_DIR, err);
+        REQUIRE_MESSAGE(it.lay, err);
+        items.push_back(std::move(it));
+    }
+    for (Item& it : items) {
+        const RoadGraph& g = it.sc ? it.sc->graph : it.lay->graph;
+        const GraphGrade r = grade_graph(g, ground);
+        INFO("fixture " << it.name << ": " << r.roads.size() << " roads, " << r.whole.nx << " x " << r.whole.ny << " texels");
+        long long changed = 0;
+        for (std::size_t o = 0; o < r.h.size(); ++o) changed += r.h[o] != r.base[o];
+        CHECK_MESSAGE(changed > 1000, it.name << ": the fixture changes ground (" << changed << " texels)");
+        for (const int block : {32, 64, 128, 256}) {
+            double worst = 0;
+            const long long diff = blocks_differ(r, ground, block, &worst);
+            CHECK_MESSAGE(diff == 0, it.name << " block " << block << " m: " << diff << " texels differ from the one-call build, worst " << worst << " m");
+        }
+    }
+    // the dual carriageway end and a free road end on a slope are the golden cases dual_pair / embankment_end / side_hill_realistic (see the tile test above): same gate
+}
+
+TEST_CASE("grading gate: one rule across roads: the plan, the ground and the walls do not depend on the order of the road list") {
+    for (const char* name : {"adjacent_levels", "dual_pair", "steep_pair", "crossing_and_ends"}) {
+        auto c = make_case(name);
+        INFO("case " << std::string(name));
+        const Graded fwd = grade_region(*c);
+        auto d = make_case(name);
+        std::reverse(d->roads.begin(), d->roads.end());
+        d->prepared = prepare_grading_roads(d->roads, d->ground, d->params);
+        const Graded rev = grade_region(*d);
+        REQUIRE(fwd.h.size() == rev.h.size());
+        long long diff = 0;
+        for (std::size_t o = 0; o < fwd.h.size(); ++o) diff += fwd.h[o] != rev.h[o];
+        CHECK_MESSAGE(diff == 0, name << ": " << diff << " texels differ when the road list is reversed");
+        const std::size_t n = c->roads.size();
+        for (std::size_t ri = 0; ri < n; ++ri) {
+            const auto wa = wall_runs(c->roads[ri], c->ground, c->params), wb = wall_runs(d->roads[n - 1 - ri], d->ground, d->params);
+            REQUIRE(wa.size() == wb.size());
+            for (std::size_t k = 0; k < wa.size(); ++k) {
+                CHECK(wa[k].pts.size() == wb[k].pts.size());
+                CHECK(wa[k].shared == wb[k].shared);
+            }
+        }
+    }
+}
+
+TEST_CASE("grading gate: wall meshes built from the plan are the same for every tiling of the ground (triangle count and area)") {
+    auto c = make_case("side_hill_realistic");
+    const Graded whole = grade_region(*c);
+    // the same ground assembled from 32 m blocks
+    Graded blocks = whole;
+    {
+        const int cells = 64;
+        for (int j0 = 0; j0 < whole.t.ny; j0 += cells)
+            for (int i0 = 0; i0 < whole.t.nx; i0 += cells) {
+                TileSpec ts = whole.t;
+                ts.x0 = whole.t.x0 + i0 * whole.t.res;
+                ts.y0 = whole.t.y0 + j0 * whole.t.res;
+                ts.nx = std::min(cells, whole.t.nx - i0);
+                ts.ny = std::min(cells, whole.t.ny - j0);
+                const std::vector<float> nat = sample_natural_tile(c->ground, ts);
+                std::vector<float> out(nat.size());
+                grade_tile_into(c->prepared, c->params, ts, nat.data(), out.data());
+                for (int j = 0; j < ts.ny; ++j)
+                    for (int i = 0; i < ts.nx; ++i)
+                        blocks.h[static_cast<std::size_t>(j0 + j) * whole.t.nx + static_cast<std::size_t>(i0 + i)] = out[static_cast<std::size_t>(j) * ts.nx + static_cast<std::size_t>(i)];
+            }
+    }
+    struct Sampler final : GroundSampler {
+        const Graded* g = nullptr;
+        GroundFn nat;
+        double height(double x, double y) const override { return g->at(x, y); }
+        double natural_height(double x, double y) const override { return nat(x, y); }
+    };
+    auto build = [&](const Graded& g) {
+        Sampler s;
+        s.g = &g;
+        s.nat = c->ground;
+        std::vector<StructureWallRun> runs;
+        for (const SampledRoad& r : c->roads)
+            for (const WallRun& w : wall_runs(r, c->ground, c->params)) {
+                StructureWallRun o;
+                o.side = w.side; o.tier = w.tier; o.cut = w.cut; o.lo = w.lo; o.hi = w.hi;
+                for (const WallPoint& q : w.pts) o.pts.push_back({q.x, q.y, q.zTop, q.zBot, q.top, q.h});
+                runs.push_back(std::move(o));
+            }
+        return build_retaining_walls(runs, s);
+    };
+    auto stats = [](const StructureMeshes& m) {
+        std::size_t tris = 0;
+        double area = 0;
+        for (const auto& [surface, mesh] : m.meshes) {
+            tris += mesh.indices.size() / 3;
+            for (std::size_t i = 0; i + 2 < mesh.indices.size(); i += 3) {
+                const Vec3 &a = mesh.positions[mesh.indices[i]], &b = mesh.positions[mesh.indices[i + 1]], &cc = mesh.positions[mesh.indices[i + 2]];
+                const double ux = b.x - a.x, uy = b.y - a.y, uz = b.z - a.z, vx = cc.x - a.x, vy = cc.y - a.y, vz = cc.z - a.z;
+                area += 0.5 * std::sqrt(std::pow(uy * vz - uz * vy, 2) + std::pow(uz * vx - ux * vz, 2) + std::pow(ux * vy - uy * vx, 2));
+            }
+        }
+        return std::make_pair(tris, area);
+    };
+    const auto a = stats(build(whole)), b = stats(build(blocks));
+    CHECK(a.first > 100);
+    CHECK(a.first == b.first);
+    CHECK(a.second == doctest::Approx(b.second).epsilon(1e-12));
 }
