@@ -37,7 +37,7 @@ Tests: `tests/test_roundabout_markings.cpp` (rewritten earlier: island 1.8-2.6 l
 
 ## Suite and checks
 
-SUITE_LINE
+Clean build (build dir deleted, gcc 16 MinGW, Release, Ninja) of the final tree: ctest 100% (1 of 1), direct run 413 of 413 test cases passed, 1 skipped, 3,773,283 assertions, 2 failed = the known should_fail pier case (test_structure_mesh.cpp:945-946). 3 compiler warnings in the build log (not examined, none in files changed by this round as far as seen: unchecked). MSVC not run. scene.mjs --check not run.
 
 ## Next step
 

@@ -1,6 +1,6 @@
 # INDEX: roundabout round 2 renders
 
-Fixture `roundabout` (4 b_road arms, one lane per direction, ring node radius 18 m, single-lane ring). Variants: roundabout3, roundabout5, roundabout_small (R 8), roundabout_large (R 30), roundabout_2lane. Regenerate: `regen.sh <export_mesh.exe> <scene> <folder> <views json>`; cameras from `mkviews.mjs`; composites `mkcomp.sh`.
+Fixture `roundabout` (4 b_road arms, one lane per direction, ring node radius 18 m, single-lane ring 6.5 m). Variants: roundabout3, roundabout5, roundabout_small (R 8), roundabout_large (R 30), roundabout_2lane. Regenerate: `regen.sh <export_mesh.exe> <scene> <folder> <views json>`; composites `mkcomp.sh`.
 
 | file | camera |
 |---|---|
