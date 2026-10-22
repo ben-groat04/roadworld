@@ -19,7 +19,6 @@
     "wall_thickness_m": 1.2,
     "wall_start_m": 9,
     "wall_cap_m": 14,
-    "wall_slack_m": 0.5,
     "tunnel_clear_height_m": 6.1
   },
   "structures": {

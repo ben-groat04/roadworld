@@ -1,21 +1,24 @@
 #pragma once
 // ONE graded ground surface for the whole road network (docs/planning-log.md, "Elevation and
-// terrain"; port of prototypes/road-draw/src/earthworks.js). Roads never modify the natural
-// terrain: a pure, tile-based function turns natural heights plus the roads' sampled centrelines
-// into graded heights on a fine grid (0.5 m), which the renderer draws as a height-texture
-// clipmap. Retaining walls, bridges and tunnel portals are the only meshes; every ground step
-// is hidden inside one of them. This is a faithful port: the prototype's behaviour (including
-// its oddities, listed in the .cpp) is reproduced, checked against goldens made by running the
-// JS (tests/data/grading, tools in prototypes/road-draw/tools/grade_golden.mjs).
+// terrain"). Roads never modify the natural terrain: a pure, tile-based function turns natural
+// heights plus the roads' sampled centrelines into graded heights on a fine grid (0.5 m), which the
+// renderer draws as a height-texture clipmap. Retaining walls, bridges and tunnel portals are the
+// only meshes; every ground step is hidden inside one of them.
 //
-// Pipeline (all steps pure; thread-safe on distinct data):
-//   1. roads = sample_graph_for_grading(graph, params)         (or fill SampledRoad directly)
-//   2. classify_road(road, ground, params, mode) per road      (structures, wall flags)
-//   3. prepare_grading_roads(roads, ground, params)            (medians, wall weights, reach, planes)
-//   4. grade_tile(prepared, params, tile, natural heights)     (per tile, any thread)
-//   5. wall_runs / tunnel_volumes / pack_tunnels               (structure meshes, terrain shader)
-// `ground(x, y)` is the natural ground height (e.g. ground_fn(heightfield)); world coordinates
-// are doubles, texel heights are float within a tile.
+// Round 10 rewrite (docs/research/earthworks-method-review.md): PLAN FIRST.
+//   1. roads = sample_graph_for_grading(graph, params)
+//   2. classify_road(road, ground, params, mode)       structure stations (bridge / tunnel), from authored spans or
+//                                                       from "no slope, wall or rock face can daylight here"
+//   3. prepare_grading_roads(roads, ground, params)    the plan: one SidePlan per station per side (Slope, WallSlope,
+//                                                       RockFace, Structure, Supported, Median, Refuse), regularised along
+//                                                       the road on plan values, resolved between roads in plan space,
+//                                                       free ends given a designed run-out; then ONE section polyline per
+//                                                       station per side (the ribbon)
+//   4. grade_tile_into(prepared, params, tile, natural, out)   the ground raster, read from the ribbons
+//   5. wall_runs(road) / surface_runs / tunnel_volumes         the wall meshes, rock flags and bores, read from the same plan
+// The ground outside a ribbon's last point is bit-identical to the natural ground, and every texel is a pure function of
+// its own position, so the result does not depend on how the world is cut into tiles.
+// `ground(x, y)` is the natural ground height (e.g. ground_fn(heightfield)); world coordinates are doubles, texel heights floats.
 #include <cstdint>
 #include <functional>
 #include <string>
@@ -42,132 +45,96 @@ struct TunnelParams {
     int chunk = 16;             // segments per row of the packed tunnel table
 };
 
-// Every tunable of grading. Defaults are the prototype's values. The first block comes from
-// the region pack (GradingParams::from_rules); the rest are algorithm constants, kept here so
-// nothing is hidden. "Samples" are the road's sample stations, nominally sample_step apart.
+// Every tunable of grading (region pack "grading" block; GradingParams::from_rules). "Samples" are the road's stations.
 struct GradingParams {
-    // ---- region ----
+    // ---- section geometry ----
     double formation_drop = 0.15;  // m, formation level below the road surface
-    double batter = 2.0;           // horizontal : vertical of slopes
+    double batter = 2.0;           // horizontal : vertical of soil slopes
     double verge = 1.5;            // m, flat verge at formation level before the batter starts
-    double wall_thickness = 1.5;   // m, solid retaining wall (lateral [hw, hw + thickness])
-    double wall_start = 12.0;      // m, slope height above which a wall replaces the slope
-    double wall_cap = 12.0;        // m, wall height above which bridge / tunnel is required
-    double wall_slack = 0.75;      // m, a slope may be this much higher than wall_start before a wall is needed
-    double wing_max = 10.0;        // m, longest wing wall beside a portal / abutment
+    double wall_thickness = 1.5;   // m, solid retaining wall (lateral [0, thickness] beyond the footprint edge)
     double round_daylight = 2.0;   // m (horizontal), roll-over of slope tops / toes into natural ground
     double round_hinge = 1.0;      // m (horizontal), parabolic verge -> slope hinge
-    double wing_min_h = 0.3;       // m, no wing wall where the ground beside the structure is this close to formation
-    double wall_max_height = 3.0;  // m, tallest single retaining wall (wall + slope, benching, or flagged over_height beyond it)
-    double bench_min_width = 4.5;  // m, berm between two stacked walls (back of the lower wall to the face of the upper one)
-    int max_tiers = 2;             // stacked walls per side at most; beyond that: rock cut (cut side) / one tall wall (fill side)
-    double wall_slope_extra = 15.0;  // m, reach / box margin only; the slope beyond a wall is bounded by slope_max_run and slope_max_ratio
-    double slope_max_ratio = 3.0;    // a slope daylights only if its run <= ratio * (flat-ground run for the height it starts above / below the ground) + slope_run_slack; else it chases the hillside and the wall takes the height
-    double slope_run_slack = 2.0;    // m, added to that run
-    double slope_max_run = 15.0;     // m, a slope above / below a wall never runs more than this beyond the wall's back face
-    double berm_slope = 0.25;      // v / h, the strip between two tiers climbs (cut) / falls (fill) away from the lower wall at this slope
-    double wall_hard_max = 6.0;    // m, tallest single fill wall; beyond it the station needs a structure (viaduct / half-bridge): needs_structure
+    double toe_ditch_depth = 0.4;  // m, ditch between verge and slope at the toe of a cutting (0 disables)
+    double toe_ditch_width = 1.5;  // m
+    // ---- which section ----
+    double wall_start = 12.0;      // m, tallest soil slope (a taller one is a rock face / structure)
+    double wall_max_height = 6.0;  // m, tallest single retaining wall (one per side, never stacked)
+    double wall_min_height = 1.0;  // m, a wall run lower than this is a slope
+    double wall_end_rate = 0.5;    // m of wall height per m of road: a wall dies into the bank at this rate (photos 03, 46)
+    double wall_cap = 12.0;        // m, tallest wall of all: a wing beside a structure, or the one shared wall between two roads
+    double slope_max_ratio = 3.0;  // a slope is only used if its run <= ratio * (flat-ground run for the height it starts above / below the ground) + slack (no chasing a hillside)
+    double slope_run_slack = 2.0;  // m
     double rock_cut_batter = 0.5;  // h per 1 v of an engineered rock-cut face
     double rock_berm_width = 3.0;  // m, catch berm between rock-cut faces
     double rock_bench_height = 9.0;  // m, height of one rock-cut face between berms
-    double fill_steep_batter = 1.5;  // h per 1 v, the steepest stable fill slope graded where a wall cannot hold the fill (needs_structure)
-    double wall_min_length = 4.0;  // m, shorter wall runs become slope
-    double toe_ditch_depth = 0.4;  // m, ditch between verge and slope at the toe of a cutting (0 disables)
-    double toe_ditch_width = 1.5;  // m (the ditch is dug into the verge-to-slope hinge; the slope itself does not move)
+    int rock_max_ledges = 3;       // a rock face of more ledges than this is a tunnel
+    double wall_min_length = 4.0;  // m, a wall run shorter than this is a slope (unless a slope cannot daylight)
+    // ---- ends, structures ----
     double end_taper_batter = 4.0; // horizontal : vertical run-out beyond a free road end
-    double corridor_max = 90.0;    // m beyond the footprint edge up to which two-tier walls / rock cuts may extend
-    double wall_vis_min = 0.35;    // m, a terraced wall lower than this is not built
-    double relax_strength = 0.8;   // blend per smoothing pass (g' = (1 - s) g + s * mean of the 4 neighbours)
-    int relax_iters = 8;           // smoothing passes (0 disables); sigma about sqrt(iters * s / 2) texels
-    double relax_margin = 8.0;     // m, how far into natural ground the smoothing reaches beyond the changed ground
-    double relax_max_delta = 1.0;  // m, no texel moves more than this from its graded height
-    double reach_fade = 8.0;       // m, a plain slope that has not met the ground by the end of the road's reach fades into it over this run
-    // ---- sampling ----
+    double wing_max = 10.0;        // m, longest wing wall beside a portal / abutment
+    double wing_ratio = 1.0;       // m of wing wall per m of retained height at the structure
+    double wing_min_h = 0.3;       // m, no wing wall where the ground beside the structure is this close to formation
+    double under_deck = 1.0;       // m, ground is cleared this far below the formation under a bridge deck
+    double corridor_max = 60.0;    // m beyond the footprint edge: the plan never looks (or builds) farther
+    // ---- sampling, structures (sample counts) ----
     double sample_step = 2.0;      // m, adapter centreline sampling step
-    // ---- structures and walls (sample counts) ----
     int structure_gap = 8;         // auto bridge / tunnel: gaps shorter than this are filled
     int structure_min_run = 8;     // auto bridge / tunnel: runs shorter than this are dropped
-    int wall_gap = 8;              // gaps between wall runs shorter than this are bridged
-    int wall_min_run = 8;          // a wall run is at least this long (grown, never dropped)
-    double wing_ratio = 1.0;       // m of wing wall per m of retained height at the structure
-    int wall_pad = 5;              // wall runs are padded by this much beyond the stations that need them
-    double wall_ramp = 11.0;       // m, wall weight blends 0 -> 1 over this run from a free end
-    // ---- portals and reach ----
+    // ---- portals ----
     double plane_over = 0.75;      // m, grading stops this far past a portal plane
     double plane_margin = 4.0;     // m, a portal's plane test covers segments within (road reach + this) of path length
-    double reach_margin = 2.0;     // m, added to the wall-start reach (reach cap, which also covers wall_slack and the roll-overs)
-    double box_margin = 1.0;       // m, road bounding box margin beyond the reach cap
-    double reach_pad = 2.5;        // m, added to the measured daylight reach of unwalled roads
     TunnelParams tunnel;
 
     static GradingParams from_rules(const GradingRules& rules);
 };
 
-// ---- wall plans (stacked retaining walls; see earthworks.js planSide) ----
+// ---- the plan ----
 
-constexpr int kMaxWallTiers = 4;
-
-// The cross-section of one side beyond the footprint edge (e = lateral distance from it): tier k is a wall whose
-// solid occupies e in [a[k], a[k] + wall_thickness], its top at height z[k] relative to the formation (cut: up,
-// fill: down), at most wall_max_height above the previous tier; between tiers a flat bench; after the last tier a
-// plain slope, natural ground (nat), or a flat plateau up to a neighbouring road (plat: one structure shared by two
-// roads, built by the lower one). The whole profile scales with the run weight (a[] and z[] shrink towards the plain
-// verge + slope), so runs taper to nothing at their free ends.
-struct TierSet {
-    int n = 0;
-    double a[kMaxWallTiers] = {0, 0, 0, 0};
-    double z[kMaxWallTiers] = {0, 0, 0, 0};
-    bool cut = false, plat = false, nat = false;
+enum class SectionType : std::uint8_t {
+    None,       // not planned (structure station, no side)
+    Slope,      // verge, batter, rolled over into the ground (cut: with a toe ditch)
+    WallSlope,  // ONE retaining wall at the footprint edge; above it (cut) / below it (fill) a slope, or the natural ground when the wall reaches it
+    RockFace,   // cut only: ledged engineered rock face (rock material)
+    Structure,  // fill side of a bridge / viaduct station, or the open side of a half-tunnel: the ground carries on at its natural height
+    Supported,  // the neighbouring road's shared wall holds this side: this road builds nothing here
+    Median,     // faces a parallel opposite-direction road of the same dual type: flat ground between
+    Refuse      // no slope, wall, rock face or structure fits: the road tool shows the warning
 };
 
-struct WallPlan {
-    bool present = false;
-    bool sup = false;      // plan_side result only: the neighbour's shared structure reaches this side (nothing to build; present stays false)
-    bool cut = false;
-    bool full = false;     // legacy single wall retaining the natural ground at its outer face (wing walls; over_height fallback)
-    bool wing = false;     // full wall blended in with weight fw from the earthworks beside it (base tiers, or the plain slope)
-    bool over = false;     // the wall cap could not be kept inside the corridor: reported (over_height)
-    double fw = 0;
-    TierSet t;             // own tiers (not full)
-    bool has_base = false;
-    TierSet base;          // wing: the adjacent run's tiers
-    bool base_stairs = false;  // wing: the adjacent run is evaluated on the spot (base_kind / base_h / base_mt describe it; cut = this plan's)
-    double base_h = 0;
-    int base_mt = 0;
-    int base_kind = 0;
-    // Terraced section (stairs): walls of height h at a fixed pitch, evaluated on the spot from the natural ground along the normal (see stair_profile).
-    bool stairs = false;
-    int mt = 0;            // tiers allowed (1: one tall fill wall up to wall_hard_max, 2: two capped tiers)
-    int kind = 0;          // 0 terrace (walls), 1 rock cut face (cut side, no walls), 2 steep fill slope (needs_structure, no walls)
-    int own = 0;           // what this station alone needs: 0 two capped tiers, 1 one tall wall, 2 steep fill, 3 rock cut
-    bool rock = false;     // rock_cut: the cut side is an engineered rock face (a renderer gives it a rock material)
-    bool needs = false;    // needs_structure: a fill wall cannot hold this station; a viaduct / half-bridge is suggested
-    double h = 0;          // tier height (wall_max_height, or wall_hard_max for one tall wall)
-    int n_stairs = 0;      // tiers at this station
-    double reach_e = 0;    // lateral extent beyond the footprint edge
-    double along_max = 0;  // run-out length beyond a free road end over which the terraces end diagonally
-    bool has_alt = false;  // beside a terraced run: blend with this station's own plan (alt) by sw
-    TierSet alt;
-    double sw = 1;
+constexpr int kMaxSectionPoints = 40;
+
+// One side of one station: the plan record (type and values) and its section polyline (the ribbon cross-section).
+// Lateral e is measured from the footprint edge outwards; z is absolute. Points are (e, z), e increasing; the segment
+// arriving at point i (from point i - 1) has class seg[i]: 0 ground, 1 wall solid, 2 rock face, 3 designed level ground (a median ramp: the ground IS the design), 4 plateau of a retained bench (raises the ground up to it, never cuts).
+struct SidePlan {
+    SectionType type = SectionType::None;
+    bool cut = false;          // the natural ground beside the formation is higher (cut) / lower (fill)
+    float h_raw = 0;           // retained height the ground here needs (before regularisation along the road)
+    float wall_h = 0;          // retained wall height built (0: none); at most wall_max_height (wall_cap beside structures and shared walls)
+    float wall_top = 0;        // absolute z of the retained ground at the wall (cut: top of the retained face, fill: road level)
+    float wall_foot = 0;       // absolute z at the other face (cut: formation, fill: foot of the wall)
+    bool wall_nat = false;     // the wall reaches the natural ground (nothing is regraded beyond it)
+    bool shared = false;       // the one wall between two roads (this road owns it)
+    float daylight_e = 0;      // lateral extent where the design surface meets the ground (the plan's reach)
+    float e_end = 0;           // last point of the polyline: ground beyond it is untouched
+    float height = 0;          // height of the section above (cut) / below (fill) the formation at the daylight
+    std::uint8_t n = 0;
+    float e[kMaxSectionPoints] = {};
+    float z[kMaxSectionPoints] = {};
+    std::uint8_t seg[kMaxSectionPoints] = {};
 };
 
 // ---- sampled roads ----
 
 struct RoadSample {
-    double s = 0;                 // arc length along the road
+    double s = 0;                 // arc length along the road (virtual run-out stations beyond a free end: s < 0 / s > length)
     double x = 0, y = 0, z = 0;   // centreline, road surface height
     double h = 0;                 // heading, rad CCW from +x
     bool br = false, tu = false;  // bridge / tunnel station
     bool portal = false;          // first or last station of a tunnel
-    int wL = 0, wR = 0;           // wall per side after medians: 0 none, 1 cut wall, 2 fill wall
-    int wL0 = 0, wR0 = 0;         // wall flags before median removal
-    double wwL = 0, wwR = 0;      // wall weight 0..1 (0 at free run ends, 1 beyond wall_ramp)
-    bool mL = false, mR = false;  // side faces a parallel opposite-direction road of the same dual type
-    bool rockL = false, rockR = false;    // rock_cut per side (engineered rock face, no wall)
-    bool needsL = false, needsR = false;  // needs_structure per side (fill too steep / high for a wall)
-    bool sL = false, sR = false;  // side leaves its earthworks to a neighbour's shared structure (built by the lower road up to this one)
-    double supL = 0, supR = 0;    // how much: the neighbour's structure weight at the nearest station (0 at its run ends)
-    WallPlan pL, pR;              // wall cross-section per side (present when wL / wR != 0)
+    bool ext = false;             // virtual station of a free end's run-out (not part of the road)
+    double hw = 0;                // half width of the formation here (the road's, narrowing to 0 along a run-out)
+    SidePlan pl[2];               // plan per side: [0] left (+normal), [1] right
 };
 
 // One road as plain data: the golden tests fill it directly, sample_graph_for_grading builds it
@@ -178,14 +145,15 @@ struct SampledRoad {
     bool dual = false;
     double median_gap = 0;    // m, dual types only
     std::vector<RoadSample> samples;
+    std::vector<RoadSample> ext_front, ext_back;  // run-out stations beyond each free end, nearest first (filled by prepare_grading_roads)
     std::vector<int> portals;  // filled by classify_road: indices of portal stations
-    bool over_height = false;  // some wall had to exceed wall_max_height (diagnostic, set by classify_walls)
+    int refused = 0;           // stations whose plan is Refuse (no section fits): the road tool shows warning_text()
 };
 
 using GroundFn = std::function<double(double, double)>;  // natural ground height at (x, y)
 
 // Structure from the authored spans (Authored: br / tu already set on the samples, e.g. from
-// the graph's StructureSpans) or decided from cut / fill depth (Auto: the prototype's rule).
+// the graph's StructureSpans) or decided from the plan (Auto: no slope, wall or rock face can daylight here).
 enum class StructureMode { Auto, Authored };
 
 struct StructureRange {
@@ -193,36 +161,17 @@ struct StructureRange {
     StructureKind kind = StructureKind::Bridge;
 };
 
-// Where the Auto rule says a bridge or tunnel is required (cut / fill beyond wall_cap at the
-// centre or at either wall line, smoothed). Pure query; classify_road(Auto) uses the same rule.
-std::vector<StructureRange> required_structures(const SampledRoad& road, const GroundFn& ground,
-                                                const GradingParams& p);
+// Where the Auto rule says a bridge or tunnel is required. Pure query; classify_road(Auto) uses the same rule.
+std::vector<StructureRange> required_structures(const SampledRoad& road, const GroundFn& ground, const GradingParams& p);
+
+// Stretches (inclusive sample ranges) where no structure fits either (the road tool refuses the placement with a warning).
+std::vector<StructureRange> refused_stretches(const SampledRoad& road, const GroundFn& ground, const GradingParams& p);
 
 // Fills br / tu / portal and road.portals (structure flags only).
 void classify_structures(SampledRoad& road, const GroundFn& ground, const GradingParams& p, StructureMode mode);
 
-// Fills wL / wR / wL0 / wR0 from the structure flags. Walls only where a batter slope cannot
-// daylight within wall_start (nor meet a neighbouring road's earthworks: `near`, other roads
-// whose boxes overlap, may be empty); runs are bridged, padded and grown to a minimum. The
-// approach to a portal / abutment is an ordinary slope: only a wing wall of
-// min(wing_max, wing_ratio * H) metres blends into a full wall right at the structure.
-void classify_walls(SampledRoad& road, const GroundFn& ground, const GradingParams& p,
-                    const std::vector<const SampledRoad*>& near);
-
-// classify_structures + classify_walls without neighbours (prepare_grading_roads redoes the
-// walls with the neighbours in place).
+// Structure flags only (no plan is stored: prepare_grading_roads makes the plan with the neighbouring roads in place).
 void classify_road(SampledRoad& road, const GroundFn& ground, const GradingParams& p, StructureMode mode);
-
-// Dual carriageways: the inner side facing the opposite-direction parallel partner of the same
-// type gets no wall (sets mL / mR and clears wL / wR from wL0 / wR0 first; idempotent).
-void mark_medians(std::vector<SampledRoad>& roads, const GradingParams& p);
-
-// Wall weight per sample and side (wwL / wwR) from the final wall runs.
-void compute_wall_weights(SampledRoad& road, const GradingParams& p);
-
-// Farthest lateral distance from the footprint edge at which a batter slope still meets the
-// ground on an unwalled side (never more than the wall-start reach). Needs final wall flags.
-double slope_reach(const SampledRoad& road, const GroundFn& ground, const GradingParams& p);
 
 // ---- prepared roads for grade_tile ----
 
@@ -230,42 +179,37 @@ struct Box2 {
     double x0 = 0, y0 = 0, x1 = 0, y1 = 0;
 };
 
-struct GradingSample {
-    double x = 0, y = 0, z = 0;
-    double wwL = 0, wwR = 0;
-    std::int8_t wL = 0, wR = 0;
+// One station of the ribbon: its position and the two sections.
+struct RibbonStation {
+    double x = 0, y = 0, zf = 0;   // centreline, formation level
+    double hw = 0;                 // half width of the footprint / platform
     bool br = false, tu = false;
-    double supL = 0, supR = 0;  // shared-structure suppression weight of the side's own earthworks (0 none, 1 all)
-    double fwL = 0, fwR = 0;  // wing funnel weight
-    WallPlan pL, pR;
+    bool ext = false;              // run-out station: its platform (|lateral| <= hw) is regraded ground, not road
+    SidePlan side[2];
 };
 
 struct PortalPlane {
-    int k0 = 0, k1 = 0;       // decimated segments [k0, k1) the plane cuts
+    int k0 = 0, k1 = 0;       // segments [k0, k1) the plane cuts
     double x = 0, y = 0;      // plane point
     double nx = 0, ny = 0;    // unit normal pointing into the tunnel
 };
 
+// A road's ribbon: stations in order along the road, run-out stations first / last, stitched into strips per side.
 struct GradingRoad {
     double half_width = 0;
-    double reach = 0;                      // m from the centreline at which a slope may still change ground
-    Box2 bbox;
-    Box2 core;                             // samples' box grown by the half width: the footprint's extent
-    std::vector<GradingSample> samples;    // decimated (every 2nd sample + portal neighbours)
-    std::vector<Box2> seg_boxes;           // coarse boxes (pairs of segments, grown by reach) for tile culling
+    double reach = 0;                      // m from the centreline at which the ribbon may still change ground (the plan's reach)
+    Box2 bbox;                             // ribbon extent
+    std::vector<RibbonStation> stations;
     std::vector<PortalPlane> planes;
-    std::vector<int> nbr;                  // indices of the other prepared roads whose boxes overlap: a slope never reaches across them
-    double end_ext = 0;                    // run-out beyond a free end over which terraced sides carry on (0 when none)
-    GroundFn ground;                       // natural ground (terraced sections sample it along the normal)
+    std::vector<int> nbr;                  // indices of the other prepared roads whose boxes overlap
 };
 
-// Recomputes the walls of every road with its neighbours in place, runs mark_medians and
-// compute_wall_weights (mutating `roads`), then packs every road with at least two samples.
-// Roads closer than their reach to a tile contribute to it.
+// Makes the plan of every road with its neighbours in place (written back into each road's samples), then packs the ribbons.
+// Roads with fewer than two samples are skipped.
 std::vector<GradingRoad> prepare_grading_roads(std::vector<SampledRoad>& roads, const GroundFn& ground,
                                                const GradingParams& p);
 
-// Bounding box of a road's samples grown by wall-start reach + box_margin.
+// Bounding box of a road's ribbon (samples grown by corridor_max).
 Box2 road_box(const SampledRoad& road, const GradingParams& p);
 
 // ---- tiles ----
@@ -277,7 +221,6 @@ struct TileSpec {
     double res = 0.5;
 };
 
-
 // Tile `key` of cells x cells texels on the global grid of resolution res (texel (i, j) of the
 // world is at (i * res, j * res)), so 20 km+ maps are addressed by integer keys.
 inline TileSpec tile_spec(TileKey key, int cells = 128, double res = 0.5) {
@@ -286,25 +229,21 @@ inline TileSpec tile_spec(TileKey key, int cells = 128, double res = 0.5) {
 
 struct GradedTile {
     std::vector<float> height;            // graded ground height per texel
-    std::vector<std::uint8_t> footprint;  // 1 where the texel is under a road, verge-less formation or wall solid
+    std::vector<std::uint8_t> footprint;  // 1 under a road, a run-out platform's road-side verge or a wall solid; 2 rock face
 };
 
 // Natural heights of a tile (bilinear from the heightfield / from any ground function).
 std::vector<float> sample_natural_tile(const Heightfield& hf, const TileSpec& t);
 std::vector<float> sample_natural_tile(const GroundFn& ground, const TileSpec& t);
 
-// The grading function: graded heights for one tile from its natural heights (nx * ny floats)
-// and the prepared roads. Pure and deterministic: each texel depends only on its position, so
-// results do not depend on how the world is cut into tiles. Writes `out` (nx * ny) and, when
-// not null, `footprint`.
-// Scratch arrays of grade_tile_into, reusable between calls (no allocation after the first call
-// of a given size). One workspace per worker thread; never share one between threads.
+// The grading function: graded heights for one tile from its natural heights (nx * ny floats) and the prepared roads. Pure and
+// deterministic: each texel depends only on its position and its natural height, so results do not depend on how the world is
+// cut into tiles. Writes `out` (nx * ny) and, when not null, `footprint`.
 struct GradeWorkspace {
-    std::vector<float> fp_d, fp_z, cut_m, fill_m, rq_ww, rq_d, rq_z, cut_e, fill_e, rq_ex, rq_ey, rq_bt, rq_fw, rq_al, rq_fs, rq_sp, rq_sv, cut_r, fill_r, cut_d2, fill_d2, cut_u, fill_u, cut_k2, fill_k2, cut_dit, end_ceil;
-    std::vector<std::uint8_t> cap_f;  // 1: texel inside the round end cap of a free road end  // cut_dit: depth of the toe ditch in the winning cut candidate (fix bit 8 marks the ditch texels)
-    std::vector<std::uint8_t> fix, rq_st;  // smoothing: fix bit 4 = beside a structure / past a portal plane, bit 8 = toe ditch (the relaxation pass leaves them alone)
-    std::vector<std::uint8_t> rq_w, rq_fl, rq_by, cut_k;
-    std::vector<const WallPlan*> rq_p;
+    std::vector<float> fp_z, plat_z, cut_d, fill_d, cut_e, fill_e;  // formation / wall solid level; displacement of the best cut / fill design and its lateral e
+    std::vector<float> rq_d;          // per road: distance to the nearest segment
+    std::vector<std::int32_t> rq_k;   // and that segment
+    std::vector<std::uint8_t> kind;   // bit 0 footprint, bit 1 rock in the winning cut candidate
 };
 void grade_tile_into(const std::vector<GradingRoad>& roads, const GradingParams& p, const TileSpec& t,
                      const float* natural, float* out, std::uint8_t* footprint, GradeWorkspace& ws);
@@ -313,42 +252,40 @@ void grade_tile_into(const std::vector<GradingRoad>& roads, const GradingParams&
                      const float* natural, float* out, std::uint8_t* footprint = nullptr);
 GradedTile grade_tile(const std::vector<GradingRoad>& roads, const GradingParams& p, const TileSpec& t,
                       const std::vector<float>& natural);
-
-// The smoothed ground: the raw grading on the tile grown by a halo of relax_iters + margin + 2 texels, then a constrained relaxation pass over the free texels
-// (relax_tile in grading.cpp), cropped to the tile. Independent of how the world is cut into tiles. `natural` is the natural ground function (the halo needs it).
+// Same as grade_tile; the old smoothing pass is gone (the section carries its own crest / toe rounding), these keep the call sites.
 void grade_tile_smooth_into(const std::vector<GradingRoad>& roads, const GradingParams& p, const TileSpec& t, const GroundFn& natural,
                             float* out, std::uint8_t* footprint, GradeWorkspace& ws);
 GradedTile grade_tile_smooth(const std::vector<GradingRoad>& roads, const GradingParams& p, const TileSpec& t, const GroundFn& natural);
 
-// ---- wall runs (structure meshes) ----
+// ---- wall runs (structure meshes), read from the plan ----
 
 struct WallPoint {
     double x = 0, y = 0;      // on the wall line (road outer edge)
     double zTop = 0, zBot = 0;  // retained height range at the wall line
-    double top = 0;           // wall top (cut: retained ground + coping allowance; fill: road + 1.0 at tier 0)
+    double top = 0;           // wall top (cut: retained ground + coping allowance; fill: road + 1.0)
     double h = 0;             // heading
     bool nat = false;         // natural ground carries on beyond this wall's outer face
 };
 
-// Contiguous runs at the wall line per side; a run splits at bridge / tunnel stations and where
-// a cut wall turns into a fill wall. A portal station joins the wall run beside it.
+// Contiguous runs at the wall line per side; a run splits at bridge / tunnel stations and where a cut wall turns into a fill wall.
+// A portal station joins the wall run beside it. Always one wall per side and station: tier is 0.
 struct WallRun {
     char side = 'L';
     bool cut = false;
-    double lo = 0, hi = 0;    // lateral solid range from the point: [0, wall_thickness] (a tier's offset is baked into the points)
-    int tier = 0;             // 0 = the wall beside the road; 1.. = stacked walls further out (benching)
-    bool over = false;        // over_height: this wall exceeds wall_max_height
+    double lo = 0, hi = 0;    // lateral solid range from the point: [0, wall_thickness]
+    int tier = 0;
+    bool shared = false;      // the one wall between two roads
+    bool over = false;        // a wall taller than wall_max_height (beside a structure, or shared)
     std::vector<WallPoint> pts;
 };
 
 std::vector<WallRun> wall_runs(const SampledRoad& road, const GroundFn& ground, const GradingParams& p);
 
-// Contiguous stations of one side graded as an engineered rock cut face (no wall) or as the steepest stable fill slope (needs_structure).
+// Contiguous stations of one side graded as an engineered rock face (give it a rock material).
 struct SurfaceRun {
     char side = 'L';
-    bool cut = false;
-    bool rock_cut = false;         // engineered rock face (give it a rock material)
-    bool needs_structure = false;  // some station cannot be held by a wall: suggest a viaduct / half-bridge (or refuse)
+    bool cut = true;
+    bool rock_cut = true;
     int first = 0, last = 0;       // inclusive sample indices
 };
 std::vector<SurfaceRun> surface_runs(const SampledRoad& road);

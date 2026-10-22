@@ -18,6 +18,8 @@
 #include <vector>
 
 #include "cp/grading.h"
+#include "cp/lanes.h"
+#include "cp/road_commands.h"
 #include "cp/layout_io.h"
 #include "cp/render_mesh.h"
 #include "cp/structure_mesh.h"
@@ -87,6 +89,8 @@ std::string json_string_after(const std::string& s, const std::string& key) {
 int main(int argc, char** argv) {
     std::string data = CP_DATA_DIR, out_dir, name, layout_file, terrain = "flat";
     double step = 1.0, margin = 60.0;
+    bool auto_structures = false;
+    std::string dump_dir;  // --dump <dir>: ground.json + ground.bin (natural, graded, footprint) and the plan ribbons for disturb_views.mjs
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
         if (a == "--data" && i + 1 < argc) data = argv[++i];
@@ -95,6 +99,8 @@ int main(int argc, char** argv) {
         else if (a == "--terrain" && i + 1 < argc) terrain = argv[++i];
         else if (a == "--step" && i + 1 < argc) step = std::atof(argv[++i]);
         else if (a == "--margin" && i + 1 < argc) margin = std::atof(argv[++i]);
+        else if (a == "--auto-structures") auto_structures = true;
+        else if (a == "--dump" && i + 1 < argc) dump_dir = argv[++i];
         else name = a;
     }
     if ((name.empty() == layout_file.empty()) || out_dir.empty()) {
@@ -109,7 +115,7 @@ int main(int argc, char** argv) {
     std::string err;
     std::unique_ptr<tools::Scene> sc;
     std::unique_ptr<LoadedLayout> lay;
-    const RoadGraph* graph = nullptr;
+    RoadGraph* graph = nullptr;
     const RegionPack* region = nullptr;
     if (!layout_file.empty()) {
         lay = load_layout_file(layout_file, data, err);
@@ -136,6 +142,22 @@ int main(int argc, char** argv) {
 
     // ---- grading
     const GradingParams p = GradingParams::from_rules(region->grading);
+    if (auto_structures) {  // the plan proposes bridges / tunnels where no slope, wall or rock face fits: they become authored spans (the road tool does the same, M3)
+        CommandStack<RoadGraph> cs(*graph);
+        std::vector<std::pair<EdgeId, SampledRoad>> todo;
+        for (const auto& [id, e] : graph->edges()) {
+            const RoadType* rt = region->road_type(e.road_type);
+            if (!rt) continue;
+            const double hw = cross_section_width(instantiate_lanes(e, *rt, region->driving_side)) / 2;
+            todo.push_back({id, sample_edge_for_grading(e, rt->id, hw, rt->dual, rt->median_gap, p)});
+        }
+        for (const auto& [id, sr] : todo)
+            for (const StructureRange& rg : required_structures(sr, natural, p)) {
+                const double s0 = sr.samples[static_cast<std::size_t>(rg.first)].s, s1 = sr.samples[static_cast<std::size_t>(rg.last)].s;
+                std::printf("auto structure: %s s %.1f..%.1f\n", rg.kind == StructureKind::Bridge ? "bridge" : "tunnel", s0, s1);
+                cs.execute(make_set_structure_span(id, s0, s1, rg.kind));
+            }
+    }
     std::vector<SampledRoad> roads = sample_graph_for_grading(*graph, p);
     if (roads.empty()) { std::fprintf(stderr, "export_graded: no roads\n"); return 1; }
     for (auto& r : roads) classify_road(r, natural, p, StructureMode::Authored);
@@ -157,15 +179,17 @@ int main(int argc, char** argv) {
     gg->fp.assign(NT, 0);
     {
         GradeWorkspace ws;
-        grade_tile_smooth_into(prepared, p, t, natural, gg->h.data(), gg->fp.data(), ws);  // the smoothed ground (constrained relaxation)
+        const std::vector<float> nat0 = sample_natural_tile(natural, t);
+        grade_tile_into(prepared, p, t, nat0.data(), gg->h.data(), gg->fp.data(), ws);  // the ground, read from the ribbons
     }
     std::printf("graded %d x %d texels (%.0f x %.0f m), %zu roads\n", gg->nx, gg->ny, gg->nx * 0.5, gg->ny * 0.5, roads.size());
 
     // ---- walls + structures on the graded ground
     std::vector<StructureWallRun> walls;
-    for (const auto& r : roads)
-        for (const SurfaceRun& sr : surface_runs(r))
-            std::printf("  surface run side=%c cut=%d rock_cut=%d needs_structure=%d samples %d..%d\n", sr.side, (int)sr.cut, (int)sr.rock_cut, (int)sr.needs_structure, sr.first, sr.last);
+    for (const auto& r : roads) {
+        for (const SurfaceRun& sr : surface_runs(r)) std::printf("  rock face run side=%c samples %d..%d\n", sr.side, sr.first, sr.last);
+        if (r.refused) std::printf("  WARNING: %d stations refused (no slope, wall, rock face or structure fits)\n", r.refused);
+    }
     for (const auto& r : roads)
         for (const WallRun& w : wall_runs(r, natural, p)) {
             {
@@ -179,6 +203,54 @@ int main(int argc, char** argv) {
             walls.push_back(std::move(o));
         }
     std::printf("wall runs: %zu\n", walls.size());
+
+    // ---- dump for disturb_views.mjs: natural + graded height, footprint flags, road centrelines, wall runs and the PLAN (one section polyline per station and side)
+    if (!dump_dir.empty()) {
+        std::filesystem::create_directories(dump_dir);
+        {
+            std::ofstream bf(std::filesystem::path(dump_dir) / "ground.bin", std::ios::binary);
+            std::vector<float> nat(NT);
+            for (int j = 0; j < gg->ny; ++j)
+                for (int i = 0; i < gg->nx; ++i) nat[static_cast<std::size_t>(j) * gg->nx + i] = static_cast<float>(natural(gg->x0 + i * 0.5, gg->y0 + j * 0.5));
+            bf.write(reinterpret_cast<const char*>(nat.data()), static_cast<std::streamsize>(NT * 4));
+            bf.write(reinterpret_cast<const char*>(gg->h.data()), static_cast<std::streamsize>(NT * 4));
+            bf.write(reinterpret_cast<const char*>(gg->fp.data()), static_cast<std::streamsize>(NT));
+        }
+        std::ofstream jf(std::filesystem::path(dump_dir) / "ground.json");
+        jf << "{\"x0\":" << gg->x0 << ",\"y0\":" << gg->y0 << ",\"res\":0.5,\"nx\":" << gg->nx << ",\"ny\":" << gg->ny
+           << ",\"verge\":" << p.verge << ",\"wall_thickness\":" << p.wall_thickness << ",\"batter\":" << p.batter << ",\"roads\":[";
+        for (std::size_t ri = 0; ri < roads.size(); ++ri) {
+            const auto& r = roads[ri];
+            jf << (ri ? "," : "") << "{\"half_width\":" << r.half_width << ",\"type\":\"" << r.type_id << "\",\"free_start\":" << (r.ext_front.empty() ? "false" : "true")
+               << ",\"free_end\":" << (r.ext_back.empty() ? "false" : "true") << ",\"refused\":" << r.refused << ",\"samples\":[";
+            auto side_json = [&](const SidePlan& pl) {
+                std::ostringstream o;
+                o << "{\"type\":" << static_cast<int>(pl.type) << ",\"cut\":" << (pl.cut ? 1 : 0) << ",\"wall_h\":" << pl.wall_h << ",\"wall_top\":" << pl.wall_top << ",\"wall_foot\":" << pl.wall_foot
+                  << ",\"nat\":" << (pl.wall_nat ? 1 : 0) << ",\"shared\":" << (pl.shared ? 1 : 0) << ",\"daylight_e\":" << pl.daylight_e << ",\"e_end\":" << pl.e_end << ",\"height\":" << pl.height << ",\"pts\":[";
+                for (int k = 0; k < pl.n; ++k) o << (k ? "," : "") << "[" << pl.e[k] << "," << pl.z[k] << "," << static_cast<int>(pl.seg[k]) << "]";
+                o << "]}";
+                return o.str();
+            };
+            bool first = true;
+            auto emit = [&](const RoadSample& s, int ext) {
+                jf << (first ? "" : ",") << "[" << s.s << "," << s.x << "," << s.y << "," << s.z << "," << s.h << "," << (s.br ? 1 : 0) << "," << (s.tu ? 1 : 0) << "," << ext << "," << (ext ? s.hw : r.half_width) << "," << side_json(s.pl[0]) << "," << side_json(s.pl[1]) << "]";
+                first = false;
+            };
+            for (std::size_t k = r.ext_front.size(); k-- > 0;) emit(r.ext_front[k], 1);
+            for (const auto& s : r.samples) emit(s, 0);
+            for (const auto& s : r.ext_back) emit(s, 1);
+            jf << "]}";
+        }
+        jf << "],\"walls\":[";
+        for (std::size_t wi = 0; wi < walls.size(); ++wi) {
+            const auto& w = walls[wi];
+            jf << (wi ? "," : "") << "{\"side\":\"" << w.side << "\",\"tier\":" << w.tier << ",\"cut\":" << (w.cut ? 1 : 0) << ",\"pts\":[";
+            for (std::size_t k = 0; k < w.pts.size(); ++k)
+                jf << (k ? "," : "") << "[" << w.pts[k].x << "," << w.pts[k].y << "," << w.pts[k].zTop << "," << w.pts[k].zBot << "," << w.pts[k].h << "]";
+            jf << "]}";
+        }
+        jf << "]}\n";
+    }
     const StructureMeshes st = build_structures(*graph, *region, *gg, structure_params_for(*region), &walls);
 
     // ---- tunnel bores (terrain discard)
@@ -208,14 +280,7 @@ int main(int argc, char** argv) {
     const int stride = std::max(1, static_cast<int>(std::lround(step / 0.5)));
     const int cx = (gg->nx - 1) / stride + 1, cy = (gg->ny - 1) / stride + 1;
     WorldMesh tm;
-    std::vector<char> inbore(static_cast<std::size_t>(cx) * cy, 0), cell_rock(static_cast<std::size_t>(cx) * cy, 0), cell_needs(static_cast<std::size_t>(cx) * cy, 0);
-    // needs_structure stretches: ground within (half width + 30 m) of their stations on their side, not a footprint
-    struct NeedsSt { double x, y, h, hw; int sg; };
-    std::vector<NeedsSt> needs;
-    for (const auto& r : roads)
-        for (const SurfaceRun& sr : surface_runs(r))
-            if (sr.needs_structure)
-                for (int k = sr.first; k <= sr.last; ++k) needs.push_back({r.samples[static_cast<std::size_t>(k)].x, r.samples[static_cast<std::size_t>(k)].y, r.samples[static_cast<std::size_t>(k)].h, r.half_width, sr.side == 'L' ? 1 : -1});
+    std::vector<char> inbore(static_cast<std::size_t>(cx) * cy, 0), cell_rock(static_cast<std::size_t>(cx) * cy, 0);
     for (int j = 0; j < cy; ++j)
         for (int i = 0; i < cx; ++i) {
             const double x = gg->x0 + i * stride * 0.5, y = gg->y0 + j * stride * 0.5, z = gg->at(i * stride, j * stride);
@@ -228,21 +293,14 @@ int main(int argc, char** argv) {
             if (rows > 0 && in_bore(table.data(), tw, rows, x, y, z, p)) inbore[static_cast<std::size_t>(j) * cx + i] = 1;
             const std::size_t ci = static_cast<std::size_t>(j) * cx + i;
             if (gg->fp[static_cast<std::size_t>(j * stride) * gg->nx + static_cast<std::size_t>(i * stride)] == 2) cell_rock[ci] = 1;
-            else if (gg->fp[static_cast<std::size_t>(j * stride) * gg->nx + static_cast<std::size_t>(i * stride)] == 0)
-                for (const NeedsSt& n : needs) {
-                    const double dx = x - n.x, dy = y - n.y, d = std::hypot(dx, dy);
-                    if (d > n.hw + 30 || d < n.hw - 0.2) continue;
-                    if ((-std::sin(n.h) * dx + std::cos(n.h) * dy) * n.sg > 0) { cell_needs[ci] = 1; break; }
-                }
         }
-    WorldMesh tr = tm, tn = tm;  // same vertices, separate triangle lists: rock-cut cells and needs_structure cells (viewer colours)
+    WorldMesh tr = tm;  // same vertices, separate triangle list for the rock face cells (rock material)
     tr.indices.clear();
-    tn.indices.clear();
     for (int j = 0; j + 1 < cy; ++j)
         for (int i = 0; i + 1 < cx; ++i) {
             const std::uint32_t a = static_cast<std::uint32_t>(j * cx + i), b = a + 1, c = a + static_cast<std::uint32_t>(cx), d = c + 1;
             if (inbore[a] || inbore[b] || inbore[c] || inbore[d]) continue;
-            WorldMesh& dst = (cell_rock[a] + cell_rock[b] + cell_rock[c] + cell_rock[d] >= 2) ? tr : (cell_needs[a] + cell_needs[b] + cell_needs[c] + cell_needs[d] >= 2) ? tn : tm;
+            WorldMesh& dst = (cell_rock[a] + cell_rock[b] + cell_rock[c] + cell_rock[d] >= 2) ? tr : tm;
             for (const std::uint32_t v : {a, b, d, a, d, c}) dst.indices.push_back(v);
         }
     const std::string tfile = fixture + "_terrain.obj";
@@ -251,7 +309,6 @@ int main(int argc, char** argv) {
         WorldMesh grass = tm;
         if (!write(tfile, grass)) return 1;
         if (!tr.indices.empty() && !write(fixture + "_terrain_rock.obj", tr)) return 1;
-        if (!tn.indices.empty() && !write(fixture + "_terrain_needs.obj", tn)) return 1;
     }
     // remove the flat-ground structure files of the export_mesh run, then write the graded ones
     for (const auto& e : std::filesystem::directory_iterator(out_dir)) {
@@ -282,7 +339,6 @@ int main(int argc, char** argv) {
             else if (fn.rfind(fixture + "_structure_", 0) == 0) { kind = "structure"; id = fn.substr(fixture.size() + 11, fn.size() - fixture.size() - 15); }
             else if (fn == tfile) { kind = "terrain"; id = "grass"; }
             else if (fn == fixture + "_terrain_rock.obj") { kind = "terrain"; id = "rock"; }
-            else if (fn == fixture + "_terrain_needs.obj") { kind = "terrain"; id = "needs"; }
             else id = fn.substr(fixture.size() + 1, fn.size() - fixture.size() - 5);
             if (!files.empty()) files += ",\n";
             files += "    {\"file\": \"" + fn + "\", \"kind\": \"" + kind + "\", \"id\": \"" + id + "\", \"triangles\": " + std::to_string(count_tris(std::filesystem::path(out_dir) / fn)) + "}";
