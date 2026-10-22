@@ -2145,7 +2145,7 @@ struct JGen {
                     for (const auto& [pt, o] : {std::pair<Vec2, double>{a0, off - sd.width / 2}, {a1, off - sd.width / 2},
                                                 {a1, off + sd.width / 2}, {a0, off + sd.width / 2}}) {
                         const Vec2 q = pt + c.nout * o;
-                        ring.push_back({q.x, q.y, chord_z(arm, q)});
+                        ring.push_back({q.x, q.y, chord_z(q)});
                     }
                     b.add(MarkingCategory::GiveWayLine, *L.style, ring, false, -1, 1.0);
                 }
@@ -2155,18 +2155,14 @@ struct JGen {
                 if (lane.inbound) {
                     const std::size_t first = b.out.vertices.size();
                     triangle(arm, L, lane.lateral - lane.width / 2, lane.lateral + lane.width / 2);
-                    if (!params.surface_height)
-                        for (std::size_t vi = first; vi < b.out.vertices.size(); ++vi) b.out.vertices[vi].z = surface_z(b.out.vertices[vi].xy());
+                    for (std::size_t vi = first; vi < b.out.vertices.size(); ++vi) b.out.vertices[vi].z = chord_z(b.out.vertices[vi].xy());
                 }
     }
 
-    // Height of a point of the give way chord: the caller's surface callback (in the minor arm's frame) when given, else the junction surface.
-    double chord_z(const JunctionArm& arm, Vec2 q) const {
-        if (!params.surface_height) return surface_z(q);
-        const Vec2 o = arm_point(arm, 0, 0).pos.xy(), h{std::cos(arm.heading_out), std::sin(arm.heading_out)};
-        const double s = (q - o).dot(h), l = (q - o).dot(left_normal(h));
-        return arm_surface_z(params, arm, s, l, arm_point(arm, std::max(s, 0.0), l).pos.z);
-    }
+    // Height of a point of the give way chord. The chord lies between the through arms' trim lines, i.e. inside the junction, where the
+    // edge profiles do not apply (render_mesh.h: edge_surface_z is not valid between the trim lines): use the junction mesh's own blend, as
+    // the other marks deep inside a junction do (dashed_polyline); a caller-supplied callback is honoured on the trim lines only.
+    double chord_z(Vec2 q) const { return surface_z(q) + (follow_junction_surface ? 0.03 : 0.0); }
 
     // The minor road's centre (warning) line carried from the junction trim on to the give-way triangle, as the photos show
     // (aerial/15, gsv 180248): it stops about a metre short of the triangle.
@@ -2260,7 +2256,10 @@ struct JGen {
             const double trim = trim_of(j, static_cast<int>(i));
             double min_tip = std::max(trim + 1.0, layout[i].clear + 2.0);
             // A give-way triangle set back from a line at the major road's edge lies inside the trim: arrows start beyond it.
-            if (layout[i].give_way && layout[i].triangle) min_tip = std::max(min_tip, layout[i].line_s1 + rules.give_way.triangle_gap_m + rules.give_way.triangle_height_m + 2.0);
+            if (layout[i].give_way && layout[i].triangle) {  // (the triangle goes behind the zebra when the arm has one: see triangle())
+                const double tri_base = std::max(layout[i].line_s1 + rules.give_way.triangle_gap_m, layout[i].zebra ? layout[i].clear : 0.0);
+                min_tip = std::max(min_tip, tri_base + rules.give_way.triangle_height_m + 2.0);
+            }
             b.edge = arm.edge;
             for (std::size_t li = 0; li < arm.lanes.size(); ++li) {
                 const LaneRef& lane = arm.lanes[li];

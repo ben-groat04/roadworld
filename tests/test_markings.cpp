@@ -452,7 +452,7 @@ TEST_CASE("markings: T junction give-way line, warning lines, trims") {
         const bool lane_is_left = (lo + hi) > 0;
         (void)lane_is_left;
         CHECK(l_max - l_min >= 2 * (hi - lo));  // aerial 77, 80: the line runs the whole mouth, tangent point to tangent point (tests/test_tjunction_mouth.cpp)
-        CHECK(s_min == doctest::Approx(3.025 - 0.3).epsilon(0.02));  // on the edge line (3.025 m: 0.225 m in from the 3.25 m lane edge), envelope 0.6 m
+        CHECK(s_min == doctest::Approx(3.25 - 0.3).epsilon(0.02));  // b_road has no edge line facing the side street: centred on the outer edge of the 3.25 m lane (3.25 m), envelope 0.6 m (a road with an edge line: aerial 77, tests/test_tjunction_mouth.cpp)
         CHECK(s_min < trim - 2.0);
         CHECK(s_max - s_min == doctest::Approx(0.6).epsilon(0.02));
         // The triangle sits behind the line, apex away from the junction.
@@ -1184,6 +1184,12 @@ TEST_CASE("markings: surface height callback: every mark follows it within 1 mm"
             int checked = 0;
             for (const Marking& m : s.marks) {
                 if (m.category == MarkingCategory::Chevron || m.category == MarkingCategory::Hatching) continue;
+                // The give way line (along the major road's edge, tangent point to tangent point) and its triangle lie between the trim
+                // lines, where an edge profile does not apply: they follow the junction mesh blend (render_mesh.h, JunctionSurface).
+                // The minor road's centre-line stub (trim line to give way line, aerial 77, 80) is the same: inside the junction.
+                if (m.category == MarkingCategory::GiveWayLine || m.category == MarkingCategory::GiveWayTriangle ||
+                    (m.category == MarkingCategory::CentreLine && m.node.valid()))
+                    continue;
                 const Edge* e = n.g.edge(m.edge);
                 if (!e || m.category == MarkingCategory::EdgeLine || m.category == MarkingCategory::ParkingBay) {
                     if (!e || m.node.valid()) continue;

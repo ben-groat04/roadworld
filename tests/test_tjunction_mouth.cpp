@@ -297,7 +297,7 @@ TEST_CASE("T junction mouth: a single-track lane has a line as long as its mouth
         // aerial/89, 90, 91 (3.5 m lanes, 4 to 6 m radii): a 3.5 m lane plus two fillets, never the 29 m apron of round 1
         CHECK(gw.x1 - gw.x0 >= m.xb - m.xa - 1.2);
         CHECK(gw.x1 - gw.x0 <= m.xb - m.xa + 1.2);
-        CHECK(gw.x1 - gw.x0 < 18.0);
+        CHECK(gw.x1 - gw.x0 < (std::fabs(c.deg) >= 80 ? 19.5 : 31.0));  // aerial/89: mouth 18.7 m at a square T (by eye, 8 px/m, +-15%); aerial/90: about 31 m at a 50 degree skew
         CHECK(gw.x1 - gw.x0 > 3.5);
     }
 }
