@@ -102,12 +102,12 @@ struct Mouth {
     double paved = 0;       // major road paved half width (junction outline)
     double edge = 0;        // major road edge-line lateral (mean |y| of its edge-line marks away from the junction)
     double xa = 0, xb = 0;  // fillet tangent points on the major road's near edge (x), xa < xb
-    Mouth(const char* major, const char* minor, const Case& c) : t(major, minor, c.deg, c.side) {
+    Mouth(const char* major, const char* minor, const Case& c, const MarkingRules* rules = nullptr) : t(major, minor, c.deg, c.side) {
         js = build_junctions(t.g, *t.region, {});
         j = js.find(t.centre);
         REQUIRE(j);
         REQUIRE_MESSAGE(!j->degraded, j->degraded_reason);
-        s = generate_markings(t.g, *t.region, rules_uk(), js, {}).merged();
+        s = generate_markings(t.g, *t.region, rules ? *rules : rules_uk(), js, {}).merged();
         minor_arm = arm_index(*j, t.minor);
         REQUIRE(minor_arm >= 0);
         side = c.deg > 0 ? 1 : -1;
@@ -286,18 +286,41 @@ TEST_CASE("T junction mouth: centre stub stops 0.3 m short of the line, triangle
     }
 }
 
-TEST_CASE("T junction mouth: a single-track lane has a line as long as its mouth, not a default (case 3)") {
+TEST_CASE("T junction mouth: a single-track lane is left unmarked, the through road's broken edge line crosses its mouth (aerial 89, 91)") {
     for (const Case& c : cases()) {
         INFO(label(c));
         Mouth m("a_road_rural", "country_lane", c);
+        // aerial/89 and 91 (3.5 to 4.4 m lanes): no give way line and no triangle on the lane (aerial/90 is the counter-example: rule key
+        // give_way.skip_unmarked in the region data); the line that is there is the broken edge line across the mouth, edge_mouth style
+        CHECK(m.of(MarkingCategory::GiveWayLine).empty());
+        CHECK(m.of(MarkingCategory::GiveWayTriangle).empty());
+        Pts mouth;
+        for (const Marking* mk : m.of(MarkingCategory::EdgeLine))
+            if (m.s.style_id(*mk).rfind("edge_mouth", 0) == 0)
+                for (const Vec3& p : m.s.points(*mk)) mouth.add(p);
+        REQUIRE(mouth.n > 0);
+        CHECK(mouth.x0 <= m.xa + 1.2);
+        CHECK(mouth.x0 >= m.xa - 0.2);
+        CHECK(mouth.x1 >= m.xb - 1.2);
+        CHECK(mouth.x1 <= m.xb + 0.2);
+    }
+}
+
+TEST_CASE("T junction mouth: a single-track lane with the line switched on has a line as long as its mouth, not a default (aerial 90, case 3)") {
+    MarkingRules r = rules_uk();
+    r.give_way.skip_unmarked = false;
+    for (const Case& c : cases()) {
+        INFO(label(c));
+        Mouth m("a_road_rural", "country_lane", c, &r);
         Pts gw;
         for (const Marking* mk : m.of(MarkingCategory::GiveWayLine))
             for (const Vec3& p : m.s.points(*mk)) gw.add(p);
         REQUIRE(gw.n > 0);
-        // aerial/89, 90, 91 (3.5 m lanes, 4 to 6 m radii): a 3.5 m lane plus two fillets, never the 29 m apron of round 1
+        // aerial/90: the double dotted line runs the whole mouth of a lane at a skew (about 31 m); aerial/89: 18.7 m at a square T. Never the 29 m
+        // apron of round 1 across a 3.5 m lane at a square T.
         CHECK(gw.x1 - gw.x0 >= m.xb - m.xa - 1.2);
-        CHECK(gw.x1 - gw.x0 <= m.xb - m.xa + 1.2);
-        CHECK(gw.x1 - gw.x0 < (std::fabs(c.deg) >= 80 ? 19.5 : 31.0));  // aerial/89: mouth 18.7 m at a square T (by eye, 8 px/m, +-15%); aerial/90: about 31 m at a 50 degree skew
+        CHECK(gw.x1 - gw.x0 <= m.xb + 0.0 - m.xa + 1.2);
+        CHECK(gw.x1 - gw.x0 < (std::fabs(c.deg) >= 80 ? 19.5 : 31.0));
         CHECK(gw.x1 - gw.x0 > 3.5);
     }
 }

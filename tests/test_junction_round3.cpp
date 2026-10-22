@@ -603,7 +603,7 @@ TEST_CASE("round3: class-pair corner radius table (data values) at a right-angle
     const Row rows[] = {
         {"residential", "country_lane", 4},   // minor<=40, major<=55
         {"b_road", "country_lane", 6},        // minor<=40, major<=80
-        {"a_road_dual", "country_lane", 10},  // minor<=40, any major
+        {"a_road_dual", "country_lane", 7},   // minor<=40, any major: 7 m, aerial/89 (18.7 m mouth for a 4.4 m lane, by eye)
         {"residential", "residential", 6},    // minor<=55, major<=55
         {"b_road", "residential", 9},         // minor<=55, major<=80
         {"a_road_rural", "residential", 12},  // minor<=55

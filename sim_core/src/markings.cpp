@@ -589,7 +589,7 @@ void parse_junction(const json& root, double unit, MarkingRules& r, Err& err) {
     check_keys(*jn, {"give_way", "stop_line", "zebra", "roundabout_entry", "gore", "arrows", "mouth_edge", "splitter"}, "junction", err);
     if (err.failed()) return;
     if (const json* g = member(*jn, "give_way")) {
-        check_keys(*g, {"style", "setback_m", "line_gap_m", "triangle", "equal_class", "equal_class_max_deviation_deg", "at_major_edge", "single_row_outbound", "centre_stub", "centre_stub_end_m", "source"}, "give_way", err);
+        check_keys(*g, {"style", "setback_m", "line_gap_m", "triangle", "equal_class", "equal_class_max_deviation_deg", "at_major_edge", "single_row_outbound", "skip_unmarked", "centre_stub", "centre_stub_end_m", "source"}, "give_way", err);
         {
             const std::string eq = str(*g, "equal_class", "straightest_pair_has_priority", "give_way", err);
             if (eq == "straightest_pair_has_priority") r.give_way.equal_class_straight_pair = true;
@@ -603,6 +603,7 @@ void parse_junction(const json& root, double unit, MarkingRules& r, Err& err) {
         r.give_way.line_gap_m = num(*g, "line_gap_m", 0.3, "give_way", err);
         r.give_way.at_major_edge = flag(*g, "at_major_edge", false, "give_way", err);
         r.give_way.single_row_outbound = flag(*g, "single_row_outbound", true, "give_way", err);
+        r.give_way.skip_unmarked = flag(*g, "skip_unmarked", false, "give_way", err);
         r.give_way.centre_stub = flag(*g, "centre_stub", false, "give_way", err);
         r.give_way.centre_stub_end_m = num(*g, "centre_stub_end_m", 0.3, "give_way", err);
         r.give_way.source = str(*g, "source", "", "give_way", err);
@@ -1314,7 +1315,8 @@ std::vector<ArmLayout> compute_arm_layout(const RoadGraph& g, const RegionPack& 
                 L.style = &rules.stop_line.style;
                 L.line_s0 = trim + rules.stop_line.setback_m;
             } else if (rules.give_way.enabled && prio.size() < j.arms.size() &&
-                       std::find(prio.begin(), prio.end(), static_cast<int>(i)) == prio.end()) {
+                       std::find(prio.begin(), prio.end(), static_cast<int>(i)) == prio.end() &&
+                       !(rules.give_way.skip_unmarked && !rules.set(rt->markings))) {
                 L.style = select_style(rules.give_way.style, L.ctx);
                 if (L.style) {
                     L.give_way = true;

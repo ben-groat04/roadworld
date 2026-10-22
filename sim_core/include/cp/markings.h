@@ -218,6 +218,9 @@ struct GiveWayRule {
     // the corner), one row over the other half. The minor road's centre line runs on to the line and stops centre_stub_end_m short of it.
     bool at_major_edge = false;      // lay the line as that chord (else perpendicular to the minor arm at the trim, the old placement)
     bool single_row_outbound = true; // only the first strand over the half of the mouth beyond the minor centre line
+    // A minor arm whose road type has no marking set (a single-track lane) gets no give way line or triangle (aerial 89, 91: the lane mouth is
+    // unmarked; aerial 90 is a counter-example). The through road's broken edge line then crosses the mouth instead (mouth_edge).
+    bool skip_unmarked = false;
     bool centre_stub = false;        // approach centre/warning line carried from the trim on to the line
     double centre_stub_end_m = 0.3;  // ... stopping this far before the line's near strand
     // Junctions whose arms all share one road class: the straightest pair of arms is the through route
