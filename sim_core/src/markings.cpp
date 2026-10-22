@@ -2067,12 +2067,20 @@ struct JGen {
         double dpsi = psi_out - psi_in;
         while (dpsi > kPi) dpsi -= 2 * kPi;
         while (dpsi < -kPi) dpsi += 2 * kPi;
+        // Height of the surface at a plan point: the caller's surface in this arm's straight frame at the node, else the junction surface.
+        const auto zof = [&](Vec2 q) {
+            if (!params.surface_height) return surface_z(q);
+            const ArmPoint a0 = arm_point(arm, 0, 0);
+            const Vec2 hd{std::cos(a0.heading_out), std::sin(a0.heading_out)};
+            const double s_q = std::clamp((q - a0.pos.xy()).dot(hd), 0.0, arm.edge_length), lat_q = left_normal(hd).dot(q - a0.pos.xy());
+            return arm_surface_z(params, arm, s_q, lat_q, arm_point(arm, s_q, 0).pos.z);
+        };
         std::vector<Vec3> pl;
         const int n = std::max(8, static_cast<int>(std::fabs(dpsi) * r_line / 0.5));  // a vertex every 0.5 m
         for (int k = 0; k <= n; ++k) {
             const double ang = psi_in + dpsi * k / n;
             const Vec2 q{c.x + r_line * std::cos(ang), c.y + r_line * std::sin(ang)};
-            pl.push_back({q.x, q.y, surface_z(q)});
+            pl.push_back({q.x, q.y, zof(q)});
         }
         std::vector<double> cum{0.0};
         for (std::size_t k = 1; k < pl.size(); ++k) cum.push_back(cum.back() + (pl[k].xy() - pl[k - 1].xy()).length());
@@ -2093,7 +2101,10 @@ struct JGen {
                 if (cum[k] > d.s0 + 1e-6 && cum[k] < d.s1 - 1e-6) seg.push_back(pl[k]);
             seg.push_back(at(d.s1));
             std::vector<Vec3> ring;
-            if (stroke_ring(seg, sd.width, ring)) b.add(cat, *L.style, ring, true);
+            if (stroke_ring(seg, sd.width, ring)) {
+                for (Vec3& rv : ring) rv.z = zof(rv.xy());  // the stroke's edges lie off the line: take each one's own height
+                b.add(cat, *L.style, ring, true);
+            }
         }
         return true;
     }

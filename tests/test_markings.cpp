@@ -1192,7 +1192,7 @@ TEST_CASE("markings: surface height callback: every mark follows it within 1 mm"
                     const double lat = std::fabs((v.xy() - a.xy()).cross(d));
                     if (lat > 8) continue;  // ring edges are curved: only the straight spokes are checked
                     if (n.region->road_type(e->road_type)->roundabout_ring) continue;
-                    CHECK(std::fabs(v.z + 0.025 * lat) < 1e-3);
+                    CHECK_MESSAGE(std::fabs(v.z + 0.025 * lat) < 1e-3, std::string(marking_category_name(m.category)), " lat=", lat, " z=", v.z, " at ", v.x, ",", v.y);
                     ++checked;
                 }
             }
@@ -1265,17 +1265,26 @@ TEST_CASE("markings: roundabout entry lines span the entering lanes; ring lines 
             for (const Marking& m : s.marks)
                 if (m.category == MarkingCategory::RoundaboutEntry && m.edge == m0->edge)
                     for (const Vec3& p : s.points(m)) l0 = std::min(l0, fr.rel(p).y), l1 = std::max(l1, fr.rel(p).y);
-            // The lanes lie further out beside the splitter (flare): the line spans them, shifted by the spread.
-            const double shift = (lo + hi > 0) ? flare_spread(arm, 0.0, true) : -flare_spread(arm, 0.0, false);
-            CHECK(std::fabs(l0 - (lo + shift)) < 0.05);
-            CHECK(std::fabs(l1 - (hi + shift)) < 0.05);
-            // ... and it crosses the entry at the ring's outer kerb, not out at the end of the flare.
+            // The lanes lie further out beside the splitter (flare). The line starts at the island side of the entry at the entering
+            // lane's own edge and runs across the WHOLE entry to where the corner fillet leaves the ring (aerial 64, 68: the dashes
+            // continue the ring edge from the island corner to the kerb; round 1 drew a stub the width of one lane).
+            const bool left_side = lo + hi > 0;
+            const double shift = left_side ? flare_spread(arm, 0.0, true) : -flare_spread(arm, 0.0, false);
+            CHECK(std::fabs((left_side ? l0 : l1) - ((left_side ? lo : hi) + shift)) < 0.05);  // island-side end
+            if (left_side) {
+                CHECK(l1 >= hi + shift - 0.05);
+                CHECK(l1 <= arm.kerb_left + shift + 14.0);
+            } else {
+                CHECK(l0 <= lo + shift + 0.05);
+                CHECK(l0 >= -(arm.kerb_right + 14.0) + shift);
+            }
+            // ... and it lies on the ring's outer kerb circle, not out at the end of the flare.
             double s_line = 1e9;
             for (const Marking& m : s.marks)
                 if (m.category == MarkingCategory::RoundaboutEntry && m.edge == m0->edge)
                     for (const Vec3& p : s.points(m)) s_line = std::min(s_line, fr.rel(p).x);
             CHECK(s_line < 8.0);
-            CHECK(s_line > 0.5);
+            CHECK(s_line > -8.0);  // the arc follows the ring circle round the corner fillet, so its far end lies beside the node
             ++entries;
         }
         CHECK(entries == c.arms);
