@@ -11,9 +11,10 @@ References opened: 21 of 21 listed (aerial 64, 65, 66, 68, 69, 70, 71, 72, 73; M
 
 ## Reference files opened
 
-Case: 1 whole | Opened: aerial/64_..., aerial/65_..., aerial/66_...
-Case: 2 arm | Opened: aerial/68, 69, 70, 71, 72, 73 (all as images)
-Case: 3 driver's eye (unsignalised) | Opened: street/90, 91, 92 and gsv/Screenshot 2026-10-10 175143.png (via K3 composites; street 28 not re-opened this round). Four photos for 3 required.
+Case: 1 whole | Opened: aerial/64_oxon_ortho_bloxham_a361_roundabout_whole_12cm.png, aerial/65_oxon_ortho_winterbrook_wallingford_roundabout_whole_12cm.png, aerial/66_oxon_ortho_bloxham_north_roundabout_whole_12cm.png
+Case: 2 arm | Opened: aerial/68_oxon_ortho_bloxham_a361_arm_N_50m.png, aerial/69_oxon_ortho_bloxham_a361_arm_W_50m.png, aerial/70_oxon_ortho_winterbrook_arm_SW_50m.png, aerial/71_oxon_ortho_winterbrook_arm_SE_50m.png, aerial/72_oxon_ortho_bloxham_north_arm_NE_50m.png, aerial/73_oxon_ortho_bloxham_north_arm_W_50m.png
+Case: 3 driver's eye, unsignalised | Opened: street/90_kartaview_banbury_roundabout_approach1_37m.jpg, street/91_kartaview_banbury_roundabout_approach1_27m.jpg, street/92_kartaview_banbury_roundabout_approach2_48m.jpg
+Also opened: gsv Watton 175143 (via the K3 composites; street 28 not re-opened this round)
 Specs: docs/reference/MATCHED.md, round-1 AUDIT.md / STATUS.md / FAULTS.md, after/R1_whole_topdown.png, docs/road-marking-rules.md.
 
 ## Own fault list and residual
