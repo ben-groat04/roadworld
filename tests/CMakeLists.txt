@@ -36,6 +36,7 @@ add_executable(sim_core_tests
   test_edit_tool.cpp
   test_roundabout_markings.cpp
   test_marking_surface.cpp
+  test_tool_ui.cpp
 )
 target_link_libraries(sim_core_tests PRIVATE sim_core scene_tools)
 target_include_directories(sim_core_tests SYSTEM PRIVATE ${PROJECT_SOURCE_DIR}/third_party)
