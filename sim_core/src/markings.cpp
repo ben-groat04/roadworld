@@ -957,6 +957,26 @@ std::vector<Vec3> offset_points(const std::vector<Vec3>& in, double shift) {
     return p;
 }
 
+// Vertex density rule for strokes: a vertex at least every `max_step` metres in plan, z taken from the surface at each vertex.
+// A long stroke with only its end points cuts across a vertical curve or camber and sinks under the road (audit of round 1,
+// check 2: two 50 m slip-taper strokes sat 39 cm under); with a vertex every 0.5 m the chord error is below a millimetre.
+std::vector<Vec3> densify_stroke(const std::vector<Vec3>& in, double max_step, const std::function<double(Vec2)>& z_at) {
+    std::vector<Vec3> out;
+    for (std::size_t i = 0; i < in.size(); ++i) {
+        if (i > 0) {
+            const double len = (in[i].xy() - in[i - 1].xy()).length();
+            const int n = std::max(1, static_cast<int>(std::ceil(len / max_step - 1e-9)));
+            for (int k = 1; k < n; ++k) {
+                const double f = static_cast<double>(k) / n;
+                out.push_back({in[i - 1].x + (in[i].x - in[i - 1].x) * f, in[i - 1].y + (in[i].y - in[i - 1].y) * f, 0.0});
+            }
+        }
+        out.push_back(in[i]);
+    }
+    for (Vec3& q : out) q.z = z_at(q.xy());
+    return out;
+}
+
 // Stroke strip ring around a centreline: right side forward, then left side backward (CCW).
 bool stroke_ring(const std::vector<Vec3>& in, double width, std::vector<Vec3>& ring,
                  const std::function<double(std::size_t, double)>* zf = nullptr) {
@@ -996,6 +1016,8 @@ struct Builder {
     const MarkingParams& params;
     EdgeId edge;
     NodeId node;
+    Vec2 anchor{};            // when has_anchor: wear is taken from this point, not the mark's centroid (a polygon cut into slabs wears as one)
+    bool has_anchor = false;
 
     // wheel: 0..1, how much of the mark lies in the wheel tracks (transverse lines, arrows).
     void add(MarkingCategory cat, const std::string& style, std::vector<Vec3>& ring, bool strip, int lane = -1,
@@ -1024,6 +1046,7 @@ struct Builder {
         for (const Vec3& p : ring) cx += p.x, cy += p.y;
         cx /= static_cast<double>(ring.size());
         cy /= static_cast<double>(ring.size());
+        if (has_anchor) cx = anchor.x, cy = anchor.y;
         const std::uint64_t seed = mix64(edge.value * 0x9E3779B97F4A7C15ull + node.value * 0xC2B2AE3D27D4EB4Full + 17);
         const std::uint64_t qx = static_cast<std::uint64_t>(static_cast<std::int64_t>(std::llround(cx * 100)));
         const std::uint64_t qy = static_cast<std::uint64_t>(static_cast<std::int64_t>(std::llround(cy * 100)));
@@ -2290,9 +2313,37 @@ struct JGen {
         double area2 = 0;
         for (std::size_t k = 0; k < poly.size(); ++k) area2 += poly[k].cross(poly[(k + 1) % poly.size()]);
         if (std::fabs(area2) / 2 < min_area) return;
-        std::vector<Vec3> r;
-        for (const Vec2& p : poly) r.push_back({p.x, p.y, surface_z(p)});
-        b.add(cat, style, r, false);
+        // Vertex density rule: a polygon longer than 1 m is cut into slabs about 0.5 m long across its long axis, each with z taken
+        // from the surface at its own corners, so a gore stripe or chevron wing over a vertical curve or camber does not sink under
+        // the road (audit of round 1, check 2: 40 gore triangles 5 mm to 8 cm under). Wear is taken from the whole polygon.
+        Vec2 c0{0, 0};
+        for (const Vec2& p : poly) c0 = c0 + p;
+        c0 = c0 * (1.0 / static_cast<double>(poly.size()));
+        double cxx = 0, cxy = 0, cyy = 0;
+        for (const Vec2& p : poly) {
+            const Vec2 d = p - c0;
+            cxx += d.x * d.x, cxy += d.x * d.y, cyy += d.y * d.y;
+        }
+        const double th = 0.5 * std::atan2(2 * cxy, cxx - cyy);
+        const Vec2 ax{std::cos(th), std::sin(th)};
+        double tmin = 1e18, tmax = -1e18;
+        for (const Vec2& p : poly) tmin = std::min(tmin, ax.dot(p - c0)), tmax = std::max(tmax, ax.dot(p - c0));
+        const int slabs = std::max(1, static_cast<int>(std::ceil((tmax - tmin) / 0.5 - 1e-9)));
+        b.anchor = c0;
+        b.has_anchor = true;
+        for (int s = 0; s < slabs; ++s) {
+            std::vector<Vec2> part = poly;
+            if (slabs > 1) {
+                const double t0 = tmin + (tmax - tmin) * s / slabs, t1 = tmin + (tmax - tmin) * (s + 1) / slabs;
+                if (s > 0) part = clip_halfplane(part, ax, c0, t0);
+                if (s + 1 < slabs) part = clip_halfplane(part, ax * -1.0, c0, -t1);
+            }
+            if (part.size() < 3) continue;
+            std::vector<Vec3> r;
+            for (const Vec2& p : part) r.push_back({p.x, p.y, surface_z(p)});
+            b.add(cat, style, r, false);
+        }
+        b.has_anchor = false;
     }
 
     void diagonals(const std::vector<Vec2>& ring, Vec2 c, const GoreRule& gr) {
@@ -2444,7 +2495,7 @@ struct JGen {
                         const double t0 = d.s0 / len, t1 = d.s1 / len;
                         std::vector<Vec3> c{{p0.x + (p1.x - p0.x) * t0, p0.y + (p1.y - p0.y) * t0, 0.0},
                                             {p0.x + (p1.x - p0.x) * t1, p0.y + (p1.y - p0.y) * t1, 0.0}};
-                        for (Vec3& q : c) q.z = surface_z(q.xy());
+                        c = densify_stroke(c, 0.5, [&](Vec2 p) { return surface_z(p); });
                         std::vector<Vec3> ring;
                         if (stroke_ring(c, sd.width, ring)) b.add(MarkingCategory::EdgeLine, *sid, ring, true);
                     }
@@ -2514,7 +2565,7 @@ struct JGen {
             if (!st || st->strands.empty()) continue;
             const double shift = cands[x].side * (w / 2 - gr.edge_inset_m);
             std::vector<Vec3> pts = offset_points(c.path, shift);
-            for (Vec3& q : pts) q.z = surface_z(q.xy());
+            pts = densify_stroke(pts, 0.5, [&](Vec2 p) { return surface_z(p); });
             std::vector<Vec3> ring;
             if (stroke_ring(pts, st->strands[0].width, ring)) b.add(MarkingCategory::EdgeLine, *sid, ring, true);
         }
@@ -2563,7 +2614,7 @@ struct JGen {
             for (std::size_t k = 0; k < pl.size(); ++k)
                 if (cum[k] > d.s0 + 1e-6 && cum[k] < d.s1 - 1e-6) c.push_back(pl[k]);
             c.push_back(at(d.s1));
-            for (Vec3& q : c) q.z = surface_z(q.xy());
+            c = densify_stroke(c, 0.5, [&](Vec2 p) { return surface_z(p); });
             std::vector<Vec3> ring;
             if (stroke_ring(c, sd.width, ring)) b.add(cat, sid, ring, true);
         }
