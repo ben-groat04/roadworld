@@ -215,9 +215,9 @@ struct GradingRules {
     double wall_start = 12.0;          // m, tallest soil slope; a taller cut is a rock face, a taller fill a structure
     double wall_cap = 12.0;            // m, tallest wall of all (a wing beside a structure, the one shared wall between two roads); also the depth at which a road is a bridge / tunnel
     double tunnel_clear_height = 5.5;  // m, tunnel springline height above the road (side-wall headroom)
-    double wall_max_height = 6.0;      // m, tallest single retaining wall (one per side, never stacked); photos 03, 46, 53, 55 show 2 to 4 m, photo 50 shows 6 to 8 m
+    double wall_max_height = 5.5;      // m, tallest single retaining wall (one per side, never stacked); photos 03, 46, 53, 55 show 2 to 4 m, photo 50 shows 6 to 8 m (the shared wall between two roads goes up to wall_cap)
     double wall_min_height = 1.0;      // m, a wall run lower than this is a slope
-    double wall_end_rate = 0.5;        // m of wall height per m of road: a wall dies into the bank at this rate (photo 03 about 0.7, photo 46 about 0.1)
+    double wall_end_rate = 0.3;        // m of wall height per m of road: a wall dies into the bank at this rate (photo 03 about 0.7, photo 46 about 0.1; 0.3 keeps the crease bound on 2 m stations)
     double wall_min_length = 4.0;      // m, a wall run shorter than this (one panel) becomes a slope
     double toe_ditch_depth = 0.4;      // m, shallow ditch between verge and slope at the toe of a cutting (0 disables)
     double toe_ditch_width = 1.5;      // m

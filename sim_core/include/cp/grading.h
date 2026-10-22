@@ -58,9 +58,9 @@ struct GradingParams {
     double toe_ditch_width = 1.5;  // m
     // ---- which section ----
     double wall_start = 12.0;      // m, tallest soil slope (a taller one is a rock face / structure)
-    double wall_max_height = 6.0;  // m, tallest single retaining wall (one per side, never stacked)
+    double wall_max_height = 5.5;  // m, tallest single retaining wall (one per side, never stacked)
     double wall_min_height = 1.0;  // m, a wall run lower than this is a slope
-    double wall_end_rate = 0.5;    // m of wall height per m of road: a wall dies into the bank at this rate (photos 03, 46)
+    double wall_end_rate = 0.3;    // m of wall height per m of road: a wall dies into the bank at this rate (photos 03, 46)
     double wall_cap = 12.0;        // m, tallest wall of all: a wing beside a structure, or the one shared wall between two roads
     double slope_max_ratio = 3.0;  // a slope is only used if its run <= ratio * (flat-ground run for the height it starts above / below the ground) + slack (no chasing a hillside)
     double slope_run_slack = 2.0;  // m
@@ -243,6 +243,7 @@ struct GradeWorkspace {
     std::vector<float> fp_z, plat_z, cut_d, fill_d, cut_e, fill_e;  // formation / wall solid level; displacement of the best cut / fill design and its lateral e
     std::vector<float> rq_d;          // per road: distance to the nearest segment
     std::vector<std::int32_t> rq_k;   // and that segment
+    std::vector<std::uint8_t> rq_c;   // 1: a strip spans the texel (no nearest-strip fallback)
     std::vector<std::uint8_t> kind;   // bit 0 footprint, bit 1 rock in the winning cut candidate
 };
 void grade_tile_into(const std::vector<GradingRoad>& roads, const GradingParams& p, const TileSpec& t,
