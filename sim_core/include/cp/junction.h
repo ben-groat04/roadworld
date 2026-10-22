@@ -87,6 +87,12 @@ struct JunctionArm {
     // Carriageway half widths: lateral position of the kerb line (inner face of the outermost
     // kerb lane) per side; equals the half width when that side has no kerb lane.
     double kerb_left = 0, kerb_right = 0;
+    // Grass verge outside the paved edge on a kerbless side (a rural road: kerb_left == half_width_left, the verge lane is part
+    // of that). The junction carriageway, its fillets and the trims run along kerb_left - verge_left, so no asphalt lies on the
+    // verge (aerial 77, 80, 81: the carriageway edge runs straight through the mouth, the bellmouth springs from it).
+    double verge_left = 0, verge_right = 0;
+    double paved_left() const { return kerb_left - verge_left; }
+    double paved_right() const { return kerb_right - verge_right; }
     // Proxy for road class until the region pack gets an explicit field: design speed in km/h
     // (rounded). Higher = more major. Only compared between arms.
     int road_class = 0;

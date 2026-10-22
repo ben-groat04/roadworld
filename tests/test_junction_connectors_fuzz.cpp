@@ -196,8 +196,8 @@ TEST_CASE("A fuzz: coverage, endpoints, determinism, overrides, dirty rebuild") 
                 const auto& ak = j2.arms[static_cast<std::size_t>(c2.arm_right)];
                 const auto& aj = j2.arms[static_cast<std::size_t>(c2.arm_left)];
                 const double sn = std::sin(c2.angle), cot = std::cos(c2.angle) / sn, th = std::tan(c2.angle / 2);
-                const double base_k = ak.kerb_left * cot + aj.kerb_right / sn;
-                const double base_j = ak.kerb_left / sn + aj.kerb_right * cot;
+                const double base_k = ak.paved_left() * cot + aj.paved_right() / sn;
+                const double base_j = ak.paved_left() / sn + aj.paved_right() * cot;
                 const double fit = std::max(0.0, std::min(j2.trims[ci] - base_k,
                                                           j2.trims[static_cast<std::size_t>(c2.arm_left)] - base_j) *
                                                      th);

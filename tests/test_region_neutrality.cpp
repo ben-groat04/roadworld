@@ -886,7 +886,7 @@ double kerb_of(const RegionPack& r, const std::string& type) {
     // inner face of the outermost kerb lane, or the half width when there is none (two-way: half cross-section)
     double u = 0;
     for (const CrossSectionSlot& s : t->half) {
-        if (s.lane_type == "kerb") return u;
+        if (s.lane_type == "kerb" || s.lane_type == "verge") return u;  // a verge is not carriageway (junction fill stops at the paved edge)
         u += s.width;
     }
     return u;

@@ -447,13 +447,12 @@ TEST_CASE("markings: T junction give-way line, warning lines, trims") {
         double lo = 1e9, hi = -1e9;
         for (const LaneRef& l : arm.lanes)
             if (l.inbound) lo = std::min(lo, l.lateral - l.width / 2), hi = std::max(hi, l.lateral + l.width / 2);
-        // The line spans the inbound lane (on the centre line side it stops at the lane edge) and runs on out to the
-        // bellmouth kerb (photos gsv 180653, gsv 180248); it lies at the major road's driving edge (3.25 m), not at the trim,
-        // as two 0.2 m rows 0.2 m apart (street/26, gsv 180653). Details: tests/test_tjunction_mouth.cpp.
+        // The line lies along the major road's edge line (aerial 77, 80), not at the trim, as two 0.2 m rows 0.2 m apart (street/26,
+        // gsv 180653). Details: tests/test_tjunction_mouth.cpp.
         const bool lane_is_left = (lo + hi) > 0;
-        CHECK((lane_is_left ? l_min : -l_max) >= -0.45);
-        CHECK(l_max - l_min >= (hi - lo) + 0.45);
-        CHECK(s_min == doctest::Approx(3.25 + 0.3).epsilon(0.02));
+        (void)lane_is_left;
+        CHECK(l_max - l_min >= 2 * (hi - lo));  // aerial 77, 80: the line runs the whole mouth, tangent point to tangent point (tests/test_tjunction_mouth.cpp)
+        CHECK(s_min == doctest::Approx(3.025 - 0.3).epsilon(0.02));  // on the edge line (3.025 m: 0.225 m in from the 3.25 m lane edge), envelope 0.6 m
         CHECK(s_min < trim - 2.0);
         CHECK(s_max - s_min == doctest::Approx(0.6).epsilon(0.02));
         // The triangle sits behind the line, apex away from the junction.
@@ -1105,7 +1104,7 @@ TEST_CASE("markings: equal-class junctions give priority to the straightest pair
     }
 }
 
-TEST_CASE("markings: through route edge line is carried across a side road mouth as a broken straight line") {
+TEST_CASE("markings: through route edge line is unbroken on the far side of a side road mouth and replaced by the give-way line on the near side") {
     // B road with hard strips (an edge line each side), side street to the south.
     auto region = pack(DrivingSide::Left);
     {
@@ -1126,19 +1125,21 @@ TEST_CASE("markings: through route edge line is carried across a side road mouth
     REQUIRE(j);
     const MarkingSet s = all_marks(n, js);
     check_well_formed(s);
-    int mouth = 0;
+    // aerial 77, 80, 81 (round 2): the give way line of the side street replaces the edge line across the mouth (nothing on the side
+    // facing the side road, y < 0), and the edge line on the far side runs on unbroken (continuous style, not the broken mouth style).
+    int far_pieces = 0;
     double x0 = 1e9, x1 = -1e9;
     for (const Marking* m : of(s, MarkingCategory::EdgeLine)) {
         if (!m->node.valid()) continue;
-        ++mouth;
-        CHECK(s.style_id(*m) == "edge_mouth_100");
+        ++far_pieces;
+        CHECK(s.style_id(*m).rfind("edge_mouth", 0) != 0);
         for (const Vec3& p : s.points(*m)) {
-            CHECK(p.y < 0);                                      // only the side facing the side road
-            CHECK(std::fabs(p.y + 3.025) < 0.1);                 // straight at the edge-line position, not round the radius
+            CHECK(p.y > 0);                                      // only the side away from the side road
+            CHECK(std::fabs(p.y - 3.025) < 0.1);                 // straight at the edge-line position
             x0 = std::min(x0, p.x), x1 = std::max(x1, p.x);
         }
     }
-    CHECK(mouth >= 3);
+    CHECK(far_pieces >= 1);
     const int ai = arm_of_edge(*j, n.edges[0]), ak = arm_of_edge(*j, n.edges[1]);
     CHECK(x1 - x0 > j->trims[static_cast<std::size_t>(ai)] + j->trims[static_cast<std::size_t>(ak)] - 0.5);
     CHECK(count_overlaps(s) == 0);

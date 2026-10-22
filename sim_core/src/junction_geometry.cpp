@@ -20,7 +20,7 @@ std::vector<double> compute_trims(const std::vector<JunctionArm>& arms, const st
         double theta = arms[j].heading_out - arms[k].heading_out;
         if (theta <= 0) theta += 2 * kPi;
         if (theta >= kPi - 0.01) continue;  // straight or reflex: no corner
-        const double a = arms[k].kerb_left + arms[k].flare.spread_left, b = arms[j].kerb_right + arms[j].flare.spread_right;
+        const double a = arms[k].paved_left() + arms[k].flare.spread_left, b = arms[j].paved_right() + arms[j].flare.spread_right;
         const double sn = std::sin(theta), cot = std::cos(theta) / sn;
         const double fillet = radii[k] / std::tan(theta / 2);
         trims[k] = std::max(trims[k], a * cot + b / sn + fillet);
@@ -258,7 +258,7 @@ void generate_geometry(Junction& junction, const RoadGraph&, const RegionPack&, 
         double theta = aj.heading_out - ak.heading_out;
         if (theta <= 0) theta += 2 * kPi;
         c.angle = theta;
-        const double a = ak.kerb_left + ak.flare.spread_left, b = aj.kerb_right + aj.flare.spread_right;
+        const double a = ak.paved_left() + ak.flare.spread_left, b = aj.paved_right() + aj.flare.spread_right;
         c.fillet = theta < kNoCornerAngle;
         const double requested = std::max(0.0, junction.corner_radii[k]);
         if (c.fillet) {
@@ -357,8 +357,8 @@ void generate_geometry(Junction& junction, const RoadGraph&, const RegionPack&, 
         const Corner& prev = corners[(i + n - 1) % n];
         const Corner& next = corners[i];
         const double t = trims[i];
-        run(arm, std::min(prev.sq, t), t, -arm.kerb_right, outline);
-        run(arm, t, std::min(next.sp, t), arm.kerb_left, outline);
+        run(arm, std::min(prev.sq, t), t, -arm.paved_right(), outline);
+        run(arm, t, std::min(next.sp, t), arm.paved_left(), outline);
         if (next.fillet && !next.kerb.empty()) outline.insert(outline.end(), next.kerb.begin(), next.kerb.end());
         else {
             outline.push_back(next.p);
@@ -448,7 +448,7 @@ void generate_geometry(Junction& junction, const RoadGraph&, const RegionPack&, 
         cs.s = s;
         cs.centre = ap.pos;
         cs.heading = wrap_angle(ap.heading_out + kPi / 2);
-        cs.length = arm.kerb_left + arm.kerb_right;
+        cs.length = arm.paved_left() + arm.paved_right();
         junction.crossings.push_back(cs);
     }
 }

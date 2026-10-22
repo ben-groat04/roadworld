@@ -589,7 +589,7 @@ void parse_junction(const json& root, double unit, MarkingRules& r, Err& err) {
     check_keys(*jn, {"give_way", "stop_line", "zebra", "roundabout_entry", "gore", "arrows", "mouth_edge", "splitter"}, "junction", err);
     if (err.failed()) return;
     if (const json* g = member(*jn, "give_way")) {
-        check_keys(*g, {"style", "setback_m", "line_gap_m", "triangle", "equal_class", "equal_class_max_deviation_deg", "at_major_edge", "major_edge_clear_m", "span_to_kerb", "span_inset_m", "centre_stub", "centre_stub_end_m", "source"}, "give_way", err);
+        check_keys(*g, {"style", "setback_m", "line_gap_m", "triangle", "equal_class", "equal_class_max_deviation_deg", "at_major_edge", "single_row_outbound", "centre_stub", "centre_stub_end_m", "source"}, "give_way", err);
         {
             const std::string eq = str(*g, "equal_class", "straightest_pair_has_priority", "give_way", err);
             if (eq == "straightest_pair_has_priority") r.give_way.equal_class_straight_pair = true;
@@ -602,11 +602,9 @@ void parse_junction(const json& root, double unit, MarkingRules& r, Err& err) {
         r.give_way.setback_m = num(*g, "setback_m", 0.5, "give_way", err);
         r.give_way.line_gap_m = num(*g, "line_gap_m", 0.3, "give_way", err);
         r.give_way.at_major_edge = flag(*g, "at_major_edge", false, "give_way", err);
-        r.give_way.major_edge_clear_m = num(*g, "major_edge_clear_m", 0.3, "give_way", err);
-        r.give_way.span_to_kerb = flag(*g, "span_to_kerb", false, "give_way", err);
-        r.give_way.span_inset_m = num(*g, "span_inset_m", 0.3, "give_way", err);
+        r.give_way.single_row_outbound = flag(*g, "single_row_outbound", true, "give_way", err);
         r.give_way.centre_stub = flag(*g, "centre_stub", false, "give_way", err);
-        r.give_way.centre_stub_end_m = num(*g, "centre_stub_end_m", 1.0, "give_way", err);
+        r.give_way.centre_stub_end_m = num(*g, "centre_stub_end_m", 0.3, "give_way", err);
         r.give_way.source = str(*g, "source", "", "give_way", err);
         if (const json* t = member(*g, "triangle")) {
             check_keys(*t, {"style", "mode", "major_speed_at_least", "major_class_at_least", "gap_from_line_m", "base_m", "height_m", "stroke_m"}, "give_way triangle", err);
@@ -1236,33 +1234,20 @@ std::vector<int> priority_arms(const Junction& j, const MarkingRules& rules) {
     return {bi, bk};
 }
 
-// Distance along the minor arm's centreline from the node to the facing edge of priority arm `major` (the edge of its
-// outermost lane on the side the minor arm lies on); 0 when the arms are nearly parallel or the major arm has no lanes.
-// Perpendicular T: the major road's half carriageway. Used to put a give-way line at the major road's edge.
-double major_edge_s(const JunctionArm& minor, const JunctionArm& major) {
-    if (major.lanes.empty()) return 0;
-    const double d = wrap_angle(minor.heading_out - major.heading_out);
-    const double sn = std::fabs(std::sin(d));
-    if (sn < 0.2) return 0;
-    double lat = 0;
-    if (d > 0) {
-        lat = -1e9;
-        for (const LaneRef& l : major.lanes) lat = std::max(lat, l.lateral + l.width / 2);
-    } else {
-        lat = 1e9;
-        for (const LaneRef& l : major.lanes) lat = std::min(lat, l.lateral - l.width / 2);
-        lat = -lat;
-    }
-    return lat > 0 ? lat / sn : 0;
-}
-
-// True when no other arm of the junction lies within 50 degrees of arm i: only then do the minor road's give-way line (at the major
-// road's edge) and centre stub have a corridor of their own (acute neighbours would put them on each other's marks).
-bool arm_has_clear_corridor(const Junction& j, std::size_t i) {
-    for (std::size_t k = 0; k < j.arms.size(); ++k)
-        if (k != i && std::fabs(wrap_angle(j.arms[k].heading_out - j.arms[i].heading_out)) < 50.0 * kPi / 180) return false;
-    return true;
-}
+// The give way line of a minor arm at a priority junction laid along the major road's edge line (see GiveWayRule::at_major_edge):
+// a chord between the two through arms' trim lines at the edge-line lateral, so it is right at any skew angle and on either side.
+struct MouthChord {
+    bool ok = false;
+    int arm0 = -1, arm1 = -1;  // the through arms the chord ends on
+    Vec2 p0, p1;               // chord ends (on the trim lines, at the edge-line lateral)
+    Vec2 dir, nout;            // unit p0 -> p1; unit normal pointing away from the through road, towards the minor road
+    double len = 0;
+    double t_c = 0;            // distance from p0 where the chord crosses the minor road's centre line
+    int inbound_end = 0;       // 0: the p0 end of the chord lies on the minor road's inbound side, 1: the p1 end
+    double s_axis = 0;         // distance along the minor arm from the node to where the chord crosses its centre line
+    double s_lane = 0;         // ... and where it crosses the centre of the inbound lane(s)
+    double sin_phi = 1;        // sine of the angle between the chord and the minor arm's axis
+};
 
 // ---- per-arm transverse marking layout, shared by the edge and the junction generators
 
@@ -1275,6 +1260,7 @@ struct ArmLayout {
     double zline_far = 0, zline_near = -1;  // zebra give way lines: near edge distance (<0: none)
     double clear = 0;                    // longitudinal lines stop this far from the node
     bool triangle = false;               // paint a give-way triangle in each inbound lane
+    MouthChord chord;                    // set by JGen::compute_chords when the line lies along the major road's edge
     MarkCtx ctx;
 };
 
@@ -1340,13 +1326,6 @@ std::vector<ArmLayout> compute_arm_layout(const RoadGraph& g, const RegionPack& 
                                   ((gw.triangle_major_speed_min && major_speed >= *gw.triangle_major_speed_min - 1e-6) ||
                                    (gw.triangle_major_class_min && major_class >= *gw.triangle_major_class_min))));
                     L.line_s0 = trim + rules.give_way.setback_m;
-                    // (only beside a near-straight through road: a bent one has no straight edge to sit beside)
-                    if (gw.at_major_edge && arm_has_clear_corridor(j, i) && prio.size() == 2 &&
-                        (kPi - std::fabs(wrap_angle(j.arms[static_cast<std::size_t>(prio[0])].heading_out - j.arms[static_cast<std::size_t>(prio[1])].heading_out))) < 10.0 * kPi / 180) {  // photos street/26, gsv 180248 / 180653: the line is at the major road's edge
-                        double s_edge = 0;
-                        for (int pi : prio) s_edge = std::max(s_edge, major_edge_s(arm, j.arms[static_cast<std::size_t>(pi)]));
-                        if (s_edge > 0 && s_edge + gw.major_edge_clear_m + 0.5 < trim) L.line_s0 = s_edge + gw.major_edge_clear_m;
-                    }
                 }
             }
         }
@@ -2005,15 +1984,123 @@ struct JGen {
         return z;
     }
 
+    // Edge-line lateral of arm a on side sgn (+1 left of heading_out): the outermost edge line there, else the outer edge of its
+    // outermost driving lane (a road with no edge line, e.g. kerbed streets). False when the arm has neither on that side.
+    bool facing_edge_lateral(const JunctionArm& a, int sgn, double& lat) const {
+        bool found = false;
+        for (double l : arm_edge_laterals(a))
+            if (l * sgn > 0 && (!found || l * sgn > lat * sgn)) lat = l, found = true;
+        if (found) return true;
+        for (const LaneRef& l : a.lanes) {
+            const double e = sgn > 0 ? l.lateral + l.width / 2 : l.lateral - l.width / 2;
+            if (e * sgn > 0 && (!found || e * sgn > lat * sgn)) lat = e, found = true;
+        }
+        return found;
+    }
+
+    // Lays the give way line of minor arm mi along the major road's edge (see MouthChord). False when the junction is not a plain
+    // priority junction on that side: not exactly two priority arms, a bent through road, another side road on the same side.
+    bool find_mouth_chord(std::size_t mi, MouthChord& c) const {
+        const std::vector<int> prio = priority_arms(j, rules);
+        if (prio.size() != 2) return false;
+        const int pi = prio[0], pk = prio[1];
+        if (static_cast<int>(mi) == pi || static_cast<int>(mi) == pk) return false;
+        const JunctionArm &ai = j.arms[static_cast<std::size_t>(pi)], &ak = j.arms[static_cast<std::size_t>(pk)], &m = j.arms[mi];
+        const double max_dev = rules.mouth_edge.enabled ? std::max(rules.mouth_edge.max_deviation_deg, 1.0) : 30.0;
+        if ((kPi - std::fabs(wrap_angle(ai.heading_out - ak.heading_out))) * 180 / kPi > max_dev) return false;
+        const int sgn = wrap_angle(m.heading_out - ai.heading_out) > 0 ? 1 : -1;
+        for (std::size_t n = 0; n < j.arms.size(); ++n)
+            if (n != mi && static_cast<int>(n) != pi && static_cast<int>(n) != pk &&
+                (wrap_angle(j.arms[n].heading_out - ai.heading_out) > 0) == (sgn > 0))
+                return false;
+        double lat_i = 0, lat_k = 0;
+        if (!facing_edge_lateral(ai, sgn, lat_i) || !facing_edge_lateral(ak, -sgn, lat_k)) return false;
+        const Vec2 p0 = arm_point(ai, trim_of(j, pi), lat_i).pos.xy(), p1 = arm_point(ak, trim_of(j, pk), lat_k).pos.xy();
+        const double len = (p1 - p0).length();
+        if (len < 2.0) return false;
+        c.dir = (p1 - p0) * (1.0 / len);
+        c.nout = left_normal(c.dir);
+        const Vec2 hm{std::cos(m.heading_out), std::sin(m.heading_out)};
+        if (c.nout.dot(hm) < 0) c.nout = c.nout * -1.0;
+        const auto dist = [&](Vec2 p) { return (p - p0).dot(c.nout); };
+        // Where the minor road's centreline (lateral 0) and its inbound lane centre cross the chord, from the node outwards.
+        const auto cross = [&](double lane, double& s_out, Vec2& at) {
+            double prev_s = 0, prev_d = dist(arm_point(m, 0, lane).pos.xy());
+            for (double s = 0.25; s <= trim_of(j, static_cast<int>(mi)) + 5.0 && s <= m.edge_length; s += 0.25) {
+                const Vec2 q = arm_point(m, s, lane).pos.xy();
+                const double d = dist(q);
+                if (prev_d < 0 && d >= 0) {
+                    const double f = -prev_d / std::max(d - prev_d, 1e-9);
+                    s_out = prev_s + (s - prev_s) * f;
+                    at = arm_point(m, s_out, lane).pos.xy();
+                    return true;
+                }
+                prev_s = s, prev_d = d;
+            }
+            return false;
+        };
+        double lo = 0, hi = 0;
+        if (!lane_extent(m, true, lo, hi)) return false;
+        const double c_in = (lo + hi) / 2;
+        Vec2 at0, at_lane;
+        double s_axis = 0, s_lane = 0;
+        if (!cross(0.0, s_axis, at0) || !cross(c_in, s_lane, at_lane)) return false;
+        const double t_c = (at0 - p0).dot(c.dir);
+        if (!(t_c > 0.5 && t_c < len - 0.5)) return false;
+        const ArmPoint ma = arm_point(m, s_axis, 0);
+        const Vec2 hd{std::cos(ma.heading_out), std::sin(ma.heading_out)};
+        const double sin_phi = std::fabs(c.dir.cross(hd));
+        if (sin_phi < 0.25) return false;
+        const Vec2 nl = left_normal(hd);
+        const int inbound_sign = (lo + hi) > 0 ? 1 : -1;
+        c.ok = true;
+        c.arm0 = pi;
+        c.arm1 = pk;
+        c.p0 = p0;
+        c.p1 = p1;
+        c.len = len;
+        c.t_c = t_c;
+        c.inbound_end = ((p0 - at0).dot(nl) * inbound_sign > 0) ? 0 : 1;
+        c.s_axis = s_axis;
+        c.s_lane = s_lane;
+        c.sin_phi = sin_phi;
+        return true;
+    }
+
+    // Replaces the perpendicular-at-the-trim placement of a minor arm's give way line by the chord along the major road's edge.
+    void compute_chords() {
+        const GiveWayRule& gw = rules.give_way;
+        if (!gw.at_major_edge) return;
+        for (std::size_t i = 0; i < j.arms.size(); ++i) {
+            ArmLayout& L = layout[i];
+            if (!L.give_way || L.zebra) continue;
+            MouthChord c;
+            if (!find_mouth_chord(i, c)) continue;
+            const LineStyle* st = style_of(rules, *L.style);
+            if (!st || st->strands.empty()) continue;
+            double env_min = 0;
+            const double depth = strand_depth(*st, env_min);
+            // The strands lie about the edge line: the envelope is centred on it.
+            const double mid = env_min + depth / 2;
+            L.chord = c;
+            L.line_s0 = c.s_lane + (env_min - mid) / c.sin_phi;
+            L.line_s1 = c.s_lane + (env_min + depth - mid) / c.sin_phi;
+        }
+    }
+
     void give_way_and_stop() {
         for (std::size_t i = 0; i < j.arms.size(); ++i) {
             const ArmLayout& L = layout[i];
             if (!L.style || !(L.give_way || L.stop || L.entry)) continue;
             const JunctionArm& arm = j.arms[i];
             if (arm.edge_length < L.line_s1 + 1.0) continue;
+            b.edge = arm.edge;
+            if (L.chord.ok) {
+                chord_line(arm, L);
+                continue;
+            }
             double lo, hi;
             if (!lane_extent(arm, true, lo, hi)) continue;
-            b.edge = arm.edge;
             const MarkingCategory cat = L.stop ? MarkingCategory::StopLine : L.entry ? MarkingCategory::RoundaboutEntry : MarkingCategory::GiveWayLine;
             if (L.entry) {  // a flared approach: the lanes lie further out beside the splitter
                 const bool left_side = lo + hi > 0;  // the whole lane band moves out with its side's kerb
@@ -2022,64 +2109,63 @@ struct JGen {
                 hi += shift;
             }
             const std::size_t first_vertex = b.out.vertices.size();
-            if (L.give_way && rules.give_way.span_to_kerb) {
-                // Out to the bellmouth kerb on the nearside (photos gsv 180653, gsv 180248); an arm with no centre line (a minor road
-                // under 5.5 m: street/26, aerial/77, aerial/81) has the line across its whole width, kerb to kerb.
-                const bool whole = approach_line_style(i, MarkingCategory::CentreLine) == nullptr;
-                const double near_sgn = (lo + hi) > 0 ? 1.0 : -1.0, mid = L.line_s0 + (L.line_s1 - L.line_s0) / 2;
-                const std::vector<int> prio = priority_arms(j, rules);
-                const std::size_t na = j.arms.size();
-                for (double sgn : {near_sgn, -near_sgn}) {
-                    if (sgn != near_sgn && !whole) continue;
-                    // Only a corner shared with a priority arm is flared: a bellmouth between two give-way arms would put their lines on top of each other.
-                    const int nb = static_cast<int>(sgn > 0 ? (i + 1) % na : (i + na - 1) % na);
-                    if (std::find(prio.begin(), prio.end(), nb) == prio.end()) continue;
-                    double lat = 0;
-                    if (!corner_kerb_lateral(static_cast<int>(i), sgn, mid, lat)) continue;
-                    if (sgn > 0) hi = std::max(hi, lat - rules.give_way.span_inset_m);
-                    else lo = std::min(lo, lat + rules.give_way.span_inset_m);
-                }
-            }
             emit_transverse(b, rules, cat, *L.style, arm, L.line_s0, lo, hi);
             if (L.give_way && L.triangle)
                 for (const LaneRef& lane : arm.lanes)
                     if (lane.inbound) triangle(arm, L, lane.lateral - lane.width / 2, lane.lateral + lane.width / 2);
             // An entry line sits deep inside a ring node's junction, where the render mesh blends the arms'
-            // surfaces: follow that surface, or the line is buried under it by 10-25 cm. The same holds for a
-            // give-way line (and its triangle) set at the major road's edge.
-            if ((L.entry || (L.give_way && rules.give_way.at_major_edge)) && follow_junction_surface)
+            // surfaces: follow that surface, or the line is buried under it by 10-25 cm.
+            if (L.entry && follow_junction_surface)
                 for (std::size_t vi = first_vertex; vi < b.out.vertices.size(); ++vi) b.out.vertices[vi].z = surface_z(b.out.vertices[vi].xy());
         }
     }
 
-    // Lateral (arm frame, + = left of heading_out) of the corner kerb on side `sgn` of arm i at distance s from the node:
-    // the fillet's end on the major road's kerb when s lies short of the arc, else interpolated along it. False when
-    // the corner has no fillet or does not reach that side.
-    bool corner_kerb_lateral(int i, double sgn, double s, double& lat) const {
-        const std::size_t n = j.arms.size();
-        const std::size_t k = sgn > 0 ? static_cast<std::size_t>(i) : (static_cast<std::size_t>(i) + n - 1) % n;
-        if (j.corners.size() != n || j.corners[k].kerb.size() < 2) return false;
-        const JunctionArm& arm = j.arms[static_cast<std::size_t>(i)];
-        const Vec2 o = arm_point(arm, 0, 0).pos.xy();
-        const Vec2 h{std::cos(arm.heading_out), std::sin(arm.heading_out)}, nl = left_normal(h);
-        std::vector<SL> pts;
-        for (const Vec3& p : j.corners[k].kerb) pts.push_back({(p.xy() - o).dot(h), (p.xy() - o).dot(nl)});
-        std::size_t lo_i = 0;
-        for (std::size_t q = 1; q < pts.size(); ++q)
-            if (pts[q].first < pts[lo_i].first) lo_i = q;
-        if (pts[lo_i].second * sgn <= 0) return false;
-        if (s <= pts[lo_i].first) {
-            lat = pts[lo_i].second;
-            return true;
+    // The give way line along the major road's edge line, tangent point to tangent point: every strand over the inbound half of the
+    // mouth (from the minor road's centre line out to the corner), the first strand only over the other half (aerial 77, 80), then the triangle.
+    void chord_line(const JunctionArm& arm, const ArmLayout& L) {
+        const MouthChord& c = L.chord;
+        const LineStyle* st = style_of(rules, *L.style);
+        if (!st) return;
+        double env_min = 0;
+        const double depth = strand_depth(*st, env_min);
+        const double mid = env_min + depth / 2;
+        const double min_mark = st->min_mark > 0 ? st->min_mark : rules.min_mark_m;
+        const double in0 = c.inbound_end == 0 ? 0.0 : c.t_c, in1 = c.inbound_end == 0 ? c.t_c : c.len;
+        const double out0 = c.inbound_end == 0 ? c.t_c : 0.0, out1 = c.inbound_end == 0 ? c.len : c.t_c;
+        for (std::size_t si = 0; si < st->strands.size(); ++si) {
+            const Strand& sd = st->strands[si];
+            const double off = sd.offset - mid;
+            std::vector<std::pair<double, double>> ranges{{in0, in1}};
+            if (si == 0 || !rules.give_way.single_row_outbound) ranges.push_back({out0, out1});
+            for (const auto& [r0, r1] : ranges)
+                for (const DashSpan& d : layout_flush(r1 - r0, sd.mark, sd.gap, min_mark)) {
+                    const double t0 = r0 + d.s0, t1 = r0 + d.s1;
+                    const Vec2 a0 = c.p0 + c.dir * t0, a1 = c.p0 + c.dir * t1;
+                    std::vector<Vec3> ring;
+                    for (const auto& [pt, o] : {std::pair<Vec2, double>{a0, off - sd.width / 2}, {a1, off - sd.width / 2},
+                                                {a1, off + sd.width / 2}, {a0, off + sd.width / 2}}) {
+                        const Vec2 q = pt + c.nout * o;
+                        ring.push_back({q.x, q.y, chord_z(arm, q)});
+                    }
+                    b.add(MarkingCategory::GiveWayLine, *L.style, ring, false, -1, 1.0);
+                }
         }
-        for (std::size_t q = 0; q + 1 < pts.size(); ++q) {
-            const double a = pts[q].first, c = pts[q + 1].first;
-            if ((a - s) * (c - s) <= 0 && std::fabs(c - a) > 1e-9) {
-                lat = pts[q].second + (pts[q + 1].second - pts[q].second) * (s - a) / (c - a);
-                return lat * sgn > 0;
-            }
-        }
-        return false;
+        if (L.triangle)
+            for (const LaneRef& lane : arm.lanes)
+                if (lane.inbound) {
+                    const std::size_t first = b.out.vertices.size();
+                    triangle(arm, L, lane.lateral - lane.width / 2, lane.lateral + lane.width / 2);
+                    if (!params.surface_height)
+                        for (std::size_t vi = first; vi < b.out.vertices.size(); ++vi) b.out.vertices[vi].z = surface_z(b.out.vertices[vi].xy());
+                }
+    }
+
+    // Height of a point of the give way chord: the caller's surface callback (in the minor arm's frame) when given, else the junction surface.
+    double chord_z(const JunctionArm& arm, Vec2 q) const {
+        if (!params.surface_height) return surface_z(q);
+        const Vec2 o = arm_point(arm, 0, 0).pos.xy(), h{std::cos(arm.heading_out), std::sin(arm.heading_out)};
+        const double s = (q - o).dot(h), l = (q - o).dot(left_normal(h));
+        return arm_surface_z(params, arm, s, l, arm_point(arm, std::max(s, 0.0), l).pos.z);
     }
 
     // The minor road's centre (warning) line carried from the junction trim on to the give-way triangle, as the photos show
@@ -2090,11 +2176,11 @@ struct JGen {
         for (std::size_t i = 0; i < j.arms.size(); ++i) {
             const ArmLayout& L = layout[i];
             const JunctionArm& arm = j.arms[i];
-            if (!L.give_way || L.zebra || arm.inbound_count() == 0 || arm.outbound_count() == 0 || !arm_has_clear_corridor(j, i)) continue;
+            if (!L.give_way || L.zebra || arm.inbound_count() == 0 || arm.outbound_count() == 0 || !L.chord.ok) continue;
             const std::string* sid = approach_line_style(i, MarkingCategory::CentreLine);
             if (!sid) continue;
             const double trim = trim_of(j, static_cast<int>(i));
-            const double s_end = (L.triangle ? L.line_s1 + g.triangle_gap_m + g.triangle_height_m : L.line_s1) + g.centre_stub_end_m;
+            const double s_end = L.chord.s_axis + (L.line_s1 - L.chord.s_lane) + g.centre_stub_end_m;  // the line's far strand edge on the minor axis, plus the gap
             if (trim - s_end < 1.5 || arm.edge_length < trim + 1.0) continue;
             std::vector<Vec3> pl;
             const int steps = std::max(2, static_cast<int>(std::ceil((trim - s_end) / 1.0)));
@@ -2418,12 +2504,14 @@ struct JGen {
                 if (dev > mr.max_deviation_deg) continue;
                 const std::vector<double> li = arm_edge_laterals(ai), lk = arm_edge_laterals(ak);
                 for (int sgn : {1, -1}) {
-                    bool side_road = false;  // another arm lies on this side of arm i
+                    bool side_road = false, gw_chord = false;  // another arm lies on this side of arm i; its give way line replaces the edge line
                     for (std::size_t m = 0; m < j.arms.size(); ++m)
                         if (static_cast<int>(m) != i && static_cast<int>(m) != k &&
-                            (wrap_angle(j.arms[m].heading_out - ai.heading_out) > 0) == (sgn > 0))
+                            (wrap_angle(j.arms[m].heading_out - ai.heading_out) > 0) == (sgn > 0)) {
                             side_road = true;
-                    if (!side_road) continue;
+                            if (m < layout.size() && layout[m].chord.ok) gw_chord = true;
+                        }
+                    if (gw_chord) continue;  // aerial 77, 80, 81: the give way marking takes the place of the edge line across the mouth
                     auto pick = [](const std::vector<double>& v, int s, double& out_lat) {
                         bool found = false;
                         for (double l : v)
@@ -2432,6 +2520,16 @@ struct JGen {
                     };
                     double lat_i = 0, lat_k = 0;
                     if (!pick(li, sgn, lat_i) || !pick(lk, -sgn, lat_k)) continue;
+                    if (!side_road) {  // the far side: the through road's edge line carries on unbroken past the mouth (aerial 77, 80, 81)
+                        const std::string* es = approach_line_style(static_cast<std::size_t>(i), MarkingCategory::EdgeLine);
+                        if (!es) continue;
+                        Vec3 q0 = arm_point(ai, trim_of(j, i), lat_i).pos, q1 = arm_point(ak, trim_of(j, k), lat_k).pos;
+                        q0.z = arm_surface_z(params, ai, trim_of(j, i), lat_i, q0.z);
+                        q1.z = arm_surface_z(params, ak, trim_of(j, k), lat_k, q1.z);
+                        b.edge = ai.edge;
+                        dashed_polyline({q0, q1}, *es, MarkingCategory::EdgeLine);
+                        continue;
+                    }
                     const std::string* sid = select_style(mr.style, arm_ctx(static_cast<std::size_t>(i)));
                     const LineStyle* st = sid ? style_of(rules, *sid) : nullptr;
                     if (!st || st->strands.empty()) continue;
@@ -2544,7 +2642,7 @@ struct JGen {
 
     // A dashed (or continuous) line along a plan polyline, whole marks flush at both ends so the gap to the
     // neighbouring edge's last mark never exceeds the style's own gap.
-    void dashed_polyline(const std::vector<Vec3>& pl, const std::string& sid, MarkingCategory cat) {
+    void dashed_polyline(const std::vector<Vec3>& pl, const std::string& sid, MarkingCategory cat, bool follow_surface = true) {
         const LineStyle* st = style_of(rules, sid);
         if (!st || st->strands.empty() || pl.size() < 2) return;
         std::vector<double> cum{0.0};
@@ -2565,7 +2663,8 @@ struct JGen {
             for (std::size_t k = 0; k < pl.size(); ++k)
                 if (cum[k] > d.s0 + 1e-6 && cum[k] < d.s1 - 1e-6) c.push_back(pl[k]);
             c.push_back(at(d.s1));
-            for (Vec3& q : c) q.z = surface_z(q.xy());
+            if (follow_surface)
+                for (Vec3& q : c) q.z = surface_z(q.xy()) + (follow_junction_surface ? 0.03 : 0.0);
             std::vector<Vec3> ring;
             if (stroke_ring(c, sd.width, ring)) b.add(cat, sid, ring, true);
         }
@@ -2677,6 +2776,7 @@ MarkingSet generate_junction_markings(const RoadGraph& graph, const RegionPack& 
     JGen g{graph, region, rules, junction, params, Builder{out, rules, params, EdgeId{}, junction.node}, {}, &surface};
     g.follow_junction_surface = !params_in.surface_height;
     g.layout = compute_arm_layout(graph, region, rules, junction, params);
+    g.compute_chords();
     g.give_way_and_stop();
     g.approach_centre_stubs();
     g.zebras();

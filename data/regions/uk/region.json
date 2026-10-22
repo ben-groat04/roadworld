@@ -108,7 +108,7 @@
   },
   "junction": {
     "_comment": "Junction shaping defaults. All numbers are estimates (UK practice recalled, not checked), tuned by eye; a player override always wins.",
-    "_corner_radius_by_class": "Default kerb radius by the pair of road classes meeting (minor = the less important arm): lane 30, residential 50, ring 60 / rural B 60, B 70, main street 75, rural A 90, dual 100. First match wins; no match = the larger road-type corner_radius_m.",
+    "_corner_radius_by_class": "Default kerb radius by the pair of road classes meeting (minor = the less important arm): lane 30, residential 50, ring 60 / rural B 60, B 70, main street 75, rural A 90, dual 100. First match wins; no match = the larger road-type corner_radius_m. Rural B minor (60) onto a rural A major (90) = 8 m (11 Oct, tjunction2): measured on the rectified orthophotos aerial/77 (7.7 m west corner, 8.3 m east) and aerial/80 (7.5 m, 9 m): tangent-to-tangent extents of the bellmouth arc at a near-square T, mouth 22.9 m (77) and 23.5 m (80) along the main edge for a 5.8 to 6.5 m minor road; the skew factor then scales it per corner.",
     "corner_radius_by_class": [
       { "minor_max": 40, "major_max": 55, "radius_m": 4 },
       { "minor_max": 40, "major_max": 80, "radius_m": 6 },
@@ -117,7 +117,7 @@
       { "minor_max": 55, "major_max": 80, "radius_m": 9 },
       { "minor_max": 55, "radius_m": 12 },
       { "minor_max": 80, "major_max": 80, "radius_m": 10 },
-      { "minor_max": 80, "radius_m": 14 },
+      { "minor_max": 80, "radius_m": 8 },
       { "radius_m": 15 }
     ],
     "default_corner_radius_m": 6,

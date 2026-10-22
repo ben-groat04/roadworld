@@ -80,11 +80,16 @@ JunctionArm make_arm(const RoadGraph& graph, const Edge& e, bool at_a, const Reg
     std::vector<Lane> all = instantiate_lanes(e, *type, region.driving_side);
     double left = 0, right = 0;
     std::vector<std::pair<double, double>> kerbs;  // (lateral, width)
+    double paved_l = 0, paved_r = 0;              // outer edge of the lanes that are not verge
     for (const Lane& l : all) {
         const double lat = at_a ? l.offset : -l.offset;
         const LaneType* lt = region.lane_type(l.lane_type);
         left = std::max(left, lat + l.width / 2);
         right = std::max(right, -(lat - l.width / 2));
+        if (!lt || lt->profile != "verge") {
+            paved_l = std::max(paved_l, lat + l.width / 2);
+            paved_r = std::max(paved_r, -(lat - l.width / 2));
+        }
         if (lt && lt->profile == "kerb") kerbs.push_back({lat, l.width});  // by profile, not by the lane type id
         if (!lt || !lt->connects_at_junctions || l.dir == TravelDir::None) continue;
         LaneRef r;
@@ -107,6 +112,9 @@ JunctionArm make_arm(const RoadGraph& graph, const Edge& e, bool at_a, const Reg
         if (lat > 0) arm.kerb_left = std::min(arm.kerb_left, lat - w / 2);
         else arm.kerb_right = std::min(arm.kerb_right, -lat - w / 2);
     }
+    // Kerbless side: the verge outside the last paved lane is not carriageway.
+    if (arm.kerb_left >= arm.half_width_left - 1e-9) arm.verge_left = std::max(0.0, arm.half_width_left - paved_l);
+    if (arm.kerb_right >= arm.half_width_right - 1e-9) arm.verge_right = std::max(0.0, arm.half_width_right - paved_r);
     (void)graph;
     return arm;
 }
