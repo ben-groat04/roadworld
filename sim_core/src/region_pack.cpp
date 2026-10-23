@@ -577,6 +577,7 @@ RegionPack do_parse_region(const LaneTypeTable& lane_types, const std::string& r
         s.coping_overhang = opt_number(*sr, "coping_overhang_m", s.coping_overhang, c, err);
         s.wall_face_thickness = opt_number(*sr, "wall_face_thickness_m", s.wall_face_thickness, c, err);
         s.wall_joint_width = opt_number(*sr, "wall_joint_width_m", s.wall_joint_width, c, err);
+        s.wall_course_height = opt_number(*sr, "wall_course_height_m", s.wall_course_height, c, err);
         s.wall_joint_proud = opt_number(*sr, "wall_joint_proud_m", s.wall_joint_proud, c, err);
         s.wall_top_smooth = opt_number(*sr, "wall_top_smooth_m", s.wall_top_smooth, c, err);
         s.wall_close_gap = opt_number(*sr, "wall_close_gap_m", s.wall_close_gap, c, err);

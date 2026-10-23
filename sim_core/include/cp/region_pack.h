@@ -247,6 +247,7 @@ struct StructureRules {
     double wall_face_thickness = 0.4;   // m, the visible wall itself (grading reserves wall_thickness)
     double wall_joint_width = 0.12;     // m along the wall, pilaster at each panel boundary
     double wall_joint_proud = 0.04;     // m the pilaster stands out of the face
+    double wall_course_height = 0.0;    // m, gabion course height of a free-standing wall face (0: none; photos 46, 47 show courses of about half a metre)
     bool wall_allow_short_panels = false;  // true: panels are halved where the step limit is exceeded
     // retaining wall shape (grading round 8)
     bool wall_raked_top = true;        // the wall top is a smooth raked line following the ground (no panel steps); false: flat panels stepping in wall_quant

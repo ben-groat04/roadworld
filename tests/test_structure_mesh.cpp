@@ -1045,3 +1045,37 @@ TEST_CASE("walls: rail on a wall top over a drop and on a shared wall, none on a
         CHECK(bc.hi.y - bc.lo.y == doctest::Approx(0.5).epsilon(0.1));
     }
 }
+
+TEST_CASE("walls: a free-standing wall face carries gabion courses every wall_course_height (photos 46, 47), a shared wall and a zero setting none") {
+    const FnGround ground([](double, double) { return 4.0; });
+    StructureParams P;
+    P.wall_joint_width = 0.0;  // no pilasters: the WallJoint element then holds only the courses
+    P.wall_course_height = 0.5;
+    {
+        const StructureMeshes s = build_retaining_walls({straight_run(0, 60, 0)}, ground, P);
+        check_valid(s);
+        REQUIRE(!of_kind(s, ElementKind::WallJoint).empty());
+        std::vector<double> zs;  // distinct ledge centre heights: the bars are 0.05 high, so cluster the vertex heights
+        std::vector<double> all;
+        for (const StructureElement* el : of_kind(s, ElementKind::WallJoint))
+            for (const Vec3& q : element_points(s, *el)) all.push_back(q.z);
+        std::sort(all.begin(), all.end());
+        for (const double z : all)
+            if (zs.empty() || z - zs.back() > 0.2) zs.push_back(z);
+        REQUIRE(zs.size() >= 3);
+        for (std::size_t i = 1; i < zs.size(); ++i) CHECK(zs[i] - zs[i - 1] == doctest::Approx(0.5).epsilon(0.05));
+        const Box3 bj = element_box(s, ElementKind::WallJoint), bw = element_box(s, ElementKind::RetainingWall);
+        CHECK(bj.hi.z < bw.hi.z);  // below the coping
+    }
+    {
+        StructureWallRun r = straight_run(0, 60, 0);
+        r.shared = true;
+        const StructureMeshes s = build_retaining_walls({r}, ground, P);
+        CHECK(of_kind(s, ElementKind::WallJoint).empty());
+    }
+    {
+        P.wall_course_height = 0.0;
+        const StructureMeshes s = build_retaining_walls({straight_run(0, 60, 0)}, ground, P);
+        CHECK(of_kind(s, ElementKind::WallJoint).empty());
+    }
+}

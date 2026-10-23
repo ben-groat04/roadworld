@@ -561,6 +561,7 @@ struct WallSpec {
     bool joints = false;     // vertical joint pilasters at panel boundaries
     bool raked = false;      // the top follows each station's zt (a smooth raked line, no steps); false: one flat top per panel
     double joint_w = 0.12, joint_proud = 0.04;
+    double course_h = 0.0;   // gabion course height (0: none)
     double coping_t = 0.15;
     double overhang = 0.05;
     const char* body_surface = structure_surface::wall;
@@ -573,6 +574,8 @@ struct WallSpec {
     double s0 = 0, s1 = 0;
     int tag = 0;
 };
+
+void emit_bar(Sink& sink, Vec3 a, Vec3 b, double w, double h);
 
 void emit_stepped_wall(Sink& sink, std::vector<WStation> st, const WallSpec& w) {
     st = fold_filter(st, w.T);
@@ -675,6 +678,22 @@ void emit_stepped_wall(Sink& sink, std::vector<WStation> st, const WallSpec& w) 
         }
     }
     sink.end();
+    // ---- gabion courses (round 13): a slim ledge proud of the visible face at every course height above the foot, following the wall's foot and top
+    if (w.course_h > 0.05) {
+        sink.begin(ElementKind::WallJoint, w.joint_surface, w.edge, w.sk, w.s0, w.s1, true, w.tag);
+        const double proud = std::max(w.joint_proud, 0.03), off = w.face_inner ? -proud * 0.5 : f1 + proud * 0.5;
+        for (std::size_t i = 0; i + 1 < n; ++i) {
+            const WStation &p = st[i], &q = st[i + 1];
+            if ((q.a - p.a).length() < 1e-6) continue;
+            const double top = std::min(p.zt, q.zt) - w.coping_t - 0.1;
+            for (int k = 1;; ++k) {
+                const double zp = p.zb + k * w.course_h, zq = q.zb + k * w.course_h;
+                if (std::max(zp, zq) > top) break;
+                emit_bar(sink, in_pt(p, zp, off), in_pt(q, zq, off), proud, 0.05);
+            }
+        }
+        sink.end();
+    }
     // ---- joints: a slim pilaster proud of the visible face at every panel boundary (own surface, own element)
     if (w.joints) {
         sink.begin(ElementKind::WallJoint, w.joint_surface, w.edge, w.sk, w.s0, w.s1, true, w.tag);
@@ -1608,6 +1627,7 @@ void build_wall_run(const StructureWallRun& run, const std::vector<WPt>& rs, con
     ws.joints = P.wall_joint_width > 1e-6;
     ws.raked = P.wall_raked_top;
     ws.joint_w = P.wall_joint_width;
+    ws.course_h = run.shared ? 0.0 : P.wall_course_height;
     ws.joint_proud = P.wall_joint_proud;
     ws.coping_t = P.coping_thickness;
     ws.overhang = P.coping_overhang;
@@ -1721,6 +1741,7 @@ StructureParams structure_params_for(const RegionPack& region) {
     p.coping_overhang = r.coping_overhang;
     p.wall_face_thickness = r.wall_face_thickness;
     p.wall_joint_width = r.wall_joint_width;
+    p.wall_course_height = r.wall_course_height;
     p.wall_joint_proud = r.wall_joint_proud;
     p.wall_allow_short_panels = r.wall_allow_short_panels;
     p.wall_raked_top = r.wall_raked_top;

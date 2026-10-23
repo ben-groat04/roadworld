@@ -67,6 +67,7 @@
     "coping_overhang_m": 0.05,
     "wall_face_thickness_m": 0.4,
     "wall_joint_width_m": 0.0,
+    "wall_course_height_m": 0.5,
     "wall_joint_proud_m": 0.04,
     "wall_allow_short_panels": false,
     "wall_raked_top": true,

@@ -186,6 +186,7 @@ struct StructureParams {
     bool wall_allow_short_panels = false;  // true: panels are halved where the step limit is exceeded (default: every panel is wall_panel long, the last may be shorter)
     double wall_joint_width = 0.12;    // m along the wall, pilaster at each panel boundary (NEEDS region-pack field)
     double wall_joint_proud = 0.04;    // m the pilaster stands out of the face
+    double wall_course_height = 0.0;   // m, gabion basket course height: a proud ledge line every course up a free-standing wall face (0: smooth face); never on a shared wall (round 13, photos 46, 47)
     double wall_panel = 4.0;           // m, nominal panel length (region)
     double wall_quant = 0.25;          // m, panel tops are multiples of this
     double wall_max_step = 0.5;        // m, largest step between neighbouring panels (multiple of wall_quant)
