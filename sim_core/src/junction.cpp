@@ -25,6 +25,14 @@ ArmPoint arm_point(const JunctionArm& arm, double s, double lateral) {
     ArmPoint out;
     Vec3 p = c[i].pos;
     double h = c[i].heading;
+    // A roundabout approach's wide mouth meets the ring's outer kerb behind the node's cross-section (the circle curves back
+    // toward the centre): its kerb solver may ask for s < 0, which continues the arm straight back along its first heading.
+    if (s < c[0].s && arm.flare.kerb_independent()) {
+        out.heading_out = h;
+        const double back = s - c[0].s;
+        out.pos = {p.x + std::cos(h) * back - std::sin(h) * lateral, p.y + std::sin(h) * back + std::cos(h) * lateral, p.z};
+        return out;
+    }
     if (i + 1 < c.size() && s > c[i].s) {
         const double span = c[i + 1].s - c[i].s;
         const double t = span > 0 ? std::clamp((s - c[i].s) / span, 0.0, 1.0) : 0.0;
@@ -226,7 +234,7 @@ double flare_kerb_spread(const JunctionArm& arm, double s, bool left) {
     if (s <= f.kerb_knee) return lane + extra;
     const double span = f.kerb_length - f.kerb_knee;
     if (span < 1e-9) return lane;
-    return lane + extra * (1 - (s - f.length) / span);
+    return lane + extra * (1 - (s - f.kerb_knee) / span);
 }
 
 double flared_kerb(const JunctionArm& arm, double s, double lateral) {

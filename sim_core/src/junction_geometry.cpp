@@ -35,6 +35,7 @@ namespace {
 
 constexpr double kFilletStep = 0.1;       // rad, max angle per arc segment
 constexpr double kNoCornerAngle = kPi - 0.01;
+constexpr double kMouthBehindNode = 4.0;  // m, how far behind the node plane a widening roundabout kerb may meet the ring (see arm_point)
 constexpr double kCrossingGap = 2.0;      // m from the trim line to the crossing centre
 constexpr double kSolveTol = 1e-5;        // m, fillet centre mismatch accepted by the solver
 constexpr double kMinArea = 1e-3;         // m^2, smaller polygons (and holes) are dropped
@@ -95,12 +96,13 @@ struct KerbLine {
     const JunctionArm* arm;
     double lat;
     bool curved;
+    double smin() const { return curved ? -kMouthBehindNode : 0.0; }  // how far behind the node plane the kerb may be solved
     ArmPoint at(double s) const {
         return curved ? arm_point(*arm, s, flared_kerb(*arm, s, lat)) : arm_point(*arm, s, lat);
     }
     double heading(double s) const {
         if (!curved) return arm_point(*arm, s, lat).heading_out;
-        const Vec3 p0 = at(std::max(0.0, s - 0.05)).pos, p1 = at(s + 0.05).pos;
+        const Vec3 p0 = at(std::max(smin(), s - 0.05)).pos, p1 = at(s + 0.05).pos;
         return std::atan2(p1.y - p0.y, p1.x - p0.x);
     }
 };
@@ -124,7 +126,7 @@ Newton newton_fillet(const KerbLine& ak, const KerbLine& aj, double r, double& s
     const auto verdict = [&] { return n0 < 1e-3 ? Newton::Stalled : Newton::Diverged; };
     for (int it = 0; it < 60; ++it) {
         if (n0 < kSolveTol) return Newton::Converged;
-        const double s_lo = std::max(0.0, sp - h), t_lo = std::max(0.0, sq - h);
+        const double s_lo = std::max(ak.smin(), sp - h), t_lo = std::max(aj.smin(), sq - h);
         const Vec2 ds = (f(sp + h, sq) - f(s_lo, sq)) * (1.0 / (sp + h - s_lo));
         const Vec2 dt = (f(sp, sq + h) - f(sp, t_lo)) * (1.0 / (sq + h - t_lo));
         const double det = ds.cross(dt);
@@ -136,7 +138,7 @@ Newton newton_fillet(const KerbLine& ak, const KerbLine& aj, double r, double& s
         double lam = 1.0;
         bool moved = false;
         for (int bt = 0; bt < 14; ++bt, lam *= 0.5) {
-            const double ns = std::max(0.0, sp + lam * x), nt = std::max(0.0, sq + lam * y);
+            const double ns = std::max(ak.smin(), sp + lam * x), nt = std::max(aj.smin(), sq + lam * y);
             const Vec2 fn = f(ns, nt);
             const double nn = fn.length();
             if (nn < n0 * (1.0 - 1e-4 * lam) || nn < kSolveTol) {

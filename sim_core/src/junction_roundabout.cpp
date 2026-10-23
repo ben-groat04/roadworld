@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <set>
 
 #include "cp/edge_sampling.h"
@@ -723,7 +724,7 @@ RoundaboutLayout build_roundabout(const JunctionGroup& group, const RoadGraph& g
             }
             built = build_plain_junctions(graph, region, ov, group.nodes);
             bool bad = false;
-            for (const auto& [nd, j] : built.junctions) bad = bad || j.degraded;
+            for (const auto& [nd, j] : built.junctions) { bad = bad || j.degraded; if (j.degraded && std::getenv("CP_RB_DEBUG")) std::fprintf(stderr, "scale %.1f node %llu: %s%c", scale, static_cast<unsigned long long>(nd.value), j.degraded_reason.c_str(), 10); }
             if (!bad) {
                 lay.mouth_scale = scale;
                 break;

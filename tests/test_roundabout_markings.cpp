@@ -9,6 +9,7 @@
 #include <string>
 
 #include "doctest/doctest.h"
+#include "cp/geom.h"
 #include "cp/markings.h"
 #include "cp/render_mesh.h"
 #include "scene_fixture.h"
@@ -200,7 +201,10 @@ TEST_CASE("roundabout photos: give-way line spans the whole entry width on every
         // fillet leaves the ring (aerial 64, 68: the dashes cross the whole entry, about 10 m, not just the 3.25 m lane; round 1's stub
         // and this test's old upper bound on the lane window pinned the fault).
         CHECK_MESSAGE((left_side ? mn >= lo + shift - 0.2 : mx <= hi + shift + 0.2), "arm ", ai, ": line [", mn, ",", mx, "] starts off the island-side lane edge ", lo + shift, "/", hi + shift);
-        CHECK_MESSAGE(mx - mn >= 1.5 * (hi - lo), "arm ", ai, ": line spans only ", mx - mn, " m, not the whole entry");
+        // The entry is two lanes wide at the ring: 7.2 m at the island base on aerial 64 north (24 px/m crop; 6.4 m 12 m back), 8-9 m
+        // on aerial 68 by the audit's reading. The round-2 bound (1.5 lane widths = 4.9 m) was met by a one-lane entry of 3.2 m.
+        CHECK_MESSAGE(mx - mn >= 6.0, "arm ", ai, ": line spans only ", mx - mn, " m, the photos show 6.4-9 m across the whole entry");
+        CHECK_MESSAGE(mx - mn <= 10.0, "arm ", ai, ": line spans ", mx - mn, " m, wider than any photographed entry");
         // follows the ring: every point lies on one circle about the centre (a straight bar across a 3 m lane would differ by >5 cm
         // only slightly, so also require the circle radius to be the ring's outer kerb plus setback)
         CHECK_MESSAGE(rmax - rmin < 0.4, "arm ", ai, ": line is not on one circle, radii ", rmin, "..", rmax);
@@ -219,30 +223,25 @@ TEST_CASE("roundabout photos: give-way dashes are at least as long as the gaps (
     CHECK(st.strands[0].mark >= st.strands[0].gap);
 }
 
-TEST_CASE("roundabout photos: a one-lane ring has no lane dashes; its inner edge line runs all the way round (aerial 64)") {
+TEST_CASE("roundabout photos: a one-lane ring has no lane dashes and no painted line round the central island's kerb (aerial 64, 66)") {
     RbFixture f;
     const auto& L = f.lay();
-    int lane_lines = 0, inner_cover[360] = {};
+    int lane_lines = 0, inner_lines = 0;
     for (const Marking& m : f.all.marks) {
-        if (std::find(L.group.ring_edges.begin(), L.group.ring_edges.end(), m.edge) == L.group.ring_edges.end()) continue;
-        if (m.category == MarkingCategory::LaneLine) ++lane_lines;
+        // by position (the ring's marks carry no edge id): anything within the ring's footprint
+        if (m.category == MarkingCategory::LaneLine && (centroid(f.all, m) - L.group.centre).length() < L.group.radius + 3.0) ++lane_lines;
         if (m.category != MarkingCategory::EdgeLine) continue;
-        const auto pts = f.all.points(m);
-        for (std::size_t i = 0; i < pts.size(); ++i) {
-            const Vec2 a = pts[i].xy() - L.group.centre, b = pts[(i + 1) % pts.size()].xy() - L.group.centre;
-            if (a.length() > L.group.radius) continue;
-            const double a0 = wrap2pi(std::atan2(a.y, a.x)), a1 = wrap2pi(std::atan2(b.y, b.x));
-            double span = a1 - a0;
-            if (span > kPi) span -= 2 * kPi;
-            if (span < -kPi) span += 2 * kPi;
-            for (int k = 0; k <= 20; ++k) inner_cover[static_cast<int>(wrap2pi(a0 + span * k / 20.0) * 180 / kPi) % 360] = 1;
-        }
+        // an edge line inside the ring's centreline circle would be beside the island kerb
+        for (const Vec3& q : f.all.points(m))
+            if ((q.xy() - L.group.centre).length() < L.group.radius - 0.5) {
+                ++inner_lines;
+                break;
+            }
     }
     // Round 1 drew a dashed circle (2 m / 4 m) on this one-lane ring, which made it read as two lanes.
     CHECK_MESSAGE(lane_lines == 0, "a one-lane ring has ", lane_lines, " lane dashes");
-    int in = 0;
-    for (int d = 0; d < 360; ++d) in += inner_cover[d];
-    CHECK_MESSAGE(in >= 355, "inner edge line covers ", in, " of 360 degrees");
+    // Aerial 64's central island has only its pale kerb against the carriageway; round 2 drew a white circle there (audit item 13).
+    CHECK_MESSAGE(inner_lines == 0, inner_lines, " edge lines run beside the central island kerb");
 }
 
 TEST_CASE("roundabout photos: a two-lane ring has lane dashes of about 1 m with 3 m gaps, not the road 2 m / 4 m (aerial 66, 72)") {
@@ -413,3 +412,167 @@ TEST_CASE("roundabout photos: the entry and exit lanes keep their kerb-side line
     }
 }
 
+
+// ============================================================ round 3: entry and exit widths, smooth outer kerb, kerb radii
+// Fixture note: the default `roundabout` scene (ring radius 18 m, outer kerb 20.25 m) is a little smaller than aerial 64 (outer
+// diameter about 44 m); the width and radius figures below hold on it because the corner solver may place the fillet tangent point
+// behind the node plane (arm_point for a widening roundabout arm).
+
+namespace {
+
+// Island half width on one side at arm station s (lateral extent of the island polygon there).
+double island_half(const JunctionArm& arm, const SplitterIsland& sp, double s, bool left) {
+    double best = -1e9;
+    std::vector<std::pair<double, double>> pf;
+    for (const Vec2& q : sp.polygon) pf.push_back(arm_frame(arm, q));
+    for (std::size_t k = 0; k < pf.size(); ++k) {
+        const auto &a = pf[k], &b = pf[(k + 1) % pf.size()];
+        if ((a.first - s) * (b.first - s) > 0 || std::fabs(b.first - a.first) < 1e-9) continue;
+        const double t = (s - a.first) / (b.first - a.first), lat = a.second + (b.second - a.second) * t;
+        best = std::max(best, left ? lat : -lat);
+    }
+    return best;
+}
+
+// Width of the lane band between the island's kerb and the outer kerb on one side at station s.
+double beside_island_width(const JunctionArm& arm, const SplitterIsland& sp, double s, bool left) {
+    const double kerb = (left ? arm.kerb_left : arm.kerb_right) + flare_kerb_spread(arm, s, left);
+    return kerb - island_half(arm, sp, s, left);
+}
+
+bool entry_on_left(const JunctionArm& arm) {
+    for (const LaneRef& l : arm.lanes)
+        if (l.inbound) return l.lateral > 0;
+    return false;
+}
+
+}  // namespace
+
+TEST_CASE("roundabout photos: entry and exit beside the island are two lanes wide and keep that width along it (aerial 64 north arm: 7.2 / 7.1 / 6.4 m at 0 / 6 / 12 m)") {
+    RbFixture f;
+    REQUIRE(f.lay().splitters.size() == 4);
+    CHECK(f.lay().mouth_scale == doctest::Approx(1.0));  // the full widths fit on the default ring
+    for (const SplitterIsland& sp : f.lay().splitters) {
+        const JunctionArm* arm = f.arm_of(f.lay().group.arms[static_cast<std::size_t>(sp.arm)]);
+        REQUIRE(arm);
+        const bool el = entry_on_left(*arm);
+        const double s_a = sp.ring_s + 0.5, s_b = sp.ring_s + 0.5 * sp.length, s_c = sp.nose_s - 1.0;
+        for (const bool entry : {true, false}) {
+            const bool left = entry ? el : !el;
+            double lo = 1e9, hi = -1e9;
+            for (double s : {s_a, s_b, s_c}) {
+                const double w = beside_island_width(*arm, sp, s, left);
+                lo = std::min(lo, w), hi = std::max(hi, w);
+            }
+            const double w0 = beside_island_width(*arm, sp, s_a, left);
+            // Widths at the island base: entry 7.2 m (64 north; 6.4-7.2 over its length), the exit side 6-7 m on the same crop.
+            if (entry) CHECK_MESSAGE((w0 >= 6.4 && w0 <= 7.6), "arm ", sp.arm, ": entry ", w0, " m wide at the island base");
+            else CHECK_MESSAGE((w0 >= 5.5 && w0 <= 7.2), "arm ", sp.arm, ": exit ", w0, " m wide at the island base");
+            // Owner, 22 Oct: "real roundabouts have similar lane width around the island": 64 north varies by 0.8 m over the island.
+            CHECK_MESSAGE(hi - lo <= 0.8, "arm ", sp.arm, (entry ? " entry" : " exit"), " lane band varies ", hi - lo, " m beside the island");
+        }
+    }
+}
+
+TEST_CASE("roundabout photos: the outer kerb is one smooth curve from the approach into the ring, no bell and no curvature reversal (owner 22 Oct; aerial 64, 68)") {
+    RbFixture f;
+    for (const SplitterIsland& sp : f.lay().splitters) {
+        const JunctionArm* arm = f.arm_of(f.lay().group.arms[static_cast<std::size_t>(sp.arm)]);
+        REQUIRE(arm);
+        REQUIRE(arm->flare.kerb_independent());
+        for (const bool left : {true, false}) {
+            // Offset profile of the kerb: convex (the widening only ever slows as it runs out along the approach), never negative
+            // and never growing outward.
+            double prev2 = 0, prev1 = 0;
+            int n = 0;
+            for (double s = sp.ring_s; s <= arm->flare.kerb_length + 2.0; s += 0.5, ++n) {
+                const double k = flare_kerb_spread(*arm, s, left);
+                CHECK(k >= -1e-9);
+                if (n >= 2) CHECK_MESSAGE(k - 2 * prev1 + prev2 >= -1e-6, "kerb offset curvature reverses at s=", s);
+                if (n >= 1) CHECK_MESSAGE(k <= prev1 + 1e-9, "the kerb widens again further out at s=", s);
+                prev2 = prev1, prev1 = k;
+            }
+            CHECK(flare_kerb_spread(*arm, arm->flare.kerb_length + 1.0, left) == doctest::Approx(0.0));
+        }
+        // The drawn kerb: vertices of the carriageway outline beyond the baseline kerb on each side turn one way only.
+        const Junction& jn = f.lay().ring_junctions.at(f.lay().group.nodes[static_cast<std::size_t>(f.lay().group.arms[static_cast<std::size_t>(sp.arm)].ring_index)]);
+        REQUIRE(!jn.carriageway.empty());
+        const std::vector<Vec2>& poly = jn.carriageway.front();
+        for (const bool left : {true, false}) {
+            const double base = left ? arm->kerb_left : arm->kerb_right;
+            std::vector<Vec2> run;
+            for (const Vec2& q : poly) {
+                const auto [s, lat] = arm_frame(*arm, q);
+                const double side_lat = left ? lat : -lat;
+                if (side_lat > base + 0.3 && s > sp.ring_s + 3.0 && s < arm->flare.kerb_length - 0.5) run.push_back(q);
+            }
+            REQUIRE(run.size() >= 6);
+            int pos = 0, neg = 0;
+            for (std::size_t k = 1; k + 1 < run.size(); ++k) {
+                const Vec2 d0 = run[k] - run[k - 1], d1 = run[k + 1] - run[k];
+                const double c = d0.cross(d1) / std::max(d0.length() * d1.length(), 1e-9);
+                if (c > 0.002) ++pos;
+                if (c < -0.002) ++neg;
+            }
+            CHECK_MESSAGE((pos == 0 || neg == 0), "arm ", sp.arm, (left ? " left" : " right"), " kerb turns both ways: ", pos, " left turns, ", neg, " right turns");
+        }
+    }
+}
+
+TEST_CASE("roundabout photos: corner fillets between an approach and the ring have the photo radii (aerial 64 north: entry kerb about 15-18 m, exit about 25 m)") {
+    RbFixture f;
+    std::vector<double> radii;
+    const auto& g = f.lay().group;
+    for (NodeId nd : g.nodes) {
+        const auto it = f.lay().ring_junctions.find(nd);
+        if (it == f.lay().ring_junctions.end()) continue;
+        for (const CornerCurve& cc : it->second.corners) {
+            const bool rr = std::find(g.ring_edges.begin(), g.ring_edges.end(), cc.edge_r) != g.ring_edges.end();
+            const bool rl = std::find(g.ring_edges.begin(), g.ring_edges.end(), cc.edge_l) != g.ring_edges.end();
+            if (rr == rl) continue;
+            radii.push_back(cc.radius);
+            CHECK_MESSAGE(cc.radius >= 0.9 * cc.requested_radius, "fillet ", cc.radius, " m was squeezed from ", cc.requested_radius, " m");
+        }
+    }
+    REQUIRE(radii.size() == 8);  // an entry and an exit corner on each of the four arms
+    std::sort(radii.begin(), radii.end());
+    for (std::size_t k = 0; k < 4; ++k) CHECK_MESSAGE((radii[k] >= 14.0 && radii[k] <= 19.0), "entry fillet ", radii[k], " m");
+    for (std::size_t k = 4; k < 8; ++k) CHECK_MESSAGE((radii[k] >= 22.0 && radii[k] <= 28.0), "exit fillet ", radii[k], " m");
+}
+
+TEST_CASE("roundabout: the central island kerb is a clean circle with no slivers or teeth, on the three-arm ring too (round-2 audit item 4, X2)") {
+    for (const char* scene : {"roundabout3", "roundabout", "roundabout5", "roundabout_small"}) {
+        RbFixture f(scene);
+        const RoundaboutLayout& L = f.lay();
+        REQUIRE(L.ok);
+        const WorldMeshSet ms = build_roundabout_mesh(f.sc->graph, *f.sc->region, L);
+        REQUIRE(ms.count("kerb"));
+        double ar = 0;
+        for (const auto& r : L.island) ar += std::fabs(signed_area(r));
+        const double r_isl = std::sqrt(ar / kPi);
+        const WorldMesh& k = ms.at("kerb");
+        int near = 0;
+        double worst = 0;
+        for (const Vec3& p : k.positions) {
+            const double d = (p.xy() - L.group.centre).length();
+            if (std::fabs(d - r_isl) > 0.4) continue;
+            ++near;
+            worst = std::max(worst, std::fabs(d - r_isl));
+        }
+        CHECK_MESSAGE(near > 20, scene, ": ", near, " kerb vertices at the island");
+        // the outline is a chord polygon of the circle (render chord tolerance 2 cm); teeth would be centimetres off it, the pale top strip 15 cm inside
+        CHECK_MESSAGE(worst < 0.2, scene, ": kerb vertex ", worst, " m off the island circle");
+        int slivers = 0;
+        for (std::size_t i = 0; i + 2 < k.indices.size(); i += 3) {
+            const Vec3 a = k.positions[k.indices[i]], b = k.positions[k.indices[i + 1]], c = k.positions[k.indices[i + 2]];
+            const Vec3 n{(b.y - a.y) * (c.z - a.z) - (b.z - a.z) * (c.y - a.y), (b.z - a.z) * (c.x - a.x) - (b.x - a.x) * (c.z - a.z),
+                         (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)};
+            const double area = 0.5 * std::sqrt(n.x * n.x + n.y * n.y + n.z * n.z);
+            const double e = std::max({(b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y) + (b.z - a.z) * (b.z - a.z),
+                                       (c.x - b.x) * (c.x - b.x) + (c.y - b.y) * (c.y - b.y) + (c.z - b.z) * (c.z - b.z),
+                                       (a.x - c.x) * (a.x - c.x) + (a.y - c.y) * (a.y - c.y) + (a.z - c.z) * (a.z - c.z)});
+            if (area < 1e-6 * std::max(e, 1e-9)) ++slivers;
+        }
+        CHECK_MESSAGE(slivers == 0, scene, ": ", slivers, " sliver triangles in the kerb mesh");
+    }
+}
