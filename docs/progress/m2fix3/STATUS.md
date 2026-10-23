@@ -19,3 +19,7 @@ References opened: 17 of 25 listed. Opened: prototype screenshots 04, 12, 13, 14
 
 ## Next step
 Fresh rounds: (a) sim_core imprint + doctests, incremental regrade, graded-ground picking; (b) dark scar / blotches / batter visibility + drawn-mesh assertion (line trace); (c) harness: array ExtraArgs, undo-restores-natural, HUD extras per prototype, kerb tangent warning.
+
+Case: HUD and ghost states (reference only, no work) | Opened: C:/Users/bgbg0/Documents/Programming/roadworld/docs/progress/2026-10-11-prototype-ui/04_midstroke.png, C:/Users/bgbg0/Documents/Programming/roadworld/docs/progress/2026-10-11-prototype-ui/12_error_min_span.png, C:/Users/bgbg0/Documents/Programming/roadworld/docs/progress/2026-10-11-prototype-ui/13_error_too_tight.png
+Case: bridge/tunnel ghost (reference only) | Opened: C:/Users/bgbg0/Documents/Programming/roadworld/docs/progress/2026-10-11-prototype-ui/16_advisory_bridge.png, C:/Users/bgbg0/Documents/Programming/roadworld/docs/progress/2026-10-11-prototype-ui/17_advisory_tunnel.png, C:/Users/bgbg0/Documents/Programming/roadworld/docs/progress/2026-10-11-prototype-ui/15_advisory_grade.png
+Case: refused crossing and earthworks banks (reference only) | Opened: C:/Users/bgbg0/Documents/Programming/roadworld/docs/progress/2026-10-11-prototype-ui/28_error_crossing_too_close.png, C:/Users/bgbg0/Documents/Programming/roadworld/docs/progress/2026-10-11-prototype-ui/26_stroke_3pts_before_finish.png, C:/Users/bgbg0/Documents/Programming/roadworld/docs/progress/2026-10-11-prototype-ui/18_type3_dual_ghost.png
