@@ -1,0 +1,32 @@
+﻿Edit 'submit 'draw stroke'': ground regrade 71.6 ms (resample 0.2, prepare 0.1, grade 39.5, imprint 17.2); 1 road(s) resampled, 6 tiles graded, 6 changed, 0 back to natural
+Edit 'submit 'draw stroke'': ground regrade 63.8 ms (resample 0.1, prepare 0.1, grade 40.6, imprint 16.4); 1 road(s) resampled, 6 tiles graded, 3 changed, 0 back to natural
+Edit 'submit 'draw stroke'': ground regrade 72.2 ms (resample 0.3, prepare 0.3, grade 39.0, imprint 16.0); 1 road(s) resampled, 6 tiles graded, 6 changed, 0 back to natural
+Edit 'undo': ground regrade 35.8 ms (resample 0.0, prepare 0.0, grade 32.4, imprint 0.4); 0 road(s) resampled, 1 tiles graded, 1 changed, 5 back to natural
+Edit 'undo': ground regrade 58.4 ms (resample 0.0, prepare 0.0, grade 36.4, imprint 15.6); 0 road(s) resampled, 6 tiles graded, 3 changed, 0 back to natural
+Edit 'undo': ground regrade 1.0 ms (resample 0.0, prepare 0.0, grade 0.0, imprint 0.0); 0 road(s) resampled, 0 tiles graded, 0 changed, 6 back to natural
+Edit 'submit 'draw stroke'': ground regrade 62.4 ms (resample 0.1, prepare 0.1, grade 36.0, imprint 15.5); 1 road(s) resampled, 6 tiles graded, 6 changed, 0 back to natural
+Edit 'submit 'draw stroke'': ground regrade 72.4 ms (resample 0.3, prepare 6.8, grade 36.5, imprint 26.5); 4 road(s) resampled, 6 tiles graded, 1 changed, 0 back to natural
+Edit 'undo': ground regrade 52.7 ms (resample 0.1, prepare 0.1, grade 36.9, imprint 13.3); 1 road(s) resampled, 6 tiles graded, 1 changed, 0 back to natural
+Edit 'undo': ground regrade 0.9 ms (resample 0.0, prepare 0.0, grade 0.0, imprint 0.0); 0 road(s) resampled, 0 tiles graded, 0 changed, 6 back to natural
+Edit 'submit 'draw stroke'': ground regrade 57.1 ms (resample 0.3, prepare 0.3, grade 41.4, imprint 10.1); 1 road(s) resampled, 3 tiles graded, 3 changed, 0 back to natural
+Edit 'undo': ground regrade 0.4 ms (resample 0.0, prepare 0.0, grade 0.0, imprint 0.0); 0 road(s) resampled, 0 tiles graded, 0 changed, 3 back to natural
+Edit 'submit 'draw stroke'': ground regrade 68.7 ms (resample 0.2, prepare 0.2, grade 47.0, imprint 12.6); 1 road(s) resampled, 4 tiles graded, 4 changed, 0 back to natural
+Edit 'submit 'draw stroke'': ground regrade 96.1 ms (resample 0.1, prepare 5.3, grade 71.3, imprint 15.8); 1 road(s) resampled, 4 tiles graded, 2 changed, 0 back to natural
+Edit 'submit 'draw stroke'': ground regrade 140.7 ms (resample 0.3, prepare 15.3, grade 98.4, imprint 18.2); 3 road(s) resampled, 4 tiles graded, 4 changed, 0 back to natural
+Edit 'undo': ground regrade 115.9 ms (resample 0.2, prepare 8.9, grade 76.5, imprint 20.9); 1 road(s) resampled, 4 tiles graded, 4 changed, 0 back to natural
+Edit 'undo': ground regrade 56.0 ms (resample 0.0, prepare 0.2, grade 42.4, imprint 8.6); 0 road(s) resampled, 4 tiles graded, 2 changed, 0 back to natural
+Edit 'undo': ground regrade 0.6 ms (resample 0.0, prepare 0.0, grade 0.0, imprint 0.0); 0 road(s) resampled, 0 tiles graded, 0 changed, 4 back to natural
+Edit 'redo': ground regrade 65.5 ms (resample 0.2, prepare 0.2, grade 46.9, imprint 9.4); 1 road(s) resampled, 4 tiles graded, 4 changed, 0 back to natural
+Edit 'redo': ground regrade 112.5 ms (resample 0.2, prepare 9.5, grade 81.4, imprint 16.5); 1 road(s) resampled, 4 tiles graded, 2 changed, 0 back to natural
+Edit 'submit 'draw stroke'': ground regrade 111.6 ms (resample 0.1, prepare 10.7, grade 77.7, imprint 20.5); 1 road(s) resampled, 4 tiles graded, 1 changed, 0 back to natural
+Edit 'undo': ground regrade 103.1 ms (resample 0.0, prepare 0.0, grade 82.7, imprint 18.2); 0 road(s) resampled, 4 tiles graded, 1 changed, 0 back to natural
+Edit 'undo': ground regrade 68.3 ms (resample 0.0, prepare 0.0, grade 53.2, imprint 11.4); 0 road(s) resampled, 4 tiles graded, 2 changed, 0 back to natural
+Edit 'undo': ground regrade 0.6 ms (resample 0.0, prepare 0.0, grade 0.0, imprint 0.0); 0 road(s) resampled, 0 tiles graded, 0 changed, 4 back to natural
+Edit 'submit 'draw stroke'': ground regrade 71.9 ms (resample 0.2, prepare 0.2, grade 51.7, imprint 11.3); 1 road(s) resampled, 4 tiles graded, 4 changed, 0 back to natural
+Edit 'submit 'draw stroke'': ground regrade 118.5 ms (resample 0.2, prepare 8.9, grade 84.9, imprint 19.7); 1 road(s) resampled, 4 tiles graded, 2 changed, 0 back to natural
+Edit 'submit 'draw stroke'': ground regrade 136.5 ms (resample 0.1, prepare 23.1, grade 87.5, imprint 20.9); 1 road(s) resampled, 4 tiles graded, 2 changed, 0 back to natural
+Edit 'undo': ground regrade 92.7 ms (resample 0.0, prepare 0.0, grade 71.3, imprint 17.7); 0 road(s) resampled, 4 tiles graded, 2 changed, 0 back to natural
+Edit 'redo': ground regrade 134.1 ms (resample 0.1, prepare 16.3, grade 94.4, imprint 18.2); 1 road(s) resampled, 4 tiles graded, 2 changed, 0 back to natural
+Edit 'undo': ground regrade 96.9 ms (resample 0.0, prepare 0.0, grade 75.8, imprint 17.5); 0 road(s) resampled, 4 tiles graded, 2 changed, 0 back to natural
+Edit 'undo': ground regrade 57.6 ms (resample 0.0, prepare 0.0, grade 44.0, imprint 9.8); 0 road(s) resampled, 4 tiles graded, 2 changed, 0 back to natural
+Edit 'undo': ground regrade 0.6 ms (resample 0.0, prepare 0.0, grade 0.0, imprint 0.0); 0 road(s) resampled, 0 tiles graded, 0 changed, 4 back to natural

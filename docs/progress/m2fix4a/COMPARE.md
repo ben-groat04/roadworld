@@ -1,0 +1,10 @@
+# COMPARE (m2fix4a)
+
+Composites are in C:/Users/bgbg0/Documents/Programming/roadworld/docs/reference/_compare/m2fix4a (private, not committed). before = m2fix2 render (before/*.jpg), render = this round's run3 (renders/*.jpg), same scenario and camera. No prototype panel: this round has no HUD or ghost change.
+
+| case | render | reference | composite | before-same-camera | verdict |
+|---|---|---|---|---|---|
+| s31b relief, driver's eye (road end) | renders/20_st_s31b_relief_drivers_eye.jpg | C:/Users/bgbg0/Documents/Programming/roadworld/docs/progress/2026-10-11-prototype-ui/28_error_crossing_too_close.png | C:/Users/bgbg0/Documents/Programming/roadworld/docs/reference/_compare/m2fix4a/20_st_s31b_relief_drivers_eye_before_after.jpg | before/20_st_s31b_relief_drivers_eye.jpg | unchanged: the dark scar at the far end is still there (not the imprint); prototype 28 shows the banks the game still lacks |
+| s31 relief, top-down | renders/20_st_s31_relief_topdown.jpg | C:/Users/bgbg0/Documents/Programming/roadworld/docs/progress/2026-10-11-prototype-ui/28_error_crossing_too_close.png | C:/Users/bgbg0/Documents/Programming/roadworld/docs/reference/_compare/m2fix4a/20_st_s31_relief_topdown_before_after.jpg | before/20_st_s31_relief_topdown.jpg | unchanged at this distance |
+| n3b road on scarp, low | renders/20_st_n3b_road_on_scarp_low.jpg | C:/Users/bgbg0/Documents/Programming/roadworld/docs/progress/2026-10-11-prototype-ui/28_error_crossing_too_close.png | C:/Users/bgbg0/Documents/Programming/roadworld/docs/reference/_compare/m2fix4a/20_st_n3b_road_on_scarp_low_before_after.jpg | before/20_st_n3b_road_on_scarp_low.jpg | unchanged (the right picture has the snap guide line, a different hover); no cut or fill reads |
+| n3 road on scarp | renders/20_st_n3_road_on_scarp.jpg | C:/Users/bgbg0/Documents/Programming/roadworld/docs/progress/2026-10-11-prototype-ui/28_error_crossing_too_close.png | C:/Users/bgbg0/Documents/Programming/roadworld/docs/reference/_compare/m2fix4a/20_st_n3_road_on_scarp_before_after.jpg | before/20_st_n3_road_on_scarp.jpg | unchanged |
