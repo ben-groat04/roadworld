@@ -861,6 +861,48 @@ void emit_pier(Env& v, double s, BridgeInfo& info, int tag) {
     for (double d : {cl0, cl1, 0.0}) soffit = std::max(soffit, f.z + v.pr.z_at(d) - P.deck_top_gap - deck_depth(v, d));
     const double cap_top = soffit, cap_bot = cap_top - P.pier_cap_depth;
     const double ha = P.pier_shaft_along / 2, fm = P.pier_footing_margin;
+    // A road carried along a hillside (the ground falls across the deck by more than a pier is tall): the bent stands on two columns under the fascias, each on the ground
+    // below it, instead of one wall pier on the shelf; a column whose ground is at the soffit is left out (the deck bears on the ground / the cut there).
+    {
+        double wmin = 0, wmax = 0;
+        bool w0 = false;
+        ground_range(v.ground, bf, -ha, ha, cl0, cl1, 2, 8, wmin, wmax, w0);
+        if (wmax - wmin > 2.5) {
+            const double colw = 0.7, lat[2] = {cl0 + 1.2, cl1 - 1.2};
+            int built = 0;
+            struct Col { double foot, plinth; double d; };
+            std::vector<Col> cols;
+            bool in_water = false;
+            for (const double d : lat) {
+                double cmin = 0, cmax = 0;
+                bool cw = false;
+                ground_range(v.ground, bf, -ha - fm, ha + fm, d - colw - fm, d + colw + fm, 3, 3, cmin, cmax, cw);
+                if (cw) in_water = true;
+                const double plinth = cmax + P.pier_footing_above;
+                if (cap_bot - plinth < P.pier_min_height) continue;
+                cols.push_back({cmin - P.pier_footing_bury, plinth, d});
+                ++built;
+            }
+            if (built == 0) {
+                info.pier_skipped = true;
+                return;
+            }
+            const double s0c = f.s, s1c = f.s;
+            v.sink.begin(ElementKind::PierFooting, structure_surface::concrete, v.id, StructureKind::Bridge, s0c, s1c, true, tag);
+            for (const Col& cl : cols) emit_box(v.sink, bf, -ha - fm, ha + fm, cl.d - colw - fm, cl.d + colw + fm, cl.foot, cl.plinth);
+            v.sink.end();
+            v.sink.begin(ElementKind::Pier, structure_surface::concrete, v.id, StructureKind::Bridge, s0c, s1c, true, tag);
+            for (const Col& cl : cols) emit_box(v.sink, bf, -ha, ha, cl.d - colw, cl.d + colw, cl.plinth, cap_bot);
+            v.sink.end();
+            v.sink.begin(ElementKind::PierCap, structure_surface::concrete, v.id, StructureKind::Bridge, s0c, s1c, true, tag);
+            emit_box(v.sink, bf, -P.pier_cap_along / 2, P.pier_cap_along / 2, cl0, cl1, cap_bot, cap_top);
+            v.sink.end();
+            info.pier_s.push_back(s);
+            if (v.placed_piers) v.placed_piers->push_back(f.p);
+            if (in_water) info.pier_in_water = true;
+            return;
+        }
+    }
     double gmin = 0, gmax = 0;
     bool water = false;
     ground_range(v.ground, bf, -ha - fm, ha + fm, -pw - fm, pw + fm, 3, 6, gmin, gmax, water);
@@ -1710,11 +1752,13 @@ WallContext wall_context_for_graph(const RoadGraph& graph, const RegionPack& reg
         for (const StructureSpan& sp : e.structure) {
             const double s0 = std::max(sp.s0, 0.0), s1 = std::min(sp.s1, len);
             if (sp.kind == StructureKind::Bridge) {
-                for (double s = s0; s <= s1 + 1e-9; s += 3.0) {
+                // the retaining wall of a cut side runs on along the deck (a half-viaduct holds the hill with it); only the approach beyond each abutment, where the abutment's own
+                // wing walls stand, is left out: a disc covering the wing length past the span end
+                for (const double s : {s0, s1}) {
                     const Frame f = frame_at(e, s);
-                    ctx.exclusion.push_back({f.p, hw + 3.0});
+                    const double dir = s == s0 ? -1.0 : 1.0;
+                    ctx.exclusion.push_back({{f.p.x + std::cos(f.h) * dir * params.wing_length * 0.5, f.p.y + std::sin(f.h) * dir * params.wing_length * 0.5}, params.wing_length * 0.5 + 1.0});
                 }
-                for (const double s : {s0, s1}) ctx.exclusion.push_back({frame_at(e, s).p, params.wing_length});
             } else if (sp.kind == StructureKind::Tunnel) {
                 const Frame fa = frame_at(e, s0), fb = frame_at(e, s1);
                 ctx.portals.push_back({fa.p, fa.h, 1, hw});

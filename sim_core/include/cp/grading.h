@@ -67,11 +67,12 @@ struct GradingParams {
     double slope_max_ratio = 3.0;  // a slope is only used if its run <= ratio * (flat-ground run for the height it starts above / below the ground) + slack (no chasing a hillside)
     double slope_run_slack = 2.0;  // m
     double rock_cut_batter = 0.5;  // h per 1 v of an engineered rock-cut face
-    double rock_face_max = 27.0;   // m, tallest rock face (one continuous face, no ledges: photos 04, 98, 100, 94; TDOT drawing 05: no intermediate benches); a taller cut is a tunnel
+    double rock_face_max = 36.0;   // m, tallest rock face (one continuous face, no ledges: photos 04, 98, 100, 94; TDOT drawing 05: no intermediate benches); a taller cut is a tunnel
     double rock_catch_ratio = 0.5; // m of catchment (flat-ish strip at the rock toe) per m of face height (TDOT drawing 05: 6.4 m for a cut up to 12 m, 8.5 m at 18 to 21 m, 11 m at 24 to 36 m)
     double rock_catch_max = 11.0;  // m, widest catchment
     // ---- ends, structures ----
     double end_taper_batter = 4.0; // horizontal : vertical run-out beyond a free road end
+    double end_len_max = 36.0;     // m, longest decay window past a free end (a tall rock face or cut dies out over at most this)
     double wing_max = 10.0;        // m, longest wing wall beside a portal / abutment
     double wing_ratio = 1.0;       // m of wing wall per m of retained height at the structure
     double wing_min_h = 0.3;       // m, no wing wall where the ground beside the structure is this close to formation
@@ -81,6 +82,7 @@ struct GradingParams {
     double sample_step = 2.0;      // m, adapter centreline sampling step
     int structure_gap = 8;         // auto bridge / tunnel: gaps shorter than this are filled
     int structure_min_run = 8;     // auto tunnel: runs shorter than this are dropped
+    double viaduct_end_land = 20.0; // m, a viaduct never reaches a free end: the last stretch of the road lands on the ground (walls up to wall_cap, then the end window)
     double viaduct_min_len = 60.0; // m, an auto bridge (viaduct) is only proposed for a stretch at least this long: a shorter one that a wall up to wall_cap can hold is a tall wall (two spans of max_pier_spacing are the least a viaduct is worth)
     // ---- portals ----
     double plane_over = 0.75;      // m, grading stops this far past a portal plane

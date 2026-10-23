@@ -68,6 +68,7 @@ constexpr double kWallVisible = 0.35;     // m: the wall mesh starts at this ret
 constexpr double kWallPlan = 0.05;        // m: the plan carries a wall (a 1.5 m solid band and a foot) from this height; below it the section is a plain slope
 constexpr double kShareGap = 15.0;        // m between the facing footprints of two roads up to which they share ONE wall / flat ground (photo 50)
 constexpr double kEqualLevel = 0.5;       // m: two facing roads closer in level than this are joined by flat ground, not a wall
+constexpr double kEndHold = 1.0;          // m past a free end plane where the decay window still stands at 1 (the last road texels interpolate with the ones beyond)
 constexpr double kParallel = 0.9;         // |cos| of the heading difference of "roughly parallel" roads (a crossing road is a junction)
 
 using Flags = std::vector<char>;
@@ -795,6 +796,8 @@ void auto_structures(const SampledRoad& r, const GroundFn& ground, const Grading
             for (std::size_t q = i; q <= j; ++q) br[q] = 0;
         i = j + 1;
     }
+    for (std::size_t i = 0; i < n; ++i)  // a viaduct lands before a free end of the road (an abutment with a blank end slab in mid air is not an end)
+        if (br[i] && tall[i] && (r.samples[i].s - r.samples[0].s < p.viaduct_end_land || r.samples[n - 1].s - r.samples[i].s < p.viaduct_end_land)) br[i] = 0;
     for (std::size_t i = 0; i < n; ++i)  // smoothing may extend, never shrink below what the plan needs
         if (mt[i]) tu[i] = 1;
     for (std::size_t i = 0; i < n; ++i)
@@ -978,7 +981,7 @@ std::vector<GradingRoad> prepare_grading_roads(std::vector<SampledRoad>& roads, 
             if (t.br || t.tu) continue;
             double H = std::abs(ground(t.x, t.y) - t.zf);
             for (int side = 0; side < 2; ++side) H = std::max<double>(H, std::max(t.rs->pl[side].wall_h, t.rs->pl[side].height));
-            g.end_len[e] = std::min(p.corridor_max, std::max(t.hw * std::max(1.0, p.end_taper_batter), 1.5 * H / std::max(0.05, p.wall_end_rate)));
+            g.end_len[e] = std::min(std::min(p.corridor_max, p.end_len_max), std::max(t.hw * std::max(1.0, p.end_taper_batter), 1.5 * H / std::max(0.05, p.wall_end_rate)));
             rp.r->end_len[e] = g.end_len[e];
             const double m = g.end_len[e] + reach;
             g.bbox.x0 = std::min(g.bbox.x0, t.x - m);
@@ -1220,7 +1223,7 @@ void grade_tile_into(const std::vector<GradingRoad>& roads, const GradingParams&
                         if (a >= len) continue;
                         const double ex = rx - t_raw * dx, ey = ry - t_raw * dy;
                         if (ex * ex + ey * ey > R2) continue;
-                        const double u = a / len;
+                        const double u = std::max(0.0, a - kEndHold) / (len - kEndHold);
                         ws.rq_c[o] = 1;
                         apply(o, i, j, k, 1.0 - u * u * (3.0 - 2.0 * u), true);
                         continue;
@@ -1311,7 +1314,7 @@ std::vector<WallRun> wall_runs(const SampledRoad& road, const GroundFn& ground, 
             if (i < 0 || i >= n) return false;
             const RoadSample& q = S[static_cast<std::size_t>(i)];
             const SidePlan& pl = q.pl[sd];
-            return !q.br && !q.tu && pl.type == SectionType::WallSlope && pl.wall_h >= kWallVisible;
+            return !q.tu && (!q.br || pl.cut) && pl.type == SectionType::WallSlope && pl.wall_h >= kWallVisible;  // a cut wall runs on along a deck: it holds the hill beside a half-viaduct
         };
         auto plain = [&](int i) {  // a station where a wall run may taper to nothing (not a structure, not off the ends)
             if (i < 0 || i >= n) return false;
@@ -1374,7 +1377,7 @@ std::vector<WallRun> wall_runs(const SampledRoad& road, const GroundFn& ground, 
             std::vector<WallPoint> out;
             const double step = 0.5 * p.sample_step;
             for (double a = step;; a += step) {
-                const double u = std::min(1.0, a / len), w = 1.0 - u * u * (3.0 - 2.0 * u);
+                const double u = std::min(1.0, std::max(0.0, a - kEndHold) / (len - kEndHold)), w = 1.0 - u * u * (3.0 - 2.0 * u);
                 const bool last = a >= len || w * pl.wall_h < kWallVisible;
                 const double ex = E.x + dirx * a + nx * hw, ey = E.y + diry * a + ny * hw;  // edge of the platform
                 const double bx = ex + nx * p.wall_thickness, by = ey + ny * p.wall_thickness;  // back of the wall band

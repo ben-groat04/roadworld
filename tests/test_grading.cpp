@@ -534,7 +534,9 @@ TEST_CASE("grading invariants: wall height cap, ground hidden by walls, no bare 
                         for (const SampledRoad& rr : c->roads)
                             for (const RoadSample& q : rr.samples)
                                 if ((q.br || q.tu) && std::hypot(q.x - p.x, q.y - p.y) < c->params.wing_max + rr.half_width + 6) { near_struct = true; break; }
-                        const double lim = near_struct || run.shared ? c->params.wall_cap + 0.5 : c->params.wall_max_height + 1e-6;
+                        // a wall taller than wall_max_height stands only beside a structure, as the one shared wall, or where a wall up to wall_cap replaces a viaduct on a stretch shorter than viaduct_min_len (plus the decay of its ends)
+                        const bool short_tall = run.over && cum.back() <= c->params.viaduct_min_len + 2 * c->params.end_len_max;
+                        const double lim = near_struct || run.shared || short_tall ? c->params.wall_cap + 0.5 : c->params.wall_max_height + 1e-6;
                         if (p.zTop - p.zBot > lim) cap.bad(p.zTop - p.zBot, "wall at " + std::to_string(p.x));
                     }
                     wall_grid[key(static_cast<long long>(std::floor(p.x / WC)), static_cast<long long>(std::floor(p.y / WC)))].push_back({p, sg, run.lo, run.hi});
@@ -587,7 +589,13 @@ TEST_CASE("grading invariants: wall height cap, ground hidden by walls, no bare 
                     if (!(first || last)) continue;
                     const double dx = x - s.x, dy = y - s.y;
                     const double al = dx * std::cos(s.h) + dy * std::sin(s.h), lat = -dx * std::sin(s.h) + dy * std::cos(s.h);
-                    if (std::abs(lat) <= r.half_width + c->params.wall_thickness + 1.0 && std::abs(al) <= 3.0) return true;
+                    // a bridge end: the abutment across the road and its wing walls; a portal: the headwall, which retains the approach cutting across the whole cutting at the plane (photos 28, 29)
+                    double reach = c->params.wall_thickness + 1.0;
+                    if (s.tu) {
+                        const RoadSample& nb = first ? (i > 0 ? r.samples[i - 1] : s) : (i + 1 < r.samples.size() ? r.samples[i + 1] : s);
+                        for (const SidePlan& pl : nb.pl) reach = std::max<double>(reach, pl.e_end + 1.0);
+                    }
+                    if (std::abs(lat) <= r.half_width + reach && std::abs(al) <= 3.0) return true;
                 }
             return false;
         };
@@ -694,13 +702,19 @@ TEST_CASE("grading case 2: the 0.85 stress hill (40 degrees) gets a ledged rock 
     bool rock_run = false;
     for (const SurfaceRun& r : surface_runs(c->roads[0])) rock_run = rock_run || (r.rock_cut && r.cut);
     CHECK(rock_run);
-    // the rock face is graded at the rock batter: a steep, ledged surface well above the formation
+    // the rock face is graded at the rock batter: one steep surface well above the formation, starting at the toe of the face (after the ditch and the catchment)
     const RoadSample& s = c->roads[0].samples[c->roads[0].samples.size() / 2];
     const Graded g = grade_region(*c);
     const double hw = c->roads[0].half_width, zf = s.z - c->params.formation_drop;
-    const double e0 = c->params.verge + c->params.toe_ditch_width;
+    const SidePlan& sp = s.pl[0];
+    REQUIRE(sp.type == SectionType::RockFace);
+    int fi = 1;
+    while (fi < sp.n && sp.seg[fi] != 2) ++fi;
+    REQUIRE(fi < sp.n);
+    const double e0 = sp.e[fi - 1], z0 = sp.z[fi - 1];
     const double d = 2.0;  // 2 m up the face: 2 / rock_cut_batter metres of height
-    CHECK(g.at(s.x, s.y + hw + e0 + d) - zf == doctest::Approx(d / c->params.rock_cut_batter).epsilon(0.1));
+    CHECK(g.at(s.x, s.y + hw + e0 + d) - z0 == doctest::Approx(d / c->params.rock_cut_batter).epsilon(0.1));
+    CHECK(e0 >= c->params.verge + c->params.toe_ditch_width);  // a catchment strip at the foot (it widens with the face)
     // one continuous face (photos 04, 98, 100, 94; TDOT drawing 05: no intermediate benches): the face segments of a rock section all rise at the rock batter,
     // no segment is a flat berm, and no face is taller than rock_face_max
     for (const RoadSample& q : c->roads[0].samples) {
@@ -1210,7 +1224,7 @@ TEST_CASE("grading: region pack carries and validates the round 10 grading rules
     CHECK(g.wall_max_height == doctest::Approx(5.5));
     CHECK(g.wall_min_height == doctest::Approx(1.0));
     CHECK(g.wall_end_rate == doctest::Approx(0.5));
-    CHECK(g.rock_face_max == doctest::Approx(27.0));
+    CHECK(g.rock_face_max == doctest::Approx(36.0));
     CHECK(g.rock_catch_ratio == doctest::Approx(0.5));
     CHECK(g.toe_ditch_depth == doctest::Approx(0.4));
     CHECK(g.end_taper_batter == doctest::Approx(2.0));
