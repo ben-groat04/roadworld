@@ -1,0 +1,18 @@
+{
+ "view": "s4_retaining_wall_run_street",
+ "png_sha1": "ee579e37e36d8ad986f9c271cd290f750765ee35",
+ "mask_png": "s4_retaining_wall_run_street.mask.png",
+ "mask_sha1": "e2088f27306ea2eac6b93834c2c741c33125886f",
+ "width": 1600,
+ "height": 900,
+ "diagnostic": false,
+ "road_px": 395588,
+ "marking_px": 7100,
+ "ground_px": 76695,
+ "debug_px": 296495,
+ "debug_by_class": {
+  "needs": 0,
+  "rock": 296495
+ },
+ "written_by": "prototypes/mesh-view/render.mjs"
+}

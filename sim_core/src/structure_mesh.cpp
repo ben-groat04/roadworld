@@ -681,7 +681,7 @@ void emit_stepped_wall(Sink& sink, std::vector<WStation> st, const WallSpec& w) 
     // ---- gabion courses (round 13): a slim ledge proud of the visible face at every course height above the foot, following the wall's foot and top
     if (w.course_h > 0.05) {
         sink.begin(ElementKind::WallJoint, w.joint_surface, w.edge, w.sk, w.s0, w.s1, true, w.tag);
-        const double proud = std::max(w.joint_proud, 0.03), off = w.face_inner ? -proud * 0.5 : f1 + proud * 0.5;
+        const double proud = std::max(w.joint_proud, 0.08), off = w.face_inner ? -proud * 0.5 : f1 + proud * 0.5;
         for (std::size_t i = 0; i + 1 < n; ++i) {
             const WStation &p = st[i], &q = st[i + 1];
             if ((q.a - p.a).length() < 1e-6) continue;
@@ -689,7 +689,7 @@ void emit_stepped_wall(Sink& sink, std::vector<WStation> st, const WallSpec& w) 
             for (int k = 1;; ++k) {
                 const double zp = p.zb + k * w.course_h, zq = q.zb + k * w.course_h;
                 if (std::max(zp, zq) > top) break;
-                emit_bar(sink, in_pt(p, zp, off), in_pt(q, zq, off), proud, 0.05);
+                emit_bar(sink, in_pt(p, zp, off), in_pt(q, zq, off), proud, 0.08);
             }
         }
         sink.end();
