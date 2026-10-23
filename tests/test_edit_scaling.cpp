@@ -10,6 +10,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <ctime>
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
@@ -195,7 +196,9 @@ void print_cost(const char* what, std::size_t roads, const EditCost& c) {
 }  // namespace
 
 TEST_CASE("edit scaling profile" * doctest::skip(false)) {
-    for (int k : {4, 11, 22}) {
+    std::vector<int> ks{4, 11, 22};
+    if (const char* e = std::getenv("EDIT_SCALING_K")) ks = {std::atoi(e)};
+    for (int k : ks) {
         Scale w(k);
         std::printf("[edit scaling] lattice %d: %zu roads (%zu long), %zu nodes, first build %.0f ms\n", k, w.roads, w.long_roads, w.g.nodes().size(), w.build_ms);
         const NodeId centre = w.node_at(w.lat(k / 2, k / 2));

@@ -2296,12 +2296,13 @@ public:
         const VegetationRules& r = *sh_->rules;
         const double grow = r.clear_margin + r.blend_band + r.world_cover.ground_cell + 2.0;
         std::set<TileKey> cand;
-        const std::vector<TileKey> all = world_tiles(ts);
-        for (const Aabb2& b0 : cm.dirty()) {
+        const TileKey wlo = tile_of(sh_->params.world_min, ts);
+        const TileKey whi = tile_of({sh_->params.world_max.x - 1e-6, sh_->params.world_max.y - 1e-6}, ts);
+        for (const Aabb2& b0 : cm.dirty()) {   // the tiles of each dirty box inside the world: no scan of every world tile
             const Aabb2 b = box_grow(b0, grow);
             const TileKey lo = tile_of(b.lo, ts), hi = tile_of(b.hi, ts);
-            for (const TileKey& t : all)
-                if (t.i >= lo.i && t.i <= hi.i && t.j >= lo.j && t.j <= hi.j) cand.insert(t);
+            for (i64 j = std::max(lo.j, wlo.j); j <= std::min(hi.j, whi.j); ++j)
+                for (i64 i = std::max(lo.i, wlo.i); i <= std::min(hi.i, whi.i); ++i) cand.insert({i, j});
         }
         std::map<TileKey, VegetationTile> next;
         for (const TileKey& t : cand) build(ctx, cm, t, next);
