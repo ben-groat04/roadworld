@@ -8,5 +8,6 @@ Fixture `roundabout_r20` (4 b_road arms, one lane per direction, ring node radiu
 | after/C2_arm_N_topdown.png, C2_arm_W_topdown.png | nadir 54 m, 50 m footprint (aerial 68/69/72/73) |
 | after/C3_drivers_eye_37m.png, C3_drivers_eye_27m.png | 1.2 m eye, 70 deg hfov, horizon 40 % (street 90/91; no photo readable) |
 | after/variants.png, var_*/V_whole.png | whole ring, 139 m up, six scenes |
+| verge/C3_drivers_eye_37m.png, C3_drivers_eye_27m.png (+ C1, C2) | scene roundabout_verge: edge-of-town arms (kerb, grass bank, no footway) at the street-photo cameras; paired with street 90-93 in K3 |
 | before/* | the same cameras, round 2 geometry (commit 18f9289) on the same fixture |
 | views.json, views_r18.json, views_var.json, mkviews.mjs, regen.sh, compose.mjs, mkcomp.sh | camera and tooling files |
