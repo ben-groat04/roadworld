@@ -2,6 +2,7 @@
 //   projects the node onto the photo's main-road axis (spec.json), writes the layout (gen.mjs), exports the mesh
 //   (build/sim_core/tools/export_mesh.exe) and renders the top-down view (prototypes/mesh-view/render.mjs).
 //   keys override spec.json fields (json values), e.g.  node go.mjs 90 rf=6 rb=30 tag='"t"'   ;  hand=right mirrors the data.
+//   spec.wear (or wear=4 on the command line) = MarkingParams::wear_scale: paint weight (1 = region default, ~4 = old minor road); the render fades the paint by its wear.
 //   env: SCR (scratch dir), EXE (export_mesh.exe), DATA (data dir)
 import { readFileSync, writeFileSync, mkdirSync, cpSync, rmSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
@@ -38,7 +39,7 @@ if (r.status) { console.error(r.stdout, r.stderr); process.exit(1); }
 let DATA = DATA0;
 if (spec.hand === 'right') { DATA = resolve(OUT, 'data_right'); rmSync(DATA, { recursive: true, force: true }); cpSync(DATA0, DATA, { recursive: true });
   const f = resolve(DATA, 'regions/uk/region.json'); writeFileSync(f, readFileSync(f, 'utf8').replace('"driving_side": "left"', '"driving_side": "right"')); }
-r = spawnSync(EXE, ['--data', DATA, '--out', `${OUT}/${tag}.mesh`, '--layout', `${OUT}/${tag}.layout.json`], { encoding: 'utf8' });
+r = spawnSync(EXE, [...(spec.wear != null ? ['--wear_scale', String(spec.wear)] : []), '--data', DATA, '--out', `${OUT}/${tag}.mesh`, '--layout', `${OUT}/${tag}.layout.json`], { encoding: 'utf8' });
 writeFileSync(`${OUT}/${tag}.export.log`, r.stdout + r.stderr); if (r.status) { console.error(r.stdout, r.stderr); process.exit(1); }
 r = spawnSync('node', [resolve(ROOT, 'prototypes/mesh-view/render.mjs'), '--in', `${OUT}/${tag}.mesh`, '--out', `${OUT}/${tag}`, '--views', `${OUT}/${tag}.views.json`], { encoding: 'utf8', cwd: resolve(ROOT, 'prototypes/mesh-view') });
 writeFileSync(`${OUT}/${tag}.render.log`, r.stdout + r.stderr); if (r.status) { console.error(r.stdout, r.stderr); process.exit(1); }
