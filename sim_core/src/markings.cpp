@@ -2962,10 +2962,13 @@ void ring_markings(Builder& b, const RoadGraph& graph, const RegionPack& region,
         const LineStyle* st = style_of(rules, *lane_sid);
         if (st && !st->strands.empty()) {
             const Strand& sd = st->strands[0];
-            if (sd.gap <= 0) emit(arc_points(c, R, 0.0, 2 * kPi), *lane_sid, MarkingCategory::LaneLine);
+            // on the middle of the carriageway (kerb face to kerb face), not on the ring node's reference line, which lies off-centre
+            // because the footway is on one side only
+            const double Rm = R + 0.5 * (layout.ring_out_ext - layout.ring_in_ext);
+            if (sd.gap <= 0) emit(arc_points(c, Rm, 0.0, 2 * kPi), *lane_sid, MarkingCategory::LaneLine);
             else
-                for (const DashSpan& d : layout_cyclic(2 * kPi * R, sd.mark, sd.gap))
-                    emit(arc_points(c, R, d.s0 / R, d.s1 / R), *lane_sid, MarkingCategory::LaneLine);
+                for (const DashSpan& d : layout_cyclic(2 * kPi * Rm, sd.mark, sd.gap))
+                    emit(arc_points(c, Rm, d.s0 / Rm, d.s1 / Rm), *lane_sid, MarkingCategory::LaneLine);
         }
     }
 }

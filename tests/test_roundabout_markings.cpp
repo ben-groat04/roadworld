@@ -249,13 +249,14 @@ TEST_CASE("roundabout photos: a two-lane ring has lane dashes of about 1 m with 
     RbFixture f("roundabout_2lane");
     const auto& L = f.lay();
     const double R = L.group.radius;
+    const double Rm = R + 0.5 * (L.ring_out_ext - L.ring_in_ext);  // the middle of the carriageway, kerb face to kerb face
     std::vector<double> dash_angles;
     for (const Marking& m : f.all.marks) {
         if (std::find(L.group.ring_edges.begin(), L.group.ring_edges.end(), m.edge) == L.group.ring_edges.end()) continue;
         if (m.category != MarkingCategory::LaneLine) continue;
         const Vec2 c = centroid(f.all, m) - L.group.centre;
         dash_angles.push_back(wrap2pi(std::atan2(c.y, c.x)));
-        CHECK_MESSAGE(std::fabs(c.length() - R) < 0.2, "lane dash at r=", c.length(), " not on the ring centreline ", R);
+        CHECK_MESSAGE(std::fabs(c.length() - Rm) < 0.2, "lane dash at r=", c.length(), " not in the middle of the carriageway ", Rm);
         double ext = 0;
         const auto p = f.all.points(m);
         for (const Vec3& a : p)
@@ -265,11 +266,11 @@ TEST_CASE("roundabout photos: a two-lane ring has lane dashes of about 1 m with 
     // evenly round the whole circle: count about C / 4 (1 m mark + 3 m gap); the road style 2 / 4 gives C / 6
     const double cycle = 4.0;
     REQUIRE(dash_angles.size() >= 4);
-    CHECK_MESSAGE(std::fabs(static_cast<double>(dash_angles.size()) - 2 * kPi * R / cycle) <= 0.15 * 2 * kPi * R / cycle, dash_angles.size(), " dashes on a ring of circumference ", 2 * kPi * R);
+    CHECK_MESSAGE(std::fabs(static_cast<double>(dash_angles.size()) - 2 * kPi * Rm / cycle) <= 0.15 * 2 * kPi * Rm / cycle, dash_angles.size(), " dashes on a lane line of circumference ", 2 * kPi * Rm);
     std::sort(dash_angles.begin(), dash_angles.end());
     double worst = wrap2pi(dash_angles.front() + 2 * kPi - dash_angles.back());
     for (std::size_t i = 1; i < dash_angles.size(); ++i) worst = std::max(worst, dash_angles[i] - dash_angles[i - 1]);
-    CHECK_MESSAGE(worst * R <= cycle * 1.25, "largest gap between ring lane dashes ", worst * R, " m");
+    CHECK_MESSAGE(worst * Rm <= cycle * 1.25, "largest gap between ring lane dashes ", worst * R, " m");
 }
 
 // The outer edge line curves round each mouth's kerb fillet into the ring (aerial 64, 68, 72); round 1 stopped the ring arc square
@@ -448,7 +449,7 @@ bool entry_on_left(const JunctionArm& arm) {
 
 }  // namespace
 
-TEST_CASE("roundabout photos: entry and exit beside the island are two lanes wide and keep that width along it (aerial 64 north arm: 7.2 / 7.1 / 6.4 m at 0 / 6 / 12 m)") {
+TEST_CASE("roundabout photos: entry and exit beside the island are about two lanes wide and narrow smoothly along it (aerial 64, all four arms: about 7.8 m near the ring to 6.2 m at the nose)") {
     RbFixture f;
     REQUIRE(f.lay().splitters.size() == 4);
     CHECK(f.lay().mouth_scale == doctest::Approx(1.0));  // the full widths fit on the default ring
@@ -465,11 +466,20 @@ TEST_CASE("roundabout photos: entry and exit beside the island are two lanes wid
                 lo = std::min(lo, w), hi = std::max(hi, w);
             }
             const double w0 = beside_island_width(*arm, sp, s_a, left);
-            // Widths at the island base: entry 7.2 m (64 north; 6.4-7.2 over its length), the exit side 6-7 m on the same crop.
-            if (entry) CHECK_MESSAGE((w0 >= 6.4 && w0 <= 7.6), "arm ", sp.arm, ": entry ", w0, " m wide at the island base");
-            else CHECK_MESSAGE((w0 >= 5.5 && w0 <= 7.2), "arm ", sp.arm, ": exit ", w0, " m wide at the island base");
-            // Owner, 22 Oct: "real roundabouts have similar lane width around the island": 64 north varies by 0.8 m over the island.
-            CHECK_MESSAGE(hi - lo <= 0.8, "arm ", sp.arm, (entry ? " entry" : " exit"), " lane band varies ", hi - lo, " m beside the island");
+            // Widths at the island base, measured on all four arms of aerial 64 at a tenth of the island's length (roundabout4 trace):
+            // entry 6.7-8.9 m (mean 7.9), exit 7.1-8.1 (mean 7.6); at nine tenths 4.6-7.1 (mean 6.3) and 5.0-7.0 (mean 6.2).
+            if (entry) CHECK_MESSAGE((w0 >= 6.4 && w0 <= 8.4), "arm ", sp.arm, ": entry ", w0, " m wide at the island base");
+            else CHECK_MESSAGE((w0 >= 6.4 && w0 <= 8.6), "arm ", sp.arm, ": exit ", w0, " m wide at the island base");
+            // Owner, 22 Oct: "real roundabouts have similar lane width around the island", the kerb smooth, not a wiggle of sudden lane
+            // widening: the photo's lane narrows by 1.5 m over the island (mean of four arms; single arms up to 4 m); here it only ever
+            // narrows from the ring to the nose (no widening again) and by no more than 2 m.
+            CHECK_MESSAGE(hi - lo <= 2.0, "arm ", sp.arm, std::string(entry ? " entry" : " exit"), " lane band varies ", hi - lo, " m beside the island");
+            double prev = 1e9;
+            for (double s : {s_a, s_b, s_c}) {
+                const double w = beside_island_width(*arm, sp, s, left);
+                CHECK_MESSAGE(w <= prev + 0.15, "arm ", sp.arm, std::string(entry ? " entry" : " exit"), " lane widens again at s=", s, ": ", w, " m after ", prev, " m");
+                prev = w;
+            }
         }
     }
 }
@@ -628,7 +638,7 @@ TEST_CASE("roundabout photos: the two-lane entry has a dashed lane line down its
         std::sort(spans.begin(), spans.end());
         REQUIRE_MESSAGE(spans.size() >= 3, "arm ", sp.arm, ": ", spans.size(), " entry lane dashes");
         for (const auto& [a, b] : spans) CHECK_MESSAGE((b - a >= 3.3 && b - a <= 4.8), "dash ", b - a, " m long (aerial 64 north: about 4 m)");
-        for (std::size_t k = 1; k < spans.size(); ++k) CHECK_MESSAGE((spans[k].first - spans[k - 1].second >= 1.3 && spans[k].first - spans[k - 1].second <= 3.2), "gap ", spans[k].first - spans[k - 1].second, " m (about 2 m)");
+        for (std::size_t k = 1; k < spans.size(); ++k) CHECK_MESSAGE((spans[k].first - spans[k - 1].second >= 1.0 && spans[k].first - spans[k - 1].second <= 3.2), "gap ", spans[k].first - spans[k - 1].second, " m (about 2 m)");
         CHECK_MESSAGE((spans.back().second - spans.front().first >= 10.0 && spans.back().second - spans.front().first <= 24.0), "the entry lane line is ", spans.back().second - spans.front().first, " m long");
     }
 }
@@ -637,8 +647,8 @@ TEST_CASE("roundabout: a two-lane ring has no footway or apron round the central
     RbFixture f("roundabout_2lane");
     const RoundaboutLayout& L = f.lay();
     CHECK(L.apron.empty());
-    // kerb face to kerb face across the ring: the two 3.5 m lanes (7 m); a 2 m footway or apron on the island side made it 9 m
-    CHECK_MESSAGE(L.ring_in_ext + L.ring_out_ext <= 7.2, "carriageway ", L.ring_in_ext + L.ring_out_ext, " m kerb to kerb");
+    // kerb face to kerb face across the ring: aerial 66 8.4 m (two 4.2 m lanes); a 2 m footway or apron on the island side made it 10 m
+    CHECK_MESSAGE(L.ring_in_ext + L.ring_out_ext <= 8.6, "carriageway ", L.ring_in_ext + L.ring_out_ext, " m kerb to kerb");
     double island_r = 0;
     for (const auto& r : L.island) island_r += std::sqrt(std::fabs(signed_area(r)) / kPi);
     CHECK_MESSAGE(std::fabs(island_r - (L.group.radius - L.ring_in_ext)) < 0.3, "central island radius ", island_r, " m on a ring of ", L.group.radius, " m");

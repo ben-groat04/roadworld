@@ -251,7 +251,7 @@
     {
       "id": "roundabout_ring_2lane",
       "name": "Roundabout circulatory carriageway (two lanes)",
-      "_source": "two-lane ring for larger roundabouts (aerial 60, 66 show a lane line on a 7 m ring): lane dashes are drawn only on this type. No footway on the island side: aerial 65 and 66 show the central island's kerb directly against the carriageway (the round-2 build had a 2 m footway there, a grey apron round the island that no photo shows); the footway is on the outside only, as on the one-lane type",
+      "_source": "two-lane ring for larger roundabouts (aerial 66, 12.5 cm: island kerb R 10.3 m, outer edge R 18.8 m, so 8.4 m kerb to kerb with a lane line down the middle at R 14.5; aerial 65 has a lane line on a 5.6 m ring): lane dashes are drawn only on this type. No footway on the island side: aerial 65 and 66 show the central island's kerb directly against the carriageway (the round-2 build had a 2 m footway there, a grey apron round the island that no photo shows); the footway is on the outside only, as on the one-lane type",
       "roundabout_ring": true,
       "speed_limit": 20,
       "design_speed_kph": 40,
@@ -259,8 +259,8 @@
       "corner_radius_m": 8,
       "one_way_variant": [
         { "lane": "kerb",     "width_m": 0.15 },
-        { "lane": "driving",  "width_m": 3.5, "dir": "forward" },
-        { "lane": "driving",  "width_m": 3.5, "dir": "forward" },
+        { "lane": "driving",  "width_m": 4.2, "dir": "forward" },
+        { "lane": "driving",  "width_m": 4.2, "dir": "forward" },
         { "lane": "kerb",     "width_m": 0.15 },
         { "lane": "pavement", "width_m": 2.0 }
       ],

@@ -235,3 +235,13 @@ TEST_CASE("trace report: scale") {
     std::printf("SCALE mouth_scale %.2f\n", ts.rr.layouts.at(0).mouth_scale);
     for (const auto& [nd, j] : ts.rr.layouts.at(0).ring_junctions) if (j.degraded) std::printf("DEGRADED node %d: %s\n", static_cast<int>(nd.value), j.degraded_reason.c_str());
 }
+
+TEST_CASE("trace report: ring extents") {
+    std::string err;
+    auto sc = tools::build_scene("roundabout", CP_DATA_DIR, err);
+    REQUIRE_MESSAGE(sc, err);
+    for (const char* t : {"roundabout_ring", "roundabout_ring_2lane", "roundabout_ring_small"}) {
+        const RingExtents e = ring_extents(*sc->region, t);
+        std::printf("EXT %s in %.2f out %.2f\n", t, e.in_ext, e.out_ext);
+    }
+}
