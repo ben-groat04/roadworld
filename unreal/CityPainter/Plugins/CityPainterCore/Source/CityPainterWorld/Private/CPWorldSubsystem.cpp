@@ -172,7 +172,7 @@ double UCPWorldSubsystem::GroundZCm(double XCm, double YCm) const
 		return 0.0;
 	}
 	const CPFrame::FD3 S = CPFrame::UEToSim({XCm, YCm, 0.0});
-	return CPFrame::SimToUE({S.X, S.Y, Sim->HeightM(S.X, S.Y)}).Z;
+	return CPFrame::SimToUE({S.X, S.Y, Sim->RenderedGroundHeightM(S.X, S.Y)}).Z;   // the ground the player sees (graded around roads)
 }
 
 FBox2D UCPWorldSubsystem::WorldBoundsCm() const

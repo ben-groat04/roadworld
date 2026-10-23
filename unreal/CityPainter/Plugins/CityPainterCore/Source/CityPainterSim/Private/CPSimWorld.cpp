@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <functional>
 
 namespace
 {
@@ -147,6 +148,12 @@ std::unique_ptr<FCPSimWorld> FCPSimWorld::Create(const FCPSimWorldConfig& Config
 
 	auto SessionImpl = std::make_unique<FCPToolSession::FImpl>(I.Graph, *I.Bundle.terrain);
 	SessionImpl->Region = I.Region.get();
+	if (I.Ground && I.Ground->Enabled())
+	{
+		// The tool reads the ground the player sees (cursor height, snapping, guides, picking); cut and fill analysis stays on the natural heightfield.
+		FCPGradedGround* G = I.Ground.get();
+		SessionImpl->Session.set_display_ground([G](double X, double Y) { return G->RenderedHeight(X, Y); });
+	}
 	I.Session = std::make_unique<FCPToolSession>(std::move(SessionImpl));
 	return W;
 }
@@ -158,7 +165,10 @@ double FCPSimWorld::SlopeRiseRun(double SimX, double SimY) const { return Impl->
 bool FCPSimWorld::PickGround(CPFrame::FD3 OriginSim, CPFrame::FD3 DirSim, FCPGroundPick& Out) const
 {
 	cp::Ray Ray{{OriginSim.X, OriginSim.Y, OriginSim.Z}, {DirSim.X, DirSim.Y, DirSim.Z}};
-	const auto Hit = cp::pick_ground(*Impl->Bundle.terrain, Ray);
+	// The pointer picks the ground the player SEES (graded around roads, road surface imprinted), not the natural heightfield.
+	const auto Hit = Impl->Ground && Impl->Ground->Enabled()
+		? cp::pick_ground(*Impl->Bundle.terrain, std::function<double(double, double)>([this](double X, double Y) { return Impl->Ground->RenderedHeight(X, Y); }), Ray)
+		: cp::pick_ground(*Impl->Bundle.terrain, Ray);
 	if (!Hit)
 	{
 		return false;
@@ -167,6 +177,7 @@ bool FCPSimWorld::PickGround(CPFrame::FD3 OriginSim, CPFrame::FD3 DirSim, FCPGro
 	Out.Distance = Hit->distance;
 	Out.HeightM = Hit->point.z;
 	Out.SlopeRiseRun = Impl->Bundle.world->slope(Hit->point.x, Hit->point.y);
+	Out.bGraded = Impl->Ground && Impl->Ground->IsGraded(Hit->point.x, Hit->point.y);
 	return true;
 }
 
@@ -188,6 +199,31 @@ bool FCPSimWorld::IsGroundGraded(double SimX, double SimY) const
 std::size_t FCPSimWorld::NumGradedGroundTiles() const
 {
 	return Impl->Ground ? Impl->Ground->NumGradedTiles() : 0;
+}
+
+double FCPSimWorld::NaturalMeshHeightM(double SimX, double SimY) const
+{
+	return Impl->Ground ? Impl->Ground->NaturalMeshHeight(SimX, SimY) : Impl->Bundle.terrain->height(SimX, SimY);
+}
+
+FCPGradingStats FCPSimWorld::LastGradingStats() const
+{
+	FCPGradingStats S;
+	if (Impl->Ground)
+	{
+		const cp::GradedGroundUpdate& U = Impl->Ground->LastStats();
+		S.TotalMs = Impl->Ground->LastUpdateMs();
+		S.CoreMs = U.ms_total;
+		S.SampleMs = U.ms_sample;
+		S.PrepareMs = U.ms_prepare;
+		S.GradeMs = U.ms_grade;
+		S.ImprintMs = U.ms_imprint;
+		S.TilesGraded = U.tiles_graded;
+		S.TilesChanged = static_cast<int>(U.rebuilt.size());
+		S.TilesRestored = static_cast<int>(U.restored.size());
+		S.RoadsResampled = U.roads_resampled;
+	}
+	return S;
 }
 
 double FCPSimWorld::LastGradingMs() const
@@ -362,7 +398,8 @@ FCPEditResult FCPSimWorld::RunCacheUpdate(double ExtraMs)
 	R.Changes = CPTile::ConvertChanges(*Impl->Cache, Changes);
 	if (Impl->Ground)
 	{
-		Impl->Ground->Update(*Impl->Cache, R.Changes.Ground);   // the terrain meets the new road: graded ground around it
+		Impl->Ground->Update(*Impl->Cache, Changes, R.Changes.Ground);   // the terrain meets the new road: graded ground around it (only the tiles the changed roads reach)
+		R.GradingMs = Impl->Ground->LastUpdateMs();
 	}
 	R.Graph = GraphStats();
 	R.UpdateMs = ExtraMs + (NowMs() - T0);
