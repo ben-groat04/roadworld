@@ -1501,7 +1501,7 @@ void build_wall_run(const StructureWallRun& run, const std::vector<WPt>& rs, con
             for (const double e : {0.0, T / 3, 2 * T / 3, T}) gm = std::max(gm, ground.height(q.x + un.x * e, q.y + un.y * e));
             t = gm + 0.3;
         } else {
-            t = std::min({q.top, q.zTop + 0.7, std::max(std::min(gi, go) + 0.55, zb[i] + 0.1)});
+            t = std::max(std::min(q.top, q.zTop + 0.7), zb[i] + 0.1);  // a fill wall stands from its foot to the road edge (photos 46, 47, 94): the top is the road edge plus the kerb, never the foot plus a strip
         }
         top_raw[i] = t;
         g_hi[i] = std::max(gi, go);
