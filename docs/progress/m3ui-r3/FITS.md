@@ -13,3 +13,8 @@ Sim metres (east, north); prototype x,y = sim + 1024. Inherited from the stopped
 - Evidence so far: in a bad run Slate's cursor is a real position (101,110) from the start (good runs: garbage), and injected moves made while no button is held never reach the viewport; moves while a button is down do.
 - Note: the playtest window reports position (0,0), not the 20000,20000 the launcher asks for.
 - Incident: a loop script passed a bad -Out and Run-Playtest.ps1 wiped my own scratch folder roadworld-scratch/m3ui-r3 (fit tools and early logs lost; fit sources must be rebuilt). Nothing outside it was touched.
+
+## Mouse-loss root cause (found 23 Oct ~23:50)
+- Cause: the launcher asks for -WinX=20000 but the game window first appears at (0,0) on the desktop, and every `r.SetRes` (the M1 resize scenario, the M3 "restore the window size") pulls it back to (0,0). On screen, the operator's real cursor feeds Slate a stale pointer position ("slate cursor" = (101,110), (0,115) ... in game.log Pointer: lines); the synthetic moves then lose. Bad runs: run1/run4/run6 51/100, run9-12 were intermediate experiments.
+- Fix: the playtest parks the window (MoveWindowTo 20000,20000) as its first step and again after each resize (CPPlaytestScript.cpp ScenarioStartup, CPPlaytestM3Ui.cpp PanelsOn). A pointer-index experiment (CursorPointerIndex for injected events) made it worse and was reverted.
+- Proof so far: runs 15, 16, 17 = 100/100 each (commit 3db161c). More consecutive runs follow with the rewritten playtest.
