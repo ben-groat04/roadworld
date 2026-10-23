@@ -71,8 +71,26 @@ struct Net {
     JunctionSet junctions() const { return build_junctions(g, *region, {}); }
 };
 
+// The UK rules with the OPT-IN bay set (sets["urban_single_bays"]: the old urban set with parking bay lines and 6 m dividers) copied over urban_single.
+const MarkingRules& uk_rules_bays() {
+    static const MarkingRules rules = [] {
+        MarkingRules r = uk_rules();
+        auto it = r.sets.find("urban_single_bays");
+        REQUIRE(it != r.sets.end());
+        RuleSet rs = it->second;
+        rs.id = "urban_single";
+        r.sets["urban_single"] = rs;
+        return r;
+    }();
+    return rules;
+}
+
 MarkingSet all_marks(const Net& n, const JunctionSet& js, const MarkingParams& p = {}) {
     return generate_markings(n.g, *n.region, uk_rules(), js, p).merged();
+}
+
+MarkingSet all_marks_bays(const Net& n, const JunctionSet& js, const MarkingParams& p = {}) {
+    return generate_markings(n.g, *n.region, uk_rules_bays(), js, p).merged();
 }
 
 std::vector<const Marking*> of(const MarkingSet& s, MarkingCategory c) {
@@ -331,8 +349,10 @@ TEST_CASE("markings: straight residential road") {
     CHECK(of(s, MarkingCategory::CentreLine).empty());
     CHECK(of(s, MarkingCategory::LaneLine).empty());
     CHECK(of(s, MarkingCategory::EdgeLine).empty());  // kerbs, no hard shoulder
-    // Parking: one bay line per side and 17 dividers per lane (16 bays of 6 m in 100 m).
-    CHECK(of(s, MarkingCategory::ParkingBay).size() == 2 + 2 * 17);
+    // Parking bays are OFF by default (tjunction4): no photo shows painted bays (aerial 86, 87) and the old rule was an estimate.
+    CHECK(of(s, MarkingCategory::ParkingBay).empty());
+    // The opt-in set keeps the old behaviour: one bay line per side and 17 dividers per lane (16 bays of 6 m in 100 m).
+    CHECK(of(all_marks_bays(n, js), MarkingCategory::ParkingBay).size() == 2 + 2 * 17);
     // Marks sit inside the carriageway (parking lanes included, kerb at 5.0 m).
     for (const Marking& m : s.marks)
         for (const Vec3& p : s.points(m)) CHECK(std::fabs(p.y) <= 5.0);
@@ -447,13 +467,14 @@ TEST_CASE("markings: T junction give-way line, warning lines, trims") {
         double lo = 1e9, hi = -1e9;
         for (const LaneRef& l : arm.lanes)
             if (l.inbound) lo = std::min(lo, l.lateral - l.width / 2), hi = std::max(hi, l.lateral + l.width / 2);
-        // Dashes are laid symmetrically inside the span: they never leave it and nearly fill it.
-        CHECK(l_min >= lo - 1e-6);
-        CHECK(l_max <= hi + 1e-6);
-        CHECK(l_min - lo <= 0.45);
-        CHECK(hi - l_max <= 0.45);
-        CHECK(s_min == doctest::Approx(trim + 0.5).epsilon(1e-6));
-        CHECK(s_max - s_min == doctest::Approx(0.2).epsilon(1e-6));
+        // The line lies along the major road's edge line (aerial 77, 80), not at the trim, as two 0.2 m rows 0.2 m apart (street/26,
+        // gsv 180653). Details: tests/test_tjunction_mouth.cpp.
+        const bool lane_is_left = (lo + hi) > 0;
+        (void)lane_is_left;
+        CHECK(l_max - l_min >= 2 * (hi - lo));  // aerial 77, 80: the line runs the whole mouth, tangent point to tangent point (tests/test_tjunction_mouth.cpp)
+        CHECK(s_min == doctest::Approx(3.25 - 0.3).epsilon(0.02));  // b_road has no edge line facing the side street: centred on the outer edge of the 3.25 m lane (3.25 m), envelope 0.6 m (a road with an edge line: aerial 77, tests/test_tjunction_mouth.cpp)
+        CHECK(s_min < trim - 2.0);
+        CHECK(s_max - s_min == doctest::Approx(0.6).epsilon(0.02));
         // The triangle sits behind the line, apex away from the junction.
         const auto tri = of(s, MarkingCategory::GiveWayTriangle);
         CHECK(tri.size() == 3);
@@ -499,13 +520,15 @@ TEST_CASE("markings: T junction give-way line, warning lines, trims") {
     SUBCASE("marks never cross a junction trim, overlap, or leave the carriageway") {
         for (const Marking& m : s.marks) {
             if (!m.edge.valid() || m.category == MarkingCategory::Hatching) continue;
+            // The give-way line, its triangle and the minor road's centre-line stub lie inside the trim (at the major road's edge).
+            if (m.category == MarkingCategory::GiveWayLine || m.category == MarkingCategory::GiveWayTriangle) continue;
             const int ai = arm_of_edge(*j, m.edge);
             REQUIRE(ai >= 0);
             const ArmFrame f = frame_of(*j, ai);
             const JunctionArm& a = j->arms[static_cast<std::size_t>(ai)];
             for (const Vec3& p : s.points(m)) {
                 const Vec2 r = f.rel(p);
-                CHECK(r.x >= j->trims[static_cast<std::size_t>(ai)] - 1e-6);
+                if (!(m.category == MarkingCategory::CentreLine && m.edge == t.minor)) CHECK(r.x >= j->trims[static_cast<std::size_t>(ai)] - 1e-6);
                 CHECK(r.y <= a.kerb_left + 1e-6);
                 CHECK(r.y >= -a.kerb_right - 1e-6);
             }
@@ -1101,7 +1124,7 @@ TEST_CASE("markings: equal-class junctions give priority to the straightest pair
     }
 }
 
-TEST_CASE("markings: through route edge line is carried across a side road mouth as a broken straight line") {
+TEST_CASE("markings: through route edge line is unbroken on the far side of a side road mouth and replaced by the give-way line on the near side") {
     // B road with hard strips (an edge line each side), side street to the south.
     auto region = pack(DrivingSide::Left);
     {
@@ -1122,19 +1145,21 @@ TEST_CASE("markings: through route edge line is carried across a side road mouth
     REQUIRE(j);
     const MarkingSet s = all_marks(n, js);
     check_well_formed(s);
-    int mouth = 0;
+    // aerial 77, 80, 81 (round 2): the give way line of the side street replaces the edge line across the mouth (nothing on the side
+    // facing the side road, y < 0), and the edge line on the far side runs on unbroken (continuous style, not the broken mouth style).
+    int far_pieces = 0;
     double x0 = 1e9, x1 = -1e9;
     for (const Marking* m : of(s, MarkingCategory::EdgeLine)) {
         if (!m->node.valid()) continue;
-        ++mouth;
-        CHECK(s.style_id(*m) == "edge_mouth_100");
+        ++far_pieces;
+        CHECK(s.style_id(*m).rfind("edge_mouth", 0) != 0);
         for (const Vec3& p : s.points(*m)) {
-            CHECK(p.y < 0);                                      // only the side facing the side road
-            CHECK(std::fabs(p.y + 3.025) < 0.1);                 // straight at the edge-line position, not round the radius
+            CHECK(p.y > 0);                                      // only the side away from the side road
+            CHECK(std::fabs(p.y - 3.025) < 0.1);                 // straight at the edge-line position
             x0 = std::min(x0, p.x), x1 = std::max(x1, p.x);
         }
     }
-    CHECK(mouth >= 3);
+    CHECK(far_pieces >= 1);
     const int ai = arm_of_edge(*j, n.edges[0]), ak = arm_of_edge(*j, n.edges[1]);
     CHECK(x1 - x0 > j->trims[static_cast<std::size_t>(ai)] + j->trims[static_cast<std::size_t>(ak)] - 0.5);
     CHECK(count_overlaps(s) == 0);
@@ -1152,7 +1177,7 @@ TEST_CASE("markings: surface height callback: every mark follows it within 1 mm"
             p.surface_height = camber;
             const MarkingSet s = all_marks(n, js, p);
             check_well_formed(s);
-            REQUIRE(!s.marks.empty());
+            if (std::string(type) != "residential") REQUIRE(!s.marks.empty());  // a residential street has no marks by default (bays off, tjunction4)
             const Edge& e = n.g.edges().begin()->second;
             for (const Marking& m : s.marks)
                 for (const Vec3& v : s.points(m)) {
@@ -1176,9 +1201,26 @@ TEST_CASE("markings: surface height callback: every mark follows it within 1 mm"
             p.surface_height = camber;
             const MarkingSet s = all_marks(n, js, p);
             check_well_formed(s);
-            int checked = 0;
+            int checked = 0, junction_checked = 0;
+            std::unique_ptr<JunctionSurface> surf;  // the T's one junction (roundabout rings are not checked here)
+            if (!roundabout)
+                for (const auto& [nid, jj] : js.junctions)
+                    if (jj.arms.size() >= 3) surf = std::make_unique<JunctionSurface>(n.g, *n.region, jj);
             for (const Marking& m : s.marks) {
                 if (m.category == MarkingCategory::Chevron || m.category == MarkingCategory::Hatching) continue;
+                // The give way line (along the major road's edge, tangent point to tangent point), its triangle and the minor road's centre-line
+                // stub lie between the trim lines, where an edge profile does not apply: they follow the junction mesh's blend of the arms'
+                // profiles (render_mesh.h JunctionSurface, the surface the junction mesh is built from). Checked against that blend within 2 cm
+                // (the mesh is a triangulation of the blend, so a few mm of interpolation error is allowed; a mark that floats or sinks fails).
+                if (m.category == MarkingCategory::GiveWayLine || m.category == MarkingCategory::GiveWayTriangle ||
+                    (m.category == MarkingCategory::CentreLine && m.node.valid())) {
+                    if (!surf) continue;
+                    for (const Vec3& v : s.points(m)) {
+                        CHECK_MESSAGE(std::fabs(v.z - surf->z(v.xy())) < 0.02, std::string(marking_category_name(m.category)), " floats ", v.z - surf->z(v.xy()), " m off the junction surface at ", v.x, ",", v.y);
+                        ++junction_checked;
+                    }
+                    continue;
+                }
                 const Edge* e = n.g.edge(m.edge);
                 if (!e || m.category == MarkingCategory::EdgeLine || m.category == MarkingCategory::ParkingBay) {
                     if (!e || m.node.valid()) continue;
@@ -1197,6 +1239,7 @@ TEST_CASE("markings: surface height callback: every mark follows it within 1 mm"
                 }
             }
             CHECK(checked > 100);
+            if (!roundabout) CHECK(junction_checked > 50);  // the give way line, triangle and stub were measured, not skipped
         }
     }
 }
@@ -1583,9 +1626,9 @@ TEST_CASE("markings geometry: parking bays and bay lines stop the configured cle
     const JunctionSet js = n.junctions();
     const Junction* j = js.find(n.centre);
     REQUIRE(j);
-    const MarkingSet s = all_marks(n, js);
+    const MarkingSet s = all_marks_bays(n, js);  // the opt-in bay set: bays are off in the default data (tjunction4)
     const auto bays = of(s, MarkingCategory::ParkingBay);
-    REQUIRE_MESSAGE(!bays.empty(), "the residential type should have parking bays");
+    REQUIRE_MESSAGE(!bays.empty(), "the bay set should have parking bays");
     const int ai = arm_of_edge(*j, major_e);
     const ArmFrame fr = frame_of(*j, ai);
     const double trim = j->trims[static_cast<std::size_t>(ai)];

@@ -958,14 +958,14 @@ Conformed conform_ring(const std::vector<Vec2>& ring, const std::vector<ArmCtx>&
             const double t = r.dot(a.dir);
             double l = r.dot(a.left);
             if (std::abs(t) > kSnapTol || l < -a.hr - kSnapLat || l > a.hl + kSnapLat) continue;
-            for (double c : {a.arm.kerb_left, -a.arm.kerb_right, a.hl, -a.hr})
+            for (double c : {a.arm.kerb_left, -a.arm.kerb_right, a.arm.paved_left(), -a.arm.paved_right(), a.hl, -a.hr})
                 if (std::abs(l - c) < kSnapLat) {
                     l = c;
                     break;
                 }
             // A pavement vertex inside the arm's carriageway width is a boolean-op artefact: move it to the kerb.
-            if (!cw && l < a.arm.kerb_left - kSnapLat && l > -a.arm.kerb_right + kSnapLat)
-                l = l >= 0 ? a.arm.kerb_left : -a.arm.kerb_right;
+            if (!cw && l < a.arm.paved_left() - kSnapLat && l > -a.arm.paved_right() + kSnapLat)
+                l = l >= 0 ? a.arm.paved_left() : -a.arm.paved_right();
             v.arm = static_cast<int>(i);
             v.l = l;
             v.p = arm_point(a.arm, a.trim, l).pos.xy();

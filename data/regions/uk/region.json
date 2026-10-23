@@ -8,6 +8,8 @@
   "_headroom_reserved": "RESERVED: read into RegionPack::headroom_m but nothing uses it yet (minimum bridge soffit clearance over a road, for the future structure clearance checks)",
   "_headroom_source": "UK standard headroom 5.03 m plus allowance; tune by eye",
   "plan_crossing_junction_dz_m": 1.0,
+  "new_build_hard_strip": false,
+  "_new_build_hard_strip": "Region toggle, default off. On: rural single carriageways get the 1.0 m hard strip of a newly built road. Off: the 0.35 m of asphalt beyond the edge line centre (hard strip 0.125 m + the 0.225 m edge-line inset) measured on aerial 77 (0.48 m), 80 (0.40 m), 81 (0.15 m), mean 0.34 m (docs/progress/tjunction3/STATUS.md).",
   "render": {
     "_comment": "Cross-section shape for road types that leave crossfall / kerb_upstand_m / footway_crossfall / verge_crossfall unset (rise over run, m).",
     "crossfall": 0.025,
@@ -125,17 +127,21 @@
     "apron_island_radius_max_m": 9
   },
   "junction": {
+    "corner_leave_m": 7.4,
+    "corner_leave_source": "23 Oct (tjunction6): the painted give-way run and the broken edge dashes start where the kerb curve visibly leaves the main edge, the default distance (m) from the kerb-line vertex along the main kerb line; rows give their own leave_m, fitted so the drawn mouth run equals the run measured on the photo (aerial 77 22.9 m, 80 23.2 m: 7.4; 78 22.5 m and 79 21.8 m aprons: 5.3; 91 22 m lanes: 7.0); the fitted conic only approaches its kerb line within centimetres over its last metres, so it is cut by a straight taper tangent to it (docs/progress/tjunction6/FIT.md)",
     "_comment": "Junction shaping defaults. All numbers are estimates (UK practice recalled, not checked), tuned by eye; a player override always wins.",
-    "_corner_radius_by_class": "Default kerb radius by the pair of road classes meeting (minor = the less important arm): lane 30, residential 50, ring 60 / rural B 60, B 70, main street 75, rural A 90, dual 100. First match wins; no match = the larger road-type corner_radius_m.",
+    "_corner_radius_by_class": "23 Oct (tjunction5): bellmouths are given by two TANGENT LENGTHS, run_out_m along the major road's kerb line and set_back_m up the minor road's, both from the kerb-line vertex, not by a radius. Measured on the Oxfordshire 12.5 cm orthophotos (kerb traces read by eye, docs/progress/tjunction5/traces.json, fitted with fit2.mjs, table in docs/progress/tjunction5/FIT.md): eight corners of aerial 77, 78, 79 and 80 (rural minor roads and aprons onto B and A roads, corner angles 78 to 102 degrees) have a run-out of 10.4 to 19.9 m (mean 14.5) and a set-back of 6.9 to 14.6 m (mean 11.0), whichever side the corner is on and whatever its angle; the radius of the circle-equivalent fillet then follows from the angle, sqrt(run_out * set_back) * tan(angle / 2): tight on the acute corner, sweeping on the obtuse one (the main session's rule, and what the photos show: aerial 90, corners 38 and 142 degrees, run-outs 18 and 20 m). The two lengths differ, so the curve is a conic (Junction::corner_tapers), not a circle. Rows with radius_m are circular fillets (urban streets, roundabouts); the first matching row wins. The older notes: rural lane (class 30 to 40) onto a road above class 55 and the other rural rows are measured as above (see each row's source); the radius rows (urban streets) keep the skew_factor (radius scaled by angle / 90 degrees, 0.6 to 1.5: larger on the obtuse corner), the tangent-length rows do not need it (the angle acts through tan(angle / 2)); a player corner override (radius and optional taper) always wins.",
     "corner_radius_by_class": [
+      { "minor_min": 30, "minor_max": 40, "major_min": 56, "run_out_m": 11.0, "set_back_m": 12.0, "turn_in_run_out_m": 21.0, "turn_in_set_back_m": 21.0, "leave_m": 8.0, "source": "single-track lanes: aerials 90, 91, 94 (turn-in corner swept about 21 m / 21 m, the other about 11 m / 12 m); 89 contradicts on its turn-in corner (10.3 / 13.0), see FIT.md" },
+      { "minor_min": 41, "minor_max": 49, "major_min": 56, "run_out_m": 14.5, "set_back_m": 11.0, "leave_m": 5.3, "source": "aprons and 9 m accesses: aerials 78, 79 corner fits (mean run-out 14.5 m, set-back 11.0 m over 8 corners of 77-80)" },
+      { "minor_min": 56, "minor_max": 62, "major_min": 80, "run_out_m": 14.5, "set_back_m": 11.0, "leave_m": 7.4, "source": "aerial 77 and 80 rural minor roads (5.5 m, class 58), aerial 81 minor (class 62)" },
       { "minor_max": 40, "major_max": 55, "radius_m": 4 },
       { "minor_max": 40, "major_max": 80, "radius_m": 6 },
       { "minor_max": 40, "radius_m": 10 },
       { "minor_max": 55, "major_max": 55, "radius_m": 6 },
       { "minor_max": 55, "major_max": 80, "radius_m": 9 },
       { "minor_max": 55, "radius_m": 12 },
-      { "minor_max": 80, "major_max": 80, "radius_m": 10 },
-      { "minor_max": 80, "radius_m": 14 },
+      { "minor_max": 80, "radius_m": 10 },
       { "radius_m": 15 }
     ],
     "default_corner_radius_m": 6,

@@ -1,0 +1,21 @@
+TEST CASE:  tjunction6: the give way row spans the photo mouth, from where the kerb leaves the main edge (each case within 1.5 m)
+C:\Users\bgbg0\Documents\Programming\roadworld-wt\tjunction6\tests\test_tjunction6.cpp(157): ERROR: CHECK( std::fabs(p.gw_run() - c.photo_run_m) <= 1.5 ) is NOT correct!
+  values: CHECK( 11.7163 <= 1.5 )
+  logged: aerial 77 run 34.6163
+C:\Users\bgbg0\Documents\Programming\roadworld-wt\tjunction6\tests\test_tjunction6.cpp(157): ERROR: CHECK( std::fabs(p.gw_run() - c.photo_run_m) <= 1.5 ) is NOT correct!
+  values: CHECK( 8.16838 <= 1.5 )
+  logged: aerial 78 run 28.9684
+C:\Users\bgbg0\Documents\Programming\roadworld-wt\tjunction6\tests\test_tjunction6.cpp(157): ERROR: CHECK( std::fabs(p.gw_run() - c.photo_run_m) <= 1.5 ) is NOT correct!
+  values: CHECK( 16.2256 <= 1.5 )
+  logged: aerial 79 run 38.0256
+C:\Users\bgbg0\Documents\Programming\roadworld-wt\tjunction6\tests\test_tjunction6.cpp(157): ERROR: CHECK( std::fabs(p.gw_run() - c.photo_run_m) <= 1.5 ) is NOT correct!
+  values: CHECK( 11.3042 <= 1.5 )
+  logged: aerial 80 run 34.5042
+C:\Users\bgbg0\Documents\Programming\roadworld-wt\tjunction6\tests\test_tjunction6.cpp(157): ERROR: CHECK( std::fabs(p.gw_run() - c.photo_run_m) <= 1.5 ) is NOT correct!
+  values: CHECK( 6.97479 <= 1.5 )
+  logged: aerial 81 run 24.9748
+C:\Users\bgbg0\Documents\Programming\roadworld-wt\tjunction6\tests\test_tjunction6.cpp(157): ERROR: CHECK( std::fabs(p.gw_run() - c.photo_run_m) <= 1.5 ) is NOT correct!
+  values: CHECK( 11.1623 <= 1.5 )
+  logged: aerial 91 run 33.1623
+[doctest] test cases:  1 |  0 passed | 1 failed | 469 skipped
+[doctest] assertions: 54 | 48 passed | 6 failed |

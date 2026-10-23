@@ -120,9 +120,19 @@ std::string lower(std::string s) {
 
 void parse_road(const json& j, std::size_t ri, LayoutRoad& road, Err& err) {
     const std::string ctx = idx("roads", ri);
-    check_keys(j, {"type", "one_way", "points", "structures"}, ctx, err);
+    check_keys(j, {"type", "one_way", "points", "structures", "style", "notes"}, ctx, err);
     road.type = get_string(j, "type", ctx, err, true);
     road.one_way = get_bool(j, "one_way", ctx, err, false);
+    if (const json* st = member(j, "style")) {
+        const std::string sctx = ctx + ".style";
+        check_keys(*st, {"markings", "lane_width_m", "margin_left_m", "margin_right_m"}, sctx, err);
+        if (member(*st, "markings")) road.style.markings = get_string(*st, "markings", sctx, err, true);
+        if (member(*st, "lane_width_m")) road.style.lane_width_m = get_number(*st, "lane_width_m", sctx, err, true);
+        if (member(*st, "margin_left_m")) road.style.margin_left_m = get_number(*st, "margin_left_m", sctx, err, true);
+        if (member(*st, "margin_right_m")) road.style.margin_right_m = get_number(*st, "margin_right_m", sctx, err, true);
+        if (!err.failed() && (road.style.lane_width_m < 0 || road.style.lane_width_m > 8)) err.set(sctx + ": \"lane_width_m\" must be 0 to 8 m");
+        if (!err.failed() && (road.style.margin_left_m > 8 || road.style.margin_right_m > 8)) err.set(sctx + ": margins must be at most 8 m");
+    }
     const json* pts = need(j, "points", ctx, err);
     if (!pts || err.failed()) return;
     if (!pts->is_array() || pts->size() < 2) {
@@ -223,13 +233,22 @@ void parse_doc(const json& root, LayoutDoc& doc, Err& err) {
             for (std::size_t i = 0; cr->is_array() && i < cr->size() && !err.failed(); ++i) {
                 const json& j = (*cr)[i];
                 const std::string ctx = idx("junctions.corner_radii", i);
-                check_keys(j, {"node", "arm_a", "arm_b", "radius"}, ctx, err);
+                check_keys(j, {"node", "arm_a", "arm_b", "radius", "taper", "leave"}, ctx, err);
                 LayoutCornerRadius c;
                 c.node = get_vec(j, "node", false, ctx, err).xy();
                 c.arm_a = get_vec(j, "arm_a", false, ctx, err).xy();
                 c.arm_b = get_vec(j, "arm_b", false, ctx, err).xy();
-                c.radius = get_number(j, "radius", ctx, err, true);
+                c.has_radius = member(j, "radius") != nullptr || !member(j, "leave");
+                if (c.has_radius) c.radius = get_number(j, "radius", ctx, err, true);
                 if (!err.failed() && c.radius < 0) err.set(ctx + ": \"radius\" must not be negative");
+                if (member(j, "taper")) {
+                    c.taper = get_number(j, "taper", ctx, err, true);
+                    if (!err.failed() && !(c.taper >= 0.2 && c.taper <= 5)) err.set(ctx + ": \"taper\" must be between 0.2 and 5");
+                }
+                if (member(j, "leave")) {
+                    c.leave = get_number(j, "leave", ctx, err, true);
+                    if (!err.failed() && !(c.leave > 0 && c.leave <= 60)) err.set(ctx + ": \"leave\" must be between 0 and 60 m");
+                }
                 doc.corner_radii.push_back(c);
             }
         }
@@ -331,6 +350,36 @@ struct Builder {
         }
     }
 
+    // Applies the road's "style" to every edge of its type that lies along its listed points (three samples of the edge within 2 m of the polyline):
+    // roads that cross split the drawn road into several edges, so the style is attached after all roads are drawn.
+    void style(const LayoutRoad& road, std::size_t ri) {
+        if (road.style.is_default()) return;
+        const auto dist = [&](Vec2 p) {
+            double best = 1e18;
+            for (std::size_t i = 0; i + 1 < road.points.size(); ++i) {
+                const Vec2 a = road.points[i].pos.xy(), b = road.points[i + 1].pos.xy(), ab = b - a;
+                const double t = std::clamp((p - a).dot(ab) / std::max(1e-9, ab.dot(ab)), 0.0, 1.0);
+                best = std::min(best, (a + ab * t - p).length());
+            }
+            return best;
+        };
+        int hit = 0;
+        for (const auto& [id, e] : std::vector<std::pair<EdgeId, Edge>>(L.graph.edges().begin(), L.graph.edges().end())) {
+            if (e.road_type != road.type) continue;
+            const double len = e.horizontal.length();
+            bool along = len > 1.0;
+            for (const double f : {0.25, 0.5, 0.75})
+                if (dist(edge_point(e, len * f).xy()) > 2.0) along = false;
+            if (!along) continue;
+            if (!L.stack.execute(make_set_edge_style(id, road.style))) {
+                err.set(idx("roads", ri) + ".style: the set-edge-style command failed");
+                return;
+            }
+            ++hit;
+        }
+        if (hit == 0) err.set(idx("roads", ri) + ".style: no edge of type " + road.type + " runs along the listed points");
+    }
+
     void structure(const LayoutRoad& road, std::size_t ri, std::size_t si) {
         const LayoutStructure& st = road.structures[si];
         const std::string ctx = idx("roads", ri) + ".structures[" + std::to_string(si) + "]";
@@ -386,7 +435,9 @@ struct Builder {
             const int k1 = (k + 1) % n;  // corner k lies between arms[k] and arms[k1] (CCW)
             const EdgeId ek = arms[static_cast<std::size_t>(k)].edge, ek1 = arms[static_cast<std::size_t>(k1)].edge;
             if ((k == a && k1 == b) || (k == b && k1 == a)) {
-                L.overrides.corner_radius[CornerKey{node, ek1, ek}] = c.radius;  // same key resolve_corner_radii builds
+                if (c.has_radius) L.overrides.corner_radius[CornerKey{node, ek1, ek}] = c.radius;  // same key resolve_corner_radii builds
+                if (c.leave > 0) L.overrides.corner_leave[CornerKey{node, ek1, ek}] = c.leave;
+                if (c.taper > 0) L.overrides.corner_taper[CornerKey{node, ek1, ek}] = k == a ? c.taper : 1.0 / c.taper;  // taper = length along arm_a / along arm_b
                 return;
             }
         }
@@ -440,6 +491,14 @@ std::string layout_to_json(const LayoutDoc& doc) {
         json jr = json::object();
         jr["type"] = r.type;
         jr["one_way"] = r.one_way;
+        if (!r.style.is_default()) {
+            json st = json::object();
+            if (!r.style.markings.empty()) st["markings"] = r.style.markings;
+            if (r.style.lane_width_m > 0) st["lane_width_m"] = r.style.lane_width_m;
+            if (r.style.margin_left_m >= 0) st["margin_left_m"] = r.style.margin_left_m;
+            if (r.style.margin_right_m >= 0) st["margin_right_m"] = r.style.margin_right_m;
+            jr["style"] = st;
+        }
         json pts = json::array();
         for (const auto& p : r.points) {
             if (p.heading) {
@@ -486,7 +545,9 @@ std::string layout_to_json(const LayoutDoc& doc) {
                 j["node"] = vec2_json(c.node);
                 j["arm_a"] = vec2_json(c.arm_a);
                 j["arm_b"] = vec2_json(c.arm_b);
-                j["radius"] = c.radius;
+                if (c.has_radius) j["radius"] = c.radius;
+                if (c.taper > 0) j["taper"] = c.taper;
+                if (c.leave > 0) j["leave"] = c.leave;
                 cr.push_back(j);
             }
             js["corner_radii"] = cr;
@@ -554,6 +615,7 @@ bool build_layout(const LayoutDoc& doc, std::shared_ptr<const RegionPack> region
     out.graph.set_region(region);
     Builder b{out, {}};
     for (std::size_t i = 0; i < doc.roads.size() && !b.err.failed(); ++i) b.draw(doc.roads[i], i);
+    for (std::size_t i = 0; i < doc.roads.size() && !b.err.failed(); ++i) b.style(doc.roads[i], i);
     for (std::size_t i = 0; i < doc.roundabouts.size() && !b.err.failed(); ++i) {
         const LayoutRoundabout& r = doc.roundabouts[i];
         const std::string type = r.type.empty() ? default_ring_road_type(*region) : r.type;

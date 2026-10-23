@@ -1,0 +1,5 @@
+# INDEX (renders; composites are private, in docs/reference/_compare/tjunction4/)
+
+Renders (scratch, C:/Users/bgbg0/Documents/Programming/roadworld-scratch/tjunction4/r/x<case>/x<case>_top.png), 8 px per metre at each photo's framing: x77, x78, x79, x80, x81, x94 (cases 1 and 2), x89, x90, x91 (case 3). Before (round 3 build and data, same camera): r/o<case>/. Defaults without override: r/d94. Skews (12 px/m): r/s90L, s60L, s45L, s90R, s60R, s45R. Urban fixtures: r/u1 (main street + residential), r/u2 (rural A + residential), 10 px/m.
+Composites (docs/reference/_compare/tjunction4/): c77_b, c78_b, c79_b, c80_b, c81_b, c89_b, c90_b, c91_b, c94_b, c79_default, c94_default, ov77, ov78, ov79, ov80, ov81, ov89, ov90, ov91, ov94, skews_sheet (all .png).
+Tools in this folder: gen.mjs, run.sh, go.py, cd.py, search.py, spec.json, reg.py, before.sh, mk_compare.sh, comp.py, cases.sh, skews.sh. Measurement helpers (grid crops, masks, overlays, axis fits) are in roadworld-scratch/tjunction4: grid.py, mask.py, ov.py, vis.py, fitmain.py, axis.py.
