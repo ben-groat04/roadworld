@@ -135,12 +135,12 @@
       239,
       307
     ],
-    "minor_h": -133.63,
+    "minor_h": -132.13,
     "kap": 0,
     "main": "b_road_rural_main",
     "minor": "rural_minor_5m5",
-    "rf": null,
-    "rb": null,
+    "rf": 13.92,
+    "rb": 13.5,
     "thr": 4,
     "dl": 2.2,
     "tag": "x",
@@ -165,7 +165,9 @@
     "style_main": {
       "markings": "rural_hatched",
       "lane_width_m": 3.95
-    }
+    },
+    "rfr": 1.5,
+    "rbr": 0.53
   },
   "81": {
     "photo": "aerial/81_oxon_ortho_tjunction_rural_t7_12cm.png",
