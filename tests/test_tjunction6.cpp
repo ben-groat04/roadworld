@@ -309,44 +309,6 @@ TEST_CASE("tjunction6: rung boxes continue opposite the mouth of aerial 80") {
     CHECK(inside >= 2);
 }
 
-TEST_CASE("tjunction7 probe: corner kerb points of a skew tee" * doctest::skip(true)) {
-    const char* d = std::getenv("CP_PROBE_DEG");
-    Tee6 t("b_road_rural_main", "rural_minor_5m5", d ? std::atof(d) : 60.0);
-    for (std::size_t k = 0; k < t.j->corners.size(); ++k) {
-        const CornerCurve& c = t.j->corners[k];
-        std::cout << "CORNER " << k << " angle " << c.angle / kDeg6 << " radius " << c.radius << " s_right " << c.s_right << " s_left " << c.s_left << " n " << c.kerb.size() << std::endl;
-        for (const Vec3& p : c.kerb) std::cout << "  " << p.x << " " << p.y << std::endl;
-        std::cout << " conic_p " << c.conic_p.x << " " << c.conic_p.y << " conic_q " << c.conic_q.x << " " << c.conic_q.y << std::endl;
-    }
-    for (const JunctionArm& a : t.j->arms) std::cout << "ARM heading " << a.heading_out / kDeg6 << " paved " << a.paved_left() << " " << a.paved_right() << " kerb " << a.kerb_left << " " << a.kerb_right << " trim " << std::endl;
-}
-
-TEST_CASE("tjunction7 probe: corner kerb points of a photo case" * doctest::skip(true)) {
-    const char* nm = std::getenv("CP_PROBE_CASE");
-    for (const auto& c : kCases) {
-        if (!nm || std::string(nm) != c.n) continue;
-        PhotoCase p(c.n, c.minor);
-        for (std::size_t k = 0; k < p.j->corners.size(); ++k) {
-            const CornerCurve& cc = p.j->corners[k];
-            std::cout << "CORNER " << k << " angle " << cc.angle / kDeg6 << " radius " << cc.radius << " s_right " << cc.s_right << " s_left " << cc.s_left << " n " << cc.kerb.size() << std::endl;
-            for (const Vec3& q : cc.kerb) std::cout << "  " << q.x << " " << q.y << std::endl;
-            std::cout << " conic_p " << cc.conic_p.x << " " << cc.conic_p.y << " conic_q " << cc.conic_q.x << " " << cc.conic_q.y << std::endl;
-        }
-        for (const JunctionArm& a : p.j->arms) std::cout << "ARM heading " << a.heading_out / kDeg6 << " paved " << a.paved_left() << " " << a.paved_right() << std::endl;
-    }
-}
-
-TEST_CASE("tjunction7 probe: paint extents of a skew tee" * doctest::skip(true)) {
-    for (double deg : {90.0, 75.0, 60.0, 45.0}) {
-        Tee6 t("b_road_rural_main", "rural_minor_5m5", deg);
-        for (std::size_t k = 0; k < t.j->corners.size(); ++k) {
-            const CornerCurve& c = t.j->corners[k];
-            if (c.kerb.empty()) continue;
-            std::cout << "PAINT deg " << deg << " corner " << k << " angle " << c.angle / kDeg6 << " s_right " << c.s_right << " paint_right " << c.paint_right << " s_left " << c.s_left << " paint_left " << c.paint_left << std::endl;
-        }
-    }
-}
-
 // ---- tjunction7: honest geometry tests (every expected value names its source) ----------------------------------------------------------
 namespace {
 
@@ -373,14 +335,14 @@ KerbCheck check_corner(const Junction& j, const CornerCurve& c) {
     const Vec2 V = r0 + dr * (cross2(l0 - r0, dl) / den);
     const Vec2 P = c.kerb.front().xy(), Q = c.kerb.back().xy();
     auto side = [](Vec2 a, Vec2 b, Vec2 p) { return cross2(b - a, p - a); };
-    const double orient = side(P, V, Q) > 0 ? 1 : -1;
+    const double orient = turn_of(P, V, Q) > 0 ? 1 : -1;
     for (const Vec3& p3 : c.kerb) {
         const Vec2 p = p3.xy();
         double out = 0;
         const Vec2 pts[3] = {P, V, Q};
         for (int i = 0; i < 3; ++i) {
             const Vec2 a = pts[i], b = pts[(i + 1) % 3];
-            const double d = orient * side(a, b, p) / (b - a).length();
+            const double d = orient * turn_of(a, b, p) / (b - a).length();
             out = std::max(out, -d);
         }
         r.worst_out = std::max(r.worst_out, out);
