@@ -7,7 +7,7 @@
 - 90 east main edge within 0.5 m: the east edge is outside the traced window (main_E_north has n=1), so no number exists; not claimed.
 - Decision 4 "per-edge overlay numbers": delivered by outline.mjs (table below), photo outlines hand-read then snapped.
 - Two of the four new tests are regression guards (they pass on round-6 code): see fail_first_tjunction7_tests.txt (2 of 4 fail on round-6 code, 38 assertions).
-- MSVC run: see STATUS line at the end of this file.
+- MSVC (Visual Studio 18 2026, Release): build clean, ctest 100% passed (382 s).
 - The brief's stated cause of the nub (verge in the kerb line) did NOT match the code. Real cause: the corner kerb was cut at the paint extent and a blend hook then pulled the cut end, producing the nub.
 
 ## Changes by file and function

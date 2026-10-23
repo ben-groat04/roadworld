@@ -122,7 +122,8 @@
    "lane_width_m": 3.5,
    "margin_left_m": 0,
    "margin_right_m": 0
-  }
+  },
+  "wear": 2.5
  },
  "80": {
   "photo": "aerial/80_oxon_ortho_tjunction_rural_hatched_edge_t8_12cm.png",
@@ -252,7 +253,8 @@
    "markings": "lane_unmarked_narrow"
   },
   "rfl": 13,
-  "rbl": 13
+  "rbl": 13,
+  "wear": 3
  },
  "90": {
   "photo": "aerial/90_oxon_ortho_lane_tjunction_single_track_c11_12cm.png",
