@@ -1,0 +1,3 @@
+C:\Users\bgbg0\Documents\Programming\roadworld-scratch\m2fix5a\old\tests\test_ground_imprint.cpp(376): error C2039: 'from_rules': is not a member of 'cp::ImprintParams'
+C:\Users\bgbg0\Documents\Programming\roadworld-scratch\m2fix5a\old\tests\test_ground_imprint.cpp(376): error C3861: 'from_rules': identifier not found
+C:\Users\bgbg0\Documents\Programming\roadworld-scratch\m2fix5a\old\tests\test_ground_imprint.cpp(425): error C2039: 'surface_res': is not a member of 'cp::GroundPickParams'

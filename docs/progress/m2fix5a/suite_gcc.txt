@@ -1,0 +1,174 @@
+[edit hover cost, 10-road grid] no profile 0.008 ms, with profile 0.010 ms; drag preview with profile 0.933 ms
+[grading perf] 256x256 tile smoothed: 49.67 ms (raw 43.44 ms)
+[doctest] doctest version is "2.4.11"
+[doctest] run with "--help" for options
+===============================================================================
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/m2fix5a/tests/test_clothoid_chain.cpp:57:
+TEST CASE:  fuzz: plausible clicked roads fit G2 through every point
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/m2fix5a/tests/test_clothoid_chain.cpp:75: MESSAGE: G2 converged on 300 / 300
+
+[graded ground] diagonal road: 10 tiles graded, bounding box would be 16
+[graded ground] far road edit: re-prepared 2 / 2 / 2 roads (context 5 / 5 / 5), tiles graded 4 / 4 / 4
+[graded ground] far road edit, one connected network, one thread: 16 roads: 19.40 ms (prepare 0.06), 225 roads: 19.16 ms (prepare 0.05), 900 roads: 19.77 ms (prepare 0.06)
+[graded ground] wall network: 4 roads, 663 samples with walls, 187 with shared-structure samples
+[graded ground] 4 plans: 10 tiles taken, 17 superseded
+===============================================================================
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/m2fix5a/tests/test_grading.cpp:663:
+TEST CASE:  grading invariants: ground under road, slopes daylight, median flat
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/m2fix5a/tests/test_grading.cpp:737: WARNING: WARN( under.count == 0 ) is NOT correct!
+  values: WARN( 8 == 0 )
+  logged: case adjacent_levels
+          adjacent_levels ground_under_road: 8/4444 bad, worst 1.64202 road 1 station 3
+
+===============================================================================
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/m2fix5a/tests/test_grading.cpp:749:
+TEST CASE:  grading invariants: wall height cap, ground hidden by walls, no bare steps
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/m2fix5a/tests/test_grading.cpp:845: WARNING: WARN( hidden.count == 0 ) is NOT correct!
+  values: WARN( 95 == 0 )
+  logged: case adjacent_levels
+          adjacent_levels ground_hidden_by_walls: 95/4444 bad, worst 2.39785 cut wall ground above top at e=1.800000
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/m2fix5a/tests/test_grading.cpp:846: WARNING: WARN( bare.count == 0 ) is NOT correct!
+  values: WARN( 117 == 0 )
+  logged: case adjacent_levels
+          adjacent_levels no_bare_steps: 117/1345 bad, worst 4.24792 bare step at -0.250000,15.000000
+
+===============================================================================
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/m2fix5a/tests/test_grading.cpp:1322:
+TEST CASE:  grading invariants: no crease (slope change between adjacent free texels is bounded)
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/m2fix5a/tests/test_grading.cpp:1335: MESSAGE: straight_crossfall max slope change per texel: smoothed 0.101593 (x=181.500000 y=-7.500000), raw 0.245464 (x=125.500000 y=-7.500000)
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/m2fix5a/tests/test_grading.cpp:1335: MESSAGE: cutting max slope change per texel: smoothed 0.114445 (x=126.000000 y=-23.000000), raw 0.264492 (x=263.500000 y=-6.000000)
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/m2fix5a/tests/test_grading.cpp:1335: MESSAGE: embankment max slope change per texel: smoothed 0.109421 (x=148.500000 y=-18.000000), raw 0.464184 (x=31.500000 y=-7.500000)
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/m2fix5a/tests/test_grading.cpp:1335: MESSAGE: tight_curve_high_fill max slope change per texel: smoothed 0.116915 (x=120.500000 y=46.500000), raw 0.446491 (x=113.500000 y=70.500000)
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/m2fix5a/tests/test_grading.cpp:1335: MESSAGE: wall_steep_side max slope change per texel: smoothed 0.107216 (x=199.500000 y=-7.000000), raw 0.818455 (x=198.000000 y=-11.500000)
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/m2fix5a/tests/test_grading.cpp:1335: MESSAGE: bridge_valley max slope change per texel: smoothed 0.102161 (x=194.000000 y=-7.500000), raw 0.507248 (x=182.000000 y=-22.000000)
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/m2fix5a/tests/test_grading.cpp:1335: MESSAGE: tunnel_curved_grade max slope change per texel: smoothed 0.115269 (x=15075.000000 y=-9005.000000), raw 0.55463 (x=15067.000000 y=-8963.000000)
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/m2fix5a/tests/test_grading.cpp:1335: MESSAGE: dual_pair max slope change per texel: smoothed 0.136887 (x=116.000000 y=-14.000000), raw 0.429668 (x=192.000000 y=-7.000000)
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/m2fix5a/tests/test_grading.cpp:1335: MESSAGE: crossing_and_ends max slope change per texel: smoothed 0.114895 (x=60.500000 y=-11.500000), raw 0.263649 (x=88.000000 y=-10.000000)
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/m2fix5a/tests/test_grading.cpp:1335: MESSAGE: steep_pair max slope change per texel: smoothed 0.106781 (x=52.000000 y=-7.000000), raw 0.791679 (x=53.500000 y=-12.500000)
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/m2fix5a/tests/test_grading.cpp:1335: MESSAGE: bench_side_hill max slope change per texel: smoothed 0.107204 (x=203.500000 y=-7.000000), raw 0.932243 (x=202.000000 y=14.000000)
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/m2fix5a/tests/test_grading.cpp:1335: MESSAGE: over_height_cliff max slope change per texel: smoothed 0.192863 (x=171.000000 y=-7.000000), raw 1.42816 (x=173.500000 y=-8.000000)
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/m2fix5a/tests/test_grading.cpp:1335: MESSAGE: adjacent_levels max slope change per texel: smoothed 0.279346 (x=2.000000 y=13.000000), raw 2.31479 (x=2.000000 y=12.500000)
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/m2fix5a/tests/test_grading.cpp:1335: MESSAGE: embankment_end max slope change per texel: smoothed 0.101639 (x=129.000000 y=-7.500000), raw 0.442059 (x=18.000000 y=-7.000000)
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/m2fix5a/tests/test_grading.cpp:1335: MESSAGE: cutting_toe max slope change per texel: smoothed 0.0970497 (x=120.000000 y=-18.500000), raw 0.157349 (x=45.000000 y=-10.000000)
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/m2fix5a/tests/test_grading.cpp:1335: MESSAGE: short_run_between_bridges max slope change per texel: smoothed 0.107471 (x=195.500000 y=-7.000000), raw 0.897526 (x=194.000000 y=-13.000000)
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/m2fix5a/tests/test_grading.cpp:1335: MESSAGE: side_hill_realistic max slope change per texel: smoothed 0.145481 (x=1.500000 y=-25.500000), raw 0.533737 (x=-0.500000 y=-10.500000)
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/m2fix5a/tests/test_grading.cpp:1335: MESSAGE: stress_gradient_085 max slope change per texel: smoothed 0.00566864 (x=279.500000 y=16.000000), raw 0.0157623 (x=279.500000 y=16.000000)
+
+===============================================================================
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/m2fix5a/tests/test_grading.cpp:1360:
+TEST CASE:  grading invariants: a slope never chases a hillside (disturbed width beside walls is bounded)
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/m2fix5a/tests/test_grading.cpp:1391: MESSAGE: wall_steep_side: walled single-tier sides 22, disturbed width beyond the formation edge: max 11 m, mean 4.93182 m
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/m2fix5a/tests/test_grading.cpp:1391: MESSAGE: bench_side_hill: walled single-tier sides 33, disturbed width beyond the formation edge: max 13 m, mean 4.12121 m
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/m2fix5a/tests/test_grading.cpp:1391: MESSAGE: over_height_cliff: walled single-tier sides 11, disturbed width beyond the formation edge: max 9.5 m, mean 6.36364 m
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/m2fix5a/tests/test_grading.cpp:1391: MESSAGE: short_run_between_bridges: walled single-tier sides 23, disturbed width beyond the formation edge: max 11.5 m, mean 3.63043 m
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/m2fix5a/tests/test_grading.cpp:1391: MESSAGE: side_hill_realistic: walled single-tier sides 246, disturbed width beyond the formation edge: max 6.5 m, mean 1.03862 m
+
+[imprint flat road, free ends] under asphalt 1331 (gap error 0.00000 m), ramp 1608 (max delta 0.125 m), far 11722 (change 0.000000 m), max [hover cost, 4-point stroke ~800 m, 10-road grid] bare 0.848 ms, +profile 1.199 ms, +crossings 1.920 ms, both 2.182 ms
+step added per metre 0.0564 m at (-2.0, -6.0), terrain above asphalt by at most -0.0300 m
+[imprint road on a 20 percent cross slope] under asphalt 1331 (gap error 0.00000 m), ramp 1608 (max delta 0.125 m), far 18962 (change 0.000000 m), max step added per metre 0.0564 m at (-2.0, -6.0), terrain above asphalt by at most -0.0300 m
+[imprint road up an 8 percent slope] under asphalt 1331 (gap error 0.00000 m), ramp 1608 (max delta 0.125 m), far 11722 (change 0.000000 m), max step added per metre 0.0564 m at (-2.0, -6.0), terrain above asphalt by at most -0.0300 m
+[imprint T junction] under asphalt 2052 (gap error 0.00000 m), ramp 2322 (max delta 0.125 m), far 21147 (change 0.000000 m), max step added per metre 0.0564 m at (-2.0, -6.0), terrain above asphalt by at most -0.0254 m
+[imprint structure threshold] largest terrain step along the ramp 0.0060 m per metre (the surface itself rises 0.006), imprint ends at x = 16
+curved fuzz: built 400 degraded 76 (unconverged 3) fillets 1195 shrunk 483 needless 0
+===============================================================================
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/m2fix5a/tests/test_markings.cpp:679:
+TEST CASE:  markings: interchange fixture generates cleanly
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/m2fix5a/tests/test_markings.cpp:691: MESSAGE: interchange marks: 563 total; arrow=12 centre_line=83 chevron=80 edge_line=32 give_way_line=9 give_way_triangle=9 lane_line=281 parking_bay=48 roundabout_entry=9 
+
+===============================================================================
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/m2fix5a/tests/test_render_mesh.cpp:488:
+TEST CASE:  render mesh: interchange fixture builds end to end at three LODs
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/m2fix5a/tests/test_render_mesh.cpp:508: MESSAGE: interchange tol 0.02: 42749 triangles (edges 4708, junctions 35901, joints 0, islands 2140), kerb share 2772 = 6%
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/m2fix5a/tests/test_render_mesh.cpp:508: MESSAGE: interchange tol 0.1: 6930 triangles (edges 2496, junctions 4120, joints 0, islands 314), kerb share 1416 = 20%
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/m2fix5a/tests/test_render_mesh.cpp:508: MESSAGE: interchange tol 0.5: 2708 triangles (edges 1568, junctions 1052, joints 0, islands 88), kerb share 796 = 29%
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/m2fix5a/tests/test_render_mesh.cpp:508: MESSAGE: interchange tol 2: 2342 triangles (edges 1320, junctions 976, joints 0, islands 46), kerb share 600 = 25%
+
+===============================================================================
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/m2fix5a/tests/test_structure_mesh.cpp:929:
+TEST CASE:  structures: the interchange bridge
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/m2fix5a/tests/test_structure_mesh.cpp:945: ERROR: CHECK_FALSE( b.span_too_long ) is NOT correct!
+  values: CHECK_FALSE( true )
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/m2fix5a/tests/test_structure_mesh.cpp:946: FATAL ERROR: REQUIRE( b.pier_s.size() == 1 ) is NOT correct!
+  values: REQUIRE( 0 == 1 )
+
+Failed as expected so marking it as not failed
+[dual ghost vs exact offset of the centreline] gentle R~400: worst 0.041 m
+[dual ghost vs exact offset of the centreline] tight R~60: worst 0.040 m
+[dual ghost vs exact offset of the centreline] very tight R~25: worst 0.043 m
+[vegetation] no roads: 9 tiles, 162 trees, 20 hedge runs, 626 ground patches
+[vegetation] hedge vertices at the cut face: 6
+[vegetation] interchange: 3.50 km of road
+[vegetation]   shrub_scrub                            37  (11 per km)
+[vegetation]   strip:grass_mown_clump               1418  (405 per km)
+[vegetation]   strip:grass_rough_tuft               1418  (405 per km)
+[vegetation]   strip:grass_tussock                   460  (131 per km)
+[vegetation]   strip:weed_creep                      460  (131 per km)
+[vegetation]   tree_broadleaf_open                    54  (15 per km)
+[vegetation]   tree_broadleaf_round                   69  (20 per km)
+[test_world] seed1 relief 52.0 m (-5.1 .. 46.9), slope p50 0.038 p90 0.101 p99 0.368 max 0.421, max cell step 1.69 m
+[test_world] worst 4 m laplacian 0.322 m
+[test_world] 8 m grid vs exact worst 0.112 m
+[test_world] seed 1 steep stretch (t=-196): longest run >=30% is 102 m, max slope 0.384, on side scarp (offset 230 m)
+[test_world]   max slope across the valley far from the scarp: 0.124
+[test_world] seed 2 steep stretch (t=-128): longest run >=30% is 102 m, max slope 0.365, on side scarp (offset 184 m)
+[test_world]   max slope across the valley far from the scarp: 0.131
+[test_world] seed 3 steep stretch (t=-249): longest run >=30% is 103 m, max slope 0.377, on side scarp (offset 220 m)
+[test_world]   max slope across the valley far from the scarp: 0.151
+[test_world] seed 7 steep stretch (t=95): longest run >=30% is 98 m, max slope 0.449, on side scarp (offset 294 m)
+[test_world]   max slope across the valley far from the scarp: 0.159
+[test_world] valley direction sin(angle) over 6 seeds: -0.61 .. 0.62
+[test_world] foot of the steep side along the scarp: 109 .. 122 m from the axis
+[test_world] steep (> 20%) samples 539, woodland 213
+[test_world] wood share on steep ground 0.40, on flat ground 0.06
+[test_world] trees per sample cell: steep 2.40, valley floor 0.79
+[test_world] stream tree line samples 1938, wood 1938
+[test_world] stream crossings checked 73, fields straddling it 0
+[test_world] default cover seed 1: 2088 fields, mean 3.3 ha (p10 0.9, p90 8.3, max 35.6), median aspect 1.51; wood 4.2% arable 53.0% rough 6.2%; hedge 33.1 km (79 m/ha), widths 6.0..20.0 m, 74% within 8 deg of an axis; 5034 trees
+[test_world] default cover seed 2: 2906 fields, mean 2.3 ha (p10 0.8, p90 4.2, max 29.2), median aspect 1.53; wood 8.5% arable 30.5% rough 11.1%; hedge 38.4 km (92 m/ha), widths 6.0..19.8 m, 2% within 8 deg of an axis; 9515 trees
+[test_world] default cover seed 3: 2259 fields, mean 3.0 ha (p10 0.9, p90 7.5, max 32.2), median aspect 1.57; wood 8.7% arable 54.6% rough 7.1%; hedge 28.8 km (69 m/ha), widths 6.0..20.0 m, 18% within 8 deg of an axis; 9509 trees
+[test_world] structure seed 1: 1153 fields, min corner 68.6 deg, max aspect 3.20, T 2270 Y 0 X 4 (min T angle 68.6), hedge 70% fence 20% treeline 10%, gateway gaps 4.5%
+[test_world] structure seed 2: 1546 fields, min corner 71.2 deg, max aspect 3.19, T 3024 Y 0 X 4 (min T angle 71.2), hedge 71% fence 20% treeline 9%, gateway gaps 4.3%
+[test_world] structure seed 3: 1059 fields, min corner 69.4 deg, max aspect 3.18, T 2170 Y 1 X 0 (min T angle 69.4), hedge 71% fence 19% treeline 10%, gateway gaps 4.7%
+[test_world] wood patches: 22, area-weighted bounding-box fill 0.53
+[world_cache] corner edit on 6x6 grid: 7 of 35 mesh tiles reported (markings 5, lights 4 changed)
+[world_cache] interchange (19 nodes, 21 edges, 10 mesh tiles): first build 387.5 ms; node-move update median 342.9 ms vs full rebuild median 360.5 ms
+[world_cache] 12x12 grid (144 nodes, 264 edges, 48 mesh tiles): first build 862.2 ms; node-move update median 165.5 ms vs full rebuild median 886.3 ms
+===============================================================================
+[doctest] test cases:     458 |     458 passed | 0 failed | 1 skipped
+[doctest] assertions: 4305159 | 4305157 passed | 2 failed |
+[doctest] Status: SUCCESS!
+exit 0 
