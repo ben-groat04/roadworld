@@ -43,13 +43,23 @@ struct FCPLayerTile
 	std::vector<FCPKeyedSection> Sections;
 };
 
+/** One ground tile (terrain mesh) whose mesh the renderer must replace: graded around roads (bGraded) or back to the natural
+ *  terrain (an edit removed the last road over it). I, J index the terrain tile grid (FCPSimWorld::GroundTileCells cells per tile). */
+struct FCPGroundTile
+{
+	int I = 0, J = 0;
+	bool bGraded = false;
+	FCPMeshSection Mesh;
+};
+
 struct FCPChangeSet
 {
 	std::uint64_t WorldVersion = 0;
 	std::vector<FCPLayerTile> Tiles;
+	std::vector<FCPGroundTile> Ground;    // terrain tiles re-meshed from the graded ground (see CPGradedGround.h)
 	std::vector<std::string> Warnings;    // problems met while converting (nothing is dropped silently)
 
-	bool IsEmpty() const { return Tiles.empty(); }
+	bool IsEmpty() const { return Tiles.empty() && Ground.empty(); }
 	std::size_t Count(const char* Layer, ECPTileChange Change) const
 	{
 		std::size_t N = 0;

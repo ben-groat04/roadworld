@@ -73,6 +73,7 @@ void ScenarioStates(FBuilder& B)
 	B.CheckEdgeEnds(TEXT("states: R0 control points are the clicked ends"), -100 + Ox, 0 + Oy, 100 + Ox, 0 + Oy);
 	B.CheckRoadMesh(TEXT("states: R0 road surface and markings are drawn"), true);
 	B.CheckUndoDepth(TEXT("states: R0 is one command"), 1);
+	B.AssertRoadsOnGround(TEXT("states: R0 (arched, over the flat valley floor)"));
 
 	// 05 / 06 / 07 / 08 / 09: the snap kinds with no stroke open.
 	State(B, TEXT("s05_snap_end"), 100, 0, {TEXT("snap: end")});
@@ -177,6 +178,7 @@ void ScenarioStates(FBuilder& B)
 	B.CheckGraph(TEXT("states: second road finished"), 4, 2, TEXT(""));
 	B.CheckEdgeEnds(TEXT("states: second road ends are the first and last clicks"), -100 + Ox, -165 + Oy, 100 + Ox, -165 + Oy);
 	B.CheckUndoDepth(TEXT("states: two commands"), 2);
+	B.AssertRoadsOnGround(TEXT("states: R0 and the second road"));
 	State(B, TEXT("s27_finished_road_idle"), 100, -165, {TEXT("snap: end")});
 	ViewHere(B, 130.0, 0.0, 0.2, 0.0, -165.0);
 	StateHere(B, TEXT("s27b_finished_topdown"), {Resi});
@@ -246,6 +248,7 @@ void ScenarioStates(FBuilder& B)
 	B.CheckGraph(TEXT("n3: road over the scarp"), 6, 3, TEXT(""));
 	B.CheckEdgeEnds(TEXT("n3: scarp road ends are the clicked ends"), -300, 0, 0, 0);
 	B.CheckRoadMesh(TEXT("n3: road surface and markings exist on the slope"), true);
+	B.AssertRoadsOnGround(TEXT("n3: all three roads, one of them down the scarp"));
 	B.Pointer(-150, 40);
 	StateHere(B, TEXT("n3_road_on_scarp"), {Resi});
 	B.View(150.0, 0.7, 1.3, -150.0, 0.0);

@@ -29,6 +29,8 @@ struct FCPSimWorldConfig
 	std::uint64_t Seed = 1;
 	double SizeM = 2048.0;         // square test world centred on the sim origin
 	double CellM = 4.0;            // terrain heightfield cell size
+	int GroundTileCells = 64;      // heightfield cells per terrain mesh tile side (the render layer draws the terrain in tiles of this size)
+	bool bGradeGround = true;      // false = the old behaviour (terrain stays natural under roads); command line -CPNoGrade, for before/after pictures and the failing-first check
 	bool bVegetationLayers = true; // register the world_cover / vegetation sim layers (not rendered yet)
 };
 
@@ -94,6 +96,16 @@ public:
 	// tiles join without lighting seams.
 	void BuildTerrainTile(int CellI0, int CellJ0, int Cells, FCPMeshSection& Out) const;
 
+	/** Terrain tiles are (GroundTileCells x GroundTileCells) cells; the renderer asks for tile (I, J) = cells [I*n, (I+1)*n]. */
+	int GroundTileCells() const { return GroundCells; }
+	/** The ground height the renderer SHOWS at (SimX, SimY): graded around roads (road formation, cut, fill, verge), natural elsewhere. */
+	double RenderedGroundHeightM(double SimX, double SimY) const;
+	bool IsGroundGraded(double SimX, double SimY) const;
+	std::size_t NumGradedGroundTiles() const;
+	/** Wall time and tile count of the last edit's re-grading (0 without roads). */
+	double LastGradingMs() const;
+	int LastGradingTiles() const;
+
 	// ---- roads ----
 	/** False when the region pack did not load; RoadsUnavailableReason() says why. */
 	bool HasRoads() const;
@@ -109,6 +121,8 @@ public:
 	FCPGraphStats GraphStats() const;
 	/** Every edge of the road graph (control points as committed), for tests and the playtest. */
 	std::vector<FCPEdgeSummary> EdgeSummaries() const;
+	/** The centreline of one edge as built (clothoid spans and vertical profile) every StepM metres, end to end (sim metres). Empty for an unknown id. */
+	std::vector<CPFrame::FD3> EdgeCentreline(std::uint64_t EdgeId, double StepM) const;
 	std::uint64_t WorldVersion() const;
 	/** Wall time of the first cache build done in Create (all layers on the empty graph). */
 	double PrimeMs() const { return PrimeMsValue; }
@@ -126,5 +140,6 @@ private:
 	std::unique_ptr<FImpl> Impl;
 	FCPTerrainGrid Grid;
 	std::string RoadsReason;
+	int GroundCells = 64;
 	double PrimeMsValue = 0;
 };

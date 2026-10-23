@@ -7,6 +7,8 @@
 #include "Engine/World.h"
 #include "HAL/PlatformTime.h"
 #include "Misc/PackageName.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 
 namespace
 {
@@ -52,6 +54,7 @@ void UCPWorldSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	Config.SizeM = Settings->WorldSizeM;
 	Config.CellM = Settings->CellSizeM;
 	Config.bVegetationLayers = Settings->bRegisterVegetationLayers;
+	Config.bGradeGround = !FParse::Param(FCommandLine::Get(), TEXT("CPNoGrade"));
 
 	const double T0 = FPlatformTime::Seconds();
 	std::string Error, Warning;

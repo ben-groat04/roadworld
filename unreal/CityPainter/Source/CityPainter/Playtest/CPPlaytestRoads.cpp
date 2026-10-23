@@ -42,6 +42,7 @@ void ScenarioRoads(FBuilder& B)
 	B.CheckEdgeEnds(TEXT("A: the edge's control points are the clicked points"), -80, 0, 80, 0);
 	B.CheckRoadMesh(TEXT("A: road surface and markings are drawn"), true);
 	B.CheckUndoDepth(TEXT("A: one command on the undo stack"), 1);
+	B.AssertRoadsOnGround(TEXT("A (straight, world centre)"));
 
 	// S: S-curve, 4 points, finished with Enter.
 	B.Click(-80, 50);
@@ -54,6 +55,7 @@ void ScenarioRoads(FBuilder& B)
 	B.CheckGraph(TEXT("S: S-curve, 4 clicks + Enter"), 4, 2, TEXT("10_m2_05_s_done.png"));
 	B.CheckEdgeEnds(TEXT("S: first and last control points are the clicked ends"), -80, 50, 80, 60);
 	B.CheckUndoDepth(TEXT("S: two commands on the undo stack"), 2);
+	B.AssertRoadsOnGround(TEXT("A and S (4-point curve)"));
 
 	// T: start south of A, then click ON A (snap on): the road ends by itself and A is split at the junction.
 	B.Click(0, -70);
@@ -64,6 +66,7 @@ void ScenarioRoads(FBuilder& B)
 	B.Click(0, 0);
 	B.CheckGraph(TEXT("T: click on road A finishes the road and splits A (2 new nodes, A becomes 2 edges + T)"), 6, 4, TEXT("10_m2_07_t_done.png"));
 	B.CheckUndoDepth(TEXT("T: three commands on the undo stack"), 3);
+	B.AssertRoadsOnGround(TEXT("A, S and T (T joins A: two split edges)"));
 	B.CheckStrokePoints(TEXT("T: the auto-finish closed the stroke"), 0);
 
 	// Undo three times (Ctrl+Z), checking each step, the meshes and the stack depth.

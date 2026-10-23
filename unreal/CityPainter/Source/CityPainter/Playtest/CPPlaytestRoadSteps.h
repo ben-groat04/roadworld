@@ -50,6 +50,46 @@ inline FStats Stats(FC& C)
 	return S;
 }
 
+/**
+ * The height (sim metres) of the rendered asphalt at the plan point (SimX, SimY): a point-in-triangle query over the road-mesh
+ * "asphalt" sections of the snapshot, in the UE frame the renderer got (X = sim north, Y = sim east, centimetres, relative to
+ * each section's origin). Where triangles overlap (road ends, junctions) the one closest to RefZ wins. False when no asphalt covers the point.
+ */
+inline bool AsphaltZNear(const FCPChangeSet& Snap, double SimX, double SimY, double RefZ, double& OutZ)
+{
+	const double Px = SimY * 100.0, Py = SimX * 100.0;
+	double Best = 1e18;
+	bool bFound = false;
+	for (const FCPLayerTile& T : Snap.Tiles)
+	{
+		if (T.Layer != CPLayer::RoadMesh) { continue; }
+		for (const FCPKeyedSection& S : T.Sections)
+		{
+			if (S.Key != "asphalt") { continue; }
+			const FCPMeshSection& M = S.Mesh;
+			auto V = [&M](int32 I, double& X, double& Y, double& Z)
+			{
+				const auto& P = M.Position[I];
+				X = M.OriginUeCm[0] + P[0]; Y = M.OriginUeCm[1] + P[1]; Z = M.OriginUeCm[2] + P[2];
+			};
+			for (size_t K = 0; K + 2 < M.Indices.size(); K += 3)
+			{
+				double Ax, Ay, Az, Bx, By, Bz, Cx, Cy, Cz;
+				V(M.Indices[K], Ax, Ay, Az); V(M.Indices[K + 1], Bx, By, Bz); V(M.Indices[K + 2], Cx, Cy, Cz);
+				if (Px < FMath::Min3(Ax, Bx, Cx) - 1 || Px > FMath::Max3(Ax, Bx, Cx) + 1 || Py < FMath::Min3(Ay, By, Cy) - 1 || Py > FMath::Max3(Ay, By, Cy) + 1) { continue; }
+				const double Den = (By - Cy) * (Ax - Cx) + (Cx - Bx) * (Ay - Cy);
+				if (FMath::Abs(Den) < 1e-9) { continue; }
+				const double L1 = ((By - Cy) * (Px - Cx) + (Cx - Bx) * (Py - Cy)) / Den, L2 = ((Cy - Ay) * (Px - Cx) + (Ax - Cx) * (Py - Cy)) / Den, L3 = 1.0 - L1 - L2;
+				constexpr double E = -1e-4;   // a point on a shared edge belongs to both triangles
+				if (L1 < E || L2 < E || L3 < E) { continue; }
+				const double Z = (L1 * Az + L2 * Bz + L3 * Cz) / 100.0;
+				if (FMath::Abs(Z - RefZ) < Best) { Best = FMath::Abs(Z - RefZ); OutZ = Z; bFound = true; }
+			}
+		}
+	}
+	return bFound;
+}
+
 struct FBuilder
 {
 	TArray<FCPPlaytestStep>& Steps;
@@ -265,6 +305,41 @@ struct FBuilder
 			const UCPOverlayComponent* O = R ? R->GetOverlay() : nullptr;
 			const bool bOff = O && O->GhostDepthTestOff();
 			C.Results->AddCheck(TEXT("ghost material draws through terrain (depth test off, white and red)"), TEXT("bDisableDepthTest on both ghost materials"), bOff ? TEXT("depth test off") : TEXT("depth test ON or material missing"), bOff);
+		});
+	}
+	/**
+	 * THE number for "the road is on the ground" (m2fix2): along the centreline of EVERY finished road, every 2 m, the height of
+	 * the rendered asphalt (a point query in the asphalt triangles the renderer was given) minus the height of the rendered terrain
+	 * (the graded mesh where roads are) must lie in [0, 5 cm]: below 0 the asphalt sinks into the ground, above 5 cm it floats.
+	 * Also reports how far the asphalt is from the road's own profile height (diagnostic) and how many sample points have no asphalt.
+	 */
+	void AssertRoadsOnGround(const FString& What, int32 MinSamples = 10)
+	{
+		Do(TEXT("assert roads on the ground"), [=](FC& C)
+		{
+			const FCPSimWorld* Sim = C.Sim->GetSim();
+			const FCPChangeSet Snap = Sim->SnapshotAll();
+			int32 N = 0, Missing = 0, Below = 0, Above = 0;
+			double MinGap = 1e9, MaxGap = -1e9, MaxProfileErr = 0, WorstE = 0, WorstN = 0;
+			for (const FCPEdgeSummary& E : Sim->EdgeSummaries())
+			{
+				for (const CPFrame::FD3& P : Sim->EdgeCentreline(E.Id, 2.0))
+				{
+					++N;
+					double AsphaltZ = 0;
+					if (!AsphaltZNear(Snap, P.X, P.Y, P.Z, AsphaltZ)) { ++Missing; continue; }
+					const double Gap = AsphaltZ - Sim->RenderedGroundHeightM(P.X, P.Y);
+					MaxProfileErr = FMath::Max(MaxProfileErr, FMath::Abs(AsphaltZ - P.Z));
+					if (Gap < MinGap) { MinGap = Gap; WorstE = P.X; WorstN = P.Y; }
+					MaxGap = FMath::Max(MaxGap, Gap);
+					Below += Gap < -0.001 ? 1 : 0;
+					Above += Gap > 0.05 ? 1 : 0;
+				}
+			}
+			const bool bOk = N >= MinSamples && Missing == 0 && Below == 0 && Above == 0;
+			C.Results->AddCheck(TEXT("Road on the ground: ") + What, TEXT("every 2 m along every road: asphalt 0 to 5 cm above the rendered terrain"),
+				FString::Printf(TEXT("%d samples, gap min %.3f m max %.3f m (%d sinking, %d floating, %d without asphalt); asphalt vs profile max %.3f m; lowest at (%.0f, %.0f)"), N, MinGap, MaxGap, Below, Above, Missing, MaxProfileErr, WorstE, WorstN), bOk);
+			UE_LOG(LogCPGame, Display, TEXT("CPPlaytest ROADGAP [%s]: %d samples, gap min %.3f max %.3f, sinking %d floating %d missing %d"), *What, N, MinGap, MaxGap, Below, Above, Missing);
 		});
 	}
 	/** Logs the clicked points' heights, the ground under them, hand-computed chord grades and what the HUD reports; checks the hover segment's grade against the chord. */

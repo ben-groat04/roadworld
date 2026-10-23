@@ -2,11 +2,13 @@
 #include "CPSimWorld.h"
 
 #include "CPCommandImpl.h"
+#include "CPGradedGround.h"
 #include "CPSimCore.h"
 #include "CPTerrainMesher.h"
 #include "CPTileConvert.h"
 #include "CPToolSessionImpl.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 
@@ -29,6 +31,7 @@ struct FCPSimWorld::FImpl
 	cp::RoadGraph Graph;
 	std::unique_ptr<cp::CommandStack<cp::RoadGraph>> Stack;
 	std::unique_ptr<cp::WorldCache> Cache;
+	std::unique_ptr<FCPGradedGround> Ground;   // reads Graph and the terrain: after them, before the session
 	std::unique_ptr<FCPToolSession> Session;
 };
 
@@ -104,6 +107,7 @@ std::unique_ptr<FCPSimWorld> FCPSimWorld::Create(const FCPSimWorldConfig& Config
 	W->Grid.Ny = Hf.ny();
 	W->Grid.MaxX = W->Grid.MinX + (Hf.nx() - 1) * Hf.cell();
 	W->Grid.MaxY = W->Grid.MinY + (Hf.ny() - 1) * Hf.cell();
+	W->GroundCells = Config.GroundTileCells;
 
 	if (!I.Region)
 	{
@@ -118,6 +122,14 @@ std::unique_ptr<FCPSimWorld> FCPSimWorld::Create(const FCPSimWorldConfig& Config
 	WP.markings = cp::MarkingParams::for_mesh_tolerance(WP.mesh.chord_tolerance);
 	WP.marking_lift_m = 0.003;       // 3 mm, as the legacy build
 	I.Cache = std::make_unique<cp::WorldCache>(I.Graph, I.Region, I.Rules, WP);
+	if (Config.bGradeGround)
+	{
+		I.Ground = std::make_unique<FCPGradedGround>(Hf, I.Graph, Config.GroundTileCells);
+	}
+	if (I.Ground && !I.Ground->Enabled())
+	{
+		Warning += "ground grading disabled: the terrain cell size is not a whole number of metres\n";
+	}
 	if (VegRules)
 	{
 		cp::VegetationParams VP;
@@ -161,6 +173,31 @@ bool FCPSimWorld::PickGround(CPFrame::FD3 OriginSim, CPFrame::FD3 DirSim, FCPGro
 void FCPSimWorld::BuildTerrainTile(int CellI0, int CellJ0, int Cells, FCPMeshSection& Out) const
 {
 	CPTerrain::BuildTile(*Impl->Bundle.terrain, CellI0, CellJ0, Cells, Out);
+}
+
+double FCPSimWorld::RenderedGroundHeightM(double SimX, double SimY) const
+{
+	return Impl->Ground ? Impl->Ground->RenderedHeight(SimX, SimY) : Impl->Bundle.terrain->height(SimX, SimY);
+}
+
+bool FCPSimWorld::IsGroundGraded(double SimX, double SimY) const
+{
+	return Impl->Ground && Impl->Ground->IsGraded(SimX, SimY);
+}
+
+std::size_t FCPSimWorld::NumGradedGroundTiles() const
+{
+	return Impl->Ground ? Impl->Ground->NumGradedTiles() : 0;
+}
+
+double FCPSimWorld::LastGradingMs() const
+{
+	return Impl->Ground ? Impl->Ground->LastUpdateMs() : 0.0;
+}
+
+int FCPSimWorld::LastGradingTiles() const
+{
+	return Impl->Ground ? Impl->Ground->LastRebuiltTiles() : 0;
 }
 
 bool FCPSimWorld::HasRoads() const
@@ -212,6 +249,28 @@ std::vector<FCPEdgeSummary> FCPSimWorld::EdgeSummaries() const
 	return Out;
 }
 
+std::vector<CPFrame::FD3> FCPSimWorld::EdgeCentreline(std::uint64_t EdgeId, double StepM) const
+{
+	std::vector<CPFrame::FD3> Out;
+	for (const auto& [Id, E] : Impl->Graph.edges())
+	{
+		if (Id.value != EdgeId) { continue; }
+		double S0 = 0;
+		for (const cp::Clothoid& C : E.horizontal.spans)
+		{
+			const int N = std::max(1, static_cast<int>(std::ceil(C.length / std::max(StepM, 0.01))));
+			for (int K = (Out.empty() ? 0 : 1); K <= N; ++K)
+			{
+				const double U = C.length * K / N;
+				const cp::Vec2 P = C.point(U);
+				Out.push_back({P.x, P.y, E.vertical.z(S0 + U)});
+			}
+			S0 += C.length;
+		}
+	}
+	return Out;
+}
+
 std::uint64_t FCPSimWorld::WorldVersion() const
 {
 	return Impl->Cache ? Impl->Cache->world_version() : 0;
@@ -219,7 +278,12 @@ std::uint64_t FCPSimWorld::WorldVersion() const
 
 FCPChangeSet FCPSimWorld::SnapshotAll() const
 {
-	return Impl->Cache ? CPTile::SnapshotAll(*Impl->Cache) : FCPChangeSet();
+	FCPChangeSet Set = Impl->Cache ? CPTile::SnapshotAll(*Impl->Cache) : FCPChangeSet();
+	if (Impl->Ground)
+	{
+		Impl->Ground->AppendAll(Set.Ground);
+	}
+	return Set;
 }
 
 FCPToolSession* FCPSimWorld::ToolSession() const
@@ -296,6 +360,10 @@ FCPEditResult FCPSimWorld::RunCacheUpdate(double ExtraMs)
 	FCPEditResult R;
 	R.bOk = true;
 	R.Changes = CPTile::ConvertChanges(*Impl->Cache, Changes);
+	if (Impl->Ground)
+	{
+		Impl->Ground->Update(R.Changes.Ground);   // the terrain meets the new road: graded ground around it
+	}
 	R.Graph = GraphStats();
 	R.UpdateMs = ExtraMs + (NowMs() - T0);
 	Impl->Session->Invalidate();
