@@ -510,6 +510,19 @@ Junction make_joint_junction(const RoadGraph& graph, const RegionPack& region, c
 
 // ---------------------------------------------------------------- public: tool
 
+RingExtents ring_extents(const RegionPack& region, const std::string& ring_road_type) {
+    RingExtents out;
+    const RoadType* t = ring_road_type.empty() ? nullptr : region.road_type(ring_road_type);
+    if (!t || !t->roundabout_ring) return out;
+    const KerbExtent k = kerb_extent(region, *t);
+    if (!k.ok) return out;
+    const bool cw = is_clockwise_for(region);
+    out.in_ext = cw ? k.right : k.left;
+    out.out_ext = cw ? k.left : k.right;
+    out.ok = true;
+    return out;
+}
+
 std::string check_place_roundabout(const RoadGraph& graph, Vec3 centre, double radius, const std::string& ring_road_type,
                                    const RegionPack& region) {
     PlaceRoundabout p(centre, radius, ring_road_type, region);
@@ -674,11 +687,15 @@ RoundaboutLayout build_roundabout(const JunctionGroup& group, const RoadGraph& g
             if (!t || t->dual) continue;
             const NodeId nd = group.nodes[static_cast<std::size_t>(arm.ring_index)];
             ArmShape sh;
-            sh.spread_left = sh.spread_right = cls.splitter_width / 2;
+            // The island's size is the region's class value unless the player resized this arm's island (a splitter_island override).
+            const auto size_ov = overrides.splitter_island.find({nd, arm.edge, e->a == nd});
+            const double isl_width = size_ov != overrides.splitter_island.end() && size_ov->second.width > 0 ? size_ov->second.width : cls.splitter_width;
+            const double isl_length = size_ov != overrides.splitter_island.end() && size_ov->second.length > 0 ? size_ov->second.length : cls.splitter_length;
+            sh.spread_left = sh.spread_right = isl_width / 2;
             // Lane shift beside the island: starts to fall at the ring's outer kerb and is gone at the island's nose, a straight
             // edge (photos aerial 64, 68: the island's sides are straight). The painted wedge past the nose is markings only.
             const bool wide = cls.flare_length > 0 && (cls.entry_width > 0 || cls.exit_width > 0);
-            const double island_len = cls.splitter_length * prm.splitter_speed_factor(t->speed_limit);
+            const double island_len = isl_length * (size_ov != overrides.splitter_island.end() && size_ov->second.length > 0 ? 1.0 : prm.splitter_speed_factor(t->speed_limit));
             if (wide) {
                 sh.hold = out_ext;
                 sh.kerb_knee = out_ext + island_len;                       // the island's nose

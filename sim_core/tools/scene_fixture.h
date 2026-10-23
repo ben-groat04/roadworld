@@ -2,6 +2,7 @@
 // Named road fixtures built purely through commands (CommandStack), plus the JSON exporter
 // the road-draw prototype reads. Tooling only: not part of the sim_core library.
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -34,6 +35,21 @@ struct Scene {
     Scene(const Scene&) = delete;
     Scene& operator=(const Scene&) = delete;
 };
+
+// A photo trace of a real roundabout (data/regions/<region>/roundabout_traces/<id>.json): metres, origin = centre of the central
+// island, x east, y north, the photo north-up. `arms` carry the approach road centreline (ring outwards, first point on the
+// island base) and the kerbed splitter island polygon; `kerbs` are the carriageway kerb lines between two neighbouring arms.
+struct PhotoArm {
+    std::string name;
+    std::vector<Vec2> centreline, island;
+};
+struct PhotoRoundabout {
+    std::string id, photo;
+    double island_radius = 0, ring_outer_radius = 0, px_per_m = 0;
+    std::vector<PhotoArm> arms;
+    std::vector<std::pair<std::string, std::vector<Vec2>>> kerbs;
+};
+std::optional<PhotoRoundabout> load_photo_roundabout(const std::string& data_dir, const std::string& id, std::string& error);
 
 // Names understood by build_scene().
 std::vector<std::string> scene_names();

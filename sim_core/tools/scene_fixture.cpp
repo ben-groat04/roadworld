@@ -6,6 +6,10 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <fstream>
+#include <sstream>
+
+#include "nlohmann/json.hpp"
 
 namespace cp::tools {
 namespace {
@@ -110,6 +114,7 @@ struct Builder {
 }  // namespace
 
 bool place_interchange_roundabout(Scene& sc, NodeId node, double radius, std::string& error, const std::string& ring_type = {});  // scene_roundabout.cpp
+bool place_roundabout_at(Scene& sc, Vec3 centre, double radius, std::string& error, const std::string& ring_type = {});  // scene_roundabout.cpp
 
 namespace {
 
@@ -205,9 +210,122 @@ bool build_roundabout_fixture(Scene& sc, std::string& error, int arms = 4, doubl
     return place_interchange_roundabout(sc, c, ring_radius, error, ring_type);
 }
 
+// A roundabout built from a photo trace: the ring from the traced island radius and the ring road type, every arm drawn as a
+// road along its traced centreline (so the arms bend and meet the ring off-centre as in the photo), then cut by the ring tool.
+bool build_photo_roundabout_fixture(Scene& sc, const PhotoRoundabout& tr, std::string& error) {
+    Builder b{sc, {}};
+    // ring type and radius: the island kerb sits at the traced island radius
+    double radius = tr.island_radius + 4.0;
+    std::string ring;
+    RingExtents ex;
+    for (int it = 0; it < 4; ++it) {
+        ring = default_ring_road_type(*sc.region, radius);
+        ex = ring_extents(*sc.region, ring);
+        if (!ex.ok) {
+            error = "no ring road type for the photo roundabout";
+            return false;
+        }
+        radius = tr.island_radius + ex.in_ext;
+    }
+    for (const PhotoArm& a : tr.arms) {
+        if (a.centreline.size() < 2) {
+            error = "arm " + a.name + " has fewer than two centreline points";
+            return false;
+        }
+        const Vec2 d0 = (a.centreline[1] - a.centreline[0]) * (1.0 / (a.centreline[1] - a.centreline[0]).length());
+        const Vec2 inner = a.centreline[0] - d0 * 12.0;  // inside the ring: the part within the circle is cut away
+        std::vector<Vec3> interior;
+        for (std::size_t k = a.centreline.size() - 2; k >= 1; --k) {
+            interior.push_back({a.centreline[k].x, a.centreline[k].y, 0});
+            if (k == 1) break;
+        }
+        interior.push_back({a.centreline[0].x, a.centreline[0].y, 0});
+        const Vec2 far = a.centreline.back();
+        b.draw({far.x, far.y, 0}, std::nullopt, interior, {inner.x, inner.y, 0}, std::nullopt, "b_road", false, false, false);
+    }
+    if (!b.err.empty()) {
+        error = b.err;
+        return false;
+    }
+    if (!place_roundabout_at(sc, {0, 0, 0}, radius, error, ring)) return false;
+    // The player's own island sizes: each traced island's length and base width, set on the arm that runs along its trace.
+    const RoundaboutScan scan = find_roundabouts(sc.graph, *sc.region);
+    if (scan.groups.empty()) {
+        error = "the photo roundabout did not form a ring";
+        return false;
+    }
+    const JunctionGroup& g = scan.groups.front();
+    for (const RoundaboutArm& ra : g.arms) {
+        const NodeId nd = g.nodes[static_cast<std::size_t>(ra.ring_index)];
+        const Edge* e = sc.graph.edge(ra.edge);
+        const bool at_a = e->a == nd;
+        const double L = e->horizontal.length();
+        const Vec2 q = edge_point(*e, at_a ? std::min(30.0, L) : std::max(0.0, L - 30.0)).xy();
+        const PhotoArm* best = nullptr;
+        double best_d = 1e18;
+        for (const PhotoArm& a : tr.arms)
+            for (const Vec2& p : a.centreline)
+                if ((p - q).length() < best_d) best_d = (p - q).length(), best = &a;
+        if (!best || best->island.size() < 3) continue;
+        const Vec2 c0 = best->centreline[0];
+        const Vec2 d = (best->centreline[1] - c0) * (1.0 / (best->centreline[1] - c0).length());
+        const Vec2 n{-d.y, d.x};
+        double len = 0, lo = 1e18, hi = -1e18;
+        for (const Vec2& p : best->island) {
+            const double along = (p - c0).dot(d), across = (p - c0).dot(n);
+            len = std::max(len, along);
+            if (along < 1.2) lo = std::min(lo, across), hi = std::max(hi, across);
+        }
+        sc.overrides.splitter_island[{nd, ra.edge, at_a}] = {len, hi - lo};
+    }
+    return true;
+}
+
 }  // namespace
 
-std::vector<std::string> scene_names() { return {"interchange", "roundabout", "roundabout3", "roundabout5", "roundabout_small", "roundabout_large", "roundabout_2lane", "roundabout_r20", "roundabout_verge"}; }
+std::optional<PhotoRoundabout> load_photo_roundabout(const std::string& data_dir, const std::string& id, std::string& error) {
+    const std::string path = data_dir + "/regions/uk/roundabout_traces/" + id + ".json";
+    std::ifstream in(path);
+    if (!in) {
+        error = "cannot open " + path;
+        return std::nullopt;
+    }
+    const nlohmann::json j = nlohmann::json::parse(in, nullptr, false);
+    if (j.is_discarded() || !j.is_object()) {
+        error = "cannot parse " + path;
+        return std::nullopt;
+    }
+    const auto pts = [](const nlohmann::json& a) {
+        std::vector<Vec2> v;
+        if (a.is_array())
+            for (const auto& p : a)
+                if (p.is_array() && p.size() >= 2) v.push_back({p[0].get<double>(), p[1].get<double>()});
+        return v;
+    };
+    PhotoRoundabout t;
+    t.id = id;
+    t.photo = j.value("photo", std::string());
+    t.px_per_m = j.value("photo_px_per_m", 0.0);
+    t.island_radius = j.value("island_radius_m", 0.0);
+    t.ring_outer_radius = j.value("ring_outer_radius_m", 0.0);
+    if (j.contains("arms") && j["arms"].is_object())
+        for (auto it = j["arms"].begin(); it != j["arms"].end(); ++it) {
+            PhotoArm a;
+            a.name = it.key();
+            a.centreline = pts(it.value().value("centreline", nlohmann::json::array()));
+            a.island = pts(it.value().value("island", nlohmann::json::array()));
+            t.arms.push_back(std::move(a));
+        }
+    if (j.contains("kerbs") && j["kerbs"].is_object())
+        for (auto it = j["kerbs"].begin(); it != j["kerbs"].end(); ++it) t.kerbs.emplace_back(it.key(), pts(it.value()));
+    if (t.arms.empty() || !(t.island_radius > 0)) {
+        error = path + ": no arms or island radius";
+        return std::nullopt;
+    }
+    return t;
+}
+
+std::vector<std::string> scene_names() { return {"interchange", "roundabout", "roundabout3", "roundabout5", "roundabout_small", "roundabout_large", "roundabout_2lane", "roundabout_r20", "roundabout_verge", "photo_bloxham_a361"}; }
 
 std::unique_ptr<Scene> build_scene(const std::string& name, const std::string& data_dir, std::string& error) {
     auto sc = std::make_unique<Scene>();
@@ -233,6 +351,11 @@ std::unique_ptr<Scene> build_scene(const std::string& name, const std::string& d
         if (!build_roundabout_fixture(*sc, error, arms, r, name == "roundabout_2lane" ? "roundabout_ring_2lane" : "",
                                      name == "roundabout_verge" ? "b_road_verge" : "b_road"))
             return nullptr;
+        return sc;
+    }
+    if (name.rfind("photo_", 0) == 0) {
+        const auto tr = load_photo_roundabout(data_dir, name.substr(6), error);
+        if (!tr || !build_photo_roundabout_fixture(*sc, *tr, error)) return nullptr;
         return sc;
     }
     error = "unknown scene '" + name + "'";

@@ -330,8 +330,15 @@ struct PocketKey {
     friend auto operator<=>(const PocketKey&, const PocketKey&) = default;
 };
 
+// A resized splitter island on one roundabout arm (authored, like a corner radius): length from the ring's outer kerb to the nose
+// and width at the ring end, in metres; 0 = the region's size class value for that field.
+struct SplitterIslandOverride {
+    double length = 0, width = 0;
+};
+
 struct JunctionOverrides {
     std::map<ConnectorKey, ConnectorOverride> connectors;
+    std::map<ArmKey, SplitterIslandOverride> splitter_island;
     std::map<CornerKey, double> corner_radius;  // m; 0 = sharp
     // Merge / diverge nodes: gore (chevron area) length in metres for that node, replacing the region's speed table (negative = ignored).
     std::map<NodeId, double> gore_length;

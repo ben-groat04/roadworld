@@ -209,7 +209,7 @@
     {
       "id": "roundabout_ring",
       "name": "Roundabout circulatory carriageway (single lane)",
-      "_source": "aerial 64, 66 (Bloxham, 12.5 cm/px): circulatory carriageway about 6.5 to 7 m kerb to kerb, one lane, no lane line; footway on the outside only (the island side is plain kerb with grass behind it; the single lane is asymmetric about the ring node radius: the lane spans R-4.25 to R+2.25)",
+      "_source": "aerial 64 (Bloxham A361, 12.5 cm/px, 25 px/m grid crops, roundabout4 trace): island kerb at R 16.4 m, give-way line and outer kerb at R 25 m, so the circulatory carriageway is 8.4 m kerb to kerb, one wide lane with no lane line (the earlier 6.5 m came from a misread; the audit overlay agreed to within 5 px = 0.6 m only on the island). Footway on the outside only (the island side is plain kerb with grass behind it). The lane is asymmetric about the road centreline because of the footway: it spans -5.2 to +3.2 m",
       "roundabout_ring": true,
       "speed_limit": 20,
       "design_speed_kph": 40,
@@ -217,7 +217,7 @@
       "corner_radius_m": 8,
       "one_way_variant": [
         { "lane": "kerb",     "width_m": 0.15 },
-        { "lane": "driving",  "width_m": 6.5, "dir": "forward" },
+        { "lane": "driving",  "width_m": 8.4, "dir": "forward" },
         { "lane": "kerb",     "width_m": 0.15 },
         { "lane": "pavement", "width_m": 2.0 }
       ],

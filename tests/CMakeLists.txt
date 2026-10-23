@@ -35,6 +35,7 @@ add_executable(sim_core_tests
   test_road_tool.cpp
   test_edit_tool.cpp
   test_roundabout_markings.cpp
+  test_roundabout_traces.cpp
   test_marking_surface.cpp
   test_tool_ui.cpp
 )

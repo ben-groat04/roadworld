@@ -30,6 +30,14 @@ const RoundaboutRules& roundabout_params(const RegionPack& region);
 // type below it. Otherwise the first (smallest id) road type flagged roundabout_ring, or "" if the pack has none.
 std::string default_ring_road_type(const RegionPack& region, double radius = 0.0);
 
+// Carriageway extents of a ring road type from its centreline to the kerb faces (m): the island side and the outer side, for
+// the circulation the region's driving side gives. ok = false when the type is missing, not a ring type or has no driving lane.
+struct RingExtents {
+    bool ok = false;
+    double in_ext = 0, out_ext = 0;
+};
+RingExtents ring_extents(const RegionPack& region, const std::string& ring_road_type);
+
 struct RoundaboutArm {
     int ring_index = 0;   // index into JunctionGroup::nodes
     EdgeId edge;          // the approach edge (not a ring edge)
