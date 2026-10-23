@@ -1566,6 +1566,52 @@ WorldMeshSet build_roundabout_mesh(const RoadGraph& graph, const RegionPack& reg
             for (std::size_t k = 1; k + 1 < v.size(); ++k) add_tri(top, v[0], v[k], v[k + 1], true);
         }
     }
+    // Pale crossing slabs on the footways beside each splitter island (aerial 64, 68, 69: buff paving across the footway either side of the
+    // dropped kerb, level with the island's tactile strips), in the pale kerb material so they read against the footway. One slab per side
+    // of the arm, 1.2 m along the road, as wide as the footway up to 2 m.
+    for (const SplitterIsland& sp : layout.splitters) {
+        if (sp.tactile.empty() || sp.arm < 0 || static_cast<std::size_t>(sp.arm) >= layout.group.arms.size()) continue;
+        const RoundaboutArm& ra = layout.group.arms[static_cast<std::size_t>(sp.arm)];
+        if (ra.ring_index < 0 || static_cast<std::size_t>(ra.ring_index) >= layout.group.nodes.size()) continue;
+        const auto it = layout.ring_junctions.find(layout.group.nodes[static_cast<std::size_t>(ra.ring_index)]);
+        if (it == layout.ring_junctions.end()) continue;
+        const Junction& jn = it->second;
+        const JunctionArm* ja = nullptr;
+        for (const JunctionArm& q : jn.arms)
+            if (q.edge == ra.edge) ja = &q;
+        const JunctionSurface jsurf(graph, region, jn, P);
+        if (!ja || !jsurf.valid()) continue;
+        Vec2 cen{0, 0};
+        int n = 0;
+        for (const std::vector<Vec2>& slab : sp.tactile)
+            for (const Vec2& p : slab) cen = cen + p, ++n;
+        if (n == 0) continue;
+        cen = cen * (1.0 / n);
+        double s_t = 0, best = 1e18;
+        for (double s = 0; s < ja->edge_length * 0.5; s += 0.25) {
+            const double d = (arm_point(*ja, s, 0).pos.xy() - cen).length();
+            if (d < best) best = d, s_t = s;
+        }
+        WorldMesh& top = out[P.island_kerb_surface];
+        for (const double side : {1.0, -1.0}) {
+            const double kerb = side > 0 ? ja->kerb_left : ja->kerb_right, w = std::min(2.0, (side > 0 ? ja->half_width_left : ja->half_width_right) - kerb);
+            if (w < 0.5) continue;
+            const auto pt = [&](double s, double off) { return arm_point(*ja, s, side * (flared_kerb(*ja, s_t, side * kerb) * side + off)).pos.xy(); };
+            const Vec2 q[4] = {pt(s_t - 0.6, 0.03), pt(s_t - 0.6, w), pt(s_t + 0.6, w), pt(s_t + 0.6, 0.03)};
+            u32 v[4];
+            for (int i = 0; i < 4; ++i) {
+                Attr a;
+                a.p = {q[i].x, q[i].y, jsurf.z(q[i], false) + 0.004};
+                a.uv = q[i];
+                a.col = colour(0, 0, 0.5);
+                a.tan = {1, 0, 0};
+                a.bit = {0, 1, 0};
+                v[i] = add_vertex(top, a);
+            }
+            add_tri(top, v[0], v[1], v[2], true);
+            add_tri(top, v[0], v[2], v[3], true);
+        }
+    }
     finish_normals(out);
     drop_empty(out);
     add_section(out, NodeId{});
