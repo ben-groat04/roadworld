@@ -26,3 +26,6 @@
 
 ## Files changed
 sim_core/src/grading.cpp, sim_core/include/cp/grading.h, sim_core/src/structure_mesh.cpp, sim_core/include/cp/structure_mesh.h, sim_core/include/cp/region_pack.h, sim_core/src/region_pack.cpp, data/regions/uk/region.json, tests/test_grading.cpp, tests/test_structure_mesh.cpp, prototypes/road-draw/tools/scene_cpp.mjs, prototypes/mesh-view/tools/sheets.mjs, prototypes/mesh-view/tools/composite.mjs.
+
+## Suites (final)
+gcc and MSVC both: 435 cases, 433 pass, 2 fail, 6 assertions fail = 2 known pier assertions + 1 strict end-plane (adjacent_levels) + 3 real creases (BLOCKED above).
