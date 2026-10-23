@@ -1,0 +1,1 @@
+CHECKPOINT: tunables deleted, strict end-plane and crease tests restored, gabion courses, tool fixes; walls-follow-ground, end batter, rock caps, case1/3 items BLOCKED or not done (see HANDOFF.md) | images: docs/progress/grade-r13/s4_retaining_wall_run_end.png
