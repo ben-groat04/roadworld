@@ -286,12 +286,14 @@ TEST_CASE("T junction mouth: centre stub stops 0.3 m short of the line, triangle
     }
 }
 
-TEST_CASE("T junction mouth: a single-track lane is left unmarked, the through road's broken edge line crosses its mouth (aerial 89, 91)") {
+TEST_CASE("T junction mouth: with give_way.skip_unmarked on, a single-track lane is left unmarked and the through road's broken edge line crosses its mouth (aerial 89 reading)") {
+    MarkingRules r = rules_uk();
+    r.give_way.skip_unmarked = true;
     for (const Case& c : cases()) {
         INFO(label(c));
-        Mouth m("a_road_rural", "country_lane", c);
-        // aerial/89 and 91 (3.5 to 4.4 m lanes): no give way line and no triangle on the lane (aerial/90 is the counter-example: rule key
-        // give_way.skip_unmarked in the region data); the line that is there is the broken edge line across the mouth, edge_mouth style
+        Mouth m("a_road_rural", "country_lane", c, &r);
+        // aerial/89 (4.4 m lane): only a thin broken row along the main edge, the broken edge line (edge_mouth style) across the mouth, no give way
+        // line and no triangle; this is the opt-in reading (the default paints the lane: aerial/90 and 91 carry the line)
         CHECK(m.of(MarkingCategory::GiveWayLine).empty());
         CHECK(m.of(MarkingCategory::GiveWayTriangle).empty());
         Pts mouth;
@@ -306,9 +308,9 @@ TEST_CASE("T junction mouth: a single-track lane is left unmarked, the through r
     }
 }
 
-TEST_CASE("T junction mouth: a single-track lane with the line switched on has a line as long as its mouth, not a default (aerial 90, case 3)") {
-    MarkingRules r = rules_uk();
-    r.give_way.skip_unmarked = false;
+TEST_CASE("T junction mouth: a single-track lane has the give-way line by default, as long as its mouth, plus a triangle on the lane (aerial 90, 91)") {
+    const MarkingRules r = rules_uk();
+    CHECK_FALSE(r.give_way.skip_unmarked);
     for (const Case& c : cases()) {
         INFO(label(c));
         Mouth m("a_road_rural", "country_lane", c, &r);
@@ -322,5 +324,24 @@ TEST_CASE("T junction mouth: a single-track lane with the line switched on has a
         CHECK(gw.x1 - gw.x0 <= m.xb + 0.0 - m.xa + 1.2);
         CHECK(gw.x1 - gw.x0 < (std::fabs(c.deg) >= 80 ? 19.5 : 31.0));
         CHECK(gw.x1 - gw.x0 > 3.5);
+        // the worn triangle on the lane (aerial 90, 91): on the minor axis side, behind the line
+        CHECK_FALSE(m.of(MarkingCategory::GiveWayTriangle).empty());
+    }
+}
+
+TEST_CASE("T junction mouth: asphalt beyond the main road's edge line is 0.35 m, the rural minor road has no edge lines (aerial 77, 80, 81)") {
+    for (const Case& c : cases()) {
+        INFO(label(c));
+        Mouth m("a_road_rural", "b_road_rural", c);
+        // measured edge line centre to asphalt edge: 77 0.48 m, 80 0.40 m, 81 0.15 m (docs/progress/tjunction3/STATUS.md); round 1 had 1.2 m
+        const double beyond = m.paved - m.edge;
+        CHECK(beyond >= 0.15);
+        CHECK(beyond <= 0.50);
+        CHECK(beyond == doctest::Approx(0.35).epsilon(0.1));
+        // the minor roads of 77, 80, 81, 78, 79 carry a centre line and no edge lines
+        for (const Marking* mk : m.of(MarkingCategory::EdgeLine)) CHECK(mk->edge != m.t.minor);
+        bool centre = false;
+        for (const Marking* mk : m.of(MarkingCategory::CentreLine)) centre = centre || mk->edge == m.t.minor;
+        CHECK(centre);
     }
 }

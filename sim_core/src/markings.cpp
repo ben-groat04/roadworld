@@ -2187,7 +2187,7 @@ struct JGen {
                 pl.push_back(p);
             }
             b.edge = arm.edge;
-            dashed_polyline(pl, *sid, MarkingCategory::CentreLine);
+            dashed_polyline(pl, *sid, MarkingCategory::CentreLine, true, true);
         }
     }
 
@@ -2643,7 +2643,9 @@ struct JGen {
 
     // A dashed (or continuous) line along a plan polyline, whole marks flush at both ends so the gap to the
     // neighbouring edge's last mark never exceeds the style's own gap.
-    void dashed_polyline(const std::vector<Vec3>& pl, const std::string& sid, MarkingCategory cat, bool follow_surface = true) {
+    // anchor_end (a centre-line stub ending at a give way line: aerial 77, 80 show the pattern's own mark/gap rhythm running on to the line,
+    // not one long solid mark): whole marks with the style's gap, mark length fitted to the stub.
+    void dashed_polyline(const std::vector<Vec3>& pl, const std::string& sid, MarkingCategory cat, bool follow_surface = true, bool anchor_end = false) {
         const LineStyle* st = style_of(rules, sid);
         if (!st || st->strands.empty() || pl.size() < 2) return;
         std::vector<double> cum{0.0};
@@ -2658,7 +2660,22 @@ struct JGen {
             const double f = std::clamp((t - cum[k - 1]) / std::max(cum[k] - cum[k - 1], 1e-9), 0.0, 1.0);
             return lerp3(pl[k - 1], pl[k], f);
         };
-        for (const DashSpan& d : layout_flush(total, sd.mark, sd.gap, min_mark)) {
+        std::vector<DashSpan> spans;
+        if (anchor_end) {
+            // n whole marks with the pattern's own gap, marks shortened or lengthened to fit (0.6 to 1.3 of the style's mark); the
+            // last one ends at the polyline's end. Else the flush layout.
+            const int n = std::max(1, static_cast<int>(std::lround((total + sd.gap) / (sd.mark + sd.gap))));
+            const double m = (total - (n - 1) * sd.gap) / n;
+            if (m >= 0.6 * sd.mark && m <= 1.3 * sd.mark) {
+                for (int i = 0; i < n; ++i) spans.push_back({i * (m + sd.gap), i * (m + sd.gap) + m});
+                spans.back().s1 = total;
+            } else {
+                spans = layout_flush(total, sd.mark, sd.gap, min_mark);
+            }
+        } else {
+            spans = layout_flush(total, sd.mark, sd.gap, min_mark);
+        }
+        for (const DashSpan& d : spans) {
             std::vector<Vec3> c;
             c.push_back(at(d.s0));
             for (std::size_t k = 0; k < pl.size(); ++k)
