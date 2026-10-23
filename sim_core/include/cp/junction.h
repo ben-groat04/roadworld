@@ -78,7 +78,10 @@ struct ArmFlare {
     // (`kerb_extra_*`: the entry or exit is wider than one lane beside the island, as in the photos), which then tapers
     // linearly to 0 at `kerb_length`. The lane shift itself (the connectors' paths) is longer than the island and smooth. The sum is a convex piecewise-linear curve: one sign of curvature from the approach
     // into the ring, no bell. kerb_length == 0: the kerbs follow the lane shift (turn pockets).
-    double kerb_extra_left = 0, kerb_extra_right = 0;  // m, extra kerb widening beyond the lane shift, held up to `length`
+    double kerb_extra_left = 0, kerb_extra_right = 0;  // m, extra kerb widening beyond the lane shift, at the ring end
+    // ... and at the island's nose (kerb_knee): the extra changes linearly between the two (a lane that is wider at the ring than at the
+    // nose, as the photos show). Equal to the ring-end value = held, the older shape.
+    double kerb_extra_knee_left = 0, kerb_extra_knee_right = 0;
     double kerb_length = 0;                            // m from the node: the kerb widening is 0 here and beyond (the trim)
     double kerb_knee = 0;                              // m from the node: where the island's straight side ends (the island's nose)
     bool active() const { return length > 0 && (spread_left > 0 || spread_right > 0); }
@@ -101,6 +104,7 @@ struct JunctionArm {
     int road_class = 0;
     double corner_radius = 0;   // m, region-pack default fillet radius of this arm's road type (0 = n/a)
     double edge_length = 0;     // m, bounds the usable trim
+    double trim_cap = 0;        // m, the most this arm's trim may be (0 = half the edge: the far end may be a junction with its own trim); a ring edge's share, see JunctionOverrides::ring_trim_cap
     // Full edge centreline from the node outward (s measured from the node, heading =
     // heading_out(s)), 0..edge_length. Trim lines, connector ends and merge tapers are read
     // from it via arm_point().
@@ -319,6 +323,7 @@ struct ArmShape {
     // Roundabout approach (see ArmFlare): `hold` = where the shift starts to fall, and a kerb that is `kerb_extra_*` wider
     // than the (straight-edged) shift up to its end and tapers to 0 at `kerb_length`.
     double kerb_extra_left = 0, kerb_extra_right = 0;  // m
+    double kerb_extra_knee_left = -1, kerb_extra_knee_right = -1;  // m at the island's nose; negative = same as at the ring end
     double kerb_length = 0;                            // m from the node (0 = the kerb follows the lane shift)
     double kerb_knee = 0;                              // m from the node: the island's nose; the kerb's lane-shift part is gone here
     std::string what = "approach shape";       // names the shape in the degraded reason
@@ -331,14 +336,19 @@ struct PocketKey {
 };
 
 // A resized splitter island on one roundabout arm (authored, like a corner radius): length from the ring's outer kerb to the nose
-// and width at the ring end, in metres; 0 = the region's size class value for that field.
+// and width at the ring end, and the entry and exit width beside it (island kerb to outer kerb at the ring), in metres;
+// 0 = the region's size class value for that field.
 struct SplitterIslandOverride {
-    double length = 0, width = 0;
+    double length = 0, width = 0, entry_width = 0, exit_width = 0;
+    double entry_tip_width = 0, exit_tip_width = 0;  // the entry / exit width at the island's nose (0 = same as at the ring end)
 };
 
 struct JunctionOverrides {
     std::map<ConnectorKey, ConnectorOverride> connectors;
     std::map<ArmKey, SplitterIslandOverride> splitter_island;
+    // Derived, not authored: a roundabout ring edge has a junction at each end whose corner fillets both need ring kerb; instead of
+    // half the edge each, the ring layout splits the edge between them in proportion to what they ask for (JunctionArm::trim_cap).
+    std::map<ArmKey, double> ring_trim_cap;
     std::map<CornerKey, double> corner_radius;  // m; 0 = sharp
     // Merge / diverge nodes: gore (chevron area) length in metres for that node, replacing the region's speed table (negative = ignored).
     std::map<NodeId, double> gore_length;

@@ -27,7 +27,7 @@ std::vector<double> compute_trims(const std::vector<JunctionArm>& arms, const st
         trims[j] = std::max(trims[j], a / sn + b * cot + fillet);
     }
     for (std::size_t i = 0; i < n; ++i)
-        trims[i] = std::clamp(trims[i], 0.0, std::min(arms[i].edge_length / 2, kArmSampleLength));
+        trims[i] = std::clamp(trims[i], 0.0, std::min(arms[i].trim_cap > 0 ? arms[i].trim_cap : arms[i].edge_length / 2, kArmSampleLength));
     return trims;
 }
 

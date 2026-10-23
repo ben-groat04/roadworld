@@ -229,9 +229,14 @@ double flare_kerb_spread(const JunctionArm& arm, double s, bool left) {
         const double w = left ? f.spread_left : f.spread_right;
         if (w > 0 && f.kerb_knee > f.full && s < f.kerb_knee) lane = s <= f.full ? w : w * (1 - (s - f.full) / (f.kerb_knee - f.full));
     }
-    const double extra = left ? f.kerb_extra_left : f.kerb_extra_right;
-    if (extra <= 0 || s >= f.kerb_length) return lane;
-    if (s <= f.kerb_knee) return lane + extra;
+    const double extra_ring = left ? f.kerb_extra_left : f.kerb_extra_right;
+    const double extra_knee = left ? f.kerb_extra_knee_left : f.kerb_extra_knee_right;
+    const double extra = extra_knee > 0 || extra_ring > 0 ? std::max(extra_knee, 0.0) : 0.0;  // the extra at the nose: what runs out past it
+    if ((extra_ring <= 0 && extra <= 0) || s >= f.kerb_length) return lane;
+    if (s <= f.kerb_knee) {  // beside the island: the extra changes linearly from the ring end to the nose
+        const double t = f.kerb_knee > f.full + 1e-9 ? std::clamp((s - f.full) / (f.kerb_knee - f.full), 0.0, 1.0) : 0.0;
+        return lane + extra_ring + (extra - extra_ring) * t;
+    }
     const double span = f.kerb_length - f.kerb_knee;
     if (span < 1e-9) return lane;
     // Past the island: a straight run of slope m, then an ease-out parabola over the last half of the span that ends parallel to
@@ -360,6 +365,10 @@ JunctionSet build_plain_junctions(const RoadGraph& graph, const RegionPack& regi
         j.pos = n->pos;
         j.side = region.driving_side;
         j.arms = collect_arms(graph, id, region);
+        for (JunctionArm& a : j.arms) {
+            const auto cap = overrides.ring_trim_cap.find({id, a.edge, a.at_a});
+            if (cap != overrides.ring_trim_cap.end()) a.trim_cap = cap->second;
+        }
         j.cls = classify_arms(j.arms);
         if (j.arms.size() < 3) continue;
         j.major_arms = major_arm_indices(j.arms);
@@ -428,6 +437,8 @@ JunctionSet build_plain_junctions(const RoadGraph& graph, const RegionPack& regi
                     if (kerb_mode) {
                         arm.flare.kerb_extra_left = sh.kerb_extra_left;
                         arm.flare.kerb_extra_right = sh.kerb_extra_right;
+                        arm.flare.kerb_extra_knee_left = sh.kerb_extra_knee_left >= 0 ? sh.kerb_extra_knee_left : sh.kerb_extra_left;
+                        arm.flare.kerb_extra_knee_right = sh.kerb_extra_knee_right >= 0 ? sh.kerb_extra_knee_right : sh.kerb_extra_right;
                         arm.flare.kerb_knee = std::min(sh.kerb_knee, arm.flare.length);
                         // the kerb widening ends where the arm's own road starts: no further than the cap, past the lane shift
                         arm.flare.kerb_length = std::max(std::min(sh.kerb_length, cap), arm.flare.length + 1.0);

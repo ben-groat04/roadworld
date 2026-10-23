@@ -104,3 +104,45 @@ struct TraceScene {
 };
 
 }  // namespace cptest
+
+namespace cptest {
+
+// First hit of the ray o + u*dir (u > u_min) with a set of segments: the distance, or 0 when none.
+inline double ray_hit(Vec2 o, Vec2 dir, const std::vector<Seg>& segs, double u_min = 0.2) {
+    double best = 1e18;
+    for (const Seg& s : segs) {
+        const Vec2 e = s.b - s.a;
+        const double den = dir.cross(e);
+        if (std::fabs(den) < 1e-9) continue;
+        const Vec2 w = s.a - o;
+        const double u = w.cross(e) / den, v = w.cross(dir) / den;
+        if (u > u_min && v >= 0 && v <= 1) best = std::min(best, u);
+    }
+    return best > 1e17 ? 0.0 : best;
+}
+
+inline std::vector<Seg> polyline_segs(const std::vector<Vec2>& p, bool closed) {
+    std::vector<Seg> out;
+    for (std::size_t i = 0; i + 1 < p.size(); ++i) out.push_back({p[i], p[i + 1]});
+    if (closed && p.size() > 2) out.push_back({p.back(), p.front()});
+    return out;
+}
+
+// Frame of a traced arm at its island: origin = first centreline point (the island's base on the ring's outer edge), d = the arm's
+// direction away from the ring, n = d turned left.
+struct IslandFrame {
+    Vec2 c0, d, n;
+    double length = 0;  // the island's extent along d
+};
+
+inline IslandFrame island_frame(const cp::tools::PhotoArm& a) {
+    IslandFrame f;
+    f.c0 = a.centreline[0];
+    const Vec2 v = a.centreline[1] - a.centreline[0];
+    f.d = v * (1.0 / v.length());
+    f.n = {-f.d.y, f.d.x};
+    for (const Vec2& p : a.island) f.length = std::max(f.length, (p - f.c0).dot(f.d));
+    return f;
+}
+
+}  // namespace cptest

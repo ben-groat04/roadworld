@@ -692,10 +692,14 @@ RoundaboutLayout build_roundabout(const JunctionGroup& group, const RoadGraph& g
             const auto size_ov = overrides.splitter_island.find({nd, arm.edge, e->a == nd});
             const double isl_width = size_ov != overrides.splitter_island.end() && size_ov->second.width > 0 ? size_ov->second.width : cls.splitter_width;
             const double isl_length = size_ov != overrides.splitter_island.end() && size_ov->second.length > 0 ? size_ov->second.length : cls.splitter_length;
+            const double entry_w = size_ov != overrides.splitter_island.end() && size_ov->second.entry_width > 0 ? size_ov->second.entry_width : cls.entry_width;
+            const double exit_w = size_ov != overrides.splitter_island.end() && size_ov->second.exit_width > 0 ? size_ov->second.exit_width : cls.exit_width;
+            const double entry_tip = size_ov != overrides.splitter_island.end() && size_ov->second.entry_tip_width > 0 ? size_ov->second.entry_tip_width : cls.entry_tip_width;
+            const double exit_tip = size_ov != overrides.splitter_island.end() && size_ov->second.exit_tip_width > 0 ? size_ov->second.exit_tip_width : cls.exit_tip_width;
             sh.spread_left = sh.spread_right = isl_width / 2;
             // Lane shift beside the island: starts to fall at the ring's outer kerb and is gone at the island's nose, a straight
             // edge (photos aerial 64, 68: the island's sides are straight). The painted wedge past the nose is markings only.
-            const bool wide = cls.flare_length > 0 && (cls.entry_width > 0 || cls.exit_width > 0);
+            const bool wide = cls.flare_length > 0 && (entry_w > 0 || exit_w > 0);
             const double island_len = isl_length * (size_ov != overrides.splitter_island.end() && size_ov->second.length > 0 ? 1.0 : prm.splitter_speed_factor(t->speed_limit));
             if (wide) {
                 sh.hold = out_ext;
@@ -718,10 +722,15 @@ RoundaboutLayout build_roundabout(const JunctionGroup& group, const RoadGraph& g
                     for (const LaneRef& lr : na.lanes)
                         if (lr.inbound) entry_left = lr.lateral > 0, have = true;
                     if (!have) break;
-                    const double ent = std::max(0.0, cls.entry_width - (entry_left ? na.kerb_left : na.kerb_right));
-                    const double ext = std::max(0.0, cls.exit_width - (entry_left ? na.kerb_right : na.kerb_left));
+                    const double ent = std::max(0.0, entry_w - (entry_left ? na.kerb_left : na.kerb_right));
+                    const double ext = std::max(0.0, exit_w - (entry_left ? na.kerb_right : na.kerb_left));
                     sh.kerb_extra_left = entry_left ? ent : ext;
                     sh.kerb_extra_right = entry_left ? ext : ent;
+                    // the width at the island's nose (0 in the data = as wide as at the ring)
+                    const double ent_k = entry_tip > 0 ? std::max(0.0, entry_tip - (entry_left ? na.kerb_left : na.kerb_right)) : ent;
+                    const double ext_k = exit_tip > 0 ? std::max(0.0, exit_tip - (entry_left ? na.kerb_right : na.kerb_left)) : ext;
+                    sh.kerb_extra_knee_left = entry_left ? ent_k : ext_k;
+                    sh.kerb_extra_knee_right = entry_left ? ext_k : ent_k;
                     sh.kerb_length = out_ext + cls.flare_length;
                 }
             }
@@ -730,6 +739,52 @@ RoundaboutLayout build_roundabout(const JunctionGroup& group, const RoadGraph& g
     // The wide mouths need room between neighbouring arms: on a small ring with many arms the corner kerbs of two arms
     // would cross. The widening is then scaled back (the first scale that builds without a degraded ring node wins), so a
     // dense small ring keeps narrower mouths instead of a broken kerb.
+    // Ring edges: the junction at each end wants ring kerb for its corner fillets and a squeezed fillet (a tight kink in the kerb)
+    // means its end had too little. Each end starts with half the edge; an end whose fillet came out smaller than asked takes more
+    // of the edge from the far end when that end's fillets are fine (a few greedy rounds, 25 % of the edge at a time).
+    if (!bad_type) {
+        struct Ends {
+            ArmKey a, b;
+            double L;
+        };
+        std::vector<Ends> edges;
+        for (std::size_t i = 0; i < n; ++i) {
+            const Edge* e = graph.edge(ring_out(i));
+            if (e) edges.push_back({{group.nodes[i], e->id, true}, {group.nodes[(i + 1) % n], e->id, false}, e->horizontal.length()});
+        }
+        const auto ratio_of = [&](const JunctionSet& js, const ArmKey& k) {  // smallest radius / requested over the corners this ring arm end bounds
+            double r = 1.0;
+            const auto jt = js.junctions.find(k.node);
+            if (jt == js.junctions.end()) return r;
+            for (const CornerCurve& cc : jt->second.corners) {
+                if ((cc.edge_r != k.edge && cc.edge_l != k.edge) || !(cc.requested_radius > 1e-6)) continue;
+                const bool other_ring = ring_set.count(cc.edge_r == k.edge ? cc.edge_l : cc.edge_r) > 0;
+                if (other_ring) continue;  // the through (ring to ring) corner is not an approach fillet
+                r = std::min(r, cc.radius / cc.requested_radius);
+            }
+            return r;
+        };
+        for (int round = 0; round < 4; ++round) {
+            ov.arm_shapes = ov.arm_shapes;  // (shapes are final here; only the caps change)
+            const JunctionSet probe = build_plain_junctions(graph, region, ov, group.nodes);
+            bool changed = false;
+            for (const Ends& d : edges) {
+                const double ra = ratio_of(probe, d.a), rb = ratio_of(probe, d.b);
+                const double ca = ov.ring_trim_cap.count(d.a) ? ov.ring_trim_cap[d.a] : 0.5 * d.L;
+                const double cb = ov.ring_trim_cap.count(d.b) ? ov.ring_trim_cap[d.b] : 0.5 * d.L;
+                if (ra < 0.97 && rb >= 0.97 && cb > 0.2 * d.L) {
+                    ov.ring_trim_cap[d.a] = ca + 0.25 * d.L * 0.5;
+                    ov.ring_trim_cap[d.b] = cb - 0.25 * d.L * 0.5;
+                    changed = true;
+                } else if (rb < 0.97 && ra >= 0.97 && ca > 0.2 * d.L) {
+                    ov.ring_trim_cap[d.b] = cb + 0.25 * d.L * 0.5;
+                    ov.ring_trim_cap[d.a] = ca - 0.25 * d.L * 0.5;
+                    changed = true;
+                }
+            }
+            if (!changed) break;
+        }
+    }
     JunctionSet built;
     {
         const std::map<ArmKey, ArmShape> wanted = ov.arm_shapes;
@@ -738,6 +793,8 @@ RoundaboutLayout build_roundabout(const JunctionGroup& group, const RoadGraph& g
             for (auto& [key, sh] : ov.arm_shapes) {
                 sh.kerb_extra_left *= scale;
                 sh.kerb_extra_right *= scale;
+                if (sh.kerb_extra_knee_left > 0) sh.kerb_extra_knee_left *= scale;
+                if (sh.kerb_extra_knee_right > 0) sh.kerb_extra_knee_right *= scale;
             }
             built = build_plain_junctions(graph, region, ov, group.nodes);
             bool bad = false;

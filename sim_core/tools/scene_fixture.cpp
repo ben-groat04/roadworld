@@ -11,6 +11,15 @@
 
 #include "nlohmann/json.hpp"
 
+#if defined(_MSC_VER)
+#pragma warning(push)
+#pragma warning(disable : 4702)
+#endif
+#include "clipper2/clipper.h"
+#if defined(_MSC_VER)
+#pragma warning(pop)
+#endif
+
 namespace cp::tools {
 namespace {
 
@@ -248,13 +257,49 @@ bool build_photo_roundabout_fixture(Scene& sc, const PhotoRoundabout& tr, std::s
         return false;
     }
     if (!place_roundabout_at(sc, {0, 0, 0}, radius, error, ring)) return false;
-    // The player's own island sizes: each traced island's length and base width, set on the arm that runs along its trace.
+    // The player's own island sizes and lane widths: set on each arm from its traced island and the traced kerbs, then trimmed by
+    // measuring the generated junction (the corner fillets near the ring and the arm's bend take some of the commanded width, so the
+    // first guess is corrected two or three times, as a player would drag the handles until the lanes look right).
     const RoundaboutScan scan = find_roundabouts(sc.graph, *sc.region);
     if (scan.groups.empty()) {
         error = "the photo roundabout did not form a ring";
         return false;
     }
     const JunctionGroup& g = scan.groups.front();
+    struct ArmFit {
+        ArmKey key;
+        const PhotoArm* photo = nullptr;
+        Vec2 c0, d, n;
+        double len = 0;
+        double w[2][3] = {};   // photo lane width at 0.25 / 0.5 / 0.75 of the island, [entry, exit]
+        bool ok[2][3] = {};
+        double a[2] = {0, 0}, e[2] = {0, 0};  // commanded width at the ring end and at the nose, [entry, exit]
+        double base = 0;
+    };
+    const double fracs[3] = {0.25, 0.5, 0.75};
+    const double entry_sign = sc.region->driving_side == DrivingSide::Left ? -1.0 : 1.0;  // + = left of the outward direction
+    // nearest hit of a ray with a segment set
+    const auto ray = [](Vec2 o, Vec2 dir, const std::vector<std::pair<Vec2, Vec2>>& segs, double umin) {
+        double best = 1e18;
+        for (const auto& [p, q] : segs) {
+            const Vec2 e = q - p;
+            const double den = dir.cross(e);
+            if (std::fabs(den) < 1e-9) continue;
+            const Vec2 w = p - o;
+            const double u = w.cross(e) / den, v = w.cross(dir) / den;
+            if (u > umin && v >= 0 && v <= 1) best = std::min(best, u);
+        }
+        return best > 1e17 ? 0.0 : best;
+    };
+    std::vector<std::pair<Vec2, Vec2>> photo_kerbs;
+    for (const auto& [kname, kl] : tr.kerbs)
+        for (std::size_t k = 0; k + 1 < kl.size(); ++k) photo_kerbs.push_back({kl[k], kl[k + 1]});
+    const auto closed_segs = [](const std::vector<Vec2>& poly) {
+        std::vector<std::pair<Vec2, Vec2>> out;
+        for (std::size_t k = 0; k < poly.size(); ++k) out.push_back({poly[k], poly[(k + 1) % poly.size()]});
+        return out;
+    };
+    std::vector<ArmFit> fits;
     for (const RoundaboutArm& ra : g.arms) {
         const NodeId nd = g.nodes[static_cast<std::size_t>(ra.ring_index)];
         const Edge* e = sc.graph.edge(ra.edge);
@@ -263,21 +308,93 @@ bool build_photo_roundabout_fixture(Scene& sc, const PhotoRoundabout& tr, std::s
         const Vec2 q = edge_point(*e, at_a ? std::min(30.0, L) : std::max(0.0, L - 30.0)).xy();
         const PhotoArm* best = nullptr;
         double best_d = 1e18;
-        for (const PhotoArm& a : tr.arms)
-            for (const Vec2& p : a.centreline)
-                if ((p - q).length() < best_d) best_d = (p - q).length(), best = &a;
+        for (const PhotoArm& pa : tr.arms)
+            for (const Vec2& p : pa.centreline)
+                if ((p - q).length() < best_d) best_d = (p - q).length(), best = &pa;
         if (!best || best->island.size() < 3) continue;
-        const Vec2 c0 = best->centreline[0];
-        const Vec2 d = (best->centreline[1] - c0) * (1.0 / (best->centreline[1] - c0).length());
-        const Vec2 n{-d.y, d.x};
-        double len = 0, lo = 1e18, hi = -1e18;
+        ArmFit f;
+        f.key = {nd, ra.edge, at_a};
+        f.photo = best;
+        f.c0 = best->centreline[0];
+        f.d = (best->centreline[1] - f.c0) * (1.0 / (best->centreline[1] - f.c0).length());
+        f.n = {-f.d.y, f.d.x};
+        double lo = 1e18, hi = -1e18;
         for (const Vec2& p : best->island) {
-            const double along = (p - c0).dot(d), across = (p - c0).dot(n);
-            len = std::max(len, along);
+            const double along = (p - f.c0).dot(f.d), across = (p - f.c0).dot(f.n);
+            f.len = std::max(f.len, along);
             if (along < 1.2) lo = std::min(lo, across), hi = std::max(hi, across);
         }
-        sc.overrides.splitter_island[{nd, ra.edge, at_a}] = {len, hi - lo};
+        f.base = hi - lo;
+        const auto isl = closed_segs(best->island);
+        for (int side = 0; side < 2; ++side)
+            for (int k = 0; k < 3; ++k) {
+                const Vec2 o = f.c0 + f.d * (f.len * fracs[k]), dir = f.n * (side == 0 ? entry_sign : -entry_sign);
+                const double kerb = ray(o, dir, photo_kerbs, 0.2), island = ray(o, dir, isl, 0.0);
+                if (kerb > island && island > 0) f.w[side][k] = kerb - island, f.ok[side][k] = true;
+            }
+        // first guess: the traced widths, as a straight line in the fraction along the island
+        for (int side = 0; side < 2; ++side) {
+            double sx = 0, sy = 0, sxx = 0, sxy = 0;
+            int cnt = 0;
+            for (int k = 0; k < 3; ++k)
+                if (f.ok[side][k]) sx += fracs[k], sy += f.w[side][k], sxx += fracs[k] * fracs[k], sxy += fracs[k] * f.w[side][k], ++cnt;
+            if (cnt < 2) continue;
+            const double den = cnt * sxx - sx * sx, bb = std::fabs(den) > 1e-9 ? (cnt * sxy - sx * sy) / den : 0.0, aa = (sy - bb * sx) / cnt;
+            f.a[side] = std::max(aa, 3.0);
+            f.e[side] = std::max(aa + bb, 3.0);
+        }
+        fits.push_back(f);
     }
+    const auto apply = [&] {
+        sc.overrides.splitter_island.clear();
+        for (const ArmFit& f : fits) sc.overrides.splitter_island[f.key] = {f.len, f.base, f.a[0], f.a[1], f.e[0], f.e[1]};
+    };
+    for (int pass = 0; pass < 8; ++pass) {
+        apply();
+        RoundaboutResult rr;
+        const JunctionSet js = scene_junctions(sc, &rr);
+        if (rr.layouts.empty() || !rr.layouts[0].ok) break;
+        // the carriageway outline of the whole ring: the union of every node's carriageway polygon (no seams between nodes)
+        std::vector<std::pair<Vec2, Vec2>> kerbs;
+        {
+            Clipper2Lib::PathsD paths;
+            for (const auto& [nid, j] : js.junctions)
+                for (const auto& poly : j.carriageway) {
+                    Clipper2Lib::PathD p;
+                    for (const Vec2& v : poly) p.emplace_back(v.x, v.y);
+                    paths.push_back(std::move(p));
+                }
+            for (const auto& path : Clipper2Lib::Union(paths, Clipper2Lib::FillRule::NonZero, 3))
+                for (std::size_t k = 0; k < path.size(); ++k) kerbs.push_back({{path[k].x, path[k].y}, {path[(k + 1) % path.size()].x, path[(k + 1) % path.size()].y}});
+        }
+        for (ArmFit& f : fits) {
+            const SplitterIsland* sp = nullptr;
+            for (const SplitterIsland& s2 : rr.layouts[0].splitters)
+                if (static_cast<std::size_t>(s2.arm) < g.arms.size() && g.arms[static_cast<std::size_t>(s2.arm)].edge == f.key.edge) sp = &s2;
+            if (!sp) continue;
+            const auto isl = closed_segs(sp->polygon);
+            for (int side = 0; side < 2; ++side) {
+                double sx = 0, sy = 0, sxx = 0, sxy = 0;
+                int cnt = 0;
+                for (int k = 0; k < 3; ++k) {
+                    if (!f.ok[side][k]) continue;
+                    const Vec2 o = f.c0 + f.d * (f.len * fracs[k]), dir = f.n * (side == 0 ? entry_sign : -entry_sign);
+                    const double kerb = ray(o, dir, kerbs, 0.2), island = ray(o, dir, isl, 0.0);
+                    if (!(kerb > island) || island <= 0) continue;
+                    const double err = f.w[side][k] - (kerb - island);  // photo minus generated
+                    sx += fracs[k], sy += err, sxx += fracs[k] * fracs[k], sxy += fracs[k] * err, ++cnt;
+                }
+                if (cnt < 2) continue;
+                const double den = cnt * sxx - sx * sx, bb = std::fabs(den) > 1e-9 ? (cnt * sxy - sx * sy) / den : 0.0, aa = (sy - bb * sx) / cnt;
+                // mostly the mean error (the slope is poorly conditioned near the ring, where the corner fillet decides the kerb), a little of the slope
+                const double mean = sy / cnt, d_a = mean - 0.5 * bb * 0.5 * 0.6, d_e = mean + 0.5 * bb * 0.6;
+                f.a[side] = std::clamp(f.a[side] + d_a, 4.0, 9.5);
+                f.e[side] = std::clamp(f.e[side] + d_e, 3.5, 9.5);
+                (void)aa;
+            }
+        }
+    }
+    apply();
     return true;
 }
 

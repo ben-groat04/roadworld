@@ -339,6 +339,8 @@ void parse_roundabout_extras(const json& rb, RoundaboutRules& r, Err& err) {
             k.apron_width = opt_number(row, "apron_width_m", k.apron_width, rctx, err);
             k.entry_width = opt_number(row, "entry_width_m", k.entry_width, rctx, err);
             k.exit_width = opt_number(row, "exit_width_m", k.exit_width, rctx, err);
+            k.entry_tip_width = opt_number(row, "entry_tip_width_m", k.entry_tip_width, rctx, err);
+            k.exit_tip_width = opt_number(row, "exit_tip_width_m", k.exit_tip_width, rctx, err);
             k.flare_length = opt_number(row, "flare_length_m", k.flare_length, rctx, err);
             if (!err.failed() && (k.entry_width < 0 || k.exit_width < 0 || k.flare_length < 0)) {
                 err.set(rctx + ": entry_width_m, exit_width_m and flare_length_m must not be negative");
