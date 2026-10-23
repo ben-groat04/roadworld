@@ -12,7 +12,7 @@ Opened as images: aerial 64, 65, 66, 68, 69, 70, 71, 72, 73; street 90, 91, 92, 
   5. Island outline bound is 1.0 m (main-session ruling for item 20); audit item 6 wanted 0.5 m. Measured worst: E 0.60, N 0.95, S 0.78, W 0.69 m. Not met at 0.5. Evidence for reason (b): the worst points are the island base corners on the ring circle (N (3.59, 25.10) radius 25.35, E (24.9, 5.9) radius 25.6) where the hand trace itself lies 0.35-0.6 m outside the traced 25.0 m ring radius.
   6. `node prototypes/road-draw/tools/scene.mjs --check` ran: 20/21 pass; FAIL no_bare_steps (749/2207, worst 6.9 m at (1681,1848)) is in the browser prototype's terrain; no file under prototypes/ was changed by this round; not investigated.
   7. Class 2 ring (aerial 65, 66, 70-73), its chevron kerb and ghost box, and classes 1 and 4: NOT in this round (main-session scope split; next round). Items 3, 12, 14 below.
-  8. MSVC and full-suite result: see "Suite and checks".
+  8. MSVC full suite did not complete in 900 s: unverified (subset 118/118 passed). See "Suite and checks".
 - No BLOCKED items: no test bound was loosened (one test expectation changed with a source, see Changes: the paving-area test now allows the crossing slabs).
 
 ## Prior audit items
@@ -74,7 +74,9 @@ FAULTS.md. Residual: unverified items 1-5 above.
 
 ## Suite and checks
 
-(see the end of this file)
+gcc 16 (final code, commit 7720e75 plus the local-refine commit, build -j4): full suite 464/464 test cases passed, 1 skipped; assertions 6971277, 2 failed (the known should_fail interchange bridge pier case, as expected).
+MSVC (cl, Release, build 90/90 OK): the FULL suite did NOT finish within the 900 s limit (two runs under machine load; not hung in my subset, the slow world cases are the cost), so full-suite MSVC is UNVERIFIED. The subset render mesh*, trace*, markings*, junction*, region*, roundabout* (118 cases, 6319954 assertions) passed 118/118 on MSVC, 0 failed.
+Scene check: 20/21 (no_bare_steps fails, prototype terrain, untouched by this round).
 
 ## Next step
 
