@@ -3,6 +3,25 @@ Verdict: send back
 References opened: 32 of 51
 
 Not opened by me: prototype screenshots 22, 25, 26, 30, 31, 32, 33, 34, 35, 36, 41, 42, 44 (I did open the game frames for 22-less cases c25, c26, c30, c44 and c39), and the 6 documents (M2 STATUS and COMPARE, unreal-game-plan, unreal-ui-parity, roadtool3 AUDIT, prototype src). The edit frames have no game render at all (fault 6).
+not opened: 22_type2_b_road_ghost.png (same ghost faults as 18-21, which I opened)
+not opened: 25_profile_hidden_P.png (judged from game frame c25 only)
+not opened: 26_stroke_3pts_before_finish.png (judged from game frame c26)
+not opened: 30_colour_gradient.png (29 opened, same case)
+not opened: 31_edit_hover_road.png (no game frame exists)
+not opened: 32_edit_selected_handles.png (no game frame exists)
+not opened: 33_edit_handle_hover.png (no game frame exists)
+not opened: 34_edit_handle_dragging.png (no game frame exists)
+not opened: 35_edit_after_drag.png (no game frame exists)
+not opened: 36_edit_after_delete.png (no game frame exists)
+not opened: 41_edit_select_viaduct_profile.png (no game frame exists)
+not opened: 42_edit_select_tunnel_profile.png (no game frame exists)
+not opened: 44_inspect_connectors_off.png (43 opened, same case)
+not opened: 2026-10-11-unreal-m2-run/STATUS.md (time; faults found from frames alone)
+not opened: 2026-10-11-unreal-m2-run/COMPARE.md (time)
+not opened: docs/unreal-game-plan.md (time)
+not opened: docs/unreal-ui-parity.md (time)
+not opened: roadtool3/AUDIT.md (time)
+not opened: prototypes/road-draw/src (time)
 Opened prototype screenshots: 01-21, 23, 24, 27, 28, 29, 37, 38, 39, 40, 43.
 Opened game renders (renders/*.jpg): c01, c04, c07, c08b, c10, c12, c13, c16, c17, c18, c20, c23_open, c24, c26, c27, c28, c29, c30_close, c37, c38, c39, c40, c43, c44.
 Not run: Unreal (the lane is the builder's). check_handin --accept cannot pass for me ("no builder record"). The stats.json/mask lines are waived by the main session. I did not re-run a playtest; I read the checks in CPPlaytestM3Ui.cpp and scope.log.
