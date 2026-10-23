@@ -8,7 +8,9 @@
 #include "CPToolSessionImpl.h"
 
 #include <chrono>
+#include <algorithm>
 #include <cmath>
+#include <memory>
 
 namespace
 {
@@ -16,6 +18,63 @@ double NowMs()
 {
 	using Clock = std::chrono::steady_clock;
 	return std::chrono::duration<double, std::milli>(Clock::now().time_since_epoch()).count();
+}
+
+// The browser prototype's terrain (prototypes/road-draw/src/terrain.js genTerrain), same constants, same integer hash (32-bit wrap, as Math.imul and |0),
+// so a point of the prototype has the same ground height here: 513 x 513 samples at 4 m over 2048 m, centred on the sim origin (prototype x = sim x + 1024).
+double ProtoHash(int X, int Y)
+{
+	const std::uint64_t V = static_cast<std::uint64_t>(static_cast<std::int64_t>(X) * 374761393LL + static_cast<std::int64_t>(Y) * 668265263LL + 1337LL * 2246822519LL);
+	std::uint32_t H = static_cast<std::uint32_t>(V & 0xffffffffULL);
+	H = (H ^ (H >> 13)) * 1274126177u;
+	H = H ^ (H >> 16);
+	return static_cast<double>(H) / 4294967295.0;
+}
+double ProtoSmooth(double T) { return T * T * (3 - 2 * T); }
+double ProtoValueNoise(double X, double Y)
+{
+	const double Xi = std::floor(X), Yi = std::floor(Y), Xf = ProtoSmooth(X - Xi), Yf = ProtoSmooth(Y - Yi);
+	const int Ix = static_cast<int>(Xi), Iy = static_cast<int>(Yi);
+	const double A = ProtoHash(Ix, Iy), B = ProtoHash(Ix + 1, Iy), C = ProtoHash(Ix, Iy + 1), D = ProtoHash(Ix + 1, Iy + 1);
+	return A + (B - A) * Xf + (C - A) * Yf + (A - B - C + D) * Xf * Yf;
+}
+double ProtoFbm(double X, double Y)
+{
+	double S = 0, A = 0.5, F = 1;
+	for (int O = 0; O < 5; ++O)
+	{
+		S += A * ProtoValueNoise(X * F, Y * F);
+		A *= 0.42;
+		F *= 2.03;
+	}
+	return S / 0.84;
+}
+// Gradient magnitude (rise/run), central difference over 3 m as cp::TestWorld::slope, read from the heightfield so it holds for any terrain.
+double GroundSlope(const cp::Heightfield& Hf, double X, double Y)
+{
+	constexpr double D = 1.5;
+	const double Gx = (Hf.height(X + D, Y) - Hf.height(X - D, Y)) / (2 * D);
+	const double Gy = (Hf.height(X, Y + D) - Hf.height(X, Y - D)) / (2 * D);
+	return std::sqrt(Gx * Gx + Gy * Gy);
+}
+std::shared_ptr<const cp::Heightfield> MakeProtoTerrain()
+{
+	constexpr int N = 513;
+	constexpr double World = 2048.0, Cell = World / (N - 1);
+	auto Hf = std::make_shared<cp::Heightfield>(cp::Vec2{-World / 2, -World / 2}, Cell, N, N, 0.0f);
+	for (int J = 0; J < N; ++J)
+	{
+		for (int I = 0; I < N; ++I)
+		{
+			const double X = I * Cell, Y = J * Cell;
+			double H = 10 + 150 * std::pow(ProtoFbm(X / 900, Y / 900), 1.7);
+			const double Vx = X - (Y * 0.85 + 180 * std::sin(Y / 260));
+			H -= 45 * std::exp(-(Vx - 300) * (Vx - 300) / (2 * 140 * 140));
+			H += 35 / (1 + std::exp(-((Y - X * 0.4) - 1250) / 25));
+			Hf->set(I, J, static_cast<float>(std::max(2.0, H)));
+		}
+	}
+	return Hf;
 }
 }  // namespace
 
@@ -92,6 +151,12 @@ std::unique_ptr<FCPSimWorld> FCPSimWorld::Create(const FCPSimWorldConfig& Config
 	P.size_m = Config.SizeM;
 	P.cell_m = Config.CellM;
 	I.Bundle = cp::make_test_world(P, VegRules);
+	if (Config.bPrototypeTerrain)
+	{
+		I.Bundle.terrain = MakeProtoTerrain();
+		const std::shared_ptr<const cp::Heightfield> Proto = I.Bundle.terrain;
+		I.Bundle.ground_height = [Proto](double X, double Y) { return Proto->height(X, Y); };
+	}
 	const cp::Heightfield& Hf = *I.Bundle.terrain;
 	if (Hf.empty())
 	{
@@ -144,7 +209,7 @@ std::unique_ptr<FCPSimWorld> FCPSimWorld::Create(const FCPSimWorldConfig& Config
 
 double FCPSimWorld::HeightM(double SimX, double SimY) const { return Impl->Bundle.terrain->height(SimX, SimY); }
 
-double FCPSimWorld::SlopeRiseRun(double SimX, double SimY) const { return Impl->Bundle.world->slope(SimX, SimY); }
+double FCPSimWorld::SlopeRiseRun(double SimX, double SimY) const { return GroundSlope(*Impl->Bundle.terrain, SimX, SimY); }
 
 bool FCPSimWorld::PickGround(CPFrame::FD3 OriginSim, CPFrame::FD3 DirSim, FCPGroundPick& Out) const
 {
@@ -157,7 +222,7 @@ bool FCPSimWorld::PickGround(CPFrame::FD3 OriginSim, CPFrame::FD3 DirSim, FCPGro
 	Out.PointSim = {Hit->point.x, Hit->point.y, Hit->point.z};
 	Out.Distance = Hit->distance;
 	Out.HeightM = Hit->point.z;
-	Out.SlopeRiseRun = Impl->Bundle.world->slope(Hit->point.x, Hit->point.y);
+	Out.SlopeRiseRun = GroundSlope(*Impl->Bundle.terrain, Hit->point.x, Hit->point.y);
 	return true;
 }
 

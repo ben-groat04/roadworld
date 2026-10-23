@@ -42,6 +42,10 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Test world")
 	bool bRegisterVegetationLayers = true;
 
+	/** Uses the browser prototype's hills and lake (terrain.js) instead of the test world; the command line flag -CPPrototypeTerrain switches it on too. For the UI parity pictures. */
+	UPROPERTY(Config, EditAnywhere, Category = "Test world")
+	bool bPrototypeTerrain = false;
+
 	/** Road type ids of the region pack that keys 1, 2, 3, 4 select (the prototype's order). Stand-in until the region pack defines a tool palette. */
 	UPROPERTY(Config, EditAnywhere, Category = "Tools")
 	TArray<FString> RoadTypePalette = {TEXT("residential"), TEXT("b_road"), TEXT("a_road_dual"), TEXT("motorway")};

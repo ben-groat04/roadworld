@@ -6,7 +6,9 @@
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "HAL/PlatformTime.h"
+#include "Misc/CommandLine.h"
 #include "Misc/PackageName.h"
+#include "Misc/Parse.h"
 
 namespace
 {
@@ -52,6 +54,7 @@ void UCPWorldSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	Config.SizeM = Settings->WorldSizeM;
 	Config.CellM = Settings->CellSizeM;
 	Config.bVegetationLayers = Settings->bRegisterVegetationLayers;
+	Config.bPrototypeTerrain = Settings->bPrototypeTerrain || FParse::Param(FCommandLine::Get(), TEXT("CPPrototypeTerrain"));
 
 	const double T0 = FPlatformTime::Seconds();
 	std::string Error, Warning;
