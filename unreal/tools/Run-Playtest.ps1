@@ -73,10 +73,12 @@ if (-not (Test-Path -LiteralPath $resultsPath)) {
 $r = Get-Content -Raw -LiteralPath $resultsPath | ConvertFrom-Json
 if ($r.notes.mouse_input_lost -eq "1" -and -not $NoRerun) {
     # The machine lost all synthetic mouse input (the playtest probe stopped the run with one check). Run once more.
-    Write-Host "MOUSE INPUT LOST: rerun (first run: $($r.checks[0].observed))"
+    $lostCheck = $r.checks | Where-Object { $_.control -like 'MOUSE INPUT LOST*' } | Select-Object -First 1
+    Write-Host "MOUSE INPUT LOST: rerun (first run: $($lostCheck.observed))"
     $bound = @{} + $PSBoundParameters; $bound.Remove("NoRerun") | Out-Null
     # The test hook -CPForceMouseLoss=probe|drags forces ONE loss (so the one-line message and this rerun can be tested): the rerun is clean.
-    if ($bound.ContainsKey("ExtraArgs")) { $bound["ExtraArgs"] = @($bound["ExtraArgs"] | Where-Object { $_ -notlike "-CPForceMouseLoss*" }) }
+    # (ExtraArgs may arrive as separate strings or as one string holding several arguments: strip the hook token from either.)
+    if ($bound.ContainsKey("ExtraArgs")) { $bound["ExtraArgs"] = @($bound["ExtraArgs"] | ForEach-Object { ($_ -replace '-CPForceMouseLoss(=\S*)?', '').Trim() } | Where-Object { $_ }) }
     & $PSCommandPath @bound -NoRerun
     exit $LASTEXITCODE
 }

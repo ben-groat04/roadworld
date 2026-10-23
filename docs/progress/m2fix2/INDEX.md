@@ -1,0 +1,46 @@
+# INDEX (m2fix2)
+
+- STATUS.md, FAULTS.md, COMPARE.md
+- results_final_g7.json (231/0), results_g5_graded_231.json, results_g4_graded.json (earlier), results_nograde_m2fix_behaviour.json (failing-first run), roadgap_nograde.txt, mouse_loss_tests.txt
+- renders/ (run g7) and before/ (same camera, -CPNoGrade), 41 pictures each:
+  - renders/20_st_n1_bridge_over_valley.jpg
+  - renders/20_st_n1b_bridge_over_valley_low.jpg
+  - renders/20_st_n2_tunnel_under_hill.jpg
+  - renders/20_st_n2b_tunnel_under_hill_low.jpg
+  - renders/20_st_n3_road_on_scarp.jpg
+  - renders/20_st_n3b_road_on_scarp_low.jpg
+  - renders/20_st_s02_idle.jpg
+  - renders/20_st_s03_hover_free.jpg
+  - renders/20_st_s04_midstroke.jpg
+  - renders/20_st_s05_snap_end.jpg
+  - renders/20_st_s06_snap_road.jpg
+  - renders/20_st_s07_snap_extension_guide.jpg
+  - renders/20_st_s08_snap_offset_guide.jpg
+  - renders/20_st_s08b_snap_offset_guide_other.jpg
+  - renders/20_st_s09_hover_free_second.jpg
+  - renders/20_st_s10_snap_angle_length.jpg
+  - renders/20_st_s11_shift_snap_off.jpg
+  - renders/20_st_s12_error_min_span.jpg
+  - renders/20_st_s13_error_too_tight.jpg
+  - renders/20_st_s14_advisory_radius.jpg
+  - renders/20_st_s15_advisory_grade.jpg
+  - renders/20_st_s16_advisory_bridge.jpg
+  - renders/20_st_s17_advisory_tunnel.jpg
+  - renders/20_st_s18_type3_dual_ghost.jpg
+  - renders/20_st_s19_type4_motorway_ghost.jpg
+  - renders/20_st_s20_type3_single_carriageway_O.jpg
+  - renders/20_st_s21_type1_oneway.jpg
+  - renders/20_st_s22_type2_b_road_ghost.jpg
+  - renders/20_st_s26_stroke_3pts_before_finish.jpg
+  - renders/20_st_s27_finished_road_idle.jpg
+  - renders/20_st_s27b_finished_topdown.jpg
+  - renders/20_st_s27c_finished_low_oblique.jpg
+  - renders/20_st_s28_error_crossing_too_close.jpg
+  - renders/20_st_s28b_after_refused_click.jpg
+  - renders/20_st_s29_shallow_15deg_refused.jpg
+  - renders/20_st_s29_shallow_28deg_refused.jpg
+  - renders/20_st_s30_shallow_20deg_joined.jpg
+  - renders/20_st_s30b_shallow_junction.jpg
+  - renders/20_st_s31_relief_topdown.jpg
+  - renders/20_st_s31b_relief_drivers_eye.jpg
+  - renders/20_st_s31c_relief_oblique.jpg

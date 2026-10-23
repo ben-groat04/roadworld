@@ -257,7 +257,7 @@ struct FBuilder
 			C.Results->AddCheck(What, bExpect ? TEXT("redo available") : TEXT("redo stack empty"), G.bCanRedo ? TEXT("redo available") : TEXT("redo stack empty"), G.bCanRedo == bExpect);
 		});
 	}
-	/** Road surface and marking meshes: present (vertices > 0) or absent (0). */
+	/** PRESENCE ONLY (vertices > 0, or 0 after an undo): a mesh can exist and still sink into the ground or float, so where a road is drawn the real check is AssertRoadsOnGround (asphalt height minus rendered terrain height, in metres). */
 	void CheckRoadMesh(const FString& What, bool bPresent)
 	{
 		Do(TEXT("check road mesh"), [=](FC& C)
@@ -266,7 +266,7 @@ struct FBuilder
 			const int64 Surface = R ? R->GetLayerVertexCount(FCPRoadSurfaceLayer::Name()) : -1;
 			const int64 Marks = R ? R->GetLayerVertexCount(FCPMarkingsLayer::Name()) : -1;
 			const bool bOk = bPresent ? (Surface > 0 && Marks > 0) : (Surface == 0 && Marks == 0);
-			C.Results->AddCheck(What, bPresent ? TEXT("road surface and marking meshes have vertices") : TEXT("no road surface or marking vertices"),
+			C.Results->AddCheck(What, bPresent ? TEXT("road surface and marking meshes exist (presence only; geometry is checked by Road on the ground)") : TEXT("no road surface or marking vertices"),
 				FString::Printf(TEXT("surface %lld vertices, markings %lld vertices"), Surface, Marks), bOk);
 		});
 	}
