@@ -21,7 +21,6 @@ FLinearColor Srgb(uint32 Rgb, float Alpha = 1.f)
 constexpr float GhostLiftCm = 35.f;     // ribbon 0.35 m above the centreline samples (DrawParams::ghost_lift)
 constexpr float RingLiftCm = 50.f;      // ring 0.5 m above the ground
 constexpr float DotLiftCm = 40.f;
-constexpr float HeatLiftCm = 6.f;       // colour-mode strips sit 6 cm above the road surface
 constexpr int32 RingSides = 40;         // the prototype's RingGeometry(0.72, 1, 40)
 constexpr double RingInner = 0.72;
 const uint8 Foreground = static_cast<uint8>(SDPG_Foreground);
@@ -239,7 +238,7 @@ void UCPOverlayComponent::SetHeat(const TArray<FCPUEHeatStrip>& Strips)
 			const FColor C = S.Colours[I].ToFColor(false);   // linear -> bytes without gamma: the material reads vertex colour as linear
 			for (int32 Side = 0; Side < 2; ++Side)
 			{
-				const FVector V = S.CentrelineCm[I] + (Side == 0 ? Left : -Left) + FVector(0, 0, HeatLiftCm) - Origin;
+				const FVector V = S.CentrelineCm[I] + (Side == 0 ? Left : -Left) + FVector(0, 0, S.LiftCm) - Origin;
 				M.Position.push_back({static_cast<float>(V.X), static_cast<float>(V.Y), static_cast<float>(V.Z)});
 				M.Normal.push_back({0.f, 0.f, 1.f});
 				M.TangentX.push_back({0.f, 1.f, 0.f});

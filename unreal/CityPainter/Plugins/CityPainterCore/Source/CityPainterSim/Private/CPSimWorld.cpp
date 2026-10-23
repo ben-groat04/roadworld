@@ -249,6 +249,15 @@ FCPEditResult FCPSimWorld::ApplyRegionTuning()
 	return RunCacheUpdate(NowMs() - T0);
 }
 
+double FCPSimWorld::RoadWidthM(const std::string& TypeId, bool bOneWay) const
+{
+	if (!Impl->Graph.region() || !Impl->Graph.region()->road_type(TypeId))
+	{
+		return 0.0;
+	}
+	return cp::road_widths(Impl->Graph, TypeId, bOneWay).total;
+}
+
 std::vector<FCPHeatStrip> FCPSimWorld::HeatStrips(ECPColourMode Mode) const
 {
 	std::vector<FCPHeatStrip> Out;

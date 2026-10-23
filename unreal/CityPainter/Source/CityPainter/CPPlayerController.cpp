@@ -225,3 +225,11 @@ void ACPPlayerController::CPPick(float FractionX, float FractionY)
 		UE_LOG(LogCPGame, Display, TEXT("CPPick %.2f %.2f (viewport %dx%d): no ground hit"), FractionX, FractionY, Sx, Sy);
 	}
 }
+
+void ACPPlayerController::CPLoadScene(const FString& Path)
+{
+	if (Tools)
+	{
+		Tools->LoadScene(Path);
+	}
+}

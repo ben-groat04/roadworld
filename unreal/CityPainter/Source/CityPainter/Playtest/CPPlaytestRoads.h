@@ -11,5 +11,8 @@
  */
 void AppendCPPlaytestRoadScenarios(TArray<FCPPlaytestStep>& Out);
 
+/** Milestone 3 DRAW tool screen furniture (CPPlaytestM3Ui.cpp): the panels on for every road tool state, then help, tuning, frame stats, profile, colour modes, stroke profiles and the inspect scene. Leaves the world empty and the panels put away. */
+void AppendCPPlaytestM3Ui(TArray<FCPPlaytestStep>& Out);
+
 /** Every road tool state of the prototype screenshots 02..28, one picture each (CPPlaytestRoadStates.cpp). Leaves the world empty. */
 void AppendCPPlaytestRoadStates(TArray<FCPPlaytestStep>& Out);

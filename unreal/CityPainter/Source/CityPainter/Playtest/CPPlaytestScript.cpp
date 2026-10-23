@@ -551,7 +551,11 @@ void BuildCPPlaytestScript(TArray<FCPPlaytestStep>& Out)
 		ScenarioHudClickThrough(B);
 		ScenarioResize(B);
 	}
-	if (FParse::Param(FCommandLine::Get(), TEXT("CPPlaytestStates")))
+	if (FParse::Param(FCommandLine::Get(), TEXT("CPPlaytestM3")))
+	{
+		AppendCPPlaytestM3Ui(Out);   // M3: the DRAW tool UI with the panels on (Playtest/CPPlaytestM3Ui.cpp); it runs the road states itself and puts the panels away again
+	}
+	else if (FParse::Param(FCommandLine::Get(), TEXT("CPPlaytestStates")))
 	{
 		AppendCPPlaytestRoadStates(Out);   // every road tool state, one picture each (Playtest/CPPlaytestRoadStates.cpp)
 	}

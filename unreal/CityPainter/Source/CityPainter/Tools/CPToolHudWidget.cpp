@@ -134,7 +134,11 @@ TSharedRef<SWidget> UCPToolHudWidget::RebuildWidget()
 			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(0.f, 0.f, 6.f, 0.f))
 			[
 				SNew(SBorder).BorderImage(White()).BorderBackgroundColor(Hex(0xefefef)).Padding(FMargin(7.f, 2.f))
-				[SNew(STextBlock).Text(FText::FromString(TEXT("Load scene JSON..."))).ColorAndOpacity(Hex(0x000000)).Font(FCoreStyle::GetDefaultFontStyle("Regular", 12))]
+				[
+					SNew(SButton).ButtonStyle(&FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("NoBorder")).ContentPadding(FMargin(0.f))
+					.OnClicked_Lambda([this] { if (OnLoadScene) { OnLoadScene(); } return FReply::Handled(); })
+					[SNew(STextBlock).Text(FText::FromString(TEXT("Load scene JSON..."))).ColorAndOpacity(Hex(0x000000)).Font(FCoreStyle::GetDefaultFontStyle("Regular", 12))]
+				]
 			]
 			+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)[InspectLabel.ToSharedRef()]
 		]
@@ -283,9 +287,11 @@ void UCPToolHudWidget::BuildTuningBody()
 	}
 	const FCPUiTheme& T = CPToolUi::Theme();
 	TuneBody->ClearChildren();
+	Sliders.Reset();
 	for (int32 I = 0; I < static_cast<int32>(Fields.size()); ++I)
 	{
 		const FCPTuningField& F = Fields[I];
+		TSharedPtr<SSlider> Slider;
 		TuneBody->AddSlot().AutoHeight().Padding(FMargin(0.f, 6.f, 0.f, 0.f))
 		[
 			SNew(SVerticalBox)
@@ -297,7 +303,7 @@ void UCPToolHudWidget::BuildTuningBody()
 			]
 			+ SVerticalBox::Slot().AutoHeight()
 			[
-				SNew(SSlider).MinValue(static_cast<float>(F.Min)).MaxValue(static_cast<float>(F.Max)).StepSize(static_cast<float>(F.Step)).MouseUsesStep(true)
+				SAssignNew(Slider, SSlider).MinValue(static_cast<float>(F.Min)).MaxValue(static_cast<float>(F.Max)).StepSize(static_cast<float>(F.Step)).MouseUsesStep(true)
 				.Value_Lambda([this, I] { return Fields.size() > static_cast<size_t>(I) ? static_cast<float>(Fields[I].Value) : 0.f; })
 				.SliderBarColor(Hex(0x484f58)).SliderHandleColor(Hex(T.Accent))
 				.OnValueChanged(FOnFloatValueChanged::CreateLambda([this, I](float V)
@@ -309,6 +315,7 @@ void UCPToolHudWidget::BuildTuningBody()
 				}))
 			]
 		];
+		Sliders.Add(Slider);
 	}
 }
 
@@ -384,6 +391,37 @@ bool UCPToolHudWidget::IsPointOverUi(const FVector2D& ViewportPx) const
 		return Local.X >= P.X && Local.X <= P.X + S.X && Local.Y >= P.Y && Local.Y <= P.Y + S.Y;
 	};
 	return In(InspectBlocker) || In(TuneBlocker) || (bProfileShown && In(ProfileBlocker));
+}
+
+namespace
+{
+FVector2D ViewportPxOf(const TSharedPtr<SOverlay>& Root, const SWidget& W, const FVector2D& Fraction, float Scale)
+{
+	const FGeometry& G = W.GetTickSpaceGeometry();
+	const FVector2D Local = FVector2D(Root->GetTickSpaceGeometry().AbsoluteToLocal(G.GetAbsolutePosition())) + FVector2D(G.GetLocalSize()) * Fraction;
+	return Local * Scale;
+}
+}  // namespace
+
+FVector2D UCPToolHudWidget::GetTuningHeaderPx() const
+{
+	if (!Root || !TuneBlocker)
+	{
+		return FVector2D::ZeroVector;
+	}
+	const FGeometry& G = TuneBlocker->GetTickSpaceGeometry();
+	const float Scale = FMath::Max(0.01f, UWidgetLayoutLibrary::GetViewportScale(const_cast<UCPToolHudWidget*>(this)));
+	return ViewportPxOf(Root, *TuneBlocker, FVector2D(0.5, FMath::Min(0.5, 14.0 / FMath::Max(1.0, static_cast<double>(G.GetLocalSize().Y)))), Scale);
+}
+
+FVector2D UCPToolHudWidget::GetTuningSliderPx(int32 Index, float Fraction) const
+{
+	if (!Root || !Sliders.IsValidIndex(Index) || !Sliders[Index])
+	{
+		return FVector2D::ZeroVector;
+	}
+	const float Scale = FMath::Max(0.01f, UWidgetLayoutLibrary::GetViewportScale(const_cast<UCPToolHudWidget*>(this)));
+	return ViewportPxOf(Root, *Sliders[Index], FVector2D(Fraction, 0.5), Scale);
 }
 
 FString UCPToolHudWidget::GetShownText() const

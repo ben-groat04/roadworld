@@ -17,6 +17,7 @@ class SBorder;
 class SCPBlocker;
 class SCPProfilePanel;
 class SOverlay;
+class SSlider;
 class STextBlock;
 class SVerticalBox;
 class SWidget;
@@ -39,6 +40,8 @@ public:
 
 	/** Called with (field index, new value) when a slider moves. */
 	TFunction<void(int32, double)> OnTuningChanged;
+	/** The inspect bar's "Load scene JSON..." button. */
+	TFunction<void()> OnLoadScene;
 
 	void SetHelpOpen(bool bOpen);
 	void ToggleHelp() { SetHelpOpen(!bHelpOpen); }
@@ -56,6 +59,9 @@ public:
 	bool IsTuningOpen() const { return bTuningOpen; }
 	/** True when a viewport pixel (as the controller reports the mouse) is over a panel that takes the mouse, or the help covers the window. */
 	bool IsPointOverUi(const FVector2D& ViewportPx) const;
+	/** Viewport pixel (as the controller reports the mouse) of a point inside the tuning header, and of a tuning slider at a fraction of its length. For the playtest's real clicks. */
+	FVector2D GetTuningHeaderPx() const;
+	FVector2D GetTuningSliderPx(int32 Index, float Fraction) const;
 	/** The lines currently shown, joined with newlines (for logs and tests). */
 	FString GetShownText() const;
 	FString GetProfileText() const;
@@ -78,6 +84,7 @@ private:
 	TSharedPtr<SCPProfilePanel> ProfilePanel;
 	TSharedPtr<SWidget> ProfileHolder;
 	TSharedPtr<SVerticalBox> TuneBody;
+	TArray<TSharedPtr<SSlider>> Sliders;
 	TSharedPtr<SWidget> TuneBodyHolder;
 	TSharedPtr<SWidget> InspectHolder;
 	TSharedPtr<SCPBlocker> InspectBlocker, TuneBlocker, ProfileBlocker, HelpBlocker;

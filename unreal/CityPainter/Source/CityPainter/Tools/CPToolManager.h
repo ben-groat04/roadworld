@@ -13,6 +13,7 @@
 
 #include "CPToolUi.h"
 #include "Tools/CPClickGesture.h"
+#include "Tools/CPInspectScene.h"
 #include "Tools/CPTool.h"
 
 #include "CPToolManager.generated.h"
@@ -52,6 +53,18 @@ public:
 	void SetPerfShown(bool bShown);
 	/** The frame stats text as the panel shows it (for logs). */
 	FString GetPerfText() const { return PerfText; }
+	/** Inspect: loads a sim_core scene JSON (roads and lane connectors drawn as strips, the camera framed on it). */
+	bool LoadScene(const FString& Path);
+	/** Inspect: removes the scene again. */
+	void ClearScene();
+	/** Inspect: the lane connector overlay (J). */
+	void ToggleConnectors();
+	bool HasScene() const { return Scene.IsValid(); }
+	bool AreConnectorsOn() const { return bConnectorsOn; }
+	/** The inspect bar text as shown (for logs). */
+	FString GetInspectText() const { return InspectText; }
+	/** The inspect bar's button: opens a file dialog in the editor build. */
+	void BrowseScene();
 	/** A tuning slider moved: applies the tool-side value now and schedules the regrade (120 ms; 150 ms for the water level). */
 	void SetTuningValue(int32 Index, double Value);
 
@@ -68,7 +81,10 @@ private:
 	bool PointerOverUi() const;
 	void RefreshHeat(const FCPToolContext& Context);
 	void RefreshTuning(const FCPToolContext& Context);
+	void UpdateInspectText();
 	void UpdatePerf(const FCPToolContext& Context, float DeltaTime);
+	/** The profile panel takes the bottom of the window and the 3D view shrinks to the rest, as the prototype's canvas does. */
+	void SyncViewportInset();
 
 	UPROPERTY(Transient) TObjectPtr<APlayerController> Controller;
 	UPROPERTY(Transient) TObjectPtr<UCPToolActions> Actions;
@@ -103,6 +119,11 @@ private:
 	// colour modes
 	ECPColourMode HeatMode = ECPColourMode::Plain;
 	uint64 HeatVersion = ~0ull;
+	// inspect scene
+	TSharedPtr<FCPInspectScene> Scene;
+	bool bConnectorsOn = true;
+	bool bHeatDirty = false;
+	FString InspectText;
 	// tuning debounce
 	double TuneApplyAt = -1.0;
 	// frame stats
@@ -110,4 +131,5 @@ private:
 	double PerfNextUpdate = 0.0;
 	double SmoothedMs = 16.7;
 	double HoverMs = 0.0, PickMs = 0.0, OverlayMs = 0.0;
+	float ViewInset = -1.f;             // the bottom fraction of the window given to the profile panel
 };

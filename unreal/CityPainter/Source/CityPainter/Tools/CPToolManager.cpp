@@ -1,5 +1,6 @@
 #include "Tools/CPToolManager.h"
 
+#include "CPCameraPawn.h"
 #include "Tools/CPRoadDrawTool.h"
 #include "Tools/CPToolActions.h"
 #include "Tools/CPToolHudWidget.h"
@@ -17,11 +18,17 @@
 #include "Camera/PlayerCameraManager.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
+#include "Engine/GameViewportClient.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/PlatformTime.h"
 #include "Misc/App.h"
+#include "Misc/Paths.h"
+#if WITH_EDITOR
+#include "DesktopPlatformModule.h"
+#include "IDesktopPlatform.h"
+#endif
 #include "RHI.h"
 #include "RHIStats.h"
 
@@ -29,6 +36,7 @@ namespace
 {
 constexpr double StatusSeconds = 3.0;
 constexpr double DoubleClickSeconds = 0.35;    // two primary clicks this close (and within the click travel) are a double click
+constexpr float ProfileFraction = 220.f / 900.f;   // the prototype's profile panel: 220 px of a 900 px window
 constexpr double TuneRegradeDelayS = 0.12;     // the prototype's refit delay after a slider moves
 constexpr double TuneWaterDelayS = 0.15;       // and for the water level
 }
@@ -78,6 +86,9 @@ void UCPToolManager::Begin()
 	{
 		Hud->AddToViewport(1);
 		Hud->OnTuningChanged = [this](int32 Index, double Value) { SetTuningValue(Index, Value); };
+		Hud->OnLoadScene = [this] { BrowseScene(); };
+		InspectText = UTF8_TO_TCHAR(CPToolUi::InspectIdleText().c_str());
+		Hud->SetInspectText(InspectText);
 		// The help rows name the first four palette types (keys 1 to 4), as the prototype's table does.
 		std::vector<std::string> Names;
 		if (const UWorld* World = Controller->GetWorld())
@@ -239,6 +250,89 @@ void UCPToolManager::RefreshTuning(const FCPToolContext& Context)
 	}
 }
 
+void UCPToolManager::UpdateInspectText()
+{
+	if (Scene.IsValid())
+	{
+		InspectText = UTF8_TO_TCHAR(CPToolUi::InspectStatusText(TCHAR_TO_UTF8(*Scene->FileName), Scene->Roads, Scene->Junctions, Scene->BridgeSamples, Scene->TunnelSamples, Scene->Connectors, Scene->DisabledConnectors, bConnectorsOn).c_str());
+	}
+	else
+	{
+		InspectText = UTF8_TO_TCHAR(CPToolUi::InspectIdleText().c_str());
+	}
+	if (Hud)
+	{
+		Hud->SetInspectText(InspectText);
+	}
+}
+
+bool UCPToolManager::LoadScene(const FString& Path)
+{
+	const FCPToolContext Context = MakeContext(false);
+	if (!Context.World || !Context.World->GetSim())
+	{
+		return false;
+	}
+	TSharedPtr<FCPInspectScene> Loaded = MakeShared<FCPInspectScene>();
+	FString Error;
+	if (!CPInspectScene::Load(Path, *Context.World, *Loaded, Error))
+	{
+		InspectText = Error;
+		if (Hud)
+		{
+			Hud->SetInspectText(InspectText);
+		}
+		UE_LOG(LogCPGame, Warning, TEXT("Scene load failed: %s"), *Error);
+		return false;
+	}
+	Scene = Loaded;
+	bHeatDirty = true;
+	UpdateInspectText();
+	if (ACPCameraPawn* Pawn = Cast<ACPCameraPawn>(Controller ? Controller->GetPawn() : nullptr))
+	{
+		Pawn->SetView(Scene->CentreCm, FMath::Max(120.0, Scene->ExtentM * 1.1), 0.45, 1.0);   // the prototype's inspect framing
+	}
+	UE_LOG(LogCPGame, Display, TEXT("Scene loaded: %s"), *InspectText);
+	return true;
+}
+
+void UCPToolManager::ClearScene()
+{
+	Scene.Reset();
+	bHeatDirty = true;
+	bConnectorsOn = true;
+	UpdateInspectText();
+}
+
+void UCPToolManager::ToggleConnectors()
+{
+	if (!Scene.IsValid())
+	{
+		ShowStatus(TEXT("Connectors: no scene is loaded"));
+		return;
+	}
+	bConnectorsOn = !bConnectorsOn;
+	bHeatDirty = true;
+	UpdateInspectText();
+}
+
+void UCPToolManager::BrowseScene()
+{
+#if WITH_EDITOR
+	if (IDesktopPlatform* Platform = FDesktopPlatformModule::Get())
+	{
+		TArray<FString> Files;
+		const FString Dir = FPaths::ProjectDir();
+		if (Platform->OpenFileDialog(nullptr, TEXT("Load scene JSON"), Dir, TEXT(""), TEXT("Scene JSON|*.json"), 0, Files) && Files.Num() > 0)
+		{
+			LoadScene(Files[0]);
+		}
+		return;
+	}
+#endif
+	ShowStatus(TEXT("Use the console command CPLoadScene <path> in this build"));
+}
+
 void UCPToolManager::RefreshHeat(const FCPToolContext& Context)
 {
 	const UCPRenderSubsystem* Render = Context.World ? Context.World->GetWorld()->GetSubsystem<UCPRenderSubsystem>() : nullptr;
@@ -249,13 +343,23 @@ void UCPToolManager::RefreshHeat(const FCPToolContext& Context)
 	}
 	const ECPColourMode Mode = GetColourMode();
 	const uint64 Version = Context.World->GetSim()->WorldVersion();
-	if (Mode == HeatMode && (Mode == ECPColourMode::Plain || Version == HeatVersion))
+	if (!bHeatDirty && Mode == HeatMode && (Mode == ECPColourMode::Plain || Version == HeatVersion))
 	{
 		return;
 	}
+	bHeatDirty = false;
 	HeatMode = Mode;
 	HeatVersion = Version;
-	Overlay->SetHeat(Mode == ECPColourMode::Plain ? TArray<FCPUEHeatStrip>() : Context.World->HeatStripsUE(Mode));
+	TArray<FCPUEHeatStrip> Strips = Mode == ECPColourMode::Plain ? TArray<FCPUEHeatStrip>() : Context.World->HeatStripsUE(Mode);
+	if (Scene.IsValid())
+	{
+		Strips.Append(Scene->RoadStrips);
+		if (bConnectorsOn)
+		{
+			Strips.Append(Scene->ConnectorStrips);
+		}
+	}
+	Overlay->SetHeat(Strips);
 }
 
 void UCPToolManager::UpdatePerf(const FCPToolContext& Context, float DeltaTime)
@@ -283,6 +387,32 @@ void UCPToolManager::UpdatePerf(const FCPToolContext& Context, float DeltaTime)
 	Hud->SetPerfText(PerfText);
 }
 
+void UCPToolManager::SyncViewportInset()
+{
+	UWorld* World = Controller ? Controller->GetWorld() : nullptr;
+	UGameViewportClient* Viewport = World ? World->GetGameViewport() : nullptr;
+	if (!Viewport || !Hud)
+	{
+		return;
+	}
+	const float Inset = Hud->IsProfileShown() ? ProfileFraction : 0.f;
+	if (Inset == ViewInset)
+	{
+		return;
+	}
+	ViewInset = Inset;
+	for (FSplitscreenData& Data : Viewport->SplitscreenInfo)
+	{
+		if (Data.PlayerData.Num() > 0)
+		{
+			Data.PlayerData[0].SizeY = 1.f - Inset;
+			Data.PlayerData[0].OriginY = 0.f;
+		}
+	}
+	Viewport->LayoutPlayers();
+	LastSignature = FHoverSignature();
+}
+
 void UCPToolManager::Tick(float DeltaTime)
 {
 	if (!bBegun || !ActiveTool)
@@ -298,6 +428,7 @@ void UCPToolManager::Tick(float DeltaTime)
 	{
 		StatusText.Reset();
 	}
+	SyncViewportInset();
 	UpdatePerf(Light, DeltaTime);
 	RefreshTuning(Light);
 	if (TuneApplyAt >= 0.0 && Light.TimeSeconds >= TuneApplyAt)
@@ -483,7 +614,7 @@ void UCPToolManager::OnKeyAction(FKey Key)
 	}
 	else if (Key == EKeys::J)
 	{
-		ShowStatus(TEXT("Connectors: no scene is loaded"));
+		ToggleConnectors();
 	}
 	else if (Key == EKeys::Escape)
 	{

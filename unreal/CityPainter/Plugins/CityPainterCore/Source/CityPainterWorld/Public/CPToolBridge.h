@@ -57,6 +57,7 @@ struct FCPUEHeatStrip
 	TArray<FVector> CentrelineCm;
 	TArray<FLinearColor> Colours;           // linear, converted from the sRGB values of the region data
 	double WidthM = 0;
+	double LiftCm = 6.0;                    // above the road surface (connector lines sit higher than road strips)
 };
 
 namespace CPToolBridge

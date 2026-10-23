@@ -119,6 +119,9 @@ public:
 	/** One strip per road for curvature / gradient mode; empty for plain. */
 	std::vector<FCPHeatStrip> HeatStrips(ECPColourMode Mode) const;
 
+	/** Total width in metres of one carriageway set of a road type (what a stroke of that type occupies); 0 for an unknown type. */
+	double RoadWidthM(const std::string& TypeId, bool bOneWay) const;
+
 	// ---- pointer help ----
 	/** Nearest hit of a ray with a road surface that stands more than 1 m above the ground (a bridge deck); false when none. */
 	bool PickRoadSurface(CPFrame::FD3 OriginSim, CPFrame::FD3 DirSim, double MaxDistanceM, CPFrame::FD3& Out) const;
