@@ -35,13 +35,13 @@ All frames are [unreal].
 | 2 ghost, dual, G2, colour modes | done | composites 18, 19, 21, 22, 29, 30 and run p2run13 100 of 100 checks |
 | 3 glyphs and HUD text | done | composites 12, 13, 14, 16 show the real glyphs; COMPARE.md rows 12-17 |
 | 4 tuning, help, inspect bar | done | composites 01, 23, 43, 44 (renders/m3r2_c23_tuning_open.jpg) |
-| 5 edit tool | BLOCKED: edit tool through EditSession | tried: `grep -rn EditSession unreal/CityPainter/Source` | blocked by: "grep EditSession exit 1" (no match: no edit-tool host code exists) | see: C:/Users/bgbg0/Documents/Programming/roadworld-scratch/m3ui-r2/scope.log | needs: round m3ui-r3 to build the UCPTool for EditSession |
+| 5 edit tool | BLOCKED: edit tool through EditSession | tried: `grep -rn EditSession unreal/CityPainter/Source` | blocked by: "exit 1" (no match: no edit-tool host code exists) | see: C:/Users/bgbg0/Documents/Programming/roadworld-scratch/m3ui-r2/scope.log | needs: round m3ui-r3 to build the UCPTool for EditSession |
 | 6 Shipping note | done | note only, as the brief says: ULineBatchComponent in CPOverlayComponent.cpp will not draw in Shipping |
 | 7 road tool follow-up audit, items 1-9 | done except 7.4 | rows 7.1 to 7.9 and m3ui-r1 STATUS.md |
 | 7.1 draw_hud for every HUD line | done | grep for BuildLines in unreal/CityPainter/Source returns 0 matches; composites 02-22 |
 | 7.2 ui_theme colours and sizes | done | ring and ghost colours in composites 03, 05, 06, 07 |
 | 7.3 finish ring and cue dropped | done | grep for bWouldFinish, would_finish, FinishPx, FinishRing over unreal/CityPainter/Source and Plugins finds only a .pdb binary, no source; finish_pick_px stays 0 |
-| 7.4 edit mode | BLOCKED: edit-mode hover_chain, end_drag and junction select | tried: `grep -rn end_drag unreal/CityPainter/Source` | blocked by: "grep end_drag exit 1" (no host call of end_drag exists) | see: C:/Users/bgbg0/Documents/Programming/roadworld-scratch/m3ui-r2/scope.log | needs: a new file unreal/CityPainter/Source/CityPainter/Tools/CPEditTool.cpp calling end_drag (round m3ui-r3) |
+| 7.4 edit mode | BLOCKED: edit-mode hover_chain, end_drag and junction select | tried: `grep -rn end_drag unreal/CityPainter/Source` | blocked by: "exit 1" (no host call of end_drag exists) | see: C:/Users/bgbg0/Documents/Programming/roadworld-scratch/m3ui-r2/scope.log | needs: a new file unreal/CityPainter/Source/CityPainter/Tools/CPEditTool.cpp calling end_drag (round m3ui-r3) |
 | 7.5 profile from ProfileSeries | done | composites 04, 18, 20, 37 and m3ui-r1 STATUS.md |
 | 7.6 tuning through apply_tuning | done | composite 23 and the tuning check in CPPlaytestM3Ui.cpp (100 of 100) |
 | 7.7 heat_vertices colouring | done | composites 29 and 30 (renders/m3r2_c29_colour_curvature.jpg, m3r2_c30_colour_gradient.jpg) |
