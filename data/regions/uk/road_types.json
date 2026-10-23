@@ -4,7 +4,7 @@
     "vertical_k": "DMRB CD 109 Table 3.1 (desirable min crest K / sag K by design speed). Recalled values, not yet checked against the current CD 109; starting points only, tuned by eye.",
     "min_radius": "DMRB CD 109 desirable minimum horizontal radius by design speed; residential uses a Manual for Streets-style tighter value. Advisory only.",
     "widths": "Typical UK practice; tuned by eye.",
-    "rural_types": "estimate: a_road_rural (2 x 3.65 m, 1 m hard strips, 2.5 m verges, 60 mph), b_road_rural (2 x 3.2 m, no hard strip, 1.5 m verges), country_lane (3.5 m total, see note) and main_street (3.25 m lanes, 2 m parking bays, 2.5 m footways) are plausible UK practice, not checked against DMRB / Manual for Streets; the rural types are kerbless. The lane model has no single shared two-way lane, so country_lane is the narrowest valid two-lane type: two 1.75 m half lanes, one per direction, which together read as one 3.5 m surface; it has no marking set (markings empty).",
+    "rural_types": "estimate: a_road_rural (2 x 3.65 m, 0.5 m hard strips (r12: photos 46, 05, 55 show the verge starting at the edge line; technical drawing 04 reads 0.50 m; r11 had 1.0 m), 2.5 m verges, 60 mph), b_road_rural (2 x 3.2 m, no hard strip, 1.5 m verges), country_lane (3.5 m total, see note) and main_street (3.25 m lanes, 2 m parking bays, 2.5 m footways) are plausible UK practice, not checked against DMRB / Manual for Streets; the rural types are kerbless. The lane model has no single shared two-way lane, so country_lane is the narrowest valid two-lane type: two 1.75 m half lanes, one per direction, which together read as one 3.5 m surface; it has no marking set (markings empty).",
     "street_lights": "estimate: spacing, setbacks, column heights, outreach and arrangement are plausible UK practice (BS 5489 style values recalled, not checked); the motorway is unlit by default (rural motorways are usually unlit); tuned by eye."
   },
   "version": 1,
@@ -111,15 +111,15 @@
       "corner_radius_m": 15,
       "half": [
         { "lane": "driving",    "width_m": 3.65 },
-        { "lane": "hard_strip", "width_m": 1.0 },
+        { "lane": "hard_strip", "width_m": 0.5 },
         { "lane": "verge",      "width_m": 2.5 }
       ],
       "one_way_variant": [
         { "lane": "verge",      "width_m": 2.5 },
-        { "lane": "hard_strip", "width_m": 1.0 },
+        { "lane": "hard_strip", "width_m": 0.5 },
         { "lane": "driving",    "width_m": 3.65, "dir": "forward" },
         { "lane": "driving",    "width_m": 3.65, "dir": "forward" },
-        { "lane": "hard_strip", "width_m": 1.0 },
+        { "lane": "hard_strip", "width_m": 0.5 },
         { "lane": "verge",      "width_m": 2.5 }
       ],
       "vertical_k": { "crest": 55, "sag": 26 },

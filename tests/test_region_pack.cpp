@@ -247,7 +247,7 @@ TEST_CASE("UK rural and urban main road types") {
     }
     const RoadType* a = pack->road_type("a_road_rural");
     CHECK(width(a->half, "driving") == doctest::Approx(3.65));
-    CHECK(width(a->half, "hard_strip") == doctest::Approx(1.0));
+    CHECK(width(a->half, "hard_strip") == doctest::Approx(0.5));
     CHECK(a->speed_limit == doctest::Approx(60 * 0.44704));
     CHECK(a->markings == "rural_single");
     const RoadType* b = pack->road_type("b_road_rural");
