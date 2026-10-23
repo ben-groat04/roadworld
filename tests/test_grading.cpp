@@ -1083,7 +1083,7 @@ TEST_CASE("grading invariants: tunnel bore clear and step at the portal plane") 
                 }
         }
         // tunnel_step_at_portal: natural by planeC + one texel diagonal behind the plane; formation in front of it
-        const double nat = p.plane_over + std::sqrt(2.0) * 0.5 + 0.05;
+        const double nat = 0.75 /* the portal plane overshoot, kPlaneOver in grading.cpp */ + std::sqrt(2.0) * 0.5 + 0.05;
         for (const PortalPlaneQ& q : portal_planes(v, hw)) {
             for (double la = -(hw + 1.5); la <= hw + 1.5 + 1e-9; la += 0.25) {
                 for (double al = nat; al <= p.tunnel.head_t + 1e-9; al += 0.25) {

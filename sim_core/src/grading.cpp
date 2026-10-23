@@ -57,6 +57,12 @@ namespace {
 
 constexpr double kPi = 3.14159265358979323846;
 constexpr double kInf = 1e18;
+// Round 13: five tunables became constants (they were never region data and nothing varied them): slope run slack, portal plane margin and overshoot, auto-structure gap fill and minimum tunnel run.
+constexpr double kSlopeRunSlack = 2.0;  // m, a slope may run this much farther than slope_max_ratio times the flat-ground run
+constexpr double kPlaneMargin = 4.0;    // m, a portal's plane test covers segments within (road reach + this) of path length
+constexpr double kPlaneOver = 0.75;     // m, grading stops this far past a portal plane
+constexpr int kStructureGap = 8;        // auto bridge / tunnel: gaps shorter than this many stations are filled
+constexpr int kStructureMinRun = 8;     // auto tunnel: runs shorter than this many stations are dropped
 constexpr double kRes = 0.5;              // m, the raster texel (the solid wall band keeps its last texel as the ramp inside the wall)
 constexpr double kWallVisible = 0.35;     // m: the wall mesh starts at this retained height (photo 46: one gabion course steps the wall down); a run closes with a zero-height point one station on
 constexpr double kWallPlan = 0.05;        // m: the plan carries a wall (a 1.5 m solid band and a foot) from this height; below it the section is a plain slope
@@ -228,7 +234,7 @@ Built build_soil_impl(const Probe& P, const GradingParams& p, double h, bool nat
         }
         if ((e_d - e0) / bt > p.wall_start + 1e-9) return b;
         const double H0 = std::max(0.0, sg * (P.at(e0) - L));
-        b.eff = landed || (e_d - e0) <= p.slope_max_ratio * H0 * bt + p.slope_run_slack;
+        b.eff = landed || (e_d - e0) <= p.slope_max_ratio * H0 * bt + kSlopeRunSlack;
     }
     b.ok = true;
     sp.daylight_e = static_cast<float>(e_d);
@@ -269,10 +275,7 @@ Built build_soil(const Probe& P, const GradingParams& p, double h, bool nat) { r
 // Engineered rock-cut face (cut side only), built to photos 04, 98, 100 and TDOT drawing 05: verge, rock-trap ditch, then ONE continuous face at rock_cut_batter
 // that springs from the roadside strip (photos 04, 98, 100 show a gravel strip and a ditch, no catchment shelf) up to the ground; its crest is rolled over by the
 // raster. The tallest face is rock_face_max = 120 ft, the last row of drawing 05's table (it runs to 200 ft; photos 04, 98, 100 show faces of 9 to 12 m, none
-// taller); a taller cut is a tunnel. NOT built (see STATUS "Skipped, refused or failed"): the overburden bench and soil slope above the face: with the 0.3
-// crease limit a 2:1 face needs a 4 m rounding window onto a bench, and a section that changes topology (face / face + bench + slope) between two stations
-// 2 m apart cannot be blended without creases of 0.4 to 1.2 (tried: a bench that grows in with the height the hill overtops the face, an overburden slope
-// that steepens with the hill, bisection on the face height; r12 notes in FAULTS.md).
+// taller); a taller cut is a tunnel. No overburden bench: photos 04, 98 and 38 show none (round 13; only TDOT drawing 05 draws one, and photos outrank drawings).
 Built build_rock(const Probe& P, const GradingParams& p) {
     Built b;
     if (!P.cut) return b;
@@ -790,9 +793,9 @@ void structure_flags(const SampledRoad& r, const GroundFn& ground, const Grading
         br[i] = mb[i];
         tu[i] = mt[i];
     }
-    close_gaps(br, p.structure_gap);
-    close_gaps(tu, p.structure_gap);
-    drop_short(tu, p.structure_min_run);
+    close_gaps(br, kStructureGap);
+    close_gaps(tu, kStructureGap);
+    drop_short(tu, kStructureMinRun);
     for (std::size_t i = 0; i < n; ++i)  // smoothing may extend, never shrink below what the plan needs
         if (mt[i]) tu[i] = 1;
     for (std::size_t i = 0; i < n; ++i)
@@ -1022,7 +1025,7 @@ std::vector<GradingRoad> prepare_grading_roads(std::vector<SampledRoad>& roads, 
             for (int q = from; q < to; ++q) d += std::hypot(dec[static_cast<std::size_t>(q + 1)].x - dec[static_cast<std::size_t>(q)].x, dec[static_cast<std::size_t>(q + 1)].y - dec[static_cast<std::size_t>(q)].y);
             return d;
         };
-        const double span = g.reach + p.plane_margin;
+        const double span = g.reach + kPlaneMargin;
         for (int k = 0; k < nd; ++k) {
             const RibbonStation& a = dec[static_cast<std::size_t>(k)];
             if (!a.tu) continue;
@@ -1300,7 +1303,7 @@ void grade_tile_into(const std::vector<GradingRoad>& roads, const GradingParams&
             for (const PortalPlane& pl : rd.planes)
                 if (k >= pl.k0 && k < pl.k1) ap.push_back(&pl);
             const double sq = std::sqrt(L2);
-            const double t_hi = 1 + p.plane_over / sq, t_lo = -p.plane_over / sq;
+            const double t_hi = 1 + kPlaneOver / sq, t_lo = -kPlaneOver / sq;
             for (int j = j0; j <= j1; ++j) {
                 const double ry = y0 + j * res - A.y;
                 for (int i = i0; i <= i1; ++i) {
@@ -1309,7 +1312,7 @@ void grade_tile_into(const std::vector<GradingRoad>& roads, const GradingParams&
                         const double px = rx + A.x, py = ry + A.y;
                         bool beyond = false;
                         for (const PortalPlane* pl : ap)
-                            if ((px - pl->x) * pl->nx + (py - pl->y) * pl->ny > p.plane_over) { beyond = true; break; }
+                            if ((px - pl->x) * pl->nx + (py - pl->y) * pl->ny > kPlaneOver) { beyond = true; break; }
                         if (beyond) continue;
                     }
                     const double t_raw = (rx * dx + ry * dy) / L2;
