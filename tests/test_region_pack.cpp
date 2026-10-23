@@ -26,7 +26,7 @@ TEST_CASE("UK region pack loads from the repo data dir") {
     CHECK(pack->id == "uk");
     CHECK(pack->driving_side == DrivingSide::Left);
     CHECK(pack->headroom_m == doctest::Approx(5.3));
-    CHECK(pack->lane_types.size() == 7);
+    CHECK(pack->lane_types.size() == 8);  // + grass_bank (raised, grass: the bank behind the kerb of an edge-of-town approach)
     CHECK(pack->road_types.size() == 11);  // + roundabout_ring_2lane, b_road_verge
 
     const RoadType* res = pack->road_type("residential");
