@@ -88,6 +88,9 @@ public:
     // (triangulated_height, the same triangle split).
     double height(double x, double y) const;
     bool graded(double x, double y) const;
+    // Rise over run of the ground the renderer shows at (x, y): the gradient magnitude by central differences of height() over 3 m (the
+    // definition TestWorld::slope uses on the natural ground), so the HUD's slope describes the surface under the cursor, not the natural hill.
+    double slope(double x, double y) const;
     // The natural terrain mesh height (what is drawn where no road reaches).
     double natural_height(double x, double y) const { return triangulated_height(hf_, x, y); }
 

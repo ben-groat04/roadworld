@@ -28,6 +28,8 @@ Heightfield make_hills() {
     return hf;
 }
 
+Heightfield make_side_slope(double grade);   // defined with the wall tests below
+
 Heightfield make_flat(double half_m) {
     const int n = static_cast<int>(std::lround(2 * half_m / 4.0)) + 1;
     Heightfield hf({-half_m, -half_m}, 4.0, n, n);
@@ -245,6 +247,25 @@ TEST_CASE("graded ground: tile heights equal the public grading pipeline run ove
             }
     }
     CHECK(checked > 100000);
+}
+
+TEST_CASE("graded ground: the slope is that of the drawn surface, not of the natural hill") {
+    const Heightfield slope_hf = make_side_slope(0.5);
+    World w({}, 0, &slope_hf);
+    const double natural = [&] {
+        constexpr double h = 3.0;
+        const double gx = (w.gg->natural_height(30 + h, 0) - w.gg->natural_height(30 - h, 0)) / (2 * h), gy = (w.gg->natural_height(30, h) - w.gg->natural_height(30, -h)) / (2 * h);
+        return std::sqrt(gx * gx + gy * gy);
+    }();
+    CHECK(w.gg->slope(30, 0) == doctest::Approx(natural));          // no road: the natural mesh
+    CHECK(natural == doctest::Approx(0.5).epsilon(0.05));
+    w.road(-200, 0, 200, 0);
+    // on the carriageway the drawn surface is (nearly) level across the road: the HUD must not report the 50 % hillside
+    CHECK(w.gg->slope(30, 0) < 0.15);
+    CHECK(w.gg->slope(30, 0) < 0.5 * natural);
+    // and it is the gradient of height(): central differences of the same surface
+    const double gx = (w.gg->height(30 + 3, 0) - w.gg->height(30 - 3, 0)) / 6.0, gy = (w.gg->height(30, 3) - w.gg->height(30, -3)) / 6.0;
+    CHECK(w.gg->slope(30, 0) == doctest::Approx(std::sqrt(gx * gx + gy * gy)));
 }
 
 TEST_CASE("world cache: the road_mesh layer reports the edges and nodes it rebuilt (what the graded ground follows)") {

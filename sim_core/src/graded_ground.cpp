@@ -133,6 +133,12 @@ double GradedGround::height(double x, double y) const {
     return triangulated_height(t.grid, cx, cy);
 }
 
+double GradedGround::slope(double x, double y) const {
+    constexpr double h = 3.0;
+    const double gx = (height(x + h, y) - height(x - h, y)) / (2 * h), gy = (height(x, y + h) - height(x, y - h)) / (2 * h);
+    return std::sqrt(gx * gx + gy * gy);
+}
+
 bool GradedGround::resample(const Edge& e, Rec& out) {
     const RegionPack* region = graph_.region();
     if (!region) return false;
