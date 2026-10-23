@@ -17,6 +17,7 @@
 #include "../Tools/CPToolHudWidget.h"
 #include "../Tools/CPToolManager.h"
 
+#include "Engine/Engine.h"
 #include "Misc/Paths.h"
 
 namespace
@@ -40,6 +41,9 @@ void LeftUp(FBuilder& B) { B.Do(TEXT("left button up"), [](FC& C) { C.Input->Mou
 
 void PanelsOn(FBuilder& B)
 {
+	// The M1 resize scenario leaves the window at 1000x600: the M3 pictures are 1600x900 like the prototype's.
+	B.Do(TEXT("restore the window size"), [](FC& C) { GEngine->Exec(C.PC->GetWorld(), TEXT("r.SetRes 1600x900w")); GEngine->Exec(C.PC->GetWorld(), TEXT("DisableAllScreenMessages")); });
+	B.Wait(10);
 	B.Do(TEXT("panels on: help closed, profile shown"), [](FC& C)
 	{
 		if (UCPToolHudWidget* Hud = HudOf(C))

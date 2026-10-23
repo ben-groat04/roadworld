@@ -290,7 +290,7 @@ bool UCPToolManager::LoadScene(const FString& Path)
 	UpdateInspectText();
 	if (ACPCameraPawn* Pawn = Cast<ACPCameraPawn>(Controller ? Controller->GetPawn() : nullptr))
 	{
-		Pawn->SetView(Scene->CentreCm, FMath::Max(120.0, Scene->ExtentM * 1.1), 0.45, 1.0);   // the prototype's inspect framing
+		Pawn->SetView(Scene->CentreCm, FMath::Max(120.0, Scene->ExtentM * 0.6), 0.45, 1.0);   // the prototype's inspect framing
 	}
 	UE_LOG(LogCPGame, Display, TEXT("Scene loaded: %s"), *InspectText);
 	return true;

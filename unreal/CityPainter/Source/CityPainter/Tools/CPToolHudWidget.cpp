@@ -2,6 +2,7 @@
 
 #include "Tools/SCPProfilePanel.h"
 
+#include "Brushes/SlateNoResource.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "Blueprint/WidgetLayoutLibrary.h"
 #include "Engine/Font.h"
@@ -63,7 +64,7 @@ const FSlateBrush* HelpBrush()     // --panel #161b22, 1 px #30363d, radius 10
 }
 const FSlateBrush* NoBrush()
 {
-	static const FSlateBrush B;
+	static const FSlateNoResource B;   // draws nothing (a default FSlateBrush draws white)
 	return &B;
 }
 const FSlateBrush* White() { return FCoreStyle::Get().GetBrush("WhiteBrush"); }
@@ -128,7 +129,7 @@ TSharedRef<SWidget> UCPToolHudWidget::RebuildWidget()
 	InspectLabel = SNew(STextBlock).Text_Lambda([this] { return FText::FromString(InspectText); }).ColorAndOpacity(Hex(T.Muted)).Font(FCoreStyle::GetDefaultFontStyle("Regular", 12)).AutoWrapText(true);
 	InspectBlocker = SNew(SCPBlocker).Brush(HudBrush()).Padding(FMargin(10.f, 6.f))
 	[
-		SNew(SBox).MaxDesiredWidth(520.f)
+		SNew(SBox).WidthOverride_Lambda([this] { return InspectText.Len() > 60 ? FOptionalSize(500.f) : FOptionalSize(); })
 		[
 			SNew(SHorizontalBox)
 			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(0.f, 0.f, 6.f, 0.f))

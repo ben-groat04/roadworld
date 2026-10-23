@@ -175,7 +175,7 @@ bool CPInspectScene::Load(const FString& Path, const UCPWorldSubsystem& World, F
 	Out.ExtentM = FMath::Max(X1 - X0, Y1 - Y0);
 	Out.CentreCm = FVector(CentreUE.X, CentreUE.Y, CentreGroundCm);
 
-	const FLinearColor Asphalt = Lin(0x3c3f44), Bridge = Lin(0x9aa4ae), Tunnel = Lin(0x4d6a8c);
+	const FLinearColor Asphalt = Lin(0x8a8f98), Bridge = Lin(0xc9d2dc), Tunnel = Lin(0x5f86b8);
 	for (const FRoad& Road : Roads)
 	{
 		const int32 N = Road.S.Num();
@@ -253,7 +253,7 @@ bool CPInspectScene::Load(const FString& Path, const UCPWorldSubsystem& World, F
 			FString Turn;
 			C->TryGetStringField(TEXT("turn"), Turn);
 			FCPUEHeatStrip Strip;
-			Strip.WidthM = 0.35;
+			Strip.WidthM = 1.4;
 			Strip.LiftCm = 40.0;
 			const FLinearColor Col = Lin(bEnabled ? TurnColour(Turn, Theme) : Theme.TurnDisabled);
 			for (const TSharedPtr<FJsonValue>& PV : *Path2)
