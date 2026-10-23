@@ -1385,13 +1385,6 @@ std::vector<WallRun> wall_runs(const SampledRoad& road, const GroundFn& ground, 
                 wp.y = ey;
                 wp.h = E.h;
                 wp.nat = true;
-                if (last) {  // the zero-height end of the run
-                    wp.zTop = pad;
-                    wp.zBot = pad;
-                    wp.top = pad + (pl.cut ? 0.4 : 0.3);
-                    out.push_back(wp);
-                    break;
-                }
                 if (pl.cut) {
                     wp.zBot = pad;
                     wp.zTop = std::max(pad, b_b + w * ((pl.shared ? pl.wall_top : zfE + pl.wall_h) - b_b));
@@ -1402,6 +1395,7 @@ std::vector<WallRun> wall_runs(const SampledRoad& road, const GroundFn& ground, 
                     wp.top = fill_top(pad, wp.zTop - wp.zBot);
                 }
                 out.push_back(wp);
+                if (last) break;  // the end of the run: the wall is lower than kWallVisible here, the ground at its back is what the formula gives
             }
             if (front) std::reverse(out.begin(), out.end());
             pts = std::move(out);
