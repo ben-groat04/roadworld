@@ -17,7 +17,7 @@ Branch agent/gradelayer is NOT merged and was not touched. `gradelayer_comparer.
 | `StructureWallRun` (structure_mesh.h) | | 48 | ADDED `bool shared` (a wall shared by two roads: gets a rail and a foot channel) |
 | `GradingParams` | 304 | 264 | removed rock_catch_ratio, rock_catch_max, end_taper_batter, end_len_max, viaduct_end_land, viaduct_min_len; added wall_batter (1.75, code default, also read from the pack) |
 
-Pack keys: 22 in r11, 19 now (see STATUS tunables recount). Removed pack keys include slope_run_slack, wall_vis_min, reach_fade and the relax_* family (already gone in r11 code) and rock_catch_*; added wall_min_height, rock_face_max_m stays.
+Pack keys: 22 in r11, 19 now: rock_catch_ratio, rock_catch_max_m and end_taper_batter are deleted (see STATUS tunables recount).
 
 ## What the comparer must do
 - `static_assert`: RibbonStation 856 (the patch has it). The other four asserted sizes are unchanged.
