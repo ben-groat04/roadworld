@@ -1040,7 +1040,7 @@ TEST_CASE("walls: rail on a wall top over a drop and on a shared wall, none on a
         REQUIRE(!of_kind(s, ElementKind::WallRail).empty());
         REQUIRE(!of_kind(s, ElementKind::WallChannel).empty());
         const Box3 bc = element_box(s, ElementKind::WallChannel);
-        CHECK(bc.hi.y <= 0.0);
+        CHECK(bc.hi.y <= 1e-6);
         CHECK(bc.lo.y >= -1.0);
         CHECK(bc.hi.y - bc.lo.y == doctest::Approx(0.5).epsilon(0.1));
     }

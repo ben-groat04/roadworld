@@ -49,7 +49,10 @@ for (const r of roads) {
 const stationData = cells.map(c => {
   const s = c.st, nx = -Math.sin(s.h), ny = Math.cos(s.h), pts = [];
   for (let t = -30; t <= 30.001; t += 0.5) { const x = s.x + nx * t, y = s.y + ny * t; pts.push([t, samp(nat, x, y), samp(grd, x, y)]); }
-  const sides = [0, 1].map(sd => { const p = s.pl[sd]; const sg = sd === 0 ? 1 : -1; return { ...p, poly: p.pts.map(([e, z, cls]) => [sg * (s.hw + e), z, cls]) }; });
+  const sides = [0, 1].map(sd => { const p = s.pl[sd]; const sg = sd === 0 ? 1 : -1;
+    // what the RASTER shows: largest vertical step of the graded ground over 2 m (beyond the natural slope) in the first 8 m outside the footprint edge
+    let rstep = 0; for (let e = 0; e <= 8; e += 0.5) { const t0 = sg * (s.hw + e), t1 = sg * (s.hw + e + 2); const g0 = samp(grd, s.x + nx * t0, s.y + ny * t0), g1 = samp(grd, s.x + nx * t1, s.y + ny * t1), n0 = samp(nat, s.x + nx * t0, s.y + ny * t0), n1 = samp(nat, s.x + nx * t1, s.y + ny * t1); const v = Math.abs(g1 - g0) - Math.abs(n1 - n0); if (v > rstep) rstep = v; }
+    return { ...p, rstep, poly: p.pts.map(([e, z, cls]) => [sg * (s.hw + e), z, cls]) }; });
   return { lab: c.lab, z: s.z, hw: s.hw, ext: !!s.ext, br: s.br, tu: s.tu, pts, sides, batter: J.batter, verge: J.verge, wt: J.wall_thickness,
     zc_nat: samp(nat, s.x, s.y), zc_grd: samp(grd, s.x, s.y) };
 });
@@ -79,8 +82,8 @@ const sheetCode = `(${function (D) {
     svg.push(`<text x="${ox + 8}" y="${oy + 33}" font-size="10.5" fill="#333">road level ${f1(c.z)} m; ground at centre: natural ${f1(c.zc_nat)}, graded ${f1(c.zc_grd)} m; formation ${f1(2 * c.hw)} m wide, verge ${f1(c.verge)} m, batter 1:${f1(c.batter)}</text>`);
     c.sides.forEach((s, k) => {
       const fi = s.poly.findIndex((p, i) => i && p[2] === 2), catchW = fi > 0 ? Math.abs(s.poly[fi - 1][0]) - c.hw - c.verge : 0;  // lateral position of the toe of the face beyond the verge: ditch + catchment
-      const l1 = `${k ? 'R' : 'L'}: ${types[s.type]}${s.wall_h > 0.05 ? `, wall ${f1(s.wall_h)} m high, setback 0 (face on the footprint edge), ${f1(c.wt)} m solid${s.nat ? ', reaches the ground' : ''}${s.shared ? ', SHARED wall' : ''}` : ''}${s.type === 3 ? `, one face 1:0.5 from a ${f1(catchW)} m ditch + catchment strip, no ledges, face height ${f1(s.height)} m` : ''}`;
-      const l2 = `    daylight_e ${f1(s.daylight_e)} m, roll-over band ${f1(Math.max(0, s.e_end - s.daylight_e))} m, section height ${f1(s.height)} m`;
+      const l1 = `${k ? 'R' : 'L'}: ${types[s.type]}${s.wall_h > 0.05 ? `, wall ${f1(s.wall_h)} m high, setback 0 (face on the footprint edge), ${f1(c.wt)} m solid${s.nat ? ', reaches the ground' : ''}${s.shared ? ', SHARED wall' : ''}` : ''}${s.type === 3 ? `, one plain face 1:0.5 springing ${f1(catchW)} m beyond the verge, face height ${f1(s.height)} m` : ''}`;
+      const l2 = `    daylight_e ${f1(s.daylight_e)} m, roll-over band ${f1(Math.max(0, s.e_end - s.daylight_e))} m, section height ${f1(s.height)} m${s.wall_h > 0.05 || s.type === 3 ? `; raster step ${f1(s.rstep)} m${s.wall_h > 0.05 && Math.abs(s.wall_h - s.rstep) > 0.7 ? ' (differs from the plan label)' : ''}` : ''}`;
       svg.push(`<text x="${ox + 8}" y="${oy + ch - 76 + k * 30}" font-size="10.5" fill="#111">${l1}</text><text x="${ox + 8}" y="${oy + ch - 63 + k * 30}" font-size="10.5" fill="#111">${l2}</text>`);
     });
     svg.push(`<text x="${ox + 8}" y="${oy + ch - 20}" font-size="10" fill="#666">grey dashed natural, black graded (raster); red dotted = plan ribbon polyline; magenta wall solid; brown rock face; blue road</text>`);
@@ -148,8 +151,8 @@ writeFileSync(join(outDir, `${name}${suf}_plan.png`), await page.screenshot({ ty
     const vals = [];
     const rec = S.map(s => { const p = s.pl[sd], e = s.hw + 0.5, nxv = -Math.sin(s.h) * sg, nyv = Math.cos(s.h) * sg;
       const nz = samp(nat, s.x + nxv * e, s.y + nyv * e);
-      const wall = p.wall_h >= 0.05 && p.type === 2;
-      const o = { s: s.s, road: s.z - 0.15, nat: nz, top: wall ? p.wall_top : NaN, foot: wall ? p.wall_foot : NaN, h: wall ? p.wall_h : 0, type: p.type, ext: s.ext };
+      const wall = p.wall_h >= 0.05 && p.type === 2, rock = p.type === 3;
+      const o = { s: s.s, road: s.z - 0.15, nat: nz, top: wall ? p.wall_top : rock ? s.z - 0.15 + (p.height || 0) : NaN, foot: wall ? p.wall_foot : rock ? s.z - 0.15 : NaN, h: wall ? p.wall_h : rock ? (p.height || 0) : 0, type: p.type, ext: s.ext };
       for (const v of [o.road, o.nat, o.top, o.foot]) if (!Number.isNaN(v)) vals.push(v); return o; });
     const zmin = Math.min(...vals) - 1, zmax = Math.max(...vals) + 1;
     const X = s => pl + (s - s0) / (s1 - s0) * pw, Y = z => oy + pt + (zmax - z) / (zmax - zmin) * ph;
@@ -161,7 +164,7 @@ writeFileSync(join(outDir, `${name}${suf}_plan.png`), await page.screenshot({ ty
     const hmax = walls.reduce((a, o) => Math.max(a, o.h), 0), hmin = walls.length ? walls.reduce((a, o) => Math.min(a, o.h), 99) : 0;
     const first = walls[0], last = walls[walls.length - 1];
     svg.push(`<text x="${pl}" y="${oy + 18}" font-size="12.5" font-weight="bold">road ${r.ri}, ${sd === 0 ? 'left' : 'right'} side: s ${f1(s0)} to ${f1(s1)} m</text>`);
-    svg.push(`<text x="${pl}" y="${oy + 33}" font-size="10.5" fill="#333">${walls.length ? `wall stations ${walls.length} (every 2 m): height min ${f1(hmin)} / max ${f1(hmax)} m; first wall station s ${f1(first.s)} (h ${f1(first.h)}), last s ${f1(last.s)} (h ${f1(last.h)}); crest max ${f1(Math.max(...walls.map(o => o.top)))} m, toe min ${f1(Math.min(...walls.map(o => o.foot)))} m` : 'no wall on this side (slope, rock face, supported or structure)'}</text>`);
+    svg.push(`<text x="${pl}" y="${oy + 33}" font-size="10.5" fill="#333">${walls.length ? `${walls.some(o => o.type === 3) ? 'ROCK FACE' : 'wall'} stations ${walls.length} (every 2 m): height min ${f1(hmin)} / max ${f1(hmax)} m; first wall station s ${f1(first.s)} (h ${f1(first.h)}), last s ${f1(last.s)} (h ${f1(last.h)}); crest max ${f1(Math.max(...walls.map(o => o.top)))} m, toe min ${f1(Math.min(...walls.map(o => o.foot)))} m` : 'no wall or rock face on this side (slope, supported or structure)'}</text>`);
     svg.push(`<text x="${pl}" y="${oy + rh - 12}" font-size="10" fill="#666">blue road formation level (surface - 0.15), grey dashed natural ground 0.5 m outside the footprint edge, magenta wall crest (wall_top), brown wall toe (wall_foot); x axis s (m)</text>`);
     for (let s = Math.ceil(s0 / 20) * 20; s <= s1; s += 20) svg.push(`<text x="${X(s) - 8}" y="${oy + pt + ph + 14}" font-size="10" fill="#444">${s}</text>`);
   });

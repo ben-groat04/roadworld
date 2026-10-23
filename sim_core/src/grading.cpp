@@ -1513,8 +1513,6 @@ std::vector<WallRun> wall_runs(const SampledRoad& road, const GroundFn& ground, 
         if (road.end_len[e] <= 0 || n < 2) continue;
         const RoadSample& E = S[static_cast<std::size_t>(e == 0 ? 0 : n - 1)];
         if (E.br || E.tu) continue;
-        if (std::getenv("CP_DBG_HW")) std::fprintf(stderr, "HW e=%d x=%.1f y=%.1f L: type %d cut %d wh %.2f sh %d  R: type %d cut %d wh %.2f sh %d\n", e, E.x, E.y, (int)E.pl[0].type, (int)E.pl[0].cut, E.pl[0].wall_h, (int)E.pl[0].shared, (int)E.pl[1].type, (int)E.pl[1].cut, E.pl[1].wall_h, (int)E.pl[1].shared);
-        if (std::getenv("CP_DBG_SEC")) for (int sd = 0; sd < 2; ++sd) { const SidePlan& s = E.pl[sd]; std::fprintf(stderr, "SEC e=%d side %d type %d n %d e_end %.2f:", e, sd, (int)s.type, (int)s.n, (double)s.e_end); for (int k = 0; k < s.n; ++k) std::fprintf(stderr, " (%.2f %.2f c%d)", (double)s.e[k], (double)s.z[k], (int)s.seg[k]); std::fputc(10, stderr); }
         const double hw = road.half_width, zf = E.z - p.formation_drop, T = p.wall_thickness;
         const double ox = std::cos(E.h) * (e == 0 ? -1.0 : 1.0), oy = std::sin(E.h) * (e == 0 ? -1.0 : 1.0);  // outward from the end plane
         const double nxr = -std::sin(E.h), nyr = std::cos(E.h);                                               // left of the road

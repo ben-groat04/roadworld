@@ -90,7 +90,7 @@ enum class SectionType : std::uint8_t {
     None,       // not planned (structure station, no side)
     Slope,      // verge, batter, rolled over into the ground (cut: with a toe ditch)
     WallSlope,  // ONE retaining wall at the footprint edge; above it (cut) / below it (fill) a slope, or the natural ground when the wall reaches it
-    RockFace,   // cut only: ledged engineered rock face (rock material)
+    RockFace,   // cut only: engineered rock face, one plain face (rock material)
     Structure,  // fill side of a bridge / viaduct station, or the open side of a half-tunnel: the ground carries on at its natural height
     Supported,  // the neighbouring road's shared wall holds this side: this road builds nothing here
     Median,     // faces a parallel opposite-direction road of the same dual type: flat ground between

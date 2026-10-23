@@ -1430,8 +1430,8 @@ PanelPlan plan_panels(const std::vector<double>& need, const std::vector<double>
 }
 
 // Rail geometry from photos 94 and 50: top beam about 1.1 m, second beam about 0.6 m, posts about every 2.5 m.
-constexpr double kRailTop = 1.1, kRailMid = 0.6, kRailPostGap = 2.5, kRailDrop = 2.0;
-constexpr double kChannelW = 0.5, kChannelOff = 0.1;
+constexpr double kRailTop = 1.1, kRailPostGap = 2.5, kRailDrop = 2.0;  // the second beam sits at half the post height
+constexpr double kChannelW = 0.5;  // the channel strip starts at the wall face
 
 // Slanted rectangular bar from a to b (w across, h high), closed.
 void emit_bar(Sink& sink, Vec3 a, Vec3 b, double w, double h) {
@@ -1644,7 +1644,7 @@ void build_wall_run(const StructureWallRun& run, const std::vector<WPt>& rs, con
             emit_box(sink, bf, -0.04, 0.04, -0.04, 0.04, pos.z, pos.z + kRailTop);
             if (have_prev) {
                 emit_bar(sink, {prev.x, prev.y, prev.z + kRailTop - 0.05}, {pos.x, pos.y, pos.z + kRailTop - 0.05}, 0.06, 0.12);
-                emit_bar(sink, {prev.x, prev.y, prev.z + kRailMid}, {pos.x, pos.y, pos.z + kRailMid}, 0.06, 0.12);
+                emit_bar(sink, {prev.x, prev.y, prev.z + kRailTop * 0.5}, {pos.x, pos.y, pos.z + kRailTop * 0.5}, 0.06, 0.12);
             }
             prev = pos;
             have_prev = true;
@@ -1659,7 +1659,7 @@ void build_wall_run(const StructureWallRun& run, const std::vector<WPt>& rs, con
                 const double x = rs[j].x - u[j].x * off, y = rs[j].y - u[j].y * off;
                 return vx(Vec3{x, y, ground.height(x, y) + 0.03}, cum[j], off);
             };
-            sink.quad(P3(i, kChannelOff), P3(i + 1, kChannelOff), P3(i + 1, kChannelOff + kChannelW), P3(i, kChannelOff + kChannelW), kUp);
+            sink.quad(P3(i, 0.0), P3(i + 1, 0.0), P3(i + 1, kChannelW), P3(i, kChannelW), kUp);
         }
         sink.end();
     }
