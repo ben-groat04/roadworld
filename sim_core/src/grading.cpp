@@ -125,7 +125,12 @@ double hinge(double u, double hb) {
     return hb > 0 ? (u < hb ? u * u / (2 * hb) : u - hb / 2) : u;
 }
 
-constexpr double kCreaseK = 0.8;  // roll-over height window per unit of squared slope break (see apply_end)
+// weight of the cut design at a free end where the ground is `dz` above the formation (the fill design takes the rest): smooth, no kink where it reaches 0 or 1 (a kink is a crease)
+double cut_weight(double dz) {
+    const double t = std::clamp(0.5 + dz / 2.0, 0.0, 1.0);
+    return t * t * (3.0 - 2.0 * t);
+}
+constexpr double kCreaseK = 1.4;  // roll-over height window per unit of squared slope break (see apply_end)
 double smax(double d, double k) { return k <= 0 ? std::max(d, 0.0) : d >= k ? d : d <= -k ? 0.0 : (d + k) * (d + k) / (4 * k); }
 
 // The section a free end continues a cut (fill) with: the plan of the end station's side that is cut (fill). A median / shared / supported side has no
@@ -1199,7 +1204,14 @@ void grade_tile_into(const std::vector<GradingRoad>& roads, const GradingParams&
             const double px = x0 + i * res - E.x, py = y0 + j * res - E.y;
             const double a = (back ? 1.0 : -1.0) * (px * rx_ + py * ry_), q = -px * ry_ + py * rx_, aq = std::abs(q);
             const double b = base[o], zf = E.zf, hw = E.hw, kk = rk;
+            // the roll-over of an end slope into the natural ground: a slope break of size |grad(ground - design)| rolled over a height window k has curvature |grad|^2 / (2 k)
+            // across the plan, so k grows with the square of that gradient (the crease limit); the design falls / rises at 1 : batter outward
+            const double ox_ = (back ? 1.0 : -1.0) * rx_, oy_ = (back ? 1.0 : -1.0) * ry_;
+            const double dn_a = E.ngx * ox_ + E.ngy * oy_, gdd = E.ngx * E.ngx + E.ngy * E.ngy + 2.0 * std::abs(dn_a) / p.batter + 1.0 / (p.batter * p.batter);
+            const double kfront = std::max(p.round_daylight / (2 * p.batter), kCreaseK * gdd);
+            const double kroc = 1.0 / p.rock_cut_batter, krock_end = std::max(rk_rock, kCreaseK * (E.ngx * E.ngx + E.ngy * E.ngy + 2.0 * std::abs(dn_a) * kroc + kroc * kroc));
             // one side section read at lateral e with weight w (the same reading as a strip of the road)
+            const double mixa = aq <= hw ? 1.0 : std::clamp(a / (2.0 * p.round_daylight), 0.0, 1.0);  // the end roll-overs grow from the strip's own at the plane (continuity) to the full size
             auto sect = [&](const SidePlan& s, double e, double w) {
                 // the natural ground at the corner is not the one the plan met at the end station, so the section is not rolled over into it at its last point: the last segment
                 // carries on (extrapolated) and its displacement fades out over a length that keeps the fade inside the crease limit (curvature 6 D / F^2)
@@ -1223,20 +1235,15 @@ void grade_tile_into(const std::vector<GradingRoad>& roads, const GradingParams&
                     if (b > v) add_cut(o, w * smax(b - v, kk), e, false); else add_fill(o, w * smax(v - b, kk), e);
                     return;
                 }
-                const double kq = s.wall_h > 0 ? p.round_daylight / (2 * batter_above_wall(p, s.wall_h)) : kk;
+                const double kq = s.wall_h > 0 ? p.round_daylight / (2 * batter_above_wall(p, s.wall_h)) : kk + (kfront - kk) * mixa;
                 if (c == 4 || !s.cut) add_fill(o, w * smax(v - b, kq), e);
-                else add_cut(o, w * smax(b - v, c == 2 ? rk_rock : kq), e, c == 2);
+                else add_cut(o, w * smax(b - v, c == 2 ? rk_rock + (krock_end - rk_rock) * mixa : kq), e, c == 2);
             };
             // the plain verge-and-batter design at lateral e: cut (rising from the formation) and fill (falling), weighted by which side of the formation the ground is on,
             // so there is no jump where the ground crosses the formation level
-            // the roll-over of an end slope into the natural ground: a slope break of size |grad(ground - design)| rolled over a height window k has curvature |grad|^2 / (2 k)
-            // across the plan, so k grows with the square of that gradient (the crease limit); the design falls / rises at 1 : batter outward
-            const double ox_ = (back ? 1.0 : -1.0) * rx_, oy_ = (back ? 1.0 : -1.0) * ry_;
-            const double dn_a = E.ngx * ox_ + E.ngy * oy_, gdd = E.ngx * E.ngx + E.ngy * E.ngy + 2.0 * std::abs(dn_a) / p.batter + 1.0 / (p.batter * p.batter);
-            const double kfront = std::max(p.round_daylight / (2 * p.batter), kCreaseK * gdd);
             auto plain_at = [&](double e, double w, double lvl) {
-                const double bt = p.batter, kb = kfront, hv = hinge(std::max(0.0, e - p.verge), p.round_hinge) / bt;
-                const double wc = std::clamp(0.5 + (b - lvl), 0.0, 1.0);
+                const double bt = p.batter, kb = kk + (kfront - kk) * mixa, hv = hinge(std::max(0.0, e - p.verge), p.round_hinge) / bt;
+                const double wc = cut_weight(b - lvl);
                 if (wc > 0) add_cut(o, w * wc * smax(b - (lvl + hv), kb), e, false);
                 if (wc < 1) add_fill(o, w * (1.0 - wc) * smax((lvl - hv) - b, kb), e);
             };
@@ -1244,14 +1251,14 @@ void grade_tile_into(const std::vector<GradingRoad>& roads, const GradingParams&
             if (aq <= hw) {
                 // in front of the end: the end continues the WALL of the cut section (where the ground is above the formation) and of the fill section (below it) of the road's
                 // sides, a plain verge-and-batter otherwise (a toe ditch or a rock face stops at the end plane)
-                const double wc = std::clamp(0.5 + (b - zf), 0.0, 1.0);
+                const double wc = cut_weight(b - zf);
                 const SidePlan* cs = end_section(E.side[0], E.side[1], true);
                 const SidePlan* fs = end_section(E.side[0], E.side[1], false);
-                const bool cw = cs && cs->type == SectionType::WallSlope, fw = fs && fs->type == SectionType::WallSlope;
+                const bool cw = cs && (cs->type == SectionType::WallSlope || cs->type == SectionType::RockFace), fw = fs && fs->type == SectionType::WallSlope;
                 if (cw && wc > 0) sect(*cs, a, wc);
                 if (fw && wc < 1) sect(*fs, a, 1.0 - wc);
                 if (!cw || !fw) {  // the plain design for the kind that has no wall
-                    const double bt = p.batter, kb = kfront, hv = hinge(std::max(0.0, a - p.verge), p.round_hinge) / bt;
+                    const double bt = p.batter, kb = kk + (kfront - kk) * mixa, hv = hinge(std::max(0.0, a - p.verge), p.round_hinge) / bt;
                     if (!cw && wc > 0) add_cut(o, wc * smax(b - (zf + hv), kb), a, false);
                     if (!fw && wc < 1) add_fill(o, (1.0 - wc) * smax((zf - hv) - b, kb), a);
                 }
@@ -1517,6 +1524,7 @@ std::vector<WallRun> wall_runs(const SampledRoad& road, const GroundFn& ground, 
         const RoadSample& E = S[static_cast<std::size_t>(e == 0 ? 0 : n - 1)];
         if (E.br || E.tu) continue;
         if (std::getenv("CP_DBG_HW")) std::fprintf(stderr, "HW e=%d x=%.1f y=%.1f L: type %d cut %d wh %.2f sh %d  R: type %d cut %d wh %.2f sh %d\n", e, E.x, E.y, (int)E.pl[0].type, (int)E.pl[0].cut, E.pl[0].wall_h, (int)E.pl[0].shared, (int)E.pl[1].type, (int)E.pl[1].cut, E.pl[1].wall_h, (int)E.pl[1].shared);
+        if (std::getenv("CP_DBG_SEC")) for (int sd = 0; sd < 2; ++sd) { const SidePlan& s = E.pl[sd]; std::fprintf(stderr, "SEC e=%d side %d type %d n %d e_end %.2f:", e, sd, (int)s.type, (int)s.n, (double)s.e_end); for (int k = 0; k < s.n; ++k) std::fprintf(stderr, " (%.2f %.2f c%d)", (double)s.e[k], (double)s.z[k], (int)s.seg[k]); std::fputc(10, stderr); }
         const double hw = road.half_width, zf = E.z - p.formation_drop, T = p.wall_thickness;
         const double ox = std::cos(E.h) * (e == 0 ? -1.0 : 1.0), oy = std::sin(E.h) * (e == 0 ? -1.0 : 1.0);  // outward from the end plane
         const double nxr = -std::sin(E.h), nyr = std::cos(E.h);                                               // left of the road
