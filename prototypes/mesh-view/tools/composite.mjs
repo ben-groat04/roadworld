@@ -24,7 +24,7 @@ const url = await page.evaluate(async ([a, b, c, label]) => {
   const W = w(ia) + w(ib) + w(ic) + pad * 4;
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H + top + pad; const g = cv.getContext('2d');
   g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.fillStyle = '#000'; g.font = 'bold 16px sans-serif';
-  let x = pad; for (const [im, t] of [[ia, 'render (after)'], [ib, 'reference photo'], [ic, 'before (same camera)']]) { g.drawImage(im, x, top, w(im), H); g.fillText(t + (t.startsWith('render') ? ' | ' + label : ''), x, 20); x += w(im) + pad; }
+  let x = pad; for (const [im, t] of [[ia, 'render (after)'], [ib, 'reference photo'], [ic, 'before (same camera)']]) { g.drawImage(im, x, top, w(im), H); g.fillText(t + (t.startsWith('render') && label && !label.startsWith('render') ? ' | ' + label : ''), x, 20); x += w(im) + pad; }
   return cv.toDataURL('image/png');
 }, [uri(render), uri(photo), uri(before), label]);
 writeFileSync(out, Buffer.from(url.split(',')[1], 'base64'));
