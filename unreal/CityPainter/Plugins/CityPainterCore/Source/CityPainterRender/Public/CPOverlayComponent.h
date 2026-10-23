@@ -36,6 +36,14 @@ public:
 
 	virtual void OnComponentDestroyed(bool bDestroyingHierarchy) override;
 
+	/** For tests: what the last preview drew. Ghost vertices (0 = no ghost), whether it used the error (red) material, and whether the ghost material tests depth (it must not: the ghost shows through hills). */
+	int32 GetGhostVertexCount() const { return GhostVertices; }
+	bool IsGhostRed() const { return bGhostRed; }
+	/** For tests: the ghost ribbon's vertices in world space (UE cm), to compare with the terrain (a bridge ghost is above it, a tunnel ghost below it). */
+	const TArray<FVector>& GetGhostWorldVertices() const { return GhostWorld; }
+	/** True when both ghost materials exist and have depth test disabled; false when a material is missing or tests depth. */
+	bool GhostDepthTestOff() const;
+
 private:
 	void EnsureObjects();
 	void DrawRibbon(const FCPUEToolPreview& Preview);
@@ -53,4 +61,7 @@ private:
 	TUniquePtr<ICPTileMesh> Heat;      // colour-mode strips, one section per road
 	int32 HeatSections = 0;
 	bool bObjectsReady = false;
+	int32 GhostVertices = 0;
+	bool bGhostRed = false;
+	TArray<FVector> GhostWorld;
 };
