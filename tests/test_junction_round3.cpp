@@ -557,7 +557,7 @@ TEST_CASE("round3: island, splitter and apron surface fields follow the region r
     CHECK(lay.island_surface == prm.central_island_surface);
     CHECK(lay.island_surface == "grass");
     CHECK(lay.splitter_surface == prm.splitter_surface);
-    CHECK(lay.splitter_surface == "paving");  // aerial 64, 65, 68: Bloxham and Winterbrook splitters are pale paved stubs inside a kerb; the island is a distinct paving surface so it reads against the asphalt
+    CHECK(lay.splitter_surface == "asphalt");  // aerial 64, 68: the island paving is close to the carriageway in tone (round-3 audit fault 2); only the kerb-stone strip and the tactile refuge slabs (paving, buff) are pale
     CHECK(lay.apron_surface == prm.apron_surface);
     CHECK(lay.island_kerb_upstand == doctest::Approx(prm.island_kerb_upstand));
     CHECK(lay.island_kerb_upstand == doctest::Approx(0.125));

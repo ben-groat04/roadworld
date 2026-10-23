@@ -193,7 +193,7 @@ TEST_CASE("roundabout island surfaces come from the region pack with defaults") 
     auto uk_pack = load_region_pack_by_id(CP_DATA_DIR, "uk");
     REQUIRE_MESSAGE(uk_pack, uk_pack.error);
     CHECK(uk_pack->roundabout.central_island_surface == "grass");
-    CHECK(uk_pack->roundabout.splitter_surface == "paving");  // aerial 64/65/68: pale paved islands  // photos 28, 41, 09, 175143: planted island inside a pale kerb; the dark-tarmac island of GSV Brynich is the exception
+    CHECK(uk_pack->roundabout.splitter_surface == "asphalt");  // aerial 64/68: the island paving is close to the road in tone; kerb strip and tactile slabs are the pale parts
     CHECK(uk_pack->roundabout.island_kerb_upstand == doctest::Approx(0.125));
     auto lt = parse_lane_types(kLaneTypes);
     REQUIRE(lt);

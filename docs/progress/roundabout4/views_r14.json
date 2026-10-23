@@ -1,0 +1,4 @@
+[
+{"name":"A_N","pos":[0,26,53.6127],"target":[0,26,0],"fov":50,"near":1,"shadow":90,"exposure":0.9,"width":800,"height":800},
+{"name":"A_E","pos":[26,0,53.6127],"target":[26,0,0],"fov":50,"near":1,"shadow":90,"exposure":0.9,"width":800,"height":800}
+]

@@ -668,3 +668,43 @@ TEST_CASE("roundabout: the default ring type follows the radius, and the Brynich
     const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
     CHECK(text.find("\"radius\": 44, \"type\": \"roundabout_ring_2lane\"") != std::string::npos);
 }
+
+TEST_CASE("roundabout photos: every splitter island has a tactile refuge crossing, two slabs across it (aerial 64 N, E, S, W; 73)") {
+    for (const char* scene : {"roundabout_r20", "roundabout_r14"}) {
+        RbFixture f(scene);
+        for (const SplitterIsland& sp : f.lay().splitters) {
+            CHECK_MESSAGE(sp.tactile.size() == 2, scene, " arm ", sp.arm, ": ", sp.tactile.size(), " slabs");
+            for (const auto& slab : sp.tactile) {
+                CHECK(slab.size() >= 3);
+                // each slab lies inside the island polygon (a strip across the island, inset from its kerb)
+                for (const Vec2& p : slab) {
+                    bool in = false;
+                    for (std::size_t i = 0, j = sp.polygon.size() - 1; i < sp.polygon.size(); j = i++)
+                        if ((sp.polygon[i].y > p.y) != (sp.polygon[j].y > p.y) &&
+                            p.x < (sp.polygon[j].x - sp.polygon[i].x) * (p.y - sp.polygon[i].y) / (sp.polygon[j].y - sp.polygon[i].y) + sp.polygon[i].x)
+                            in = !in;
+                    CHECK_MESSAGE(in, scene, " tactile slab corner outside the island");
+                }
+            }
+        }
+    }
+}
+
+TEST_CASE("roundabout photos: the small-ring class has slanted wedge bars and arrows on a two-lane entry; the large class has square bars and no arrows (aerial 70-72 vs 64)") {
+    RbFixture small("roundabout_r14");
+    RbFixture big("roundabout_r20");
+    for (const SplitterIsland& sp : small.lay().splitters) {
+        CHECK(sp.entry_arrows);
+        CHECK(sp.bar_angle_deg < 60.0);
+        CHECK(sp.wedge >= 6.0);
+    }
+    for (const SplitterIsland& sp : big.lay().splitters) {
+        CHECK(!sp.entry_arrows);
+        CHECK(sp.bar_angle_deg == doctest::Approx(90.0));
+    }
+    int arrows_small = 0, arrows_big = 0;
+    for (const Marking& m : small.all.marks) arrows_small += m.category == MarkingCategory::Arrow;
+    for (const Marking& m : big.all.marks) arrows_big += m.category == MarkingCategory::Arrow;
+    CHECK_MESSAGE(arrows_small >= 8, arrows_small, " arrow polygons on the small ring (2 lanes x 2 distances x 4 arms, some glyphs have two parts)");
+    CHECK(arrows_big == 0);
+}
