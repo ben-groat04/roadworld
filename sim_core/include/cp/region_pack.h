@@ -167,7 +167,9 @@ struct CornerRadiusRule {
     // sqrt(run_out * set_back) * tan(angle / 2) when the two are equal, an ellipse-like curve (Junction::corner_tapers) when they are not.
     // 0 = the row gives a radius_m (a circular fillet).
     double run_out = 0, set_back = 0;
-    // The turn-in corner (the one traffic leaving the major road for the minor one on the driving side passes) may have its own pair; 0 = the same.
+    // The turn-in corner, the one traffic turning from the major road into the minor one on the driving side passes (a left turn where driving is on
+    // the left), may have its own pair; 0 = the same as the other corner. Single-track lanes need it: on aerial 90, 91 and 94 that corner reaches 21 m
+    // along the major road and 21 m up the lane, the other one about 11 m and 12 m; rural minor roads and aprons (77 to 80) show no difference.
     double turn_in_run_out = 0, turn_in_set_back = 0;
     std::string source;  // the photos or rule the numbers come from (comment only)
 };
@@ -213,8 +215,8 @@ struct JunctionRules {
     // road types' own corner_radius. A player override always wins.
     std::vector<CornerRadiusRule> corner_radius;
     // Skewed corners: the radius is scaled by (corner angle / 90 degrees) ^ skew_exponent clamped to [skew_min, skew_max].
-    // Exponent +1 (the default): larger on the obtuse corner, smaller on the acute one. min = max = 1 = off (the UK pack: the
-    // Oxfordshire photos put the swept corner on the turn-in side, not on the obtuse one, see CornerRadiusRule::turn_in_radius).
+    // Exponent +1 (the default): larger on the obtuse corner, smaller on the acute one. min = max = 1 = off. Applies to rows with radius_m only;
+    // a row with run_out_m / set_back_m takes the angle into account through its tangent lengths.
     double skew_min = 1.0, skew_max = 1.0, skew_exponent = 1.0;
     TurnPocketRules turn_pockets;
 

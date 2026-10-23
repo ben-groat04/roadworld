@@ -43,7 +43,7 @@ function search(init) {
   }
   return { cur, best };
 }
-const inits = [start]; if (free.includes('rf') || free.includes('rb')) for (const r of [4, 8, 16, 30]) for (const q of [0.5, 1, 2]) inits.push({ ...start, rf: r, rb: r, rfr: q, rbr: q });
+const inits = [start]; if (free.includes('rf') || free.includes('rb')) for (const r of [6, 14, 30]) for (const q of [0.6, 1.6]) inits.push({ ...start, rf: r, rb: r, rfr: q, rbr: q });
 let top = null; for (const i of inits) { const r = search(i); if (!top || r.best.cost < top.best.cost) top = r; }
 console.log('FIT', name, JSON.stringify(top.cur), 'cost', top.best.cost.toFixed(2), JSON.stringify(top.best.st));
 if (a.includes('--write')) { const all = JSON.parse(readFileSync(resolve(here, 'spec.json'), 'utf8')); Object.assign(all[name], top.cur); writeFileSync(resolve(here, 'spec.json'), JSON.stringify(all, null, 1)); }

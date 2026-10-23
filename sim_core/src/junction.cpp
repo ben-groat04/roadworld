@@ -200,24 +200,26 @@ std::vector<double> resolve_corner_radii(NodeId node, const std::vector<Junction
             const CornerRadiusRule* row = region->junction.corner_rule_for(arms[k].road_class, arms[j].road_class);
             double theta = arms[j].heading_out - arms[k].heading_out;
             if (theta <= 0) theta += 2 * kPi;
+            bool tangent_row = false;  // the radius came from tangent lengths (the angle is already in it)
             if (row && (row->radius > 0 || (row->run_out > 0 && row->set_back > 0))) {
                 const bool minor_k = arms[k].road_class < arms[j].road_class, minor_j = arms[j].road_class < arms[k].road_class;
-                // The turn-in corner: traffic leaving the more important arm on the driving side passes it. Arm j follows arm k
-                // CCW, so with driving on the left a left turn out of j into a lesser arm k uses this corner; with driving on the
-                // right a right turn out of k into a lesser arm j does (the mirror).
+                // The turn-in corner: traffic leaving the more important arm on the driving side passes it. Arm j follows arm k CCW, so with
+                // driving on the left a left turn out of j into a lesser arm k uses this corner; with driving on the right a right turn out
+                // of k into a lesser arm j does (the mirror).
                 const bool turn_in = region->driving_side == DrivingSide::Left ? minor_k : minor_j;
                 double run_out = row->run_out, set_back = row->set_back;
                 if (turn_in && row->turn_in_run_out > 0) run_out = row->turn_in_run_out, set_back = row->turn_in_set_back;
                 if (run_out > 0 && set_back > 0 && (minor_k || minor_j) && theta < kPi - 0.01) {
                     // tangent lengths -> circle-equivalent radius (the geometric mean length times tan(angle / 2)) and the reach ratio
                     base = std::sqrt(run_out * set_back) * std::tan(theta / 2);
+                    tangent_row = true;
                     // tau = (tangent length along arm k) / (along arm j); the major arm gets run_out, the minor one set_back
                     if (tapers) (*tapers)[k] = minor_k ? set_back / run_out : run_out / set_back;
                 } else {
                     base = row->radius > 0 ? row->radius : base;
                 }
             }
-            if (base > 0 && theta < kPi - 0.01) base *= region->junction.skew_factor(theta);
+            if (base > 0 && theta < kPi - 0.01 && !tangent_row) base *= region->junction.skew_factor(theta);
         }
         if (base > 0) r[k] = base;
         const CornerKey key{node, arms[j].edge, arms[k].edge};

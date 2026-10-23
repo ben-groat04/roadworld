@@ -254,3 +254,41 @@ TEST_CASE("tjunction5: a centre line carried across the mouth keeps the arms' rh
     CHECK(first == doctest::Approx(-trim_w + 3.0).epsilon(0.01));  // aerial 89: gaps about 2.9 m between marks of about 6.2 m
     CHECK(last == doctest::Approx(trim_e - 3.0).epsilon(0.01));
 }
+
+TEST_CASE("tjunction5: the single-track lane row sweeps the turn-in corner and mirrors with the driving side (aerials 90, 91, 94, FIT.md)") {
+    // Rule from region.json corner_radius_by_class (lane row): turn-in 21 m / 21 m, the other corner 11 m / 12 m (photo fits).
+    // radius = sqrt(run_out * set_back) * tan(theta / 2): 21 m and 11.49 m at a right angle.
+    for (bool right : {false, true}) {
+        INFO("right-hand " << right);
+        Built5 b("b_road_rural_main", "b_road_rural_main", "rural_track_5m", 90, right);
+        REQUIRE(b.j->corner_radii.size() == b.j->corners.size());
+        double big = 0, small = 1e9, big_x = 0;
+        for (size_t k = 0; k < b.j->corners.size(); ++k) {
+            const CornerCurve& c = b.j->corners[k];
+            if (c.angle > kPi - 0.01 || c.kerb.empty()) continue;  // the straight-through side has no bellmouth
+            const double r = b.j->corner_radii[k];
+            double mx = 0;
+            for (const Vec3& q : c.kerb) mx += q.x;
+            mx /= double(c.kerb.size());
+            if (r > big) big = r, big_x = mx;
+            small = std::min(small, r);
+        }
+        CHECK(big == doctest::Approx(21.0).epsilon(0.02));
+        CHECK(small == doctest::Approx(std::sqrt(11.0 * 12.0)).epsilon(0.02));
+        // turn-in corner: left-hand traffic turns left off the major road, so the minor road's corner on the side the traffic comes from
+        // (west, x < 0, for a road heading east); mirrored with right-hand traffic.
+        CHECK((right ? big_x > 0 : big_x < 0));
+    }
+}
+
+TEST_CASE("tjunction5: rural minors and aprons keep one row for both corners (no turn-in difference on aerials 77-80)") {
+    Built5 b("b_road_rural_main", "b_road_rural_main", "rural_minor_5m5", 90);
+    double rmin = 1e9, rmax = 0;
+    for (size_t k = 0; k < b.j->corners.size(); ++k) {
+        if (b.j->corners[k].angle > kPi - 0.01) continue;
+        rmin = std::min(rmin, b.j->corner_radii[k]);
+        rmax = std::max(rmax, b.j->corner_radii[k]);
+    }
+    CHECK(rmax - rmin < 1e-6);
+    CHECK(rmax == doctest::Approx(std::sqrt(14.5 * 11.0)).epsilon(0.02));  // mean fitted run-out 14.5 m, set-back 11.0 m over 8 corners
+}

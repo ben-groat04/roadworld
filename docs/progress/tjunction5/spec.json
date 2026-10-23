@@ -193,12 +193,12 @@
    301,
    288
   ],
-  "minor_h": 84,
-  "kap": -5,
+  "minor_h": 81,
+  "kap": -6.59,
   "main": "rural_b_main_noedge",
   "minor": "rural_lane_5m_unmarked",
-  "rf": 6,
-  "rb": 7,
+  "rf": 9,
+  "rb": 13.5,
   "thr": 6,
   "dl": 0,
   "tag": "x",
@@ -208,7 +208,11 @@
    "rf": 7,
    "rb": 7
   },
-  "dh": 0.2
+  "dh": 0.2,
+  "ds": -1,
+  "rfr": 1.42,
+  "rbr": 0.79,
+  "override_reason": "89 contradicts the lane turn-in rule: its turn-in corner is 10.3 m / 13.0 m (tight), the other 12.5 / 8.8; default rows give trace RMS 1.64 m, typed corners 0.14 m"
  },
  "90": {
   "photo": "aerial/90_oxon_ortho_lane_tjunction_single_track_c11_12cm.png",
@@ -262,12 +266,12 @@
    258,
    262
   ],
-  "minor_h": 165,
-  "kap": -3,
+  "minor_h": 171,
+  "kap": -3.19,
   "main": "rural_lane_5m",
   "minor": "rural_track_5m",
-  "rf": 4,
-  "rb": 20,
+  "rf": null,
+  "rb": null,
   "thr": 6,
   "tag": "x",
   "half": 170,
@@ -278,7 +282,8 @@
    "minor": "country_lane",
    "rf": 9,
    "rb": 9
-  }
+  },
+  "ds": -0.88
  },
  "94": {
   "photo": "aerial/94_oxon_ortho_tjunction_wide_mouth_a41_12cm.png",
@@ -291,15 +296,15 @@
    222,
    262
   ],
-  "minor_h": 180,
+  "minor_h": 167.25,
   "kap": 0,
   "main": "a_road_rural_hatched",
   "minor": "rural_apron_concrete_6m",
-  "rf": 4,
-  "rb": 20,
+  "rf": null,
+  "rb": null,
   "thr": 4,
   "half": 170,
-  "ds": 6,
+  "ds": 1.88,
   "tag": "x",
   "old": {
    "main": "a_road_rural_hatched",

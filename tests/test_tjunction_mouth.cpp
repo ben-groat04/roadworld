@@ -168,10 +168,12 @@ TEST_CASE("T junction mouth: junction surface is the carriageway plus the minor 
             }
         CHECK(lmax == doctest::Approx(arm.paved_left()).epsilon(1e-3));
         CHECK(lmin == doctest::Approx(-arm.paved_right()).epsilon(1e-3));
-        // mouth width along the main edge: minor road + two fillets, 22.9 m (77) and 23.5 m (80) for a 5.8 to 6.5 m minor road at 90 degrees
+        // mouth width along the main edge, tangent point to tangent point: the two run-outs plus the minor road. From the fitted corners of aerial 77
+        // and 80 (FIT.md: 12.6 + 17.6 m and 19.9 + 13.5 m, minor road 5.9 m) it is 36 m and 39 m; the earlier 22.9 / 23.5 m were eyeballed chords
+        // of a circle, which the kerb traces (RMS 0.2 to 0.4 m with the tangent rows) do not support.
         if (std::fabs(c.deg) == 90) {
-            CHECK(m.xb - m.xa > 18.0);
-            CHECK(m.xb - m.xa < 27.0);
+            CHECK(m.xb - m.xa > 30.0);
+            CHECK(m.xb - m.xa < 42.0);
         }
     }
 }
@@ -322,7 +324,7 @@ TEST_CASE("T junction mouth: a single-track lane has the give-way line by defaul
         // apron of round 1 across a 3.5 m lane at a square T.
         CHECK(gw.x1 - gw.x0 >= m.xb - m.xa - 1.2);
         CHECK(gw.x1 - gw.x0 <= m.xb + 0.0 - m.xa + 1.2);
-        CHECK(gw.x1 - gw.x0 < (std::fabs(c.deg) >= 80 ? 27.0 : 40.0));  // photos: 18.7 (89), 22 (91), 31 m (90 at a skew)
+        CHECK(gw.x1 - gw.x0 < 40.0);  // country_lane takes the lane row (turn-in 21 / 21, other 11 / 12 m): mouth about 36 m at a square T; photos: 33 m (91), 34 m (94), 38 m (90) from FIT.md tangent lengths, 18.7 m (89, the tight outlier)
         CHECK(gw.x1 - gw.x0 > 3.5);
         // the worn triangle on the lane (aerial 90, 91): on the minor axis side, behind the line
         CHECK_FALSE(m.of(MarkingCategory::GiveWayTriangle).empty());

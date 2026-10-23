@@ -598,19 +598,24 @@ TEST_CASE("round3: class-pair corner radius table (data values) at a right-angle
         const char* major;
         const char* minor;
         double radius;  // from region.json junction.corner_radius_by_class
+        double radius_b = 0;  // second corner where the row has a turn-in pair (lane row: the other corner)
     };
     // road_class: country_lane 30, residential 50, b_road_rural 60, b_road 70, main_street 75, a_road_rural 90, a_road_dual 100
     const Row rows[] = {
         {"residential", "country_lane", 4},   // minor<=40, major<=55
-        {"b_road", "country_lane", 6},        // minor<=40, major<=80
-        {"a_road_dual", "country_lane", 10},  // minor<=40, any major: 10 m: 3.5 m lane + 2 x 10 m = 23.5 m, mean mouth of aerial/89 (18.7), 91 (22), 90 (31) = 24 m
+        {"b_road", "country_lane", 11.4891, 21.0},  // lane row (tangent lengths, turn-in 21 / 21, other 11 / 12 m: aerials 90, 91, 94, FIT.md): sqrt(11 * 12), 21
+        {"a_road_dual", "country_lane", 11.4891, 21.0},  // lane row, any major of class 56 or more
         {"residential", "residential", 6},    // minor<=55, major<=55
         {"b_road", "residential", 9},         // minor<=55, major<=80
         {"a_road_rural", "residential", 12},  // minor<=55
         {"b_road", "b_road", 10},             // minor<=80, major<=80
-        {"a_road_rural", "b_road", 10},       // minor<=80: 10 m (23 Oct tjunction4: aerial/77 best window IoU of the rendered mouth at 10 / 12 m; was 8 m from tangent extents)
-        {"b_road_rural_main", "rural_apron_9m", 16},  // minor class 36..39 onto a road above 55: 16 m wide mouth (aerial/79 11 and 16 m, aerial/94 20 m)
-        {"a_road_rural", "rural_apron_concrete_6m", 16},
+        {"a_road_rural", "b_road", 10},       // minor<=80: 10 m (urban B road onto a rural A road; no rural photo behind it, the row is the old default)
+        // Rural minor roads and aprons onto a B or A road are given by TANGENT LENGTHS (run-out 14.5 m along the major road's kerb, set-back 11 m up
+        // the minor road's), measured on eight corners of aerial 77, 78, 79 and 80 (docs/progress/tjunction5/FIT.md: run-outs 10.4 to 19.9 m, set-backs
+        // 6.9 to 14.6 m): the circle-equivalent radius at a right angle is sqrt(14.5 * 11) = 12.63 m.
+        {"b_road_rural_main", "rural_apron_9m", 12.6293},          // minor class 36..40 onto a road above 55 (aerial 78, 79, 94 aprons)
+        {"a_road_rural", "rural_apron_concrete_6m", 11.4891, 21.0},  // class 37 lane (aerial 94)
+        {"a_road_rural", "b_road_rural", 12.6293},                 // minor class 56..62 onto a class 80+ road (aerial 77, 80, 81)
         {"a_road_dual", "a_road_rural", 15},  // default row
     };
     for (const Row& row : rows) {
@@ -627,11 +632,12 @@ TEST_CASE("round3: class-pair corner radius table (data values) at a right-angle
             if (c.angle >= kPi - 0.01) continue;  // the straight side of the T has no corner
             ++bent;
             CHECK_MESSAGE(c.angle == doctest::Approx(kPi / 2).epsilon(1e-6), row.major << "/" << row.minor);
-            CHECK_MESSAGE(c.requested_radius == doctest::Approx(row.radius), row.major << "/" << row.minor);
+            const bool is_a = std::fabs(c.requested_radius - row.radius) < 1e-3 * row.radius, is_b = row.radius_b > 0 && std::fabs(c.requested_radius - row.radius_b) < 1e-3 * row.radius_b;
+            CHECK_MESSAGE((is_a || is_b), row.major << "/" << row.minor << " radius " << c.requested_radius);
             if (c.radius < c.requested_radius - 1e-9) {  // clamped: must be explained, never silent
                 CHECK(c.requested_radius > c.radius);
             } else {
-                CHECK(c.radius == doctest::Approx(row.radius));
+                CHECK_MESSAGE((std::fabs(c.radius - row.radius) < 1e-3 * row.radius || (row.radius_b > 0 && std::fabs(c.radius - row.radius_b) < 1e-3 * row.radius_b)), row.major << "/" << row.minor);
             }
             CHECK_FALSE(c.kerb.empty());
         }
@@ -640,7 +646,7 @@ TEST_CASE("round3: class-pair corner radius table (data values) at a right-angle
         // resolve_corner_radii agrees with the junction
         const std::vector<double> radii = resolve_corner_radii(j.node, j.arms, {}, net.region.get());
         for (std::size_t k = 0; k < radii.size(); ++k)
-            if (j.corners[k].angle < kPi - 0.01) CHECK(radii[k] == doctest::Approx(row.radius));
+            if (j.corners[k].angle < kPi - 0.01) CHECK((std::fabs(radii[k] - row.radius) < 1e-3 * row.radius || (row.radius_b > 0 && std::fabs(radii[k] - row.radius_b) < 1e-3 * row.radius_b)));
     }
 }
 

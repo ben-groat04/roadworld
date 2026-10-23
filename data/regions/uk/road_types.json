@@ -349,7 +349,7 @@
       "two_way": true,
       "speed_limit": 60,
       "design_speed_kph": 70,
-      "road_class": 58,
+      "road_class": 40,
       "corner_radius_m": 8,
       "half": [
         { "lane": "driving", "width_m": 2.6 },
@@ -374,7 +374,7 @@
       "two_way": true,
       "speed_limit": 40,
       "design_speed_kph": 50,
-      "road_class": 38,
+      "road_class": 44,
       "corner_radius_m": 10,
       "half": [
         { "lane": "driving", "width_m": 4.5 },
@@ -399,7 +399,7 @@
       "two_way": true,
       "speed_limit": 40,
       "design_speed_kph": 50,
-      "road_class": 38,
+      "road_class": 44,
       "corner_radius_m": 10,
       "half": [
         { "lane": "driving", "width_m": 4.5 },
@@ -645,8 +645,8 @@
       "median_gap_m": 2.5,
       "carriageway": [
         { "lane": "hard_strip", "width_m": 0.5,  "side": "offside" },
-        { "lane": "driving",    "width_m": 3.95, "dir": "forward" },
-        { "lane": "driving",    "width_m": 3.95, "dir": "forward" },
+        { "lane": "driving",    "width_m": 3.65, "dir": "forward" },
+        { "lane": "driving",    "width_m": 3.65, "dir": "forward" },
         { "lane": "hard_strip", "width_m": 1.0 },
         { "lane": "verge",      "width_m": 2.0 }
       ],

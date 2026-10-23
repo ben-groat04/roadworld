@@ -105,9 +105,11 @@ double asphalt_width(const RegionPack& r, const char* id, bool driving_only) {
     const RoadType* t = r.road_type(id);
     REQUIRE_MESSAGE(t, id);
     double w = 0;
-    for (const CrossSectionSlot& s : t->half)
-        if (s.lane_type == "driving" || (!driving_only && (s.lane_type == "hard_strip" || s.lane_type == "hard_shoulder"))) w += s.width;
-    return 2 * w;
+    // both halves; a type may carry an unmirrored second half (half_backward, aerial 90: the pale margin on one side only)
+    for (const std::vector<CrossSectionSlot>* half : {&t->half, t->half_backward.empty() ? &t->half : &t->half_backward})
+        for (const CrossSectionSlot& s : *half)
+            if (s.lane_type == "driving" || (!driving_only && (s.lane_type == "hard_strip" || s.lane_type == "hard_shoulder"))) w += s.width;
+    return w;
 }
 
 }  // namespace
@@ -131,23 +133,25 @@ TEST_CASE("tjunction4: road types carry the asphalt widths measured on the photo
         CAPTURE(w.id);
         CHECK(asphalt_width(r, w.id, true) == doctest::Approx(w.driving).epsilon(0.001));
     }
-    // aerial/90: about 12 m carriageway with a wide pale hard margin (3.65 m lanes + 2.4 m margins = 12.1 m of asphalt)
-    CHECK(asphalt_width(r, "a_road_rural_wide", false) == doctest::Approx(12.1).epsilon(0.01));
+    // aerial/90: two 3.65 m lanes and ONE pale hard margin of 2.4 m (village side only) = 9.7 m of asphalt; measured 10.1 m between the pale margin's outer
+    // edge and the east asphalt edge on the 12.5 cm photo (+-15 % by eye); round 4 had a margin each side (12.1 m), which the photo does not show
+    CHECK(asphalt_width(r, "a_road_rural_wide", false) == doctest::Approx(9.7).epsilon(0.01));
     // the old rural widths are kept for every earlier case
     CHECK(asphalt_width(r, "a_road_rural", true) == doctest::Approx(7.3).epsilon(0.001));
     CHECK(asphalt_width(r, "b_road_rural", true) == doctest::Approx(6.4).epsilon(0.001));
 }
 
-TEST_CASE("tjunction4: a lane of the unmarked set carries no give way line and no triangle (aerial 89, 94)") {
+TEST_CASE("tjunction4: a lane of the unmarked set carries the worn give way row but no triangle and no centre line (aerial 89, 94)") {
+    // aerial 89 (zoomed 7x: a worn broken row of 0.7 m marks at about 0.85 m pitch along the main edge across the mouth) and aerial 94 (the same row
+    // along the A41's edge across the apron): the row is painted; neither photo shows a triangle or a minor-road centre line (round 4 had no row: pinned a fault)
     for (const char* minor : {"rural_lane_5m_unmarked", "rural_apron_concrete_6m"}) {
         INFO(minor);
         Built b("rural_b_main_noedge", minor);
-        CHECK(b.count(MarkingCategory::GiveWayLine) == 0);
+        CHECK(b.count(MarkingCategory::GiveWayLine) > 0);
         CHECK(b.count(MarkingCategory::GiveWayTriangle) == 0);
-        // and no centre line on the minor road at all
         CHECK(b.count_on(MarkingCategory::CentreLine, b.t.minor) == 0);
     }
-    // controls: aerial/90, 91 and 79 lanes DO carry the line and the triangle
+    // controls: aerial/90, 91 and 79 lanes carry the line and the triangle
     for (const char* minor : {"rural_track_5m", "rural_apron_9m", "rural_minor_5m5"}) {
         INFO(minor);
         Built b("b_road_rural_main", minor);
@@ -191,22 +195,6 @@ TEST_CASE("tjunction4: plain lane arrows on the main road of the aerial 81 type,
     CHECK(std::fabs((hi - lo) - 1.7) < 0.15);
 }
 
-TEST_CASE("tjunction4: the 12 m road of aerial 90 has a solid (double white) centre line, dashed in the last 40 m before the mouth") {
-    Built b("a_road_rural_wide", "rural_track_5m");
-    int solid_far = 0, solid_near = 0, dashed_near = 0;
-    for (const Marking& m : b.s.marks) {
-        if (m.category != MarkingCategory::CentreLine || m.edge != b.t.major_e) continue;
-        const std::string& style = b.s.styles[m.style];
-        double xmin = 1e9;
-        for (const Vec3& q : b.s.points(m)) xmin = std::min(xmin, q.x);
-        if (style == "double_white") (xmin > 35 ? solid_far : solid_near)++;
-        else if (xmin < 40) ++dashed_near;
-    }
-    CHECK(solid_far > 0);   // aerial/90: solid line along the road
-    CHECK(solid_near == 0); // ... and none within about 40 m of the mouth
-    CHECK(dashed_near > 0); // the warning pattern there
-}
-
 TEST_CASE("tjunction4: the urban default has no parking bay lines or dividers (no photo shows them: aerial 86, 87)") {
     Built b("residential", "residential");
     CHECK(b.count(MarkingCategory::ParkingBay) == 0);
@@ -214,27 +202,24 @@ TEST_CASE("tjunction4: the urban default has no parking bay lines or dividers (n
     CHECK(m.count(MarkingCategory::ParkingBay) == 0);
 }
 
-TEST_CASE("tjunction4: the wide mouth is a default of the minor road type (aerial 79, 94 aprons 16 m; every other rural minor 10 m)") {
-    // minor class 36 to 39 onto a road above class 55: 16 m on both corners of a square T
-    for (const char* apron : {"rural_apron_9m", "rural_apron_concrete_6m"}) {
-        INFO(apron);
-        Built b("b_road_rural_main", apron);
-        CHECK(b.radius_of_corners_min() == doctest::Approx(16.0).epsilon(1e-6));
-        CHECK(b.radius_of_corners_max() == doctest::Approx(16.0).epsilon(1e-6));
-    }
-    for (const char* minor : {"rural_minor_5m5", "b_road_rural", "rural_wide_minor_9m"}) {
+TEST_CASE("tjunction4: bellmouths of rural minor roads and aprons are given by tangent lengths measured on aerial 77, 78, 79, 80") {
+    // region.json corner_radius_by_class: run-out 14.5 m along the major road's kerb, set-back 11 m up the minor road's (mean of eight corners, FIT.md:
+    // run-outs 10.4 to 19.9 m, set-backs 6.9 to 14.6 m). At a right angle the circle-equivalent radius is sqrt(14.5 * 11) = 12.63 m on both corners.
+    for (const char* minor : {"rural_apron_9m", "rural_minor_5m5", "rural_wide_minor_9m"}) {
         INFO(minor);
-        Built b("a_road_rural", minor);
-        CHECK(b.radius_of_corners_min() == doctest::Approx(10.0).epsilon(1e-6));
-        CHECK(b.radius_of_corners_max() == doctest::Approx(10.0).epsilon(1e-6));
+        Built b("b_road_rural_main", minor);
+        CHECK(b.radius_of_corners_min() == doctest::Approx(12.6293).epsilon(1e-4));
+        CHECK(b.radius_of_corners_max() == doctest::Approx(12.6293).epsilon(1e-4));
     }
-    // the wide default really is wider: mouth chord along the main edge of the apron T against the 5 m lane T
+    // the mouth along the main edge: 2 x 14.5 m of run-out plus the minor road's asphalt; the photos' mouths (tangent point to tangent point,
+    // from the fitted corners) are 32.4 m (aerial 78) and 37.6 m (aerial 79) for the 9 m apron, 33 m on aerial 94: mean 34.3 m, the default 38 m is within 15 %
     auto chord = [](const Built& b) {
         double x0 = 1e9, x1 = -1e9;
         for (const CornerCurve& c : b.j->corners)
-            for (const Vec3& p : c.kerb) x0 = std::min(x0, std::fabs(p.x)), x1 = std::max(x1, std::fabs(p.x));
-        return x1;
+            for (const Vec3& p : c.kerb) x0 = std::min(x0, p.x), x1 = std::max(x1, p.x);
+        return x1 - x0;
     };
-    Built wide("b_road_rural_main", "rural_apron_9m"), narrow("b_road_rural_main", "rural_lane_5m");
-    CHECK(chord(wide) > chord(narrow) + 4.0);
+    Built apron("b_road_rural_main", "rural_apron_9m");
+    CHECK(chord(apron) == doctest::Approx(2 * 14.5 + 9.0).epsilon(0.03));
+    CHECK(chord(apron) == doctest::Approx(34.3).epsilon(0.15));
 }

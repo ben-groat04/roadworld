@@ -36,8 +36,9 @@ export function prepare(name, overrides = {}, o = {}) {
 // Asphalt triangles of the export as a 0/1 mask in the photo frame (8 px per metre, node at spec node px, north up).
 export function asphaltMask(p, w = 560, h = 560) {
   const view = JSON.parse(readFileSync(p.views, 'utf8'))[0], ox = view.target[0], oy = view.target[1];
+  const off = JSON.parse(readFileSync(`${p.mesh}/export.json`, 'utf8')).origin_offset || [0, 0, 0]; // the obj files have this offset subtracted from the sim coordinates
   const txt = readFileSync(`${p.mesh}/${p.tag}_asphalt.obj`, 'utf8'), V = [], F = [];
-  for (const ln of txt.split('\n')) { if (ln[0] === 'v' && ln[1] === ' ') { const t = ln.split(' '); V.push([w / 2 + (+t[1] - ox) * 8, h / 2 - (+t[2] - oy) * 8]); } else if (ln[0] === 'f') { const t = ln.split(' '); F.push([+t[1].split('/')[0] - 1, +t[2].split('/')[0] - 1, +t[3].split('/')[0] - 1]); } }
+  for (const ln of txt.split('\n')) { if (ln[0] === 'v' && ln[1] === ' ') { const t = ln.split(' '); V.push([w / 2 + (+t[1] + off[0] - ox) * 8, h / 2 - (+t[2] + off[1] - oy) * 8]); } else if (ln[0] === 'f') { const t = ln.split(' '); F.push([+t[1].split('/')[0] - 1, +t[2].split('/')[0] - 1, +t[3].split('/')[0] - 1]); } }
   const m = new Uint8Array(w * h);
   for (const [a, b, c] of F) { const A = V[a], B = V[b], C = V[c];
     const x0 = Math.max(0, Math.floor(Math.min(A[0], B[0], C[0]))), x1 = Math.min(w - 1, Math.ceil(Math.max(A[0], B[0], C[0]))), y0 = Math.max(0, Math.floor(Math.min(A[1], B[1], C[1]))), y1 = Math.min(h - 1, Math.ceil(Math.max(A[1], B[1], C[1])));
