@@ -35,7 +35,8 @@ const char* const kCases[] = {"straight_crossfall", "cutting",     "embankment",
                               "side_hill_realistic", "stress_gradient_085"};
 
 // Largest slope change per 0.5 m texel between free texels: 0.3 for every case, no exceptions (the r12 comment that tight_curve_high_fill had its own 0.33 was stale: the code never used it).
-// The test masks only the road footprint (the carriageway rectangle of every station) and the one texel ring a second difference needs; nothing else is excluded (round 13).
+// Mask (round 13): the footprint raster g.fp (carriageway AND the hidden wall solids), the toe ditch (a designed feature), every texel pair with a step above 1.2 m, each with a ONE texel ring
+// (r12 used 3 texels, 1.5 m, which hid wall ends and rock crests). The number of masked texels is printed for every case. Texels under a wall solid are hidden by the wall mesh, so a vertical face there is not a crease.
 constexpr double kCreaseMax = 0.3;
 
 bool verbose() {
@@ -695,6 +696,7 @@ TEST_CASE("grading invariants: no crease (slope change between adjacent free tex
                         if (std::abs(lat) <= r.half_width && std::abs(al) <= 1.0) mark[static_cast<std::size_t>(j) * nx + i] = 1;
                     }
             }
+        { std::size_t masked = 0; for (const std::uint8_t m : mark) masked += m != 0; MESSAGE(std::string(name) << " crease mask: " << masked << " of " << mark.size() << " texels"); }
         double worst = 0;
         std::string where;
         for (int j = 3; j + 3 < ny; ++j)
