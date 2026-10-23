@@ -388,7 +388,7 @@ void choose_types(const std::vector<Cand>& C, const Flags& skip, std::vector<int
     const int n = static_cast<int>(C.size());
     pick.assign(static_cast<std::size_t>(n), PStruct);
     constexpr double kRockEdge = 40.0;  // extra cost per metre of rock face height above kRockFree at a change to or from a rock face: a rock face ends where it has faded to a low cut, never as a cliff
-    constexpr double kRockFree = 3.0;
+    constexpr double kRockFree = 1.5;
     constexpr double kSwitch = 10.0;  // a change of type (wall <-> rock face <-> slope) costs more than a stretch of the dearer type: no flicker where the ground sits on a threshold
     int i = 0;
     while (i < n) {
@@ -1249,12 +1249,6 @@ void grade_tile_into(const std::vector<GradingRoad>& roads, const GradingParams&
                         apply(o, i, j, k, 1.0 - u * u * (3.0 - 2.0 * u), true);
                         continue;
                     }
-                    {
-                        bool beyond = false;
-                        for (const EndPlane& ep : eplane)
-                            if (ep.on && (x0 + i * res - ep.x) * ep.nx + (y0 + j * res - ep.y) * ep.ny > 0) beyond = true;
-                        if (beyond) continue;
-                    }
                     const double tt = t_raw < 0 ? 0 : 1;
                     const double ex = rx - tt * dx, ey = ry - tt * dy, d2 = ex * ex + ey * ey;
                     if (d2 > R2) continue;
@@ -1267,7 +1261,19 @@ void grade_tile_into(const std::vector<GradingRoad>& roads, const GradingParams&
         for (int j = rj0; j <= rj1; ++j)
             for (int i = ri0; i <= ri1; ++i) {
                 const std::size_t o = static_cast<std::size_t>(j) * static_cast<std::size_t>(nx) + static_cast<std::size_t>(i);
-                if (ws.rq_d[o] < 1e8f && !ws.rq_c[o]) apply(o, i, j, ws.rq_k[o], 1.0, false);
+                if (ws.rq_d[o] < 1e8f && !ws.rq_c[o]) {
+                    // a texel beyond a free end plane (inside a bend, or beside the end strip) fades with the distance beyond the plane like the end strip's own texels do
+                    double wgt = 1.0;
+                    for (int e = 0; e < 2; ++e) {
+                        const EndPlane& ep = eplane[e];
+                        if (!ep.on) continue;
+                        const double nl = std::hypot(ep.nx, ep.ny), a = ((x0 + i * res - ep.x) * ep.nx + (y0 + j * res - ep.y) * ep.ny) / nl;
+                        if (a <= 0) continue;
+                        const double len = rd.end_len[e];
+                        wgt = a >= len ? 0.0 : std::min(wgt, [&] { const double u = std::max(0.0, a - kEndHold) / (len - kEndHold); return 1.0 - u * u * (3.0 - 2.0 * u); }());
+                    }
+                    if (wgt > 0) apply(o, i, j, ws.rq_k[o], wgt, false);
+                }
                 ws.rq_d[o] = 1e9f;  // reset for the next road
                 ws.rq_c[o] = 0;
             }
