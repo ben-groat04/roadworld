@@ -1,0 +1,8 @@
+The hand-in check still failed after 3 refusals; the agent was allowed to stop (2026-10-23T02:20:48.819Z).
+
+HAND-IN CHECK FAILED (4) for C:\Users\bgbg0\Documents\Programming\roadworld-wt\m2fix3\docs\progress\m2fix3:
+ - COMPARE.md row "none made": render not found: none
+ - COMPARE.md row "none made": reference not found: prototype 04-28 opened
+ - COMPARE.md row "none made": composite not found (expected under docs/reference/_compare/<topic>/): none
+ - COMPARE.md row "none made": before image not found: none
+Send this list back to the agent unread; do not read the report.
