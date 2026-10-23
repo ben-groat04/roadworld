@@ -1925,6 +1925,8 @@ struct EdgeGen {
                 for (const DashSpan& d : dashes) {
                     const double u0 = std::max({La + d.s0, cj, keep_a}), u1 = std::min({La + d.s1, cj + lj, acc - keep_b});
                     if (u1 - u0 < 1e-4) continue;
+                    // A ladder mark shorter than one rung pitch is a stub (rail and one bar read as a hook): not drawn (aerial 80, 94 show whole boxes only).
+                    if (st->rungs.pitch > 0 && u1 - u0 < st->rungs.pitch) continue;
                     double l0, l1;
                     if (me.flip) {
                         l1 = lp.len_of_s(me.hi) - (u0 - cj);
@@ -2852,6 +2854,7 @@ struct JGen {
         for (std::size_t si = 0; si < st->strands.size(); ++si) {
             const Strand& sd = st->strands[si];
             for (const DashSpan& d : layout_between(len, sd.mark, sd.gap, min_mark)) {
+                if (st->rungs.pitch > 0 && d.s1 - d.s0 < st->rungs.pitch) continue;  // no ladder stubs
                 std::vector<Vec3> c{at(d.s0, sd.offset), at(d.s1, sd.offset)};
                 std::vector<Vec3> ring;
                 if (stroke_ring(c, sd.width, ring)) b.add(cat, sid, ring, true);

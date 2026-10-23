@@ -173,7 +173,7 @@ TEST_CASE("tjunction5: the pavement strip of a kerbed side road dies away on the
     }
 }
 
-TEST_CASE("tjunction5: the centre ladder of an A road runs on through a side-road mouth (aerial 94); a B road keeps its rails without rungs (aerial 80)") {
+TEST_CASE("tjunction5: the centre ladder of an A road runs on through a side-road mouth (aerial 94); a B road keeps its rung boxes opposite the mouth too (aerial 80, round 6)") {
     for (bool a_road : {true, false}) {
         INFO(std::string(a_road ? "a_road_rural + rural_hatched_through" : "b_road_rural_main + rural_hatched"));
         const Styled main_t = a_road ? Styled("a_road_rural", hatched_a()) : Styled("b_road_rural_main", hatched_b());
@@ -187,8 +187,7 @@ TEST_CASE("tjunction5: the centre ladder of an A road runs on through a side-roa
             else ++rails;
         }
         CHECK(rails >= 2);  // both rails cross the mouth in either case
-        if (a_road) CHECK(rungs > 0);
-        else CHECK(rungs == 0);
+        CHECK(rungs > 0);  // PHOTO aerial 80 (round 6): rung boxes stand opposite the mouth as well, so both ladders carry their rungs across
     }
 }
 

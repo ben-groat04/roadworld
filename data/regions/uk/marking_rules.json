@@ -154,11 +154,11 @@
       "bays": []
     },
     "rural_hatched": {
-      "_comment": "B-road hatched centre (aerial 80, B4100): the ladder runs to the junction trim, the two rails run on across the mouth without rungs (style ladder_rails) and the rungs begin again beyond it. Not the plain warning dashes of rounds 1-4.",
+      "_comment": "B-road hatched centre (aerial 80, B4100): the ladder runs to the junction trim, the ladder runs on across the mouth with its rungs (aerial 80 shows rung boxes opposite the mouth, round 6). Not the plain warning dashes of rounds 1-4.",
       "boundaries": [
         { "id": "centre", "category": "centre_line", "left": "driving", "right": "driving", "relation": "opposing",
           "style": "ladder_centre",
-          "through": "ladder_rails",
+          "through": "ladder_centre",
           "zones": [ { "kind": "curvature", "min_curvature": 0.005, "min_length_m": 20,
                        "style": [ { "if": { "speed_min": 40, "width_min": 6.1 }, "style": "double_white" },
                                   { "if": { "speed_max": 40 }, "style": "warning_low" },
