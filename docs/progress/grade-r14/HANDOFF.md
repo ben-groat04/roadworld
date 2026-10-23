@@ -22,3 +22,5 @@
 ## Suites
 gcc: grading* = 31 cases, failures: crease (3 numbers above), strict end-plane (adjacent_levels). Whole suite: 435 cases; the other failure is the known should_fail pier case. MSVC: see bottom.
 scene.mjs --check: 20/21 (unchanged).
+
+MSVC (Release, VS 2026, build-msvc in scratch): 435 cases, 431 pass, 4 fail, 10 assertions fail (same failures as gcc: 3 creases, strict end-plane, known should_fail pier case counted as expected), 6 C warnings in the build log (not checked against baseline).
