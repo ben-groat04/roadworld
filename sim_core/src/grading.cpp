@@ -747,7 +747,7 @@ std::vector<StructNeed> structure_needs(const SampledRoad& r, const GroundFn& gr
         for (int side = 0; side < 2; ++side) {
             probe_side(t, side, ground, p, nullptr, -1);
             Cand c;
-            make_cand(t.P[side], p, c, false);
+            make_cand(t.P[side], p, c, true);
             const bool fits = c.s_ok || c.w_ok || (c.cut && c.r_ok);
             if (!fits) {
                 (c.cut ? tun : bri) = true;
@@ -782,19 +782,6 @@ void structure_flags(const SampledRoad& r, const GroundFn& ground, const Grading
     close_gaps(br, p.structure_gap);
     close_gaps(tu, p.structure_gap);
     drop_short(tu, p.structure_min_run);
-    // a bridge stretch shorter than viaduct_min_len that walls can hold is not a viaduct: the plan builds a tall wall there
-    for (std::size_t i = 0; i < n;) {
-        if (!br[i]) { ++i; continue; }
-        std::size_t j = i;
-        while (j + 1 < n && br[j + 1]) ++j;
-        bool ok = true;
-        for (std::size_t q = i; q <= j; ++q) ok = ok && tall[q];
-        if (ok && r.samples[j].s - r.samples[i].s + 2.0 * p.sample_step < p.viaduct_min_len)
-            for (std::size_t q = i; q <= j; ++q) br[q] = 0;
-        i = j + 1;
-    }
-    for (std::size_t i = 0; i < n; ++i)  // a viaduct lands before a free end of the road (an abutment with a blank end slab in mid air is not an end)
-        if (br[i] && tall[i] && (r.samples[i].s - r.samples[0].s < p.viaduct_end_land || r.samples[n - 1].s - r.samples[i].s < p.viaduct_end_land)) br[i] = 0;
     for (std::size_t i = 0; i < n; ++i)  // smoothing may extend, never shrink below what the plan needs
         if (mt[i]) tu[i] = 1;
     for (std::size_t i = 0; i < n; ++i)

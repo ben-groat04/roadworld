@@ -543,7 +543,7 @@ TEST_CASE("grading invariants: wall height cap, ground hidden by walls, no bare 
                             for (const RoadSample& q : rr.samples)
                                 if ((q.br || q.tu) && std::hypot(q.x - p.x, q.y - p.y) < c->params.end_len_max + rr.half_width + 6) { near_struct = true; break; }
                         // a wall taller than wall_max_height stands only beside a structure, as the one shared wall, or where a wall up to wall_cap replaces a viaduct on a stretch shorter than viaduct_min_len (plus the decay of its ends)
-                        const bool short_tall = run.over && cum.back() <= c->params.viaduct_min_len + 2 * c->params.end_len_max;
+                        const bool short_tall = run.over;  // a fill wall up to wall_cap carries the road wherever no cut shelf can (the viaduct is only for more than wall_cap)
                         const double lim = near_struct || run.shared || short_tall ? c->params.wall_cap + 0.5 : c->params.wall_max_height + 1e-6;
                         if (p.zTop - p.zBot > lim) cap.bad(p.zTop - p.zBot, "wall at " + std::to_string(p.x));
                     }
@@ -713,20 +713,16 @@ TEST_CASE("grading case 1: a realistic side hill (0.4) gets slopes or ONE wall p
     CHECK(t.bridges == 0);
 }
 
-TEST_CASE("grading case 2: the 0.85 stress hill (40 degrees) gets a ledged rock face uphill and a viaduct downhill, never a debug slab") {
+TEST_CASE("grading case 2: the 0.85 stress hill (40 degrees) is a shelf: a rock cut uphill, a fill wall downhill, no viaduct, never a debug slab") {
     auto c = make_case("stress_gradient_085");
     const Tally t = tally(*c);
     CHECK(t.refuse == 0);
     CHECK(t.rock > 50);
-    CHECK(t.bridges > 50);  // the fill side needs a viaduct (a half-viaduct: the uphill half stays a graded cut)
-    CHECK(t.structure > 50);
-    {   // a viaduct never reaches a free end: the first and last viaduct_end_land metres of the road are on the ground (walls up to wall_cap, then the end window)
-        const SampledRoad& r0 = c->roads[0];
-        for (const RoadSample& q : r0.samples)
-            if (q.s - r0.samples.front().s < c->params.viaduct_end_land - 1e-9 || r0.samples.back().s - q.s < c->params.viaduct_end_land - 1e-9) CHECK_FALSE(q.br);
-        CHECK(r0.end_len[0] > 0);
-        CHECK(r0.end_len[1] > 0);
-    }
+    // STRUCTURE-CHOICE RULE (main session, 23 Oct): a road at grade on a hillside is carried on a shelf cut into the hill: a rock cut uphill and a fill wall (up to wall_cap) downhill.
+    // A viaduct is chosen only where neither a cut shelf nor a wall up to wall_cap can carry the road; a viaduct along a slope a cut can carry is a fault.
+    CHECK(t.bridges == 0);
+    CHECK(t.wall > 50);
+    CHECK(required_structures(c->roads[0], c->ground, c->params).empty());
     bool rock_run = false;
     for (const SurfaceRun& r : surface_runs(c->roads[0])) rock_run = rock_run || (r.rock_cut && r.cut);
     CHECK(rock_run);
@@ -860,11 +856,9 @@ TEST_CASE("grading: Auto structure rule reports required bridge and tunnel spans
     CHECK(tu == t[0].last - t[0].first + 1);
     auto flat = make_case("straight_crossfall");
     CHECK(required_structures(flat->roads[0], flat->ground, flat->params).empty());
-    // a 40 degree side hill: the fill side cannot be held by a slope or a wall: a bridge (viaduct) is proposed, nothing is refused
+    // a 40 degree side hill is carried by a cut shelf and a wall: no structure is proposed (the structure-choice rule)
     auto steep = make_case("stress_gradient_085");
-    const auto s = required_structures(steep->roads[0], steep->ground, steep->params);
-    REQUIRE(!s.empty());
-    CHECK(s[0].kind == StructureKind::Bridge);
+    CHECK(required_structures(steep->roads[0], steep->ground, steep->params).empty());
     CHECK(refused_stretches(steep->roads[0], steep->ground, steep->params).empty());
 }
 

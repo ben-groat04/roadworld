@@ -79,8 +79,6 @@ struct GradingParams {
     double sample_step = 2.0;      // m, adapter centreline sampling step
     int structure_gap = 8;         // auto bridge / tunnel: gaps shorter than this are filled
     int structure_min_run = 8;     // auto tunnel: runs shorter than this are dropped
-    double viaduct_end_land = 20.0; // m, a viaduct never reaches a free end: the last stretch of the road lands on the ground (walls up to wall_cap, then the end window)
-    double viaduct_min_len = 60.0; // m, an auto bridge (viaduct) is only proposed for a stretch at least this long: a shorter one that a wall up to wall_cap can hold is a tall wall (two spans of max_pier_spacing are the least a viaduct is worth)
     // ---- portals ----
     double plane_over = 0.75;      // m, grading stops this far past a portal plane
     double plane_margin = 4.0;     // m, a portal's plane test covers segments within (road reach + this) of path length
