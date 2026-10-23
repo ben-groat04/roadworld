@@ -1081,6 +1081,12 @@ void grade_tile_into(const std::vector<GradingRoad>& roads, const GradingParams&
         const int ns = static_cast<int>(S.size());
         const double R = rd.reach, R2 = R * R;
         int ri0 = nx, ri1 = -1, rj0 = ny, rj1 = -1;
+        // the end planes of a free end: a texel beyond one belongs to the decay window of the end strip, not to the nearest-strip fallback of a bend
+        struct EndPlane { bool on = false; double x = 0, y = 0, nx = 0, ny = 0; } eplane[2];
+        if (ns >= 2) {
+            if (rd.end_len[0] > 0) eplane[0] = {true, S[0].x, S[0].y, S[0].x - S[1].x, S[0].y - S[1].y};
+            if (rd.end_len[1] > 0) eplane[1] = {true, S[static_cast<std::size_t>(ns - 1)].x, S[static_cast<std::size_t>(ns - 1)].y, S[static_cast<std::size_t>(ns - 1)].x - S[static_cast<std::size_t>(ns - 2)].x, S[static_cast<std::size_t>(ns - 1)].y - S[static_cast<std::size_t>(ns - 2)].y};
+        }
 
         // The section of the strip between stations k and k + 1 at texel o: the formation under the road, the floor under a bridge deck, or the
         // section of one side (the displacement of the ground it causes, blended between the two stations). Displacements combine by the largest
@@ -1103,11 +1109,17 @@ void grade_tile_into(const std::vector<GradingRoad>& roads, const GradingParams&
             const double tl = ext ? t_raw : tt;                       // position along the strip (continued past the end for the formation level and the lateral distance)
             const double ex = rx - tl * dx, ey = ry - tl * dy, dd = std::sqrt(ex * ex + ey * ey);
             const double b = base[o];
-            const double hw = A.hw + tt * (B.hw - A.hw), zf = A.zf + tl * (B.zf - A.zf);
+            const double hw = A.hw + tt * (B.hw - A.hw), zf = A.zf + tt * (B.zf - A.zf);  // past a free end the formation level stays that of the end station (the sections carry on at their design levels)
             const double kk = rk;
             if (dd <= hw) {  // the formation: carriageway (road), the floor under a bridge deck, or past a free end the pad that eases into the ground
                 if (ext) {
-                    if (zf < b) add_cut(o, wgt * (b - zf), 0.0, false); else add_fill(o, wgt * (zf - b), 0.0);
+                    {  // exact inside; at the edge it takes the rounding of the first section of its side (cut: always lowered, fill: always raised), so the pad meets it without a ridge
+                        const bool cut_side = (tt < 0.5 ? A : B).side[(dx * ry - dy * rx) > 0 ? 0 : 1].cut;
+                        const double s = std::clamp(dd - (hw - 1.0), 0.0, 1.0), sm = s * s * (3.0 - 2.0 * s), exact = zf - b;  // + raises
+                        const double rounded = cut_side ? -smax(b - zf, kk) : smax(zf - b, kk);
+                        const double D = wgt * (exact + sm * (rounded - exact));
+                        if (D > 0) add_fill(o, D, 0.0); else add_cut(o, -D, 0.0, false);
+                    }
                 } else if (A.br && B.br) {
                     add_cut(o, smax(b - (zf - p.under_deck), kk), 0.0, false);
                 } else if (zf < ws.fp_z[o]) {
@@ -1212,6 +1224,12 @@ void grade_tile_into(const std::vector<GradingRoad>& roads, const GradingParams&
                         ws.rq_c[o] = 1;
                         apply(o, i, j, k, 1.0 - u * u * (3.0 - 2.0 * u), true);
                         continue;
+                    }
+                    {
+                        bool beyond = false;
+                        for (const EndPlane& ep : eplane)
+                            if (ep.on && (x0 + i * res - ep.x) * ep.nx + (y0 + j * res - ep.y) * ep.ny > 0) beyond = true;
+                        if (beyond) continue;
                     }
                     const double tt = t_raw < 0 ? 0 : 1;
                     const double ex = rx - tt * dx, ey = ry - tt * dy, d2 = ex * ex + ey * ey;
