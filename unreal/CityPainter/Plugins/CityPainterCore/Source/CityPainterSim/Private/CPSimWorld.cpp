@@ -136,6 +136,7 @@ std::unique_ptr<FCPSimWorld> FCPSimWorld::Create(const FCPSimWorldConfig& Config
 	{
 		cp::VegetationParams VP;
 		cp::apply_to_vegetation_params(I.Bundle, Config.Seed, VP);
+		VP.async_cover = Config.bAsyncGround;   // world_cover tiles are built on a worker; PollGround commits them (nothing draws them yet)
 		std::string LayerError;
 		if (!cp::add_vegetation_layers(*I.Cache, VegRules, VP, &LayerError))
 		{
@@ -194,6 +195,10 @@ double FCPSimWorld::RenderedGroundSlope(double SimX, double SimY) const
 
 bool FCPSimWorld::PollGround(FCPChangeSet& Out, double BudgetMs)
 {
+	if (Impl->Cache)
+	{
+		Impl->Cache->poll(false);   // late world_cover tiles (no consumer yet: the change list is dropped)
+	}
 	return Impl->Ground && Impl->Ground->Poll(Out.Ground, BudgetMs);
 }
 
@@ -204,6 +209,10 @@ bool FCPSimWorld::GroundIdle() const
 
 void FCPSimWorld::FlushGround(FCPChangeSet& Out)
 {
+	if (Impl->Cache)
+	{
+		Impl->Cache->poll(true);
+	}
 	if (Impl->Ground)
 	{
 		Impl->Ground->Flush(Out.Ground);

@@ -47,6 +47,9 @@ struct GradedGroundParams {
     int block_verts = 64;      // vertices graded per call (at half-metre texels: 129 x 129 plus the smoothing halo)
     int threads = 0;           // worker threads for grading and imprinting (0: up to 6, hardware permitting; 1: all on the calling thread)
     bool imprint = true;       // imprint the rendered road surface (false: the pure graded ground, for tests)
+    // Which roads can read one another is decided on boxes of runs of 16 samples (true) or on the whole bounding box of a road (false, the
+    // old rule, kept for the equality test): a long diagonal road no longer drags every road inside its bounding box into an edit.
+    bool chunked_neighbours = true;
     bool imprint_from_region = true;   // take the imprint's ramp limits from the region pack (ImprintParams::from_rules) instead of imprint_params
     ImprintParams imprint_params;
 };
@@ -154,6 +157,7 @@ private:
     struct Rec {
         SampledRoad road;               // sampled and classified (Authored structures)
         Box2 box;                       // road_box: where its earthworks can reach
+        std::vector<Box2> chunks;       // road_chunk_boxes (or {box}): the same reach per run of samples; what the spatial index holds
         std::vector<TileKey> footprint; // tiles its samples reach (box margin + smoothing halo)
         GradingRoad graded;             // prepared with its neighbours (walls, medians, shared structures); nbr is filled per tile job
         double margin = 0;              // how far beyond its samples its earthworks and the smoothing reach (footprint margin)
@@ -172,8 +176,9 @@ private:
     std::size_t thread_count() const;
     static void run_parallel(std::size_t threads, std::size_t n, const std::function<void(std::size_t, std::size_t)>& fn);
     // Spatial index: grid cells of kIndexCellM to the roads whose box reaches them.
-    void index_add(EdgeId id, const Box2& box);
-    void index_remove(EdgeId id, const Box2& box);
+    void index_add(EdgeId id, const std::vector<Box2>& chunks);
+    void index_remove(EdgeId id, const std::vector<Box2>& chunks);
+    void query_road(EdgeId id, double margin, std::set<EdgeId>& out) const;   // roads with a chunk near a chunk of `id`
     // Adds the roads whose box overlaps `box` grown by `margin` to `out`.
     void query_boxes(const Box2& box, double margin, std::set<EdgeId>& out) const;
     // Prepares `members` (all in recs_) with everything within two overlap hops of them as context.

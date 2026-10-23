@@ -574,3 +574,83 @@ TEST_CASE("graded ground: a stale restore applied after a newer plan's job is dr
     CHECK(skipped > 0);
     CHECK(same_tiles(*w.gg, w.fresh()));
 }
+
+// ---- which roads read one another (m2fix5b D2): per run of samples, not per bounding box -------------------------------------------------
+namespace {
+// Largest height difference between two grounds over the cells farther than `dist` from the segment (x0,y0)-(x1,y1).
+double far_diff(const GradedGround& a, const GradedGround& b, double x0, double y0, double x1, double y1, double dist) {
+    double worst = 0;
+    for (const auto& [k, t] : a.tiles()) {
+        const GroundTile* o = b.tile(k);
+        if (!o) continue;
+        for (int j = 0; j < t.grid.ny; ++j)
+            for (int i = 0; i < t.grid.nx; ++i) {
+                const double px = t.grid.x(i), py = t.grid.y(j), dx = x1 - x0, dy = y1 - y0;
+                const double u = std::max(0.0, std::min(1.0, ((px - x0) * dx + (py - y0) * dy) / (dx * dx + dy * dy)));
+                if (std::hypot(px - (x0 + u * dx), py - (y0 + u * dy)) <= dist) continue;
+                worst = std::max(worst, std::abs(static_cast<double>(t.grid.at(i, j)) - static_cast<double>(o->grid.at(i, j))));
+            }
+    }
+    return worst;
+}
+}  // namespace
+
+TEST_CASE("graded ground: neighbours by chunks of a road re-prepare fewer roads and a long road is felt only beside it") {
+    GradedGroundParams chunked, boxed;
+    chunked.chunked_neighbours = true;
+    boxed.chunked_neighbours = false;
+    const Heightfield slope = make_side_slope(0.9);
+    World a(chunked, 0, &slope), b(boxed, 0, &slope), c(chunked, 0, &slope);   // c: the lattice alone (no diagonal)
+    bool diagonal = false;
+    int fewer = 0, steps = 0;
+    const auto road = [&](double x0, double y0, double x1, double y1, const char* type = "residential") {
+        const GradedGroundUpdate ua = a.road(x0, y0, x1, y1, type), ub = b.road(x0, y0, x1, y1, type);
+        if (!diagonal) c.road(x0, y0, x1, y1, type);
+        ++steps;
+        INFO("step " << steps << " road " << x0 << "," << y0 << " -> " << x1 << "," << y1);
+        CHECK(same_tiles(*a.gg, a.fresh(chunked)));
+        CHECK(same_tiles(*b.gg, b.fresh(boxed)));
+        if (!diagonal) CHECK(same_tiles(*a.gg, *b.gg));   // no road lies in another's bounding box without its reach: the rules agree
+        CHECK(ua.roads_reprepared <= ub.roads_reprepared);
+        fewer += ua.roads_reprepared < ub.roads_reprepared ? 1 : 0;
+    };
+    const double xs[] = {-150, -50, 50, 150};
+    for (double y : xs)
+        for (int i = 0; i + 1 < 4; ++i) road(xs[i], y, xs[i + 1], y);
+    for (double x : xs)
+        for (int j = 0; j + 1 < 4; ++j) road(x, xs[j], x, xs[j + 1]);
+    diagonal = true;
+    road(-450, -450, 450, -250, "b_road");   // a long diagonal south of the lattice: its bounding box covers the two southern rows
+    // Beyond 120 m from the diagonal its ground is the lattice's own: the diagonal is not felt by roads it only shares a bounding box with.
+    CHECK(far_diff(*a.gg, *c.gg, -450, -450, 450, -250, 120) < 1e-4);
+    const double boxed_far = far_diff(*b.gg, *c.gg, -450, -450, 450, -250, 120);
+    std::printf("[graded ground] far from the diagonal: chunked differs from the lattice alone by %.4f m, boxed by %.2f m\n",
+                far_diff(*a.gg, *c.gg, -450, -450, 450, -250, 120), boxed_far);
+    CHECK(boxed_far > 1.0);   // the whole-box rule did feel it (the defect this removes): keeps the test honest about what it pins
+    const NodeId n = a.node_at(-150, -50);
+    REQUIRE(n.value != 0);
+    const Vec3 q = a.g.node(n)->pos;
+    const GradedGroundUpdate ua = [&] {
+        REQUIRE(a.st.execute(make_move_node(n, a.on(q.x - 6, q.y + 4))));
+        return a.sync();
+    }();
+    const NodeId nb = b.node_at(-150, -50);
+    REQUIRE(nb.value != 0);
+    REQUIRE(b.st.execute(make_move_node(nb, b.on(q.x - 6, q.y + 4))));
+    const GradedGroundUpdate ub = b.sync();
+    const NodeId nc = c.node_at(-150, -50);
+    REQUIRE(nc.value != 0);
+    REQUIRE(c.st.execute(make_move_node(nc, c.on(q.x - 6, q.y + 4))));
+    c.sync();
+    std::printf("[graded ground] node move beside a long diagonal: re-prepared %d roads by chunks, %d by boxes (%d steps compared, %d with fewer)\n", ua.roads_reprepared, ub.roads_reprepared, steps, fewer);
+    CHECK(ua.roads_reprepared <= ub.roads_reprepared);
+    CHECK(same_tiles(*a.gg, a.fresh(chunked)));
+    CHECK(far_diff(*a.gg, *c.gg, -450, -450, 450, -250, 120) < 1e-4);
+    REQUIRE(a.st.undo());
+    REQUIRE(c.st.undo());
+    a.sync();
+    c.sync();
+    CHECK(same_tiles(*a.gg, a.fresh(chunked)));
+    CHECK(far_diff(*a.gg, *c.gg, -450, -450, 450, -250, 120) < 1e-4);
+}
+

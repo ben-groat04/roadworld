@@ -97,6 +97,7 @@ GradedGround::GradedGround(const Heightfield& terrain, const RoadGraph& graph, G
         }
         gp_ = GradingParams::from_rules(graph_.region()->grading);
         gp_.formation_drop = params_.imprint_params.formation_drop;
+        gp_.chunk_neighbours = params_.chunked_neighbours;
     }
 }
 
@@ -149,6 +150,8 @@ bool GradedGround::resample(const Edge& e, Rec& out) {
     if (out.road.samples.size() < 2) return false;
     classify_road(out.road, natural_, gp_, StructureMode::Authored);
     out.box = road_box(out.road, gp_);
+    if (params_.chunked_neighbours) out.chunks = road_chunk_boxes(out.road, gp_);
+    else out.chunks = {out.box};
     footprint_of(out, out.footprint);
     return true;
 }
@@ -180,26 +183,31 @@ void GradedGround::footprint_of(Rec& r, std::vector<TileKey>& out) const {
     out.assign(seen.begin(), seen.end());
 }
 
-void GradedGround::index_add(EdgeId id, const Box2& box) {
-    const std::int64_t i0 = static_cast<std::int64_t>(std::floor(box.x0 / kIndexCellM)), i1 = static_cast<std::int64_t>(std::floor(box.x1 / kIndexCellM));
-    const std::int64_t j0 = static_cast<std::int64_t>(std::floor(box.y0 / kIndexCellM)), j1 = static_cast<std::int64_t>(std::floor(box.y1 / kIndexCellM));
-    for (std::int64_t j = j0; j <= j1; ++j)
-        for (std::int64_t i = i0; i <= i1; ++i) index_[{i, j}].push_back(id);
+void GradedGround::index_add(EdgeId id, const std::vector<Box2>& chunks) {
+    for (const Box2& box : chunks) {
+        const std::int64_t i0 = static_cast<std::int64_t>(std::floor(box.x0 / kIndexCellM)), i1 = static_cast<std::int64_t>(std::floor(box.x1 / kIndexCellM));
+        const std::int64_t j0 = static_cast<std::int64_t>(std::floor(box.y0 / kIndexCellM)), j1 = static_cast<std::int64_t>(std::floor(box.y1 / kIndexCellM));
+        for (std::int64_t j = j0; j <= j1; ++j)
+            for (std::int64_t i = i0; i <= i1; ++i) {
+                std::vector<EdgeId>& v = index_[{i, j}];
+                if (std::find(v.begin(), v.end(), id) == v.end()) v.push_back(id);
+            }
+    }
 }
-
-void GradedGround::index_remove(EdgeId id, const Box2& box) {
-    const std::int64_t i0 = static_cast<std::int64_t>(std::floor(box.x0 / kIndexCellM)), i1 = static_cast<std::int64_t>(std::floor(box.x1 / kIndexCellM));
-    const std::int64_t j0 = static_cast<std::int64_t>(std::floor(box.y0 / kIndexCellM)), j1 = static_cast<std::int64_t>(std::floor(box.y1 / kIndexCellM));
-    for (std::int64_t j = j0; j <= j1; ++j)
-        for (std::int64_t i = i0; i <= i1; ++i) {
-            const auto it = index_.find({i, j});
-            if (it == index_.end()) continue;
-            std::vector<EdgeId>& v = it->second;
-            v.erase(std::remove(v.begin(), v.end(), id), v.end());
-            if (v.empty()) index_.erase(it);
-        }
+void GradedGround::index_remove(EdgeId id, const std::vector<Box2>& chunks) {
+    for (const Box2& box : chunks) {
+        const std::int64_t i0 = static_cast<std::int64_t>(std::floor(box.x0 / kIndexCellM)), i1 = static_cast<std::int64_t>(std::floor(box.x1 / kIndexCellM));
+        const std::int64_t j0 = static_cast<std::int64_t>(std::floor(box.y0 / kIndexCellM)), j1 = static_cast<std::int64_t>(std::floor(box.y1 / kIndexCellM));
+        for (std::int64_t j = j0; j <= j1; ++j)
+            for (std::int64_t i = i0; i <= i1; ++i) {
+                const auto it = index_.find({i, j});
+                if (it == index_.end()) continue;
+                std::vector<EdgeId>& v = it->second;
+                v.erase(std::remove(v.begin(), v.end(), id), v.end());
+                if (v.empty()) index_.erase(it);
+            }
+    }
 }
-
 void GradedGround::query_boxes(const Box2& box, double margin, std::set<EdgeId>& out) const {
     const Box2 q{box.x0 - margin, box.y0 - margin, box.x1 + margin, box.y1 + margin};
     const std::int64_t i0 = static_cast<std::int64_t>(std::floor(q.x0 / kIndexCellM)), i1 = static_cast<std::int64_t>(std::floor(q.x1 / kIndexCellM));
@@ -211,9 +219,17 @@ void GradedGround::query_boxes(const Box2& box, double margin, std::set<EdgeId>&
             for (const EdgeId& id : it->second) {
                 if (out.count(id)) continue;
                 const auto r = recs_.find(id);
-                if (r != recs_.end() && boxes_overlap(r->second.box, q)) out.insert(id);
+                if (r == recs_.end()) continue;
+                for (const Box2& c : r->second.chunks)
+                    if (boxes_overlap(c, q)) {
+                        out.insert(id);
+                        break;
+                    }
             }
         }
+}
+void GradedGround::query_road(EdgeId id, double margin, std::set<EdgeId>& out) const {
+    for (const Box2& c : recs_.at(id).chunks) query_boxes(c, margin, out);
 }
 
 void GradedGround::mark_box_tiles(const Box2& box, std::set<TileKey>& dirty_tiles) const {
@@ -257,7 +273,7 @@ void GradedGround::prepare_batch(const std::vector<EdgeId>& members, GradedGroun
         std::set<EdgeId> frontier = act;
         for (int h = 0; h <= extra_hops; ++h) {
             std::set<EdgeId> next;
-            for (const EdgeId& id : frontier) query_boxes(recs_.at(id).box, kBoxSlackM, next);
+            for (const EdgeId& id : frontier) query_road(id, kBoxSlackM, next);
             frontier.clear();
             for (const EdgeId& id : next)
                 if (ctx.insert(id).second) frontier.insert(id);
@@ -308,7 +324,7 @@ void GradedGround::prepare_batch(const std::vector<EdgeId>& members, GradedGroun
         // A shared structure reads the neighbours' final walls: prepare those too (their own walls need their neighbours' geometry:
         // one more hop of context) and take the result for the shared-structure roads only.
         std::set<EdgeId> nb;
-        for (const EdgeId& id : supers) query_boxes(recs_.at(id).box, kBoxSlackM, nb);
+        for (const EdgeId& id : supers) query_road(id, kBoxSlackM, nb);
         const std::vector<EdgeId> nbv(nb.begin(), nb.end());
         std::vector<GradingRoad> g2;
         std::vector<char> sup2;
@@ -338,11 +354,20 @@ void GradedGround::make_job(const TileKey& key, const GradingPlan& plan, Job& jo
     std::set<EdgeId> reach, ids;
     query_boxes(Box2{x0 - 1, y0 - 1, x0 + nx * res + 1, y0 + ny * res + 1}, kReachMarginM, reach);
     ids = reach;
-    for (const EdgeId& id : reach) query_boxes(recs_.at(id).box, kBoxSlackM, ids);
+    for (const EdgeId& id : reach) query_road(id, kBoxSlackM, ids);
     for (const EdgeId& id : ids) job.roads.push_back(recs_.at(id).graded);
     for (std::size_t a = 0; a < job.roads.size(); ++a)
         for (std::size_t b = 0; b < job.roads.size(); ++b)
-            if (a != b && boxes_overlap(job.roads[a].bbox, job.roads[b].bbox)) job.roads[a].nbr.push_back(static_cast<int>(b));
+            {
+                if (a == b) continue;
+                bool hit = false;
+                for (const Box2& x : job.roads[a].chunks) {
+                    for (const Box2& y : job.roads[b].chunks)
+                        if (boxes_overlap(x, y)) { hit = true; break; }
+                    if (hit) break;
+                }
+                if (hit) job.roads[a].nbr.push_back(static_cast<int>(b));
+            }
     job.tile.key = key;
     job.tile.x0 = x0;
     job.tile.y0 = y0;
@@ -483,8 +508,8 @@ void GradedGround::plan_tiles(GradingPlan& plan) {
                 dirty_tiles.insert(k);
                 if (--refs_[k] <= 0) refs_.erase(k);
             }
-            changed_boxes.push_back(old->second.box);
-            index_remove(id, old->second.box);
+            changed_boxes.insert(changed_boxes.end(), old->second.chunks.begin(), old->second.chunks.end());
+            index_remove(id, old->second.chunks);
             recs_.erase(old);
         }
         const auto e = now.find(id);
@@ -496,8 +521,8 @@ void GradedGround::plan_tiles(GradingPlan& plan) {
                     dirty_tiles.insert(k);
                     ++refs_[k];
                 }
-                changed_boxes.push_back(r.box);
-                index_add(id, r.box);
+                changed_boxes.insert(changed_boxes.end(), r.chunks.begin(), r.chunks.end());
+                index_add(id, r.chunks);
                 recs_[id] = std::move(r);
             }
         }
@@ -513,7 +538,7 @@ void GradedGround::plan_tiles(GradingPlan& plan) {
     redo.insert(hop1.begin(), hop1.end());
     {
         std::set<EdgeId> hop2;
-        for (const EdgeId& id : hop1) query_boxes(recs_.at(id).box, kBoxSlackM, hop2);
+        for (const EdgeId& id : hop1) query_road(id, kBoxSlackM, hop2);
         for (const EdgeId& id : hop2)
             if (recs_.at(id).has_sup) redo.insert(id);
     }

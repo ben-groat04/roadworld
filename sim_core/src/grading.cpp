@@ -959,7 +959,43 @@ Box2 road_box(const SampledRoad& road, const GradingParams& p) {
     return r;
 }
 
-void mark_medians(std::vector<SampledRoad>& roads, const GradingParams& p, const std::vector<char>* active, const std::vector<Box2>* boxes) {
+std::vector<Box2> road_chunk_boxes(const SampledRoad& road, const GradingParams& p, int run) {
+    std::vector<Box2> out;
+    const std::size_t n = road.samples.size();
+    if (n == 0) return out;
+    double s_e = 0, s_a = 0;
+    stair_extent(road, s_e, s_a);
+    const double hw0 = road.half_width;
+    const double m = std::max(reach_cap(hw0, p) + p.wall_slope_extra, hw0 + s_e + 4) + p.box_margin,
+                 me = std::max({end_reach_cap(hw0, p) + p.wall_slope_extra, hw0 + s_e + 4, s_a + hw0 + 4}) + p.box_margin;
+    const std::size_t step = static_cast<std::size_t>(std::max(1, run));
+    for (std::size_t a = 0; a < n; a += step) {
+        const std::size_t z = std::min(n - 1, a + step);   // chunks share their end sample: no gap between runs
+        Box2 b{1e9, 1e9, -1e9, -1e9};
+        for (std::size_t k = a; k <= z; ++k) {
+            const RoadSample& s = road.samples[k];
+            b.x0 = std::min(b.x0, s.x);
+            b.x1 = std::max(b.x1, s.x);
+            b.y0 = std::min(b.y0, s.y);
+            b.y1 = std::max(b.y1, s.y);
+        }
+        Box2 r{b.x0 - m, b.y0 - m, b.x1 + m, b.y1 + m};
+        const auto run_out = [&](const RoadSample& s) {
+            r.x0 = std::min(r.x0, s.x - me);
+            r.y0 = std::min(r.y0, s.y - me);
+            r.x1 = std::max(r.x1, s.x + me);
+            r.y1 = std::max(r.y1, s.y + me);
+        };
+        if (a == 0) run_out(road.samples.front());
+        if (z == n - 1) run_out(road.samples.back());
+        out.push_back(r);
+        if (z == n - 1) break;
+    }
+    return out;
+}
+
+void mark_medians(std::vector<SampledRoad>& roads, const GradingParams& p, const std::vector<char>* active, const std::vector<Box2>* boxes,
+                  const std::vector<std::vector<Box2>>* chunks) {
     std::vector<SampledRoad*> rs;     // every road (context included: its geometry is read)
     std::vector<SampledRoad*> as;     // the roads whose flags are set
     std::vector<Box2> rbox;
@@ -970,6 +1006,14 @@ void mark_medians(std::vector<SampledRoad>& roads, const GradingParams& p, const
         rbox.push_back(boxes ? (*boxes)[i] : road_box(r, p));
         if (!active || (*active)[i]) as.push_back(&r);
     }
+    std::vector<std::size_t> rorig;
+    for (std::size_t i = 0; i < roads.size(); ++i)
+        if (roads[i].samples.size() > 1) rorig.push_back(i);
+    auto ri_of = [&](const SampledRoad* r) {
+        for (std::size_t k = 0; k < rs.size(); ++k)
+            if (rs[k] == r) return rorig[k];
+        return std::size_t{0};
+    };
     auto box_of = [&](const SampledRoad* r) {
         for (std::size_t k = 0; k < rs.size(); ++k)
             if (rs[k] == r) return rbox[k];
@@ -990,6 +1034,13 @@ void mark_medians(std::vector<SampledRoad>& roads, const GradingParams& p, const
             if (r2 == r || r2->type_id != r->type_id) continue;
             const Box2 b2 = rbox[k2];
             if (b2.x1 < bb.x0 || b2.x0 > bb.x1 || b2.y1 < bb.y0 || b2.y0 > bb.y1) continue;
+            if (chunks) {
+                bool hit = false;
+                for (const Box2& cx : (*chunks)[ri_of(r)])
+                    for (const Box2& cy : (*chunks)[ri_of(r2)])
+                        if (!(cy.x1 < cx.x0 || cy.x0 > cx.x1 || cy.y1 < cx.y0 || cy.y0 > cx.y1)) { hit = true; break; }
+                if (!hit) continue;
+            }
             for (std::size_t i = 0; i < r->samples.size(); i += 2) {
                 RoadSample& s = r->samples[i];
                 const double nx = -std::sin(s.h), ny = std::cos(s.h);
@@ -1119,6 +1170,28 @@ std::vector<GradingRoad> prepare_grading_roads(std::vector<SampledRoad>& roads, 
     std::vector<Box2> snap(roads.size());
     for (std::size_t i = 0; i < roads.size(); ++i)
         if (roads[i].samples.size() > 1) snap[i] = road_box(roads[i], p);
+    std::vector<std::vector<Box2>> chunks(roads.size());
+    for (std::size_t i = 0; i < roads.size(); ++i)
+        if (roads[i].samples.size() > 1) chunks[i] = p.chunk_neighbours ? road_chunk_boxes(roads[i], p) : std::vector<Box2>{snap[i]};
+    // The part of road j's reach that road i can touch: the union of j's chunks overlapping a chunk of i (the whole box of j when chunks are off).
+    // A neighbour is only consulted inside this box, so a long road is not felt beyond its reach of the roads it actually lies beside.
+    const auto shared_box = [&](std::size_t i, std::size_t j) {
+        if (!p.chunk_neighbours) return snap[j];
+        Box2 u{1e18, 1e18, -1e18, -1e18};
+        for (const Box2& y : chunks[j])
+            for (const Box2& x : chunks[i])
+                if (!(y.x1 < x.x0 || y.x0 > x.x1 || y.y1 < x.y0 || y.y0 > x.y1)) {
+                    u.x0 = std::min(u.x0, y.x0); u.y0 = std::min(u.y0, y.y0); u.x1 = std::max(u.x1, y.x1); u.y1 = std::max(u.y1, y.y1);
+                    break;
+                }
+        return u;
+    };
+    const auto chunks_near = [&](std::size_t i, std::size_t j) {
+        for (const Box2& x : chunks[i])
+            for (const Box2& y : chunks[j])
+                if (!(y.x1 < x.x0 || y.x0 > x.x1 || y.y1 < x.y0 || y.y0 > x.y1)) return true;
+        return false;
+    };
     {  // walls with the neighbouring roads' earthworks in place (structure flags are final here)
         std::vector<SampledRoad*> rs;
         std::vector<std::size_t> orig;
@@ -1137,10 +1210,9 @@ std::vector<GradingRoad> prepare_grading_roads(std::vector<SampledRoad>& roads, 
             std::vector<Box2> near_boxes;
             for (std::size_t b = 0; b < rs.size(); ++b) {
                 if (a == b) continue;
-                const Box2 &x = snap[orig[a]], &y = snap[orig[b]];
-                if (y.x1 < x.x0 || y.x0 > x.x1 || y.y1 < x.y0 || y.y0 > x.y1) continue;
+                if (!chunks_near(orig[a], orig[b])) continue;
                 near_roads.push_back(rs[b]);
-                near_boxes.push_back(y);
+                near_boxes.push_back(shared_box(orig[a], orig[b]));
             }
             classify_walls(*rs[a], ground, p, near_roads, &near_boxes);
         };
@@ -1158,15 +1230,14 @@ std::vector<GradingRoad> prepare_grading_roads(std::vector<SampledRoad>& roads, 
             for (std::thread& th : pool) th.join();
         }
     }
-    mark_medians(roads, p, active, &snap);
+    mark_medians(roads, p, active, &snap, p.chunk_neighbours ? &chunks : nullptr);
     for (std::size_t i = 0; i < roads.size(); ++i)
         if (roads[i].samples.size() > 1 && on(i)) compute_wall_weights(roads[i], p);
     {  // the upper road of a shared structure builds nothing on that side while the lower road's structure is at full weight (its own earthworks come back as the structure tapers at the ends)
         std::vector<SampledRoad*> rs;
-        std::vector<Box2> boxes;
         std::vector<std::size_t> orig;
         for (std::size_t i = 0; i < roads.size(); ++i)
-            if (roads[i].samples.size() > 1) { rs.push_back(&roads[i]); boxes.push_back(snap[i]); orig.push_back(i); }
+            if (roads[i].samples.size() > 1) { rs.push_back(&roads[i]); orig.push_back(i); }
         for (std::size_t a = 0; a < rs.size(); ++a) {
             if (!on(orig[a])) continue;
             for (RoadSample& s : rs[a]->samples) {
@@ -1175,8 +1246,7 @@ std::vector<GradingRoad> prepare_grading_roads(std::vector<SampledRoad>& roads, 
                 double best = 1e18, w = 0;
                 for (std::size_t b = 0; b < rs.size(); ++b) {
                     if (a == b) continue;
-                    const Box2 &x = boxes[a], &y = boxes[b];
-                    if (y.x1 < x.x0 || y.x0 > x.x1 || y.y1 < x.y0 || y.y0 > x.y1) continue;
+                    if (!chunks_near(orig[a], orig[b])) continue;
                     for (const RoadSample& q : rs[b]->samples) {
                         const int pl = q.wL && q.pL.present && q.pL.t.plat ? 1 : q.wR && q.pR.present && q.pR.t.plat ? 2 : 0;
                         if (!pl) continue;
@@ -1197,6 +1267,7 @@ std::vector<GradingRoad> prepare_grading_roads(std::vector<SampledRoad>& roads, 
         g.half_width = r.half_width;
         g.reach = slope_reach(r, ground, p);
         g.bbox = road_box(r, p);
+        g.chunks = chunks[ri];
         g.ground = ground;
         {
             const RoadSample* ends[2] = {&full.front(), &full.back()};
@@ -1265,8 +1336,13 @@ std::vector<GradingRoad> prepare_grading_roads(std::vector<SampledRoad>& roads, 
     for (std::size_t a = 0; a < out.size(); ++a)  // roads whose reach boxes overlap: a slope may not reach across them
         for (std::size_t b = 0; b < out.size(); ++b) {
             if (a == b) continue;
-            const Box2 &x = out[a].bbox, &y = out[b].bbox;
-            if (!(y.x1 < x.x0 || y.x0 > x.x1 || y.y1 < x.y0 || y.y0 > x.y1)) out[a].nbr.push_back(static_cast<int>(b));
+            bool hit = false;
+            for (const Box2& x : out[a].chunks) {
+                for (const Box2& y : out[b].chunks)
+                    if (!(y.x1 < x.x0 || y.x0 > x.x1 || y.y1 < x.y0 || y.y0 > x.y1)) { hit = true; break; }
+                if (hit) break;
+            }
+            if (hit) out[a].nbr.push_back(static_cast<int>(b));
         }
     return out;
 }
