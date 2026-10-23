@@ -730,12 +730,14 @@ double area2p(Vec2 a, Vec2 b, Vec2 c) { return (b - a).cross(c - a); }
 // Splits every edge longer than max_len (consistently for both triangles sharing it) until none is.
 // `on_seam(p)` (optional): points on an arm's trim line. An edge lying on a trim line is never split: its vertices are the edge mesh's cross-section
 // points (welded), and a blended-height midpoint there would be a crack against the edge's straight cross-section segment.
-void refine(std::vector<Vec2>& pts, std::vector<Tri>& tris, double max_len, const std::function<bool(Vec2)>& on_seam = {}) {
+void refine(std::vector<Vec2>& pts, std::vector<Tri>& tris, double max_len, const std::function<bool(Vec2)>& on_seam = {},
+            const std::set<std::pair<u32, u32>>* only = nullptr) {
     for (int pass = 0; pass < 12; ++pass) {
         std::map<std::pair<u32, u32>, u32> mids;
         bool any = false;
         const auto is_long = [&](u32 a, u32 b) {
             if ((pts[a] - pts[b]).length() <= max_len) return false;
+            if (only && !only->count({std::min(a, b), std::max(a, b)})) return false;
             return !(on_seam && on_seam(pts[a]) && on_seam(pts[b]) && on_seam((pts[a] + pts[b]) * 0.5));
         };
         const auto mid = [&](u32 a, u32 b) {
@@ -1181,22 +1183,34 @@ WorldMeshSet build_junction_mesh(const RoadGraph& graph, const RegionPack& regio
         // sit a centimetre above the smooth surface (markings.cpp, JGen::surface_z).
         // Edge length falls until the triangles sit within a fifth of the chord tolerance (4 mm at the default) of the blended surface (centroid and edge midpoints sampled): a mark lies
         // a few millimetres above the surface function (the renderer lifts marks 3 mm) and must never end up below the mesh.
-        double len = (j.cls == NodeClass::Merge || j.cls == NodeClass::Diverge) ? 0.6 * maxlen : 0.75 * maxlen;
-        for (int pass = 0; pass < 5; ++pass) {
-            refine(pts, tris, len, on_trim);
-            flip_delaunay(pts, tris);
-            double worst = 0;
-            const auto dev = [&](Vec2 q, double zl) { worst = std::max(worst, std::fabs(blend(arms, q, cw, P.lowfreq_period).z - zl)); };
+        const double len = (j.cls == NodeClass::Merge || j.cls == NodeClass::Diverge) ? 0.6 * maxlen : 0.75 * maxlen;
+        refine(pts, tris, len, on_trim);
+        flip_delaunay(pts, tris);
+        // Then only where the surface curves too fast (ramps, island noses): split the edges of triangles that sit more than that off the blend.
+        for (int pass = 0; pass < 6; ++pass) {
+            std::set<std::pair<u32, u32>> bad;
+            const double target = 0.2 * P.chord_tolerance;
             for (const Tri& t : tris) {
                 const Vec2 a = pts[t[0]], b = pts[t[1]], c = pts[t[2]];
                 const double za = blend(arms, a, cw, P.lowfreq_period).z, zb = blend(arms, b, cw, P.lowfreq_period).z, zc = blend(arms, c, cw, P.lowfreq_period).z;
+                double w = 0;
+                const auto dev = [&](Vec2 q, double zl) { w = std::max(w, std::fabs(blend(arms, q, cw, P.lowfreq_period).z - zl)); };
                 dev((a + b + c) * (1.0 / 3), (za + zb + zc) / 3);
                 dev((a + b) * 0.5, 0.5 * (za + zb));
                 dev((b + c) * 0.5, 0.5 * (zb + zc));
                 dev((c + a) * 0.5, 0.5 * (zc + za));
+                dev(a * 0.75 + b * 0.25, 0.75 * za + 0.25 * zb), dev(a * 0.25 + b * 0.75, 0.25 * za + 0.75 * zb);
+                dev(b * 0.75 + c * 0.25, 0.75 * zb + 0.25 * zc), dev(b * 0.25 + c * 0.75, 0.25 * zb + 0.75 * zc);
+                dev(c * 0.75 + a * 0.25, 0.75 * zc + 0.25 * za), dev(c * 0.25 + a * 0.75, 0.25 * zc + 0.75 * za);
+                if (w <= target) continue;
+                for (int k = 0; k < 3; ++k) {
+                    const u32 p = t[static_cast<std::size_t>(k)], q = t[static_cast<std::size_t>((k + 1) % 3)];
+                    if ((pts[p] - pts[q]).length() > 0.1) bad.insert({std::min(p, q), std::max(p, q)});
+                }
             }
-            if (worst <= 0.2 * P.chord_tolerance) break;
-            len *= 0.7;
+            if (bad.empty()) break;
+            refine(pts, tris, 0.0, on_trim, &bad);
+            flip_delaunay(pts, tris);
         }
         std::vector<u32> vmap(pts.size(), 0xFFFFFFFFu);
         const auto vert = [&](u32 i) {
