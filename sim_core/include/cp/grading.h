@@ -72,8 +72,6 @@ struct GradingParams {
     double rock_catch_ratio = 0.5; // m of catchment (flat-ish strip at the rock toe) per m of face height (TDOT drawing 05: 6.4 m for a cut up to 12 m, 8.5 m at 18 to 21 m, 11 m at 24 to 36 m)
     double rock_catch_max = 11.0;  // m, widest catchment
     // ---- ends, structures ----
-    double end_taper_batter = 4.0; // horizontal : vertical run-out beyond a free road end
-    double end_len_max = 36.0;     // m, longest decay window past a free end (a tall rock face or cut dies out over at most this)
     double under_deck = 1.0;       // m, ground is cleared this far below the formation under a bridge deck
     double corridor_max = 60.0;    // m beyond the footprint edge: the plan never looks (or builds) farther
     // ---- sampling, structures (sample counts) ----

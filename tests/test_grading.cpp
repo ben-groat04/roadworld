@@ -543,7 +543,7 @@ TEST_CASE("grading invariants: wall height cap, ground hidden by walls, no bare 
                         bool near_struct = false;
                         for (const SampledRoad& rr : c->roads)
                             for (const RoadSample& q : rr.samples)
-                                if ((q.br || q.tu) && std::hypot(q.x - p.x, q.y - p.y) < c->params.end_len_max + rr.half_width + 6) { near_struct = true; break; }
+                                if ((q.br || q.tu) && std::hypot(q.x - p.x, q.y - p.y) < 2 * c->params.wall_cap / c->params.wall_end_rate + rr.half_width + 6) { near_struct = true; break; }
                         // a wall taller than wall_max_height stands only beside a structure, as the one shared wall, or where a wall up to wall_cap replaces a viaduct on a stretch shorter than viaduct_min_len (plus the decay of its ends)
                         const bool short_tall = run.over;  // a fill wall up to wall_cap carries the road wherever no cut shelf can (the viaduct is only for more than wall_cap)
                         const double lim = near_struct || run.shared || short_tall ? c->params.wall_cap + 0.5 : c->params.wall_max_height + 1e-6;
@@ -1251,7 +1251,6 @@ TEST_CASE("grading: region pack carries and validates the round 10 grading rules
     CHECK(g.rock_face_max == doctest::Approx(36.0));
     CHECK(g.rock_catch_ratio == doctest::Approx(0.5));
     CHECK(g.toe_ditch_depth == doctest::Approx(0.4));
-    CHECK(g.end_taper_batter == doctest::Approx(2.0));
     const GradingParams p = GradingParams::from_rules(g);
     CHECK(p.wall_max_height == doctest::Approx(3.0));
     CHECK(p.tunnel.clear_height == doctest::Approx(5.5));

@@ -226,7 +226,6 @@ struct GradingRules {
     double wall_end_rate = 0.3;        // m of wall height per m of road: a wall dies into the bank at this rate (photo 03 about 0.7, photo 46 about 0.1; 0.3 keeps the crease bound on 2 m stations)
     double toe_ditch_depth = 0.4;      // m, shallow ditch between verge and slope at the toe of a cutting (0 disables)
     double toe_ditch_width = 1.5;      // m
-    double end_taper_batter = 4.0;     // horizontal : vertical of the run-out beyond a free road end
     double round_daylight = 2.0;       // m (horizontal), roll-over of slope tops / toes into natural ground
     double slope_max_ratio = 4.0;      // a slope daylights only if its run <= ratio * flat-ground run for the height it makes up + 2 m of slack, else the wall takes the height (no chasing a steep hillside)
     double rock_cut_batter = 0.5;      // h per 1 v of an engineered rock-cut face

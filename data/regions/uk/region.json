@@ -54,7 +54,6 @@
     "rock_face_max_m": 36.0,
     "rock_catch_ratio": 0.5,
     "rock_catch_max_m": 11.0,
-    "end_taper_batter": 2.0,
     "corridor_max_m": 60,
     "tunnel_clear_height_m": 5.5
   },

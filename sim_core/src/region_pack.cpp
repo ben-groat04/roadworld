@@ -548,7 +548,6 @@ RegionPack do_parse_region(const LaneTypeTable& lane_types, const std::string& r
         g.drop_barrier_h = opt_number(*gr, "drop_barrier_m", g.drop_barrier_h, c, err);
         g.toe_ditch_depth = opt_number(*gr, "toe_ditch_depth_m", g.toe_ditch_depth, c, err);
         g.toe_ditch_width = opt_number(*gr, "toe_ditch_width_m", g.toe_ditch_width, c, err);
-        g.end_taper_batter = opt_number(*gr, "end_taper_batter", g.end_taper_batter, c, err);
         g.round_daylight = opt_number(*gr, "round_daylight_m", g.round_daylight, c, err);
         g.slope_max_ratio = opt_number(*gr, "slope_max_ratio", g.slope_max_ratio, c, err);
         g.rock_cut_batter = opt_number(*gr, "rock_cut_batter", g.rock_cut_batter, c, err);
@@ -560,7 +559,7 @@ RegionPack do_parse_region(const LaneTypeTable& lane_types, const std::string& r
                               !(g.corridor_max > 10) || !(g.wall_end_rate > 0) || g.wall_min_height < 0 || !(g.wall_max_height >= g.wall_min_height)))
             err.set(c + ": a steep-ground value is out of range");
         if (!err.failed() && (g.wall_parapet < 0.3 || g.drop_barrier_h < 0 || g.wall_max_height < 0.3 || g.toe_ditch_depth < 0 ||
-                              g.toe_ditch_width < 0 || g.end_taper_batter < 0.1 ||
+                              g.toe_ditch_width < 0 ||
                               g.round_daylight < 0))
             err.set(c + ": a value is out of range");
         if (!err.failed() && (!(g.batter > 0.1) || !(g.wall_batter > 0.1) || g.formation_drop < 0 || g.verge < 0 || !(g.wall_thickness > 0) ||
