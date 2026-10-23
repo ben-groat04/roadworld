@@ -35,13 +35,17 @@ function pickStations(r) {
   add(lastWall ? real[Math.min(real.indexOf(lastWall) + 1, real.length - 1)] : null, 'wall end');
   let worst = real[0], wv = -1; for (const q of real) { const v = Math.max(q.s.pl[0].height || 0, q.s.pl[1].height || 0); if (v > wv) { wv = v; worst = q; } }
   add(worst, 'worst slope');
-  const ext = r.S.map((s, i) => ({ s, i })).filter(q => q.s.ext);
-  if (ext.length) add(ext[Math.floor(ext.length * 0.4)], r.S.indexOf(ext[0].s) < real[0].i ? 'free end (run-out)' : 'free end (run-out)');
   void wallEnd;
   return pick;
 }
 const cells = [];
-for (const r of roads) for (const { q, lab } of pickStations(r)) cells.push({ r, st: q.s, lab: `road ${r.ri} ${lab}, station ${q.i}` });
+for (const r of roads) {
+  for (const { q, lab } of pickStations(r)) cells.push({ r, st: q.s, lab: `road ${r.ri} ${lab}, station ${q.i}` });
+  // a free end: the end station's section carries on past the end plane under the decay window (grading.cpp grade_tile_into): sample it half way down the window
+  const A = r.end_len_start, B = r.end_len_end;
+  if (A > 0) { const b = r.S[0], a = 0.5 * (A + 1); const u = Math.max(0, a - 1) / (A - 1), w = 1 - u * u * (3 - 2 * u); cells.push({ r, st: { ...b, x: b.x - Math.cos(b.h) * a, y: b.y - Math.sin(b.h) * a, ext: 1 }, lab: `road ${r.ri} free end (start), ${a.toFixed(0)} m past the plane, window ${w.toFixed(2)}` }); }
+  if (B > 0) { const b = r.S[r.S.length - 1], a = 0.5 * (B + 1); const u = Math.max(0, a - 1) / (B - 1), w = 1 - u * u * (3 - 2 * u); cells.push({ r, st: { ...b, x: b.x + Math.cos(b.h) * a, y: b.y + Math.sin(b.h) * a, ext: 1 }, lab: `road ${r.ri} free end (end), ${a.toFixed(0)} m past the plane, window ${w.toFixed(2)}` }); }
+}
 const stationData = cells.map(c => {
   const s = c.st, nx = -Math.sin(s.h), ny = Math.cos(s.h), pts = [];
   for (let t = -30; t <= 30.001; t += 0.5) { const x = s.x + nx * t, y = s.y + ny * t; pts.push([t, samp(nat, x, y), samp(grd, x, y)]); }
@@ -74,8 +78,8 @@ const sheetCode = `(${function (D) {
     svg.push(`<text x="${ox + 8}" y="${oy + 18}" font-size="12.5" font-weight="bold">${c.lab}${c.br ? ' (bridge)' : ''}</text>`);
     svg.push(`<text x="${ox + 8}" y="${oy + 33}" font-size="10.5" fill="#333">road level ${f1(c.z)} m; ground at centre: natural ${f1(c.zc_nat)}, graded ${f1(c.zc_grd)} m; formation ${f1(2 * c.hw)} m wide, verge ${f1(c.verge)} m, batter 1:${f1(c.batter)}</text>`);
     c.sides.forEach((s, k) => {
-      const berms = s.poly.filter((p, i) => i && p[2] === 2 && Math.abs(p[1] - s.poly[i - 1][1]) < 1e-3).length;
-      const l1 = `${k ? 'R' : 'L'}: ${types[s.type]}${s.wall_h > 0.05 ? `, wall ${f1(s.wall_h)} m high, setback 0 (face on the footprint edge), ${f1(c.wt)} m solid${s.nat ? ', reaches the ground' : ''}${s.shared ? ', SHARED wall' : ''}` : ''}${s.type === 3 ? `, ${berms} berm(s), face 1:0.5` : ''}`;
+      const fi = s.poly.findIndex((p, i) => i && p[2] === 2), catchW = fi > 0 ? Math.abs(s.poly[fi - 1][0]) - c.hw - c.verge : 0;  // lateral position of the toe of the face beyond the verge: ditch + catchment
+      const l1 = `${k ? 'R' : 'L'}: ${types[s.type]}${s.wall_h > 0.05 ? `, wall ${f1(s.wall_h)} m high, setback 0 (face on the footprint edge), ${f1(c.wt)} m solid${s.nat ? ', reaches the ground' : ''}${s.shared ? ', SHARED wall' : ''}` : ''}${s.type === 3 ? `, one face 1:0.5 from a ${f1(catchW)} m ditch + catchment strip, no ledges, face height ${f1(s.height)} m` : ''}`;
       const l2 = `    daylight_e ${f1(s.daylight_e)} m, roll-over band ${f1(Math.max(0, s.e_end - s.daylight_e))} m, section height ${f1(s.height)} m`;
       svg.push(`<text x="${ox + 8}" y="${oy + ch - 76 + k * 30}" font-size="10.5" fill="#111">${l1}</text><text x="${ox + 8}" y="${oy + ch - 63 + k * 30}" font-size="10.5" fill="#111">${l2}</text>`);
     });

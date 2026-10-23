@@ -1,0 +1,138 @@
+diff --git a/sim_core/include/cp/grading_layer.h b/sim_core/include/cp/grading_layer.h
+index 42dbc3d..a8d11de 100644
+--- a/sim_core/include/cp/grading_layer.h
++++ b/sim_core/include/cp/grading_layer.h
+@@ -89,7 +89,7 @@ struct GroundLayerConfig {
+     double structure_neighbour_margin = 60.0;
+ };
+ 
+-// Smoothing halo in metres for a grading parameter set at texel size res.
++// Halo in metres around an influence box in which a texel can still depend on the road: 0 since round 10 (the raster is a pure function of the texel).
+ double grading_halo_m(const GradingParams& p, double res);
+ 
+ // What downstream layers (and tests) can read from the graded layer. Valid until the next update, cache thread only.
+diff --git a/sim_core/src/grading_layer.cpp b/sim_core/src/grading_layer.cpp
+index 6a9d92b..0bbf526 100644
+--- a/sim_core/src/grading_layer.cpp
++++ b/sim_core/src/grading_layer.cpp
+@@ -38,63 +38,52 @@ Box2 merge(const Box2& a, const Box2& b) {
+     return {std::min(a.x0, b.x0), std::min(a.y0, b.y0), std::max(a.x1, b.x1), std::max(a.y1, b.y1)};
+ }
+ 
+-// Where one road can change ground (before the smoothing halo): the coarse reach boxes grade tiles are culled with,
+-// plus both run-out ends (reach already includes the end run-out; end_ext the terraced one).
++// Where one road can change ground: the ribbon (plan-first grading has no smoothing halo): every strip of two consecutive stations grown by the road's reach, and
++// at a free end the end station grown by reach + end_len (the decay window the end section carries on under past the end plane).
+ std::vector<Box2> influence_boxes(const GradingRoad& g) {
+-    std::vector<Box2> v = g.seg_boxes;
+-    if (g.samples.empty()) return v;
++    std::vector<Box2> v;
++    for (std::size_t i = 0; i + 1 < g.stations.size(); ++i) {
++        const RibbonStation &a = g.stations[i], &b = g.stations[i + 1];
++        v.push_back({std::min(a.x, b.x) - g.reach, std::min(a.y, b.y) - g.reach, std::max(a.x, b.x) + g.reach, std::max(a.y, b.y) + g.reach});
++    }
++    for (const int e : {0, 1})
++        if (g.end_len[e] > 0 && !g.stations.empty()) {
++            const RibbonStation& s = e == 0 ? g.stations.front() : g.stations.back();
++            const double m = g.reach + g.end_len[e];
++            v.push_back({s.x - m, s.y - m, s.x + m, s.y + m});
++        }
+     if (v.empty()) v.push_back(g.bbox);
+-    const double m = g.reach + g.end_ext + 1.0;
+-    for (const GradingSample* s : {&g.samples.front(), &g.samples.back()}) v.push_back({s->x - m, s->y - m, s->x + m, s->y + m});
+     return v;
+ }
+ 
+-// The union of the three boxes road_box() takes of a road during prepare_grading_roads (before: after the per-road
+-// classification; after the walls: wL = wL0; final). Two roads can only influence each other through overlapping
+-// boxes of the same phase, so overlapping unions are a superset of the dependency.
++// What a road's plan reads: its own samples, and the footprints of every road within road_box() (corridor_max beyond the road, plus its run-outs) for the
++// contact / shared-wall / median decisions. Two roads can only influence each other through overlapping boxes, so overlapping boxes are a superset of the dependency.
+ Box2 dependency_box(const SampledRoad& base, const SampledRoad& fin, const GradingParams& p) {
+     if (fin.samples.size() < 2) return kNoBox;
+-    Box2 b = road_box(base, p);
+-    SampledRoad t = fin;
+-    for (RoadSample& s : t.samples) {
+-        s.wL = s.wL0;
+-        s.wR = s.wR0;
+-    }
+-    b = merge(b, road_box(t, p));
+-    return merge(b, road_box(fin, p));
++    return merge(road_box(base, p), road_box(fin, p));
+ }
+ 
+-// ---- equality of prepared roads (everything grade_tile reads except the neighbour list, which is compared through the boxes).
+-// WallPlan / TierSet are compared field by field; the size guards below fail to compile when either struct changes, so a
+-// new field cannot be forgotten silently (add it here, then update the number).
+-bool same_tier(const TierSet& a, const TierSet& b) {
+-    if (a.n != b.n || a.cut != b.cut || a.plat != b.plat || a.nat != b.nat) return false;
+-    for (int i = 0; i < kMaxWallTiers; ++i)
+-        if (a.a[i] != b.a[i] || a.z[i] != b.z[i]) return false;
++// ---- equality of prepared roads (everything grade_tile reads: the stations with both side plans and their section polylines).
++// SidePlan is compared field by field; the size guards below fail to compile when a grading struct changes, so a new field cannot be forgotten silently
++// (add it here, then update the number).
++bool same_side(const SidePlan& a, const SidePlan& b) {
++    if (a.type != b.type || a.cut != b.cut || a.h_raw != b.h_raw || a.wall_h != b.wall_h || a.wall_top != b.wall_top || a.wall_foot != b.wall_foot || a.wall_nat != b.wall_nat ||
++        a.shared != b.shared || a.daylight_e != b.daylight_e || a.e_end != b.e_end || a.height != b.height || a.n != b.n)
++        return false;
++    for (int i = 0; i < a.n; ++i)
++        if (a.e[i] != b.e[i] || a.z[i] != b.z[i] || a.seg[i] != b.seg[i]) return false;
+     return true;
+ }
+-bool same_plan(const WallPlan& a, const WallPlan& b) {
+-    return a.present == b.present && a.sup == b.sup && a.cut == b.cut && a.full == b.full && a.wing == b.wing && a.over == b.over && a.fw == b.fw &&
+-           same_tier(a.t, b.t) && a.has_base == b.has_base && same_tier(a.base, b.base) && a.base_stairs == b.base_stairs && a.base_h == b.base_h &&
+-           a.base_mt == b.base_mt && a.base_kind == b.base_kind && a.stairs == b.stairs && a.mt == b.mt && a.kind == b.kind && a.own == b.own &&
+-           a.rock == b.rock && a.needs == b.needs && a.h == b.h && a.n_stairs == b.n_stairs && a.reach_e == b.reach_e && a.along_max == b.along_max &&
+-           a.has_alt == b.has_alt && same_tier(a.alt, b.alt) && a.sw == b.sw;
+-}
+-static_assert(sizeof(WallPlan) == 360 && sizeof(TierSet) == 80 && sizeof(GradingSample) == 800 && sizeof(PortalPlane) == 40,
+-              "a grading struct changed: update same_plan / same_tier / same_grading_road in grading_layer.cpp, then these sizes");
++static_assert(sizeof(SidePlan) == 400 && sizeof(RibbonStation) == 840 && sizeof(PortalPlane) == 40 && sizeof(RoadSample) == 848 && sizeof(GradingRoad) == 168,
++              "a grading struct changed: update same_side / same_grading_road in grading_layer.cpp, then these sizes");
+ bool same_box(const Box2& a, const Box2& b) { return a.x0 == b.x0 && a.y0 == b.y0 && a.x1 == b.x1 && a.y1 == b.y1; }
+ bool same_grading_road(const GradingRoad& a, const GradingRoad& b) {
+-    if (a.half_width != b.half_width || a.reach != b.reach || !same_box(a.bbox, b.bbox) || !same_box(a.core, b.core) || a.end_ext != b.end_ext ||
+-        a.samples.size() != b.samples.size() || a.seg_boxes.size() != b.seg_boxes.size() || a.planes.size() != b.planes.size())
++    if (a.half_width != b.half_width || a.reach != b.reach || a.end_len[0] != b.end_len[0] || a.end_len[1] != b.end_len[1] || !same_box(a.bbox, b.bbox) || !same_box(a.core, b.core) || a.stations.size() != b.stations.size() || a.planes.size() != b.planes.size())
+         return false;
+-    for (std::size_t i = 0; i < a.samples.size(); ++i) {
+-        const GradingSample &x = a.samples[i], &y = b.samples[i];
+-        if (x.x != y.x || x.y != y.y || x.z != y.z || x.wwL != y.wwL || x.wwR != y.wwR || x.wL != y.wL || x.wR != y.wR || x.br != y.br || x.tu != y.tu ||
+-            x.supL != y.supL || x.supR != y.supR || x.fwL != y.fwL || x.fwR != y.fwR || !same_plan(x.pL, y.pL) || !same_plan(x.pR, y.pR))
+-            return false;
++    for (std::size_t i = 0; i < a.stations.size(); ++i) {
++        const RibbonStation &x = a.stations[i], &y = b.stations[i];
++        if (x.x != y.x || x.y != y.y || x.zf != y.zf || x.hw != y.hw || x.br != y.br || x.tu != y.tu || !same_side(x.side[0], y.side[0]) || !same_side(x.side[1], y.side[1])) return false;
+     }
+-    for (std::size_t i = 0; i < a.seg_boxes.size(); ++i)
+-        if (!same_box(a.seg_boxes[i], b.seg_boxes[i])) return false;
+     for (std::size_t i = 0; i < a.planes.size(); ++i) {
+         const PortalPlane &x = a.planes[i], &y = b.planes[i];
+         if (x.k0 != y.k0 || x.k1 != y.k1 || x.x != y.x || x.y != y.y || x.nx != y.nx || x.ny != y.ny) return false;
+@@ -564,10 +553,8 @@ private:
+ 
+ // ------------------------------------------------------------------ public helpers
+ 
+-double grading_halo_m(const GradingParams& p, double res) {
+-    if (p.relax_iters <= 0) return 0.0;
+-    const int m_tex = static_cast<int>(std::ceil(p.relax_margin / res));
+-    return static_cast<double>(p.relax_iters + m_tex + 2) * res;
++double grading_halo_m(const GradingParams&, double) {
++    return 0.0;  // round 10: no relaxation pass, every texel is a pure function of its position and its natural height (tile-size gate in tests/test_grading.cpp)
+ }
+ 
+ double GradedGround::sample(double x, double y) const {
+diff --git a/tests/test_ground_layers.cpp b/tests/test_ground_layers.cpp
+index ac4e6b4..edd72c5 100644
+--- a/tests/test_ground_layers.cpp
++++ b/tests/test_ground_layers.cpp
+@@ -677,7 +677,7 @@ TEST_CASE("ground layers: another texel size (1 m) and tile size (200 m) are hon
+     CHECK(diff_layers(cache, fresh).empty());
+     // the halo is grading's own: (iterations + margin / res + 2) texels
+     const auto* gs = cache.layer_state<GradingState>(kLayerGradedGround);
+-    CHECK(gs->halo_m == doctest::Approx((gs->params->relax_iters + std::ceil(gs->params->relax_margin / 1.0) + 2) * 1.0));
++    CHECK(gs->halo_m == 0.0);  // round 10: no smoothing pass, the raster stage reads only the ribbons (old value: (relax_iters + ceil(relax_margin / res) + 2) * res = 13 m at 0.5 m)
+ }
+ 
+ TEST_CASE("ground layers: a dual carriageway pair (medians), edits equal a rebuild") {

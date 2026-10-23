@@ -765,7 +765,8 @@ std::vector<StructNeed> structure_needs(const SampledRoad& r, const GroundFn& gr
     return out;
 }
 
-void auto_structures(const SampledRoad& r, const GroundFn& ground, const GradingParams& p, Flags& br, Flags& tu) {
+// Bridge / tunnel flags from the plan's own rule (structure_needs: no slope, wall or rock face fits, or the ground at the wall line is more than wall_cap away from the formation), then gaps closed, a stretch too short for a viaduct left to a tall wall, and a landing kept before each free end of the road.
+void structure_flags(const SampledRoad& r, const GroundFn& ground, const GradingParams& p, Flags& br, Flags& tu) {
     const std::size_t n = r.samples.size();
     const std::vector<StructNeed> need = structure_needs(r, ground, p);
     br.assign(n, 0);
@@ -818,7 +819,7 @@ std::vector<StructureRange> runs_of(const Flags& a, StructureKind kind) {
 
 std::vector<StructureRange> required_structures(const SampledRoad& road, const GroundFn& ground, const GradingParams& p) {
     Flags br, tu;
-    auto_structures(road, ground, p, br, tu);
+    structure_flags(road, ground, p, br, tu);
     std::vector<StructureRange> out = runs_of(br, StructureKind::Bridge);
     for (const StructureRange& r : runs_of(tu, StructureKind::Tunnel)) out.push_back(r);
     std::sort(out.begin(), out.end(), [](const StructureRange& a, const StructureRange& b) { return a.first < b.first; });
@@ -849,7 +850,7 @@ void classify_structures(SampledRoad& road, const GroundFn& ground, const Gradin
     if (n == 0) return;
     Flags br, tu;
     if (mode == StructureMode::Auto) {
-        auto_structures(road, ground, p, br, tu);
+        structure_flags(road, ground, p, br, tu);
     } else {
         br.assign(n, 0);
         tu.assign(n, 0);
