@@ -23,6 +23,8 @@ public:
 	virtual void OnTilesChanged(const FCPChangeSet& Changes) override;
 	virtual int64 NumVertices() const override { return Vertices; }
 
+	/** The height in Unreal cm of the mesh the engine holds at world (XCm, YCm) (the drawn ground, read back from the engine). False off the tiles. */
+	bool SampleDrawnHeightCm(double XCm, double YCm, double& OutZCm) const;
 	/** Tiles currently drawn from graded ground (for tests and logs). */
 	int32 NumGradedTiles() const { return Graded.Num(); }
 

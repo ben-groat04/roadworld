@@ -100,6 +100,18 @@ void FCPGroundLayer::OnTilesChanged(const FCPChangeSet& Changes)
 	UE_LOG(LogCPRender, Log, TEXT("Ground layer: %d tiles graded around roads, %d back to natural; %d graded now, world v%llu"), NumGraded, NumNatural, this->Graded.Num(), static_cast<unsigned long long>(Changes.WorldVersion));
 }
 
+bool FCPGroundLayer::SampleDrawnHeightCm(double XCm, double YCm, double& OutZCm) const
+{
+	for (const TPair<FIntPoint, TUniquePtr<ICPTileMesh>>& Pair : Tiles)
+	{
+		if (Pair.Value->SampleHeightCm(XCm, YCm, OutZCm))
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
 void FCPGroundLayer::Teardown()
 {
 	for (TPair<FIntPoint, TUniquePtr<ICPTileMesh>>& Pair : Tiles)

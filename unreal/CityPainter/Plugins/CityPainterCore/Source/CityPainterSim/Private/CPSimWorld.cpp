@@ -126,6 +126,7 @@ std::unique_ptr<FCPSimWorld> FCPSimWorld::Create(const FCPSimWorldConfig& Config
 	if (Config.bGradeGround)
 	{
 		I.Ground = std::make_unique<FCPGradedGround>(Hf, I.Graph, Config.GroundTileCells);
+		I.Ground->SetAsync(Config.bAsyncGround);
 	}
 	if (I.Ground && !I.Ground->Enabled())
 	{
@@ -176,7 +177,7 @@ bool FCPSimWorld::PickGround(CPFrame::FD3 OriginSim, CPFrame::FD3 DirSim, FCPGro
 	Out.PointSim = {Hit->point.x, Hit->point.y, Hit->point.z};
 	Out.Distance = Hit->distance;
 	Out.HeightM = Hit->point.z;
-	Out.SlopeRiseRun = Impl->Bundle.world->slope(Hit->point.x, Hit->point.y);
+	Out.SlopeRiseRun = RenderedGroundSlope(Hit->point.x, Hit->point.y);   // the drawn surface's gradient, like the height
 	Out.bGraded = Impl->Ground && Impl->Ground->IsGraded(Hit->point.x, Hit->point.y);
 	return true;
 }
@@ -184,6 +185,42 @@ bool FCPSimWorld::PickGround(CPFrame::FD3 OriginSim, CPFrame::FD3 DirSim, FCPGro
 void FCPSimWorld::BuildTerrainTile(int CellI0, int CellJ0, int Cells, FCPMeshSection& Out) const
 {
 	CPTerrain::BuildTile(*Impl->Bundle.terrain, CellI0, CellJ0, Cells, Out);
+}
+
+double FCPSimWorld::RenderedGroundSlope(double SimX, double SimY) const
+{
+	return Impl->Ground && Impl->Ground->Enabled() ? Impl->Ground->RenderedSlope(SimX, SimY) : Impl->Bundle.world->slope(SimX, SimY);
+}
+
+bool FCPSimWorld::PollGround(FCPChangeSet& Out, double BudgetMs)
+{
+	return Impl->Ground && Impl->Ground->Poll(Out.Ground, BudgetMs);
+}
+
+bool FCPSimWorld::GroundIdle() const
+{
+	return !Impl->Ground || Impl->Ground->Idle();
+}
+
+void FCPSimWorld::FlushGround(FCPChangeSet& Out)
+{
+	if (Impl->Ground)
+	{
+		Impl->Ground->Flush(Out.Ground);
+	}
+}
+
+std::vector<FCPGroundTimingRecord> FCPSimWorld::TakeGroundTimings()
+{
+	std::vector<FCPGroundTimingRecord> Out;
+	if (Impl->Ground)
+	{
+		for (const FCPGroundEditTiming& T : Impl->Ground->TakeFinished())
+		{
+			Out.push_back({T.PlanMs, T.ExecuteMs, T.ApplyMs, T.MaxApplySliceMs, T.ReadyMs, T.Tiles, T.bAsync});
+		}
+	}
+	return Out;
 }
 
 double FCPSimWorld::RenderedGroundHeightM(double SimX, double SimY) const

@@ -3,6 +3,7 @@
 #include "CPFrame.h"
 #include "CPTerrainMesher.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 
@@ -61,44 +62,251 @@ void FCPGradedGround::MakeMesh(const cp::GroundTile& T, FCPMeshSection& Out) con
 	Out.bTangentFlipY = true;
 }
 
+namespace
+{
+double MsSince(const std::chrono::steady_clock::time_point& T0)
+{
+	return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - T0).count();
+}
+}
+
+FCPGradedGround::~FCPGradedGround()
+{
+	{
+		std::lock_guard<std::mutex> Lock(Mutex);
+		bStop = true;
+	}
+	Cv.notify_all();
+	if (Worker.joinable())
+	{
+		Worker.join();
+	}
+}
+
+void FCPGradedGround::SetAsync(bool bOn)
+{
+	if (bOn == bAsync || !Core.enabled())
+	{
+		return;
+	}
+	bAsync = bOn;
+	if (bOn)
+	{
+		Worker = std::thread([this] { WorkerMain(); });
+	}
+}
+
+void FCPGradedGround::WorkerMain()
+{
+	for (;;)
+	{
+		std::shared_ptr<FPending> Job;
+		{
+			std::unique_lock<std::mutex> Lock(Mutex);
+			Cv.wait(Lock, [this, &Job]
+			{
+				if (bStop) { return true; }
+				for (const auto& P : Queue)
+				{
+					if (!P->bStarted.load()) { Job = P; return true; }
+				}
+				return false;
+			});
+			if (bStop)
+			{
+				return;
+			}
+			Job->bStarted.store(true);
+		}
+		const auto T0 = std::chrono::steady_clock::now();
+		Core.execute(*Job->Plan);
+		Job->Timing.ExecuteMs = MsSince(T0);
+		Job->bDone.store(true);
+	}
+}
+
 void FCPGradedGround::Update(const cp::WorldCache& Cache, const cp::ChangeList& Changes, std::vector<FCPGroundTile>& Changed)
 {
 	LastMs = 0;
 	LastRebuilt = 0;
-	Last = cp::GradedGroundUpdate();
 	if (!Core.enabled())
 	{
+		Last = cp::GradedGroundUpdate();
 		return;
 	}
 	const auto T0 = std::chrono::steady_clock::now();
-	Last = Core.update(Cache, Changes);
-	const int Cells = Core.tile_cells();
-	for (const cp::TileKey& K : Last.rebuilt)
+	if (!bAsync)
 	{
-		const cp::GroundTile* T = Core.tile(K);
-		if (!T)
+		Last = Core.update(Cache, Changes);
+		FCPGroundEditTiming Timing;
+		Timing.PlanMs = Last.ms_sample + Last.ms_prepare;
+		Timing.ExecuteMs = Last.ms_grade + Last.ms_imprint;
+		const std::size_t Before = Changed.size();
+		// (the synchronous path delivers what core.update already applied)
+		const int Cells = Core.tile_cells();
+		for (const cp::TileKey& K : Last.rebuilt)
 		{
-			continue;
+			const cp::GroundTile* T = Core.tile(K);
+			if (!T) { continue; }
+			FCPGroundTile Out;
+			Out.I = static_cast<int>(K.i);
+			Out.J = static_cast<int>(K.j);
+			Out.bGraded = true;
+			MakeMesh(*T, Out.Mesh);
+			Changed.push_back(std::move(Out));
 		}
-		FCPGroundTile Out;
-		Out.I = static_cast<int>(K.i);
-		Out.J = static_cast<int>(K.j);
-		Out.bGraded = true;
-		MakeMesh(*T, Out.Mesh);
-		Changed.push_back(std::move(Out));
+		for (const cp::TileKey& K : Last.restored)
+		{
+			FCPGroundTile Out;
+			Out.I = static_cast<int>(K.i);
+			Out.J = static_cast<int>(K.j);
+			Out.bGraded = false;
+			CPTerrain::BuildTile(Hf, Out.I * Cells, Out.J * Cells, Cells, Out.Mesh);
+			Changed.push_back(std::move(Out));
+		}
+		LastRebuilt = static_cast<int>(Changed.size() - Before);
+		LastMs = MsSince(T0);
+		Timing.ApplyMs = LastMs - Last.ms_total;
+		Timing.MaxApplySliceMs = LastMs;
+		Timing.ReadyMs = LastMs;
+		Timing.Tiles = LastRebuilt;
+		Finished.push_back(Timing);
+		return;
 	}
-	// Tiles no road reaches any more go back to the natural terrain mesh.
-	for (const cp::TileKey& K : Last.restored)
+	auto P = std::make_shared<FPending>();
+	P->Plan = Core.plan_update(Cache, Changes);
+	P->Enqueued = T0;
+	P->Timing.bAsync = true;
+	P->Timing.PlanMs = MsSince(T0);
+	LastMs = P->Timing.PlanMs;
+	Last = P->Plan->stat;
 	{
-		FCPGroundTile Out;
-		Out.I = static_cast<int>(K.i);
-		Out.J = static_cast<int>(K.j);
-		Out.bGraded = false;
-		CPTerrain::BuildTile(Hf, Out.I * Cells, Out.J * Cells, Cells, Out.Mesh);
-		Changed.push_back(std::move(Out));
+		std::lock_guard<std::mutex> Lock(Mutex);
+		Queue.push_back(P);
 	}
-	LastRebuilt = static_cast<int>(Last.rebuilt.size() + Last.restored.size());
-	LastMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - T0).count();
+	Cv.notify_all();
+}
+
+bool FCPGradedGround::ApplySome(FPending& P, std::vector<FCPGroundTile>& Changed, double BudgetMs)
+{
+	const auto T0 = std::chrono::steady_clock::now();
+	const int Cells = Core.tile_cells();
+	cp::GradingPlan& Plan = *P.Plan;
+	bool bAny = false;
+	// Restores first: a tile a later job of this plan grades again was already left out by the sequence check.
+	while (P.NextJob < Plan.jobs.size() || P.NextRestore < Plan.restores.size())
+	{
+		if (bAny && MsSince(T0) >= BudgetMs)
+		{
+			break;
+		}
+		cp::GradedGroundUpdate Out;
+		if (P.NextJob < Plan.jobs.size())
+		{
+			if (Core.apply_job(Plan, P.NextJob++, Out))
+			{
+				const cp::TileKey K = Out.rebuilt.back();
+				FCPGroundTile Tile;
+				Tile.I = static_cast<int>(K.i);
+				Tile.J = static_cast<int>(K.j);
+				Tile.bGraded = true;
+				MakeMesh(*Core.tile(K), Tile.Mesh);
+				Changed.push_back(std::move(Tile));
+				++P.Timing.Tiles;
+				bAny = true;
+			}
+		}
+		else if (Core.apply_restore(Plan, P.NextRestore++, Out))
+		{
+			const cp::TileKey K = Out.restored.back();
+			FCPGroundTile Tile;
+			Tile.I = static_cast<int>(K.i);
+			Tile.J = static_cast<int>(K.j);
+			Tile.bGraded = false;
+			CPTerrain::BuildTile(Hf, Tile.I * Cells, Tile.J * Cells, Cells, Tile.Mesh);
+			Changed.push_back(std::move(Tile));
+			++P.Timing.Tiles;
+			bAny = true;
+		}
+	}
+	const double Slice = MsSince(T0);
+	P.Timing.ApplyMs += Slice;
+	P.Timing.MaxApplySliceMs = (std::max)(P.Timing.MaxApplySliceMs, Slice);
+	return P.NextJob >= Plan.jobs.size() && P.NextRestore >= Plan.restores.size();
+}
+
+void FCPGradedGround::Finish(FPending& P)
+{
+	P.Timing.ReadyMs = MsSince(P.Enqueued);
+	Last = P.Plan->stat;
+	Last.tiles_graded = static_cast<int>(P.Plan->jobs.size());
+	LastRebuilt = P.Timing.Tiles;
+	Finished.push_back(P.Timing);
+}
+
+bool FCPGradedGround::Poll(std::vector<FCPGroundTile>& Changed, double BudgetMs)
+{
+	if (!bAsync)
+	{
+		return false;
+	}
+	const auto T0 = std::chrono::steady_clock::now();
+	const std::size_t Before = Changed.size();
+	for (;;)
+	{
+		std::shared_ptr<FPending> P;
+		{
+			std::lock_guard<std::mutex> Lock(Mutex);
+			if (!Queue.empty() && Queue.front()->bDone.load())
+			{
+				P = Queue.front();
+			}
+		}
+		if (!P)
+		{
+			break;
+		}
+		const double Left = BudgetMs - MsSince(T0);
+		const bool bDone = ApplySome(*P, Changed, (std::max)(Left, 0.0));
+		if (!bDone)
+		{
+			break;   // budget spent: the rest of this edit comes next Poll
+		}
+		Finish(*P);
+		{
+			std::lock_guard<std::mutex> Lock(Mutex);
+			Queue.pop_front();
+		}
+		if (MsSince(T0) >= BudgetMs)
+		{
+			break;
+		}
+	}
+	return Changed.size() > Before;
+}
+
+bool FCPGradedGround::Idle() const
+{
+	std::lock_guard<std::mutex> Lock(Mutex);
+	return Queue.empty();
+}
+
+void FCPGradedGround::Flush(std::vector<FCPGroundTile>& Changed)
+{
+	while (!Idle())
+	{
+		if (!Poll(Changed, 1e9))
+		{
+			std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		}
+	}
+}
+
+std::vector<FCPGroundEditTiming> FCPGradedGround::TakeFinished()
+{
+	std::vector<FCPGroundEditTiming> Out;
+	Out.swap(Finished);
+	return Out;
 }
 
 void FCPGradedGround::AppendAll(std::vector<FCPGroundTile>& Out) const

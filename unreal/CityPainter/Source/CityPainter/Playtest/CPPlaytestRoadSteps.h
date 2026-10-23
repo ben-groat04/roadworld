@@ -10,6 +10,7 @@
 #include "../CPPlayerController.h"
 #include "../CityPainterLog.h"
 #include "CPPlaytestTypes.h"
+#include "CPFrame.h"
 #include "CPSimWorld.h"
 #include "CPWorldSubsystem.h"
 
@@ -109,8 +110,26 @@ struct FBuilder
 		Add(Label, 1, [Fn](FC& C, int32) { Fn(C); });
 	}
 	void Wait(int32 Frames = 3) { Add(TEXT("wait"), Frames, nullptr); }
+	/** Waits until every edit's graded ground has been delivered to the renderer (the regrade runs on a worker), at most TimeoutFrames; a timeout is a failed check. */
+	void WaitGroundIdle(const FString& What, int32 TimeoutFrames = 1800)
+	{
+		FCPPlaytestStep S;
+		S.Label = TEXT("wait for the ground regrade");
+		S.Frames = TimeoutFrames;
+		S.Until = [](FC& C) { return C.Sim->IsGroundIdle(); };
+		S.OnEnd = [What](FC& C)
+		{
+			if (!C.Sim->IsGroundIdle())
+			{
+				C.Results->AddCheck(TEXT("Ground regrade finished: ") + What, TEXT("graded tiles delivered before the timeout"), TEXT("still running at the timeout"), false);
+			}
+		};
+		Steps.Add(MoveTemp(S));
+		Wait(2);   // the renderer has built the meshes it was given
+	}
 	void Shot(const FString& Name)
 	{
+		WaitGroundIdle(Name);
 		Do(TEXT("screenshot"), [Name](FC& C) { C.Results->RequestShot(Name); });
 		Wait(5);
 	}
@@ -316,6 +335,7 @@ struct FBuilder
 	 */
 	void AssertGhostVsGround(const FString& What, bool bExpectAbove, bool bExpectBelow, double MarginM = 3.0)
 	{
+		WaitGroundIdle(What);
 		Do(TEXT("assert ghost against ground"), [=](FC& C)
 		{
 			const UCPRenderSubsystem* R = C.PC->GetWorld()->GetSubsystem<UCPRenderSubsystem>();
@@ -362,6 +382,7 @@ struct FBuilder
 	 */
 	void AssertRoadsOnGround(const FString& What, int32 MinSamples = 10)
 	{
+		WaitGroundIdle(What);
 		Do(TEXT("assert roads on the ground"), [=](FC& C)
 		{
 			const FCPSimWorld* Sim = C.Sim->GetSim();
@@ -420,25 +441,76 @@ struct FBuilder
 		});
 	}
 	/**
-	 * The last edit's ground regrade (m2fix4a): only the changed road is resampled, only tiles its footprint reaches are graded, and the
-	 * time is under LimitMs. Every edit's time is also in game.log ("Edit ...: ground regrade"); here it is a check and a metric.
-	 * Source of the limits: the brief TARGET is 100 ms per edit on the playtest roads; the check is a 250 ms regression guard because the target is met by some edits only (numbers in STATUS.md); the tile cap is the road's footprint (at most 4 tiles of 256 m for a road under 500 m).
+	 * The last edit's ground regrade (m2fix5a: it runs on a worker; this step first waits for it). Checks, each with its source:
+	 *  - the edit call (command, cache update, ground plan) on the game thread <= 100 ms: the owner's per-edit budget;
+	 *  - the worst single frame of applying the finished tiles <= 33 ms: no hitch above one 30 fps frame;
+	 *  - the graded tiles in place within 500 ms of the edit (the road is drawn on the current ground at once);
+	 *  - only the changed roads resampled and only the tiles their footprints reach graded (at most 4 tiles of 256 m for a road under 500 m).
+	 * Every edit's numbers are metrics ("regrade: <what>: ...") and in game.log; the last record in the history is the edit just made.
 	 */
-	void AssertRegrade(const FString& What, int32 ExpectResampledAtMost, int32 MaxTilesGraded, double LimitMs = 250.0)
+	void AssertRegrade(const FString& What, int32 ExpectResampledAtMost, int32 MaxTilesGraded, double EditLimitMs = 100.0, double ReadyLimitMs = 500.0, double SliceLimitMs = 33.0)
 	{
+		WaitGroundIdle(What);
 		Do(TEXT("assert regrade"), [=](FC& C)
 		{
 			const FCPGradingStats G = C.Sim->GetSim()->LastGradingStats();
-			C.Results->SetMetric(TEXT("regrade_ms: ") + What, G.TotalMs);
-			UE_LOG(LogCPGame, Display, TEXT("CPPlaytest REGRADE [%s]: %.1f ms (resample %.1f, prepare %.1f, grade %.1f, imprint %.1f), %d resampled, %d tiles graded, %d changed, %d restored"), *What, G.TotalMs, G.SampleMs, G.PrepareMs, G.GradeMs, G.ImprintMs, G.RoadsResampled, G.TilesGraded, G.TilesChanged, G.TilesRestored);
-			const bool bOk = G.RoadsResampled <= ExpectResampledAtMost && G.TilesGraded <= MaxTilesGraded && G.TotalMs <= LimitMs;
-			C.Results->AddCheck(TEXT("Regrade after the edit: ") + What, FString::Printf(TEXT("at most %d road(s) resampled, %d tiles graded, %.0f ms"), ExpectResampledAtMost, MaxTilesGraded, LimitMs),
-				FString::Printf(TEXT("%d resampled, %d tiles graded (%d changed, %d restored), %.1f ms (resample %.1f, prepare %.1f, grade %.1f, imprint %.1f)"), G.RoadsResampled, G.TilesGraded, G.TilesChanged, G.TilesRestored, G.TotalMs, G.SampleMs, G.PrepareMs, G.GradeMs, G.ImprintMs), bOk);
+			const TArray<FCPGroundTimingRecord>& H = C.Sim->GroundTimings();
+			const TArray<double>& E = C.Sim->EditUpdateMs();
+			if (H.Num() == 0 || E.Num() == 0)
+			{
+				C.Results->AddCheck(TEXT("Regrade after the edit: ") + What, TEXT("a timing record"), TEXT("none"), false);
+				return;
+			}
+			const FCPGroundTimingRecord& R = H.Last();
+			const double EditMs = E.Last();
+			C.Results->SetMetric(TEXT("regrade: ") + What + TEXT(": edit_call_ms"), EditMs);
+			C.Results->SetMetric(TEXT("regrade: ") + What + TEXT(": plan_ms"), R.PlanMs);
+			C.Results->SetMetric(TEXT("regrade: ") + What + TEXT(": worker_ms"), R.ExecuteMs);
+			C.Results->SetMetric(TEXT("regrade: ") + What + TEXT(": apply_total_ms"), R.ApplyMs);
+			C.Results->SetMetric(TEXT("regrade: ") + What + TEXT(": apply_worst_frame_ms"), R.MaxApplySliceMs);
+			C.Results->SetMetric(TEXT("regrade: ") + What + TEXT(": ready_ms"), R.ReadyMs);
+			UE_LOG(LogCPGame, Display, TEXT("CPPlaytest REGRADE [%s]: edit call %.1f ms (plan %.1f); worker %.1f ms (resample %.1f, prepare %.1f, grade %.1f, imprint %.1f); apply %.1f ms total, worst frame %.1f ms; ready %.1f ms after the edit; %d resampled, %d tiles graded, %d delivered (%s)"),
+				*What, EditMs, R.PlanMs, R.ExecuteMs, G.SampleMs, G.PrepareMs, G.GradeMs, G.ImprintMs, R.ApplyMs, R.MaxApplySliceMs, R.ReadyMs, G.RoadsResampled, G.TilesGraded, R.Tiles, R.bAsync ? TEXT("worker") : TEXT("inline"));
+			const bool bOk = G.RoadsResampled <= ExpectResampledAtMost && G.TilesGraded <= MaxTilesGraded && EditMs <= EditLimitMs && R.MaxApplySliceMs <= SliceLimitMs && R.ReadyMs <= ReadyLimitMs && R.bAsync;
+			C.Results->AddCheck(TEXT("Regrade after the edit: ") + What,
+				FString::Printf(TEXT("worker mode; at most %d road(s) resampled, %d tiles graded; edit call <= %.0f ms, worst frame of applying tiles <= %.0f ms, ground ready <= %.0f ms"), ExpectResampledAtMost, MaxTilesGraded, EditLimitMs, SliceLimitMs, ReadyLimitMs),
+				FString::Printf(TEXT("%s; %d resampled, %d tiles graded (%d delivered); edit call %.1f ms (plan %.1f), worst frame %.1f ms (apply %.1f ms in all), worker %.1f ms, ready %.1f ms"), R.bAsync ? TEXT("worker mode") : TEXT("INLINE"), G.RoadsResampled, G.TilesGraded, R.Tiles, EditMs, R.PlanMs, R.MaxApplySliceMs, R.ApplyMs, R.ExecuteMs, R.ReadyMs), bOk);
+		});
+	}
+	/** Every edit of the run, one line each: the metrics and a single check that ALL of them met the limits (the per-step checks only look at the last edit). */
+	void AssertAllRegrades(const FString& What, double EditLimitMs = 100.0, double ReadyLimitMs = 500.0, double SliceLimitMs = 33.0)
+	{
+		WaitGroundIdle(What);
+		Do(TEXT("assert every regrade"), [=](FC& C)
+		{
+			const TArray<FCPGroundTimingRecord>& H = C.Sim->GroundTimings();
+			const TArray<double>& E = C.Sim->EditUpdateMs();
+			double MaxEdit = 0, MaxReady = 0, MaxSlice = 0;
+			for (int32 I = 0; I < H.Num(); ++I)
+			{
+				const double Edit = I < E.Num() ? E[I] : -1.0;
+				const FString Key = FString::Printf(TEXT("edit %02d: "), I + 1);
+				C.Results->SetMetric(Key + TEXT("edit_call_ms"), Edit);
+				C.Results->SetMetric(Key + TEXT("plan_ms"), H[I].PlanMs);
+				C.Results->SetMetric(Key + TEXT("worker_ms"), H[I].ExecuteMs);
+				C.Results->SetMetric(Key + TEXT("apply_total_ms"), H[I].ApplyMs);
+				C.Results->SetMetric(Key + TEXT("apply_worst_frame_ms"), H[I].MaxApplySliceMs);
+				C.Results->SetMetric(Key + TEXT("ready_ms"), H[I].ReadyMs);
+				MaxEdit = FMath::Max(MaxEdit, Edit);
+				MaxReady = FMath::Max(MaxReady, H[I].ReadyMs);
+				MaxSlice = FMath::Max(MaxSlice, H[I].MaxApplySliceMs);
+				UE_LOG(LogCPGame, Display, TEXT("CPPlaytest EDITS [%s] %d: edit call %.1f ms, plan %.1f, worker %.1f, apply %.1f (worst frame %.1f), ready %.1f, %d tiles"), *What, I + 1, Edit, H[I].PlanMs, H[I].ExecuteMs, H[I].ApplyMs, H[I].MaxApplySliceMs, H[I].ReadyMs, H[I].Tiles);
+			}
+			C.Results->SetMetric(TEXT("ground tick apply: worst frame ms"), C.Sim->MaxTickApplyMs());
+			const bool bOk = H.Num() > 0 && MaxEdit <= EditLimitMs && MaxReady <= ReadyLimitMs && MaxSlice <= SliceLimitMs && C.Sim->TickApplyOver33() == 0;
+			C.Results->AddCheck(TEXT("Every regrade of the run: ") + What, FString::Printf(TEXT("each edit call <= %.0f ms, ground ready <= %.0f ms, worst frame of applying tiles <= %.0f ms (no frame over 33 ms)"), EditLimitMs, ReadyLimitMs, SliceLimitMs),
+				FString::Printf(TEXT("%d edits: worst edit call %.1f ms, worst ready %.1f ms, worst apply frame %.1f ms (Tick worst %.1f ms, %d over 33 ms)"), H.Num(), MaxEdit, MaxReady, MaxSlice, C.Sim->MaxTickApplyMs(), C.Sim->TickApplyOver33()), bOk);
 		});
 	}
 	/** After an undo that removed every road: the rendered ground is exactly the natural terrain mesh again, at the probe points and as a tile count. */
 	void AssertGroundNatural(const FString& What, TArray<FVector2D> Probes)
 	{
+		WaitGroundIdle(What);
 		Do(TEXT("assert ground natural"), [=](FC& C)
 		{
 			const FCPSimWorld* Sim = C.Sim->GetSim();
@@ -450,13 +522,26 @@ struct FBuilder
 				Graded += Sim->IsGroundGraded(P.X, P.Y) ? 1 : 0;
 			}
 			const std::size_t Tiles = Sim->NumGradedGroundTiles();
-			C.Results->AddCheck(TEXT("Undo restores the natural ground: ") + What, TEXT("rendered ground == natural terrain at every probe, no graded tile left"),
+			C.Results->AddCheck(TEXT("Undo restores the natural ground (sim): ") + What, TEXT("rendered ground == natural terrain at every probe, no graded tile left"),
 				FString::Printf(TEXT("max difference %.6f m at %d probes, %d probes on graded tiles, %d graded tiles"), MaxDiff, Probes.Num(), Graded, int32(Tiles)), MaxDiff == 0.0 && Graded == 0 && Tiles == 0);
+			// What the ENGINE holds: the heights of the ground tile meshes the render layer built, read back from the mesh components.
+			const UCPRenderSubsystem* R = C.PC->GetWorld()->GetSubsystem<UCPRenderSubsystem>();
+			double MaxEngineDiffCm = 0;
+			int32 Read = 0;
+			for (const FVector2D& P : Probes)
+			{
+				const CPFrame::FD3 Ue = CPFrame::SimToUE({P.X, P.Y, Sim->NaturalMeshHeightM(P.X, P.Y)});
+				double Z = 0;
+				if (R && R->SampleDrawnGroundZCm(Ue.X, Ue.Y, Z)) { ++Read; MaxEngineDiffCm = FMath::Max(MaxEngineDiffCm, FMath::Abs(Z - Ue.Z)); }
+			}
+			C.Results->AddCheck(TEXT("Undo restores the natural ground (engine mesh): ") + What, TEXT("the ground mesh the engine holds is the natural terrain (within 0.3 cm) at every probe"),
+				FString::Printf(TEXT("max difference %.3f cm at %d of %d probes read from the engine mesh"), MaxEngineDiffCm, Read, Probes.Num()), Read == Probes.Num() && MaxEngineDiffCm <= 0.3);
 		});
 	}
 	/** The pointer over (East, North) picks the ground the player sees: the pick height equals the rendered ground, and differs from the natural terrain where the road was graded in. */
 	void AssertPickOnRenderedGround(const FString& What, double East, double North, double MinDiffFromNatural = 0.0)
 	{
+		WaitGroundIdle(What);
 		Do(TEXT("assert pick on rendered ground"), [=](FC& C)
 		{
 			FCPUEGroundPick Pick;
@@ -468,13 +553,30 @@ struct FBuilder
 			}
 			const double Rendered = Sim->RenderedGroundHeightM(Pick.SimX, Pick.SimY), Natural = Sim->NaturalMeshHeightM(Pick.SimX, Pick.SimY);
 			const bool bOk = FMath::Abs(Pick.HeightM - Rendered) < 0.005 && FMath::Abs(Pick.HeightM - Natural) >= MinDiffFromNatural;
-			C.Results->AddCheck(TEXT("Pick follows the rendered ground: ") + What, FString::Printf(TEXT("pick height equals the rendered ground within 5 mm and is at least %.3f m from the natural terrain"), MinDiffFromNatural),
+			C.Results->AddCheck(TEXT("Pick follows the rendered ground (sim): ") + What, FString::Printf(TEXT("pick height equals the rendered ground within 5 mm and is at least %.3f m from the natural terrain"), MinDiffFromNatural),
 				FString::Printf(TEXT("pick %.3f m, rendered ground %.3f m, natural %.3f m"), Pick.HeightM, Rendered, Natural), bOk);
+			// Against the mesh the engine really holds: height at the hit, and the slope the HUD reports against the slope of that mesh (central differences over 3 m, the definition of the sim's slope).
+			const UCPRenderSubsystem* R = C.PC->GetWorld()->GetSubsystem<UCPRenderSubsystem>();
+			auto EngineZ = [&](double SX, double SY, double& OutM)
+			{
+				const CPFrame::FD3 Ue = CPFrame::SimToUE({SX, SY, 0.0});
+				double Z = 0;
+				if (!R || !R->SampleDrawnGroundZCm(Ue.X, Ue.Y, Z)) { return false; }
+				OutM = CPFrame::UEToSim({Ue.X, Ue.Y, Z}).Z;
+				return true;
+			};
+			double Hit = 0, E1 = 0, W1 = 0, N1 = 0, S1 = 0;
+			const bool bRead = EngineZ(Pick.SimX, Pick.SimY, Hit) && EngineZ(Pick.SimX + 1.5, Pick.SimY, E1) && EngineZ(Pick.SimX - 1.5, Pick.SimY, W1) && EngineZ(Pick.SimX, Pick.SimY + 1.5, N1) && EngineZ(Pick.SimX, Pick.SimY - 1.5, S1);
+			const double EngineSlope = bRead ? FMath::Sqrt(FMath::Square((E1 - W1) / 3.0) + FMath::Square((N1 - S1) / 3.0)) : -1.0;
+			const bool bEngineOk = bRead && FMath::Abs(Pick.HeightM - Hit) < 0.01 && FMath::Abs(Pick.SlopeRiseRun - EngineSlope) < 0.01;
+			C.Results->AddCheck(TEXT("Pick and HUD slope follow the engine mesh: ") + What, TEXT("pick height equals the drawn mesh height within 1 cm, and the HUD slope equals the drawn mesh's slope within 0.01 (rise over run)"),
+				bRead ? FString::Printf(TEXT("pick %.3f m vs engine mesh %.3f m; HUD slope %.4f vs engine mesh slope %.4f (natural terrain slope %.4f)"), Pick.HeightM, Hit, Pick.SlopeRiseRun, EngineSlope, Sim->SlopeRiseRun(Pick.SimX, Pick.SimY)) : FString(TEXT("the engine mesh could not be read at the hit")), bEngineOk);
 		});
 	}
 	/** Logs the clicked points' heights, the ground under them, hand-computed chord grades and what the HUD reports; checks the hover segment's grade against the chord. */
 	void CheckGrades(const FString& Label, bool bAssert = true)
 	{
+		WaitGroundIdle(Label);
 		Do(TEXT("check grades"), [=](FC& C)
 		{
 			const FCPToolFeedback* F = C.PC->GetToolFeedback();

@@ -428,8 +428,10 @@ void ScenarioRelief(FBuilder& B)
 	B.ShiftUp();
 	B.CheckGraph(TEXT("relief: a 500 m road drawn"), 2, 1, TEXT(""));
 	B.AssertRoadsOnGround(TEXT("relief: 500 m over gentle relief (grades to 6.8%)"), 200);
+	B.AssertRegrade(TEXT("relief: 500 m road drawn"), 1, 8);
 	B.LowSun(true);
 	B.Pointer(300, 700);
+	B.AssertPickOnRenderedGround(TEXT("relief: pointer beside the road"), 300, 700);
 	StateHere(B, TEXT("s31_relief_topdown"), {TEXT("DRAW")});
 	B.View(110.0, 1.5708, 1.36, -120.0, 650.0);
 	B.Pointer(-100, 700);
@@ -440,6 +442,8 @@ void ScenarioRelief(FBuilder& B)
 	B.LowSun(false);
 	B.Chord(EKeys::LeftControl, EKeys::Z);
 	B.CheckUndoDepth(TEXT("relief: the road is undone"), 0);
+	B.AssertRegrade(TEXT("relief: undo of the 500 m road"), 1, 8);
+	B.AssertGroundNatural(TEXT("relief: road undone"), {FVector2D(-150, 650), FVector2D(50, 650), FVector2D(200, 650), FVector2D(350, 650), FVector2D(100, 640)});
 	B.CheckGraph(TEXT("relief: empty again"), 0, 0, TEXT(""));
 }
 
@@ -469,4 +473,5 @@ void AppendCPPlaytestRoadStates(TArray<FCPPlaytestStep>& Out)
 	ScenarioUndoAll(B);
 	ScenarioShallowCrossing(B);
 	ScenarioRelief(B);
+	B.AssertAllRegrades(TEXT("states run"));
 }

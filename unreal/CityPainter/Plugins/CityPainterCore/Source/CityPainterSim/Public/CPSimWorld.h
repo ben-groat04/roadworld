@@ -30,6 +30,7 @@ struct FCPSimWorldConfig
 	double SizeM = 2048.0;         // square test world centred on the sim origin
 	double CellM = 4.0;            // terrain heightfield cell size
 	int GroundTileCells = 64;      // heightfield cells per terrain mesh tile side (the render layer draws the terrain in tiles of this size)
+	bool bAsyncGround = true;      // the ground regrade runs on a worker thread and the tiles arrive through PollGround (a few per frame); false (-CPSyncGround) = inline in the edit, for the before/after timing
 	bool bGradeGround = true;      // false = the old behaviour (terrain stays natural under roads); command line -CPNoGrade, for before/after pictures and the failing-first check
 	bool bVegetationLayers = true; // register the world_cover / vegetation sim layers (not rendered yet)
 };
@@ -48,6 +49,18 @@ struct FCPGroundPick
 	double HeightM = 0;        // == PointSim.Z
 	double SlopeRiseRun = 0;   // gradient magnitude at the point
 	bool bGraded = false;      // the point is on a graded ground tile (road earthworks), so HeightM is the graded ground, not the natural terrain
+};
+
+/** What one edit's regrade cost per thread (see FCPGroundEditTiming in the Sim module's private CPGradedGround.h), milliseconds. */
+struct FCPGroundTimingRecord
+{
+	double PlanMs = 0;           // game thread, inside the edit
+	double ExecuteMs = 0;        // worker thread (or inline when synchronous)
+	double ApplyMs = 0;          // game thread: meshing and applying tiles, over all frames
+	double MaxApplySliceMs = 0;  // longest single frame's share of ApplyMs
+	double ReadyMs = 0;          // wall time from the edit until its last tile was applied
+	int Tiles = 0;
+	bool bAsync = false;
 };
 
 /** What the last edit's re-grading spent, for the playtest log and the budget check (milliseconds). */
@@ -122,6 +135,17 @@ public:
 	double LastGradingMs() const;
 	int LastGradingTiles() const;
 	FCPGradingStats LastGradingStats() const;
+	/** Worker mode: delivers the ground tiles the worker finished (meshing and applying until BudgetMs is spent, at least one tile) into Out.Ground.
+	 *  True when it delivered any. Call once per frame. A no-op in synchronous mode. */
+	bool PollGround(FCPChangeSet& Out, double BudgetMs);
+	/** True when every edit's ground tiles have been delivered (nothing queued or running). */
+	bool GroundIdle() const;
+	/** Waits for the worker and delivers everything into Out.Ground (tests, shutdown). */
+	void FlushGround(FCPChangeSet& Out);
+	/** The per-thread cost of the edits whose ground finished since the last call (oldest first). */
+	std::vector<FCPGroundTimingRecord> TakeGroundTimings();
+	/** The slope (rise over run) of the ground the renderer shows at a point: what the HUD reports. */
+	double RenderedGroundSlope(double SimX, double SimY) const;
 
 	// ---- roads ----
 	/** False when the region pack did not load; RoadsUnavailableReason() says why. */

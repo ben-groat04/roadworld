@@ -55,6 +55,7 @@ void UCPWorldSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	Config.CellM = Settings->CellSizeM;
 	Config.bVegetationLayers = Settings->bRegisterVegetationLayers;
 	Config.bGradeGround = !FParse::Param(FCommandLine::Get(), TEXT("CPNoGrade"));
+	Config.bAsyncGround = !FParse::Param(FCommandLine::Get(), TEXT("CPSyncGround"));
 
 	const double T0 = FPlatformTime::Seconds();
 	std::string Error, Warning;
@@ -103,6 +104,20 @@ FCPEditResult UCPWorldSubsystem::Redo()
 	return Publish(TEXT("redo"), Sim ? Sim->Redo() : FCPEditResult{false, "no sim world", {}, {}, 0.0});
 }
 
+void UCPWorldSubsystem::CollectTimings()
+{
+	if (!Sim)
+	{
+		return;
+	}
+	for (const FCPGroundTimingRecord& T : Sim->TakeGroundTimings())
+	{
+		TimingHistory.Add(T);
+		UE_LOG(LogCPWorld, Log, TEXT("Ground edit finished (%s): game thread plan %.1f ms + apply %.1f ms (worst frame %.1f ms), worker %.1f ms, ready %.1f ms after the edit, %d tile(s)"),
+			T.bAsync ? TEXT("worker") : TEXT("inline"), T.PlanMs, T.ApplyMs, T.MaxApplySliceMs, T.ExecuteMs, T.ReadyMs, T.Tiles);
+	}
+}
+
 FCPEditResult UCPWorldSubsystem::Publish(const TCHAR* What, FCPEditResult Result)
 {
 	if (!Result.bOk)
@@ -110,6 +125,7 @@ FCPEditResult UCPWorldSubsystem::Publish(const TCHAR* What, FCPEditResult Result
 		UE_LOG(LogCPWorld, Warning, TEXT("Edit '%s' failed: %hs"), What, Result.Error.c_str());
 		return Result;
 	}
+	EditMs.Add(Result.UpdateMs);
 	for (const std::string& Warning : Result.Changes.Warnings)
 	{
 		UE_LOG(LogCPWorld, Warning, TEXT("Edit '%s': %hs"), What, Warning.c_str());
@@ -141,7 +157,22 @@ void UCPWorldSubsystem::Deinitialize()
 
 void UCPWorldSubsystem::Tick(float DeltaTime)
 {
-	// Reserved: pumps results of the sim worker once edits exist (milestone M4). Nothing to do in M1.
+	// The ground regrade runs on a worker: apply what it finished, a few tiles per frame (10 ms of mesh work at most, at least one tile),
+	// and announce those tiles like any edit's.
+	if (!Sim)
+	{
+		return;
+	}
+	FCPChangeSet Ground;
+	const double T0 = FPlatformTime::Seconds();
+	if (Sim->PollGround(Ground, 10.0))
+	{
+		const double Ms = (FPlatformTime::Seconds() - T0) * 1000.0;
+		MaxTickApply = FMath::Max(MaxTickApply, Ms);
+		TickOver33 += Ms > 33.0 ? 1 : 0;
+		TilesChanged.Broadcast(Ground);
+	}
+	CollectTimings();
 }
 
 TStatId UCPWorldSubsystem::GetStatId() const

@@ -264,4 +264,5 @@ void AppendCPPlaytestRoadScenarios(TArray<FCPPlaytestStep>& Out)
 	ScenarioStrokeUndo(B);
 	ScenarioOnePoint(B);
 	ScenarioEmpty(B);
+	B.AssertAllRegrades(TEXT("roads run"));
 }
