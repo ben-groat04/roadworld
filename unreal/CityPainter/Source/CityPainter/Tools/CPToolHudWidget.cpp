@@ -165,10 +165,10 @@ TSharedRef<SWidget> UCPToolHudWidget::RebuildWidget()
 	];
 	Root->AddSlot().HAlign(HAlign_Right).VAlign(VAlign_Top).Padding(FMargin(0.f, 12.f, 12.f, 0.f))[TuneBlocker.ToSharedRef()];
 
-	// Frame stats (F): top right, over the tuning header as the prototype.
+	// Frame stats (F): top right, left of the tuning panel so the Tuning button stays clear (m3ui-r2 audit).
 	PerfLabel = SNew(STextBlock).Text_Lambda([this] { return FText::FromString(PerfText); }).ColorAndOpacity(Hex(0x99ffdd)).Font(FCoreStyle::GetDefaultFontStyle("Regular", 12));
 	PerfHolder = SNew(SBorder).BorderImage(HudBrush()).Padding(FMargin(9.f, 6.f)).Visibility_Lambda([this] { return bPerfShown ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })[PerfLabel.ToSharedRef()];
-	Root->AddSlot().HAlign(HAlign_Right).VAlign(VAlign_Top).Padding(FMargin(0.f, 12.f, 12.f, 0.f))[PerfHolder.ToSharedRef()];
+	Root->AddSlot().HAlign(HAlign_Right).VAlign(VAlign_Top).Padding(FMargin(0.f, 12.f, 12.f + 230.f + 8.f, 0.f))[PerfHolder.ToSharedRef()];
 
 	// Profile: bottom, 220 of 900 of the window height.
 	TWeakPtr<SOverlay> WeakRoot = Root;
