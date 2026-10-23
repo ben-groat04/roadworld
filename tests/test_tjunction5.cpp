@@ -172,7 +172,7 @@ TEST_CASE("tjunction5: the centre ladder of an A road runs on through a side-roa
             if (m.category != MarkingCategory::CentreLine || m.edge.valid()) continue;  // the junction-interior (through) line only
             double x0, x1, y0, y1;
             Built5::bbox(b.s, m, x0, x1, y0, y1);
-            if (y1 - y0 > 1.0) ++rungs;
+            if (y1 - y0 > 0.5) ++rungs;  // a rung spans the rails (0.8 m for aerial 94, 1.5 m for aerial 80), a rail is 0.2 m across
             else ++rails;
         }
         CHECK(rails >= 2);  // both rails cross the mouth in either case

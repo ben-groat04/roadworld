@@ -229,7 +229,7 @@
    310,
    300
   ],
-  "minor_h": -18,
+  "minor_h": -11.63,
   "kap": 0,
   "main": "a_road_rural_wide",
   "minor": "rural_lane_5m_dashed",
@@ -244,19 +244,15 @@
    "rf": 14,
    "rb": 10
   },
-  "dl": 0.8,
-  "dh": 2.5,
+  "dl": 1.5,
+  "dh": -5.1,
   "main2": "a_road_rural_wide_dashed",
-  "ds": -8.63,
+  "ds": -5.13,
   "fit": {
-   "rf": 6.87,
-   "rb": 58.74,
-   "rfr": 0.83,
-   "rbr": 1,
-   "ds": -8.63,
-   "minor_h": -18,
-   "rms_m": 0.76,
-   "note": "per-corner fit to the hand-read kerb traces (fit2.mjs, old penalty); rf = corner between the minor and the +main direction, rb = with the -main direction; r*r = reach ratio (tangent length along the main edge / along the minor edge)"
+   "ds": -5.13,
+   "minor_h": -11.63,
+   "rms_m": 1.61,
+   "note": "default corners (lane row), main axis re-registered by paint correlation (dl 1.5, dh -5.1); earlier registration put the render lines up to 5 m off the photo lines"
   }
  },
  "91": {

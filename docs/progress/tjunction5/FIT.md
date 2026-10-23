@@ -28,7 +28,7 @@ Rural minors and aprons (77-80): no turn-in difference, mean run-out 14.5 m, set
 | 80 | rural minor row | 0.45 | 0.20 |
 | 81 | wide minor row | 3.59 (lower corner, shadow, see below) | not fitted |
 | 89 | lane row, typed override kept | 1.64 default, 0.14 typed | 0.14 |
-| 90 | lane row (turn-in 21 / 21) | 1.22 | 0.95 |
+| 90 | lane row (turn-in 21 / 21) | 1.61 (after re-registration; 1.22 before it, on a render whose lines lay up to 5 m from the photo lines) | 0.62 (free radii 9.3 / 48.7 m) |
 | 91 | lane row | 0.56 | 0.18 |
 | 94 | lane row | 0.61 | 0.45 |
 
@@ -55,3 +55,6 @@ These are the clean-mask numbers asked for in prior audit item 11; reason (b) no
 ## 81 lower corner (prior audit item 7)
 The traced lower kerb of 81 is doubtful (the photo's lower mouth is in shadow); fitting corners to the trace gives a tight 3 m corner (trace RMS 0.76 m) but the photo mask says otherwise. Box 140,230,260,380 at the default sweep (shared 14.5 / 11.0 row, no typed corner): IoU 0.501 plain, 0.849 with --gamma 0.45 (render-only 0.0 m2, photo-only 42.1 m2). With the traced tight corners the gamma IoU falls to 0.641. So the default sweep stays, per reason (b) with this number. The photo-only 42 m2 lies in the ghost-island hatching of the lower mouth (owned by the ghost-island round). Reproduce: `node go.mjs 81`, then `node iou.mjs <photo> <render_top.png> 308.05 237.69 --thr 6 --box 140,230,260,380 [--gamma 0.45]`.
 The whole-view trace RMS of 81 (3.59 m, lower corner 5.7 m signed) is therefore a trace artefact, not a render fault.
+
+## Registration of 90 (re-done, this is the number that changed)
+The lateral paint profile of 90 (`node prof.mjs 90 <info.json>`) showed the render lines at -5.75, -3.45, 0.05, 3.45 m against photo lines at -2.85 and 0.85 m only (nearest-line offsets 2.9, 0.6, 0.8, -2.6 m): the camera was off. `autoreg.mjs 90` converged to dl 1.5 m, dh -5.1 degrees; the profile is now photo lines -3.45, -0.05, 3.75, 4.35 against render lines -5.75 (hard margin), -3.35, 0.05, 3.45: nearest offsets -0.1, -0.1, 0.3 m for the three painted lines. ds and minor_h refitted (ds -5.13 m, minor_h -11.63 degrees). 80 profile after its registration: photo -3.85, -0.95, 0.55, 3.65 against render -3.75, -0.95, 0.95, 3.75 (offsets -0.1, 0.0, -0.4, -0.1 m).
