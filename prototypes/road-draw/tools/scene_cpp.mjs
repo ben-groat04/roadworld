@@ -42,12 +42,7 @@ for (const dir of process.argv.slice(2)) {
     for (const r of J.roads) { const S = r.samples; for (let i = 0; i + 1 < S.length; i++) { const a = S[i], b = S[i + 1]; if (a[5] || b[5] || a[6] || b[6]) continue; const len = Math.hypot(b[1] - a[1], b[2] - a[2]); if (len < 1e-6) continue;
       for (let t = 0; t < 1; t += res / len) { const x = a[1] + t * (b[1] - a[1]), y = a[2] + t * (b[2] - a[2]), z = a[3] + t * (b[3] - a[3]), gz = at(g, x, y); if (Number.isNaN(gz)) continue; tot++; if (Math.abs(gz - (z - (J.formation_drop ?? 0.15))) > 0.03) { n++; worst = `${(gz - z + (J.formation_drop ?? 0.15)).toFixed(3)} m at (${x.toFixed(0)},${y.toFixed(0)})`; } } } }
     rep('ground_under_road', n, tot, worst); }
-  // median_flat (ported from scene.mjs median_flat): where the plan declares designed level ground (segment class 3, the median between two carriageways), the raster has no step above 0.5 m between adjacent texels
-  { let n = 0, tot = 0, worst = '';
-    for (const r of J.roads) for (const s of r.samples) { if (s[7] || s[6]) continue; const hd = s[4], nxv = -Math.sin(hd), nyv = Math.cos(hd);
-      for (const k of [9, 10]) { const p = s[k], sg = k === 9 ? 1 : -1; for (let q = 1; q < p.pts.length; q++) { if (p.pts[q][2] !== 3) continue; const e0 = p.pts[q - 1][0], e1 = p.pts[q][0];
-        let prev = NaN; for (let e = e0; e <= e1 + 1e-9; e += res) { const gz = at(g, s[1] + sg * nxv * (s[8] + e), s[2] + sg * nyv * (s[8] + e)); if (!Number.isNaN(prev) && !Number.isNaN(gz)) { tot++; if (Math.abs(gz - prev) > 0.5) { n++; worst = `${Math.abs(gz - prev).toFixed(2)} m at s=${s[0].toFixed(1)}`; } } prev = gz; } } } }
-    rep('median_flat', n, tot, worst); }
+  // median_flat: DELETED in round 13 (it checked 0 samples on every dumped scene, so it could never fail). The real check is the C++ test 'grading invariants: ground under road, slopes daylight, median flat' on the dual_pair case (thousands of samples).
   // ground_hidden_by_walls (ported from scene.mjs): across the wall band of every wall point the raster never rises above the retained top zTop + 0.75 m (the wall hides the ground it holds; 0.75 is the prototype's tolerance, not a photo number)
   { let n = 0, tot = 0, worst = '';
     for (const w of J.walls) { const sg = w.side === 'L' ? 1 : -1; for (const q of w.pts) { const nxv = -Math.sin(q[4]) * sg, nyv = Math.cos(q[4]) * sg;
