@@ -223,13 +223,17 @@ void parse_doc(const json& root, LayoutDoc& doc, Err& err) {
             for (std::size_t i = 0; cr->is_array() && i < cr->size() && !err.failed(); ++i) {
                 const json& j = (*cr)[i];
                 const std::string ctx = idx("junctions.corner_radii", i);
-                check_keys(j, {"node", "arm_a", "arm_b", "radius"}, ctx, err);
+                check_keys(j, {"node", "arm_a", "arm_b", "radius", "taper"}, ctx, err);
                 LayoutCornerRadius c;
                 c.node = get_vec(j, "node", false, ctx, err).xy();
                 c.arm_a = get_vec(j, "arm_a", false, ctx, err).xy();
                 c.arm_b = get_vec(j, "arm_b", false, ctx, err).xy();
                 c.radius = get_number(j, "radius", ctx, err, true);
                 if (!err.failed() && c.radius < 0) err.set(ctx + ": \"radius\" must not be negative");
+                if (member(j, "taper")) {
+                    c.taper = get_number(j, "taper", ctx, err, true);
+                    if (!err.failed() && !(c.taper >= 0.2 && c.taper <= 5)) err.set(ctx + ": \"taper\" must be between 0.2 and 5");
+                }
                 doc.corner_radii.push_back(c);
             }
         }
@@ -387,6 +391,7 @@ struct Builder {
             const EdgeId ek = arms[static_cast<std::size_t>(k)].edge, ek1 = arms[static_cast<std::size_t>(k1)].edge;
             if ((k == a && k1 == b) || (k == b && k1 == a)) {
                 L.overrides.corner_radius[CornerKey{node, ek1, ek}] = c.radius;  // same key resolve_corner_radii builds
+                if (c.taper > 0) L.overrides.corner_taper[CornerKey{node, ek1, ek}] = k == a ? c.taper : 1.0 / c.taper;  // taper = length along arm_a / along arm_b
                 return;
             }
         }
@@ -487,6 +492,7 @@ std::string layout_to_json(const LayoutDoc& doc) {
                 j["arm_a"] = vec2_json(c.arm_a);
                 j["arm_b"] = vec2_json(c.arm_b);
                 j["radius"] = c.radius;
+                if (c.taper > 0) j["taper"] = c.taper;
                 cr.push_back(j);
             }
             js["corner_radii"] = cr;

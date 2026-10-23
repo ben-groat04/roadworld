@@ -154,6 +154,35 @@
       "vertical_k": { "crest": 55, "sag": 26 },
       "min_radius_m": 720,
       "advisory_max_grade_pct": 7,
+      "markings": "rural_hatched_through",
+      "street_lights": { "lit": false }
+    },
+    {
+      "id": "b_road_rural_hatched",
+      "name": "B road / rural single carriageway, hatched centre, rails across side roads (aerial 80, B4100)",
+      "crossfall": 0.025,
+      "verge_crossfall": 0.05,
+      "two_way": true,
+      "speed_limit": 60,
+      "design_speed_kph": 100,
+      "road_class": 80,
+      "corner_radius_m": 15,
+      "half": [
+        { "lane": "driving", "width_m": 3.95 },
+        { "lane": "hard_strip", "width_m": 0.125, "new_build_width_m": 1 },
+        { "lane": "verge", "width_m": 2.5 }
+      ],
+      "one_way_variant": [
+        { "lane": "verge", "width_m": 2.5 },
+        { "lane": "hard_strip", "width_m": 0.125, "new_build_width_m": 1 },
+        { "lane": "driving", "width_m": 3.95, "dir": "forward" },
+        { "lane": "driving", "width_m": 3.95, "dir": "forward" },
+        { "lane": "hard_strip", "width_m": 0.125, "new_build_width_m": 1 },
+        { "lane": "verge", "width_m": 2.5 }
+      ],
+      "vertical_k": { "crest": 55, "sag": 26 },
+      "min_radius_m": 720,
+      "advisory_max_grade_pct": 7,
       "markings": "rural_hatched",
       "street_lights": { "lit": false }
     },
@@ -284,7 +313,32 @@
       "vertical_k": { "crest": 10, "sag": 10 },
       "min_radius_m": 60,
       "advisory_max_grade_pct": 10,
-      "markings": "",
+      "markings": "lane_triangle",
+      "street_lights": { "lit": false }
+    },
+    {
+      "id": "rural_lane_5m_dashed",
+      "name": "Rural lane, 5.2 m, centre dashes and stub (aerial 90 minor)",
+      "crossfall": 0.03,
+      "verge_crossfall": 0.08,
+      "two_way": true,
+      "speed_limit": 40,
+      "design_speed_kph": 50,
+      "road_class": 40,
+      "corner_radius_m": 8,
+      "half": [
+        { "lane": "driving", "width_m": 2.6 },
+        { "lane": "verge", "width_m": 1 }
+      ],
+      "one_way_variant": [
+        { "lane": "verge", "width_m": 1 },
+        { "lane": "driving", "width_m": 3.2, "dir": "forward" },
+        { "lane": "verge", "width_m": 1 }
+      ],
+      "vertical_k": { "crest": 10, "sag": 10 },
+      "min_radius_m": 60,
+      "advisory_max_grade_pct": 10,
+      "markings": "rural_lane_dashed",
       "street_lights": { "lit": false }
     },
     {
@@ -335,6 +389,31 @@
       "min_radius_m": 60,
       "advisory_max_grade_pct": 10,
       "markings": "",
+      "street_lights": { "lit": false }
+    },
+    {
+      "id": "rural_access_9m",
+      "name": "Side road 9 m with a short centre stub and triangle (aerial 78: access to a business park)",
+      "crossfall": 0.025,
+      "verge_crossfall": 0.06,
+      "two_way": true,
+      "speed_limit": 40,
+      "design_speed_kph": 50,
+      "road_class": 38,
+      "corner_radius_m": 10,
+      "half": [
+        { "lane": "driving", "width_m": 4.5 },
+        { "lane": "verge", "width_m": 1 }
+      ],
+      "one_way_variant": [
+        { "lane": "verge", "width_m": 1 },
+        { "lane": "driving", "width_m": 4.5, "dir": "forward" },
+        { "lane": "verge", "width_m": 1 }
+      ],
+      "vertical_k": { "crest": 10, "sag": 10 },
+      "min_radius_m": 60,
+      "advisory_max_grade_pct": 10,
+      "markings": "rural_lane_dashed",
       "street_lights": { "lit": false }
     },
     {
@@ -418,7 +497,7 @@
     },
     {
       "id": "a_road_rural_wide",
-      "name": "A road / rural carriageway with a wide hard margin, 12 m, solid centre line (aerial 90)",
+      "name": "A road / rural carriageway with a one-sided hard margin, 12 m, bold solid centre line (aerial 90)",
       "crossfall": 0.025,
       "verge_crossfall": 0.05,
       "two_way": true,
@@ -429,6 +508,10 @@
       "half": [
         { "lane": "driving", "width_m": 3.65 },
         { "lane": "hard_strip", "width_m": 2.4 },
+        { "lane": "verge", "width_m": 2.5 }
+      ],
+      "half_backward": [
+        { "lane": "driving", "width_m": 3.65 },
         { "lane": "verge", "width_m": 2.5 }
       ],
       "one_way_variant": [
@@ -443,6 +526,39 @@
       "min_radius_m": 720,
       "advisory_max_grade_pct": 7,
       "markings": "rural_solid_centre",
+      "street_lights": { "lit": false }
+    },
+    {
+      "id": "a_road_rural_wide_dashed",
+      "name": "A road / rural carriageway with a one-sided hard margin, 12 m, warning-dash centre line (aerial 90, beyond the mouth)",
+      "crossfall": 0.025,
+      "verge_crossfall": 0.05,
+      "two_way": true,
+      "speed_limit": 60,
+      "design_speed_kph": 100,
+      "road_class": 90,
+      "corner_radius_m": 15,
+      "half": [
+        { "lane": "driving", "width_m": 3.65 },
+        { "lane": "hard_strip", "width_m": 2.4 },
+        { "lane": "verge", "width_m": 2.5 }
+      ],
+      "half_backward": [
+        { "lane": "driving", "width_m": 3.65 },
+        { "lane": "verge", "width_m": 2.5 }
+      ],
+      "one_way_variant": [
+        { "lane": "verge", "width_m": 2.5 },
+        { "lane": "hard_strip", "width_m": 2.4 },
+        { "lane": "driving", "width_m": 3.65, "dir": "forward" },
+        { "lane": "driving", "width_m": 3.65, "dir": "forward" },
+        { "lane": "hard_strip", "width_m": 2.4 },
+        { "lane": "verge", "width_m": 2.5 }
+      ],
+      "vertical_k": { "crest": 55, "sag": 26 },
+      "min_radius_m": 720,
+      "advisory_max_grade_pct": 7,
+      "markings": "rural_warning_centre",
       "street_lights": { "lit": false }
     },
     {
@@ -529,8 +645,8 @@
       "median_gap_m": 2.5,
       "carriageway": [
         { "lane": "hard_strip", "width_m": 0.5,  "side": "offside" },
-        { "lane": "driving",    "width_m": 3.65, "dir": "forward" },
-        { "lane": "driving",    "width_m": 3.65, "dir": "forward" },
+        { "lane": "driving",    "width_m": 3.95, "dir": "forward" },
+        { "lane": "driving",    "width_m": 3.95, "dir": "forward" },
         { "lane": "hard_strip", "width_m": 1.0 },
         { "lane": "verge",      "width_m": 2.0 }
       ],

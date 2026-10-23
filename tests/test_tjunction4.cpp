@@ -238,26 +238,3 @@ TEST_CASE("tjunction4: the wide mouth is a default of the minor road type (aeria
     Built wide("b_road_rural_main", "rural_apron_9m"), narrow("b_road_rural_main", "rural_lane_5m");
     CHECK(chord(wide) > chord(narrow) + 4.0);
 }
-
-TEST_CASE("tjunction4: a corner-radius table row may carry its own skew rule (region data, optional)") {
-    JunctionRules r;
-    CornerRadiusRule row;
-    row.radius = 10;
-    row.has_skew = true;
-    row.skew_exponent = -1.8;
-    row.skew_min = 0.45;
-    row.skew_max = 2.2;
-    r.corner_radius.push_back(row);
-    r.skew_min = 0.6;
-    r.skew_max = 1.5;
-    // with the row's rule: acute corners larger, obtuse smaller, clamped
-    CHECK(r.corner_skew_for(50, 90, 64 * kDeg4) == doctest::Approx(std::pow(64.0 / 90.0, -1.8)).epsilon(1e-9));
-    CHECK(r.corner_skew_for(50, 90, 116 * kDeg4) == doctest::Approx(std::pow(116.0 / 90.0, -1.8)).epsilon(1e-9));
-    CHECK(r.corner_skew_for(50, 90, 20 * kDeg4) == doctest::Approx(2.2));
-    // a pair no row matches falls back to the junction-wide skew (angle / 90 degrees, clamped to 0.6 .. 1.5)
-    JunctionRules q;
-    q.skew_min = 0.6;
-    q.skew_max = 1.5;
-    CHECK(q.corner_skew_for(50, 90, 45 * kDeg4) == doctest::Approx(0.6));
-    CHECK(q.corner_skew_for(50, 90, 120 * kDeg4) == doctest::Approx(120.0 / 90.0));
-}

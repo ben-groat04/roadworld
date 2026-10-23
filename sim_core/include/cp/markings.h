@@ -181,6 +181,9 @@ struct BoundaryRule {
     double inset_m = 0;  // line shifted this far into the lane that carries traffic
     double keepout_m = 0;  // parking_bay lines: stop this far short of a junction at an open chain end (Highway Code rule 243: 10 m)
     std::vector<ZoneRule> zones;  // first covering zone wins
+    // Centre lines only (tjunction5): the style that carries this line across a side-road mouth (aerial 94: the ladder runs on; aerial 80:
+    // the two rails run on without rungs; aerial 90: the bold solid line). Empty = the approach zone's style, else the base style.
+    StyleSel through;
     std::string source;
 };
 

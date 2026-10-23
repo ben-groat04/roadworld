@@ -18,6 +18,8 @@
     "centre_low":       { "colour": "white", "strands": [ { "width_m": 0.10, "mark_m": 2.0, "gap_m": 4.0 } ], "source": "DfT TSM Ch5: centre line 2 m mark / 4 m gap at 40 mph or less, 100 mm" },
     "ladder_centre":   { "colour": "white", "strands": [ { "offset_m": -0.95, "width_m": 0.2, "mark_m": 7.3, "gap_m": 1.9 }, { "offset_m": 0.95, "width_m": 0.2, "mark_m": 7.3, "gap_m": 1.9 } ], "rungs": { "pitch_m": 3.0, "angle_deg": 35, "width_m": 0.2, "half_span_m": 0.95 }, "source": "aerial/80 (B4100, measured on the rectified 12.5 cm photo at 8 px/m): hatched centre ladder, two broken lines 1.9 m apart, marks about 7.3 m with 1.9 m gaps, three diagonal bars per mark about 3 m apart; the pattern changes to plain dashes within about 15 m of the junction mouth" },
     "double_dash_centre": { "colour": "white", "strands": [ { "offset_m": -0.85, "width_m": 0.12, "mark_m": 6.0, "gap_m": 3.0 }, { "offset_m": 0.85, "width_m": 0.12, "mark_m": 6.0, "gap_m": 3.0 } ], "source": "aerial/81 (A361, measured on the 12.5 cm photo at 8 px per metre): two broken lines about 1.7 m apart, marks about 6 m, gaps about 3 m, no rungs (the centre strip ahead of the junction)" },
+    "ladder_rails":    { "colour": "white", "strands": [ { "offset_m": -0.95, "width_m": 0.2, "mark_m": 7.3, "gap_m": 1.9 }, { "offset_m": 0.95, "width_m": 0.2, "mark_m": 7.3, "gap_m": 1.9 } ], "source": "aerial/80 (B4100, 12.5 cm photo, 8 px per metre): across the side-road mouth the hatched centre keeps its two long rails (about 7 m marks, 1.9 m apart) and drops the rungs; the rungs begin again beyond the mouth" },
+    "centre_solid_bold": { "colour": "white", "strands": [ { "width_m": 0.375, "mark_m": 1.0, "gap_m": 0.0 } ], "source": "aerial/90 (about 12 m rural road): the solid centre line reads as ONE bold bar about 0.4 m wide at 12.5 cm; it is the double white line (two 0.1 m lines 0.175 m apart, DfT TSM Ch5 diagram 1013.1) whose gap the photo does not resolve, drawn here as one 0.375 m bar" },
     "centre_high":      { "colour": "white", "strands": [ { "width_m": 0.10, "mark_m": 3.0, "gap_m": 6.0 } ], "source": "DfT TSM Ch5: centre line 3 m / 6 m above 40 mph" },
     "centre_wide_low":  { "colour": "white", "strands": [ { "width_m": 0.15, "mark_m": 2.0, "gap_m": 4.0 } ], "source": "DfT TSM Ch5: 150 mm on roads 10 m or more wide" },
     "centre_wide_high": { "colour": "white", "strands": [ { "width_m": 0.15, "mark_m": 3.0, "gap_m": 6.0 } ], "source": "DfT TSM Ch5: 150 mm on roads 10 m or more wide" },
@@ -150,17 +152,39 @@
       "bays": []
     },
     "rural_hatched": {
+      "_comment": "B-road hatched centre (aerial 80, B4100): the ladder runs to the junction trim, the two rails run on across the mouth without rungs (style ladder_rails) and the rungs begin again beyond it. Not the plain warning dashes of rounds 1-4.",
       "boundaries": [
         { "id": "centre", "category": "centre_line", "left": "driving", "right": "driving", "relation": "opposing",
           "style": "ladder_centre",
+          "through": "ladder_rails",
+          "zones": [ { "kind": "curvature", "min_curvature": 0.005, "min_length_m": 20,
+                       "style": [ { "if": { "speed_min": 40, "width_min": 6.1 }, "style": "double_white" },
+                                  { "if": { "speed_max": 40 }, "style": "warning_low" },
+                                  { "style": "warning_high" } ],
+                       "source": "DfT TSM Ch5: warning line (or double white where visibility is limited, carriageway at least 6.1 m, not built-up) on bends; radius threshold 200 m is an estimate" } ],
+          "source": "DfT TSM Ch5: centre line only on carriageways of at least 5.5 m" },
+        { "id": "lane", "category": "lane_line", "left": "driving", "right": "driving", "relation": "same",
+          "style": [ { "if": { "speed_max": 40 }, "style": "lane_low" }, { "style": "lane_high" } ],
           "zones": [ { "kind": "approach",
-                       "distance_m": 8, "min_marks": 1,
-                       "style": [ { "if": { "width_min": 10, "speed_max": 40 }, "style": "warning_wide_low" },
-                                  { "if": { "width_min": 10 },                 "style": "warning_wide_high" },
-                                  { "if": { "width_min": 5.5, "speed_max": 40 }, "style": "warning_low" },
-                                  { "if": { "width_min": 5.5 }, "style": "warning_high" } ],
-                       "source": "DfT TSM Ch5: warning line on junction approaches" },
-                     { "kind": "curvature", "min_curvature": 0.005, "min_length_m": 20,
+                       "min_marks": [ { "if": { "speed_max": 30 }, "value": 5 }, { "value": 7 } ],
+                       "style": [ { "if": { "speed_max": 40 }, "style": "warning_low" }, { "style": "warning_high" } ],
+                       "source": "DfT TSM Ch5: lane lines become warning lines on approaches" } ],
+          "source": "DfT TSM Ch5: lane line" },
+        { "id": "edge", "category": "edge_line", "left": "driving", "right": "hard_strip|hard_shoulder|verge", "relation": "any",
+          "style": [ { "if": { "speed_min": 60 }, "style": "edge_150" }, { "style": "edge_100" } ],
+          "inset_m": 0.225,
+          "source": "DfT TSM Ch5: edge line 100 mm (150 mm at 70 mph) 225 mm in from the carriageway edge; no edge line against a kerb" }
+      ],
+      "bays": []
+    },
+
+    "rural_hatched_through": {
+      "_comment": "A-road hatched centre (aerial 94, A41): the whole ladder, rails and rungs, runs straight through the 33 m side-road mouth.",
+      "boundaries": [
+        { "id": "centre", "category": "centre_line", "left": "driving", "right": "driving", "relation": "opposing",
+          "style": "ladder_centre",
+          "through": "ladder_centre",
+          "zones": [ { "kind": "curvature", "min_curvature": 0.005, "min_length_m": 20,
                        "style": [ { "if": { "speed_min": 40, "width_min": 6.1 }, "style": "double_white" },
                                   { "if": { "speed_max": 40 }, "style": "warning_low" },
                                   { "style": "warning_high" } ],
@@ -182,10 +206,10 @@
     },
 
     "lane_unmarked": {
-      "give_way_line": false,
+      "give_way_triangle": "never",
       "boundaries": [],
       "bays": [],
-      "_source": "aerial/89 (lane joining a B road: no give way line or triangle) and aerial/94 (concrete farm apron: no marking of any kind): a minor road of this set carries no paint"
+      "_source": "23 Oct (tjunction5): aerial/89 shows a worn broken give way row along the main road's edge across its mouth (zoomed 7x: marks about 0.7 m at about 0.85 m pitch) and aerial/94 the same broken row along the A41's edge across the apron, neither a triangle nor a centre line on the minor: so the line is painted (as the default), the triangle never, no centre line"
     },
 
     "rural_plain_centre": {
@@ -193,8 +217,8 @@
       "boundaries": [
         { "id": "centre", "category": "centre_line", "left": "driving", "right": "driving", "relation": "opposing",
           "style": "double_dash_centre",
-          "zones": [ { "kind": "approach", "distance_m": 8, "min_marks": 1, "style": "warning_low", "source": "warning line on the last metres to the mouth" } ],
-          "source": "aerial/81: double broken centre strip, 1.7 m wide" },
+          "through": "double_dash_centre",
+          "source": "aerial/81: double broken centre strip, 1.7 m wide, running on to the mouth and through it (no warning line in its place)" },
         { "id": "edge", "category": "edge_line", "left": "driving", "right": "hard_strip|hard_shoulder|verge", "relation": "any",
           "style": "edge_100", "inset_m": 0.225,
           "source": "DfT TSM Ch5: edge line 100 mm 225 mm in from the carriageway edge" }
@@ -204,14 +228,42 @@
     },
 
     "rural_solid_centre": {
+      "_arrows": "none: aerial/90 shows no lane arrow on the north-west approach (the arrows of the set rural_warning_centre are on the south-east one)",
+      "boundaries": [
+        { "id": "centre", "category": "centre_line", "left": "driving", "right": "driving", "relation": "opposing",
+          "style": "centre_solid_bold",
+          "through": "centre_solid_bold",
+          "source": "aerial/90: one bold solid centre line along the north-west approach and on through the mouth to the minor road's centre line (it ends 1.7 m beyond it, measured on the 12.5 cm photo); the south-east carriageway (set rural_warning_centre) has warning dashes from there on" },
+        { "id": "edge", "category": "edge_line", "left": "driving", "right": "hard_strip|hard_shoulder|verge", "relation": "any",
+          "style": "edge_100", "inset_m": 0.225, "source": "DfT TSM Ch5" }
+      ],
+      "bays": []
+    },
+
+    "rural_warning_centre": {
       "arrows_min_lanes": 1,
       "boundaries": [
         { "id": "centre", "category": "centre_line", "left": "driving", "right": "driving", "relation": "opposing",
-          "style": "double_white",
-          "zones": [ { "kind": "approach", "distance_m": 40, "min_marks": 5, "style": "warning_high", "source": "aerial/90: the solid centre line stops about 40 m short of the mouth and becomes a warning line" } ],
-          "source": "aerial/90: solid (double) white centre line along the 12 m road, dashed in the last 40 m before the mouth" },
+          "style": "warning_high",
+          "source": "aerial/90 beyond the mouth (south-east): the 12 m road's centre line is a long-dash warning pattern (6 m marks, 3 m gaps)" },
         { "id": "edge", "category": "edge_line", "left": "driving", "right": "hard_strip|hard_shoulder|verge", "relation": "any",
           "style": "edge_100", "inset_m": 0.225, "source": "DfT TSM Ch5" }
+      ],
+      "bays": []
+    },
+
+    "lane_triangle": {
+      "give_way_triangle": "always",
+      "boundaries": [],
+      "bays": [],
+      "_source": "aerial/91: a single-track lane joining a lane-width main road; the faint give way triangle is painted on the lane although the through road is below class 60 (the conditional rule would drop it)"
+    },
+
+    "rural_lane_dashed": {
+      "boundaries": [
+        { "id": "centre", "category": "centre_line", "left": "driving", "right": "driving", "relation": "opposing",
+          "style": "warning_low",
+          "source": "aerial/78 (9 m access road) and aerial/90 (5 m lane): a short centre dash about 4 m with a 2 m gap, then a solid stub in front of the give way line, on roads under the 5.5 m threshold too (the stub is the warning pattern's last mark)" }
       ],
       "bays": []
     },

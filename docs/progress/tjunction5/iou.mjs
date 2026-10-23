@@ -3,6 +3,7 @@
 //   Photo mask: green channel minus the larger of red and blue below --thr (and brightness above 40) after a 1 px Gaussian blur,
 //   opened by 2 (3x3 cross), only the component touching the node. Render mask: red minus blue under 18, opened by 1, same component.
 //   IoU is counted inside a window of radius --win px around the node (or --box). 8 px = 1 m (the 12 cm aerials). Pure node.
+//   --gamma g (< 1 lifts shadows before the colour test; used on aerial 81)
 //   --out writes the photo with the photo mask edge in red and the render mask edge in cyan, beside a difference panel.
 import { decode, encode, resizeNearest } from './png.mjs';
 function morph(m, w, h, erode) {
@@ -17,8 +18,10 @@ function morph(m, w, h, erode) {
   }
   return out;
 }
-export function masks(photoPath, rendPath, nx, ny, thr = 3) {
-  const P = decode(photoPath); let R = decode(rendPath); if (R.w !== P.w || R.h !== P.h) R = resizeNearest(R, P.w, P.h);
+export function masks(photoPath, rendPath, nx, ny, thr = 3, gamma = 1) {
+  const P = decode(photoPath);
+  if (gamma !== 1) for (let i = 0; i < P.data.length; i++) if (i % 4 < 3) P.data[i] = Math.round(255 * Math.pow(P.data[i] / 255, gamma)); // lift shadows (gamma < 1) before the colour test
+  let R = decode(rendPath); if (R.w !== P.w || R.h !== P.h) R = resizeNearest(R, P.w, P.h);
   const w = P.w, h = P.h, N = w * h, pm = new Uint8Array(N), rm = new Uint8Array(N);
   const ks = [0.0044, 0.054, 0.242, 0.399, 0.242, 0.054, 0.0044], ksum = ks.reduce((s, x) => s + x, 0), k = ks.map(v => v / ksum);
   const ch = [new Float32Array(N), new Float32Array(N), new Float32Array(N)];
@@ -69,7 +72,7 @@ export function overlay(M, outPath) {
 if (process.argv[1] && process.argv[1].endsWith('iou.mjs')) {
   const a = process.argv.slice(2), opt = (k, d) => { const i = a.indexOf(k); return i >= 0 ? a[i + 1] : d; };
   const nx = +a[2], ny = +a[3];
-  const M = masks(a[0], a[1], nx, ny, +opt('--thr', 3)), win = +opt('--win', 200), box = opt('--box') ? opt('--box').split(',').map(Number) : null;
+  const M = masks(a[0], a[1], nx, ny, +opt('--thr', 3), +opt('--gamma', 1)), win = +opt('--win', 200), box = opt('--box') ? opt('--box').split(',').map(Number) : null;
   const s = score(M, nx, ny, win, box);
   console.log(`IoU ${s.iou.toFixed(3)} ${box ? 'box ' + box.join(',') : 'window r=' + win + ' px'}  photo-only ${s.photoOnly_m2.toFixed(1)} m2, render-only ${s.renderOnly_m2.toFixed(1)} m2`);
   if (opt('--out')) overlay(M, opt('--out'));

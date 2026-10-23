@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { decode, resizeNearest } from './png.mjs';
 const here = dirname(fileURLToPath(import.meta.url));
 const REF = process.env.REF || 'C:/Users/bgbg0/Documents/Programming/roadworld/docs/reference/';
-function tophat(img) {
+export function tophat(img) {
   const { w, h, data } = img, g = new Float32Array(w * h), out = new Float32Array(w * h);
   for (let i = 0; i < w * h; i++) g[i] = (data[i * 4] + data[i * 4 + 1] + data[i * 4 + 2]) / 3;
   const r = 10, integ = new Float64Array((w + 1) * (h + 1));

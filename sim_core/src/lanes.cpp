@@ -40,16 +40,21 @@ std::vector<Lane> centred(const std::vector<CrossSectionSlot>& slots, DrivingSid
 }
 
 // Half cross-section (centre -> nearside) for forward travel, mirrored for backward.
-std::vector<Lane> two_way(const std::vector<CrossSectionSlot>& half, DrivingSide side) {
+std::vector<Lane> two_way(const std::vector<CrossSectionSlot>& half, const std::vector<CrossSectionSlot>& backward, DrivingSide side) {
     std::vector<Lane> out;
+    const double sgn = nearside_sign(side);
     double d = 0;
     for (std::size_t i = 0; i < half.size(); ++i) {
         const double centre = d + half[i].width / 2;
-        const int src = static_cast<int>(i);
-        const double sgn = nearside_sign(side);
-        out.push_back(make_lane(half[i], src, sgn * centre, half[i].dir));
-        out.push_back(make_lane(half[i], src, -sgn * centre, flip(half[i].dir)));
+        out.push_back(make_lane(half[i], static_cast<int>(i), sgn * centre, half[i].dir));
+        if (backward.empty()) out.push_back(make_lane(half[i], static_cast<int>(i), -sgn * centre, flip(half[i].dir)));
         d += half[i].width;
+    }
+    d = 0;
+    for (std::size_t i = 0; i < backward.size(); ++i) {  // an unmirrored second half (aerial 90: one-sided hard margin)
+        const double centre = d + backward[i].width / 2;
+        out.push_back(make_lane(backward[i], static_cast<int>(i), -sgn * centre, flip(backward[i].dir)));
+        d += backward[i].width;
     }
     return out;
 }
@@ -59,7 +64,7 @@ std::vector<Lane> two_way(const std::vector<CrossSectionSlot>& half, DrivingSide
 std::vector<Lane> instantiate_lanes(const Edge& e, const RoadType& type, DrivingSide side) {
     std::vector<Lane> lanes;
     if (type.dual) lanes = centred(type.carriageway, side);
-    else if (type.two_way && !e.one_way) lanes = two_way(type.half, side);
+    else if (type.two_way && !e.one_way) lanes = two_way(type.half, type.half_backward, side);
     else lanes = centred(type.one_way_variant, side);
     std::stable_sort(lanes.begin(), lanes.end(),
                      [](const Lane& a, const Lane& b) { return a.offset > b.offset; });

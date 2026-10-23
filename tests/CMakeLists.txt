@@ -23,6 +23,7 @@ add_executable(sim_core_tests
   test_markings.cpp
   test_tjunction_mouth.cpp
   test_tjunction4.cpp
+  test_tjunction5.cpp
   test_kerb_edge.cpp
   test_export_scene.cpp
   test_render_mesh.cpp

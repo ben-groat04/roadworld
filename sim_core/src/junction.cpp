@@ -187,24 +187,47 @@ std::vector<int> major_arm_indices(const std::vector<JunctionArm>& arms) {
 }
 
 std::vector<double> resolve_corner_radii(NodeId node, const std::vector<JunctionArm>& arms,
-                                         const JunctionOverrides& overrides, const RegionPack* region) {
+                                         const JunctionOverrides& overrides, const RegionPack* region,
+                                         std::vector<double>* tapers) {
     std::vector<double> r(arms.size(), region ? region->junction.default_corner_radius : kDefaultCornerRadius);
+    if (tapers) tapers->assign(arms.size(), 1.0);
     for (std::size_t k = 0; k < arms.size(); ++k) {
         const std::size_t j = (k + 1) % arms.size();
         // Region default: the larger of the two arms' road-type radii (0 = n/a), else the fallback. With a
         // region the pack's table for the pair of road classes wins over that, scaled by the corner skew.
         double base = std::max(arms[k].corner_radius, arms[j].corner_radius);
         if (region) {
-            const double table = region->junction.corner_radius_for(arms[k].road_class, arms[j].road_class);
-            if (table > 0) base = table;
+            const CornerRadiusRule* row = region->junction.corner_rule_for(arms[k].road_class, arms[j].road_class);
             double theta = arms[j].heading_out - arms[k].heading_out;
             if (theta <= 0) theta += 2 * kPi;
-            if (base > 0 && theta < kPi - 0.01) base *= region->junction.corner_skew_for(arms[k].road_class, arms[j].road_class, theta);
+            if (row && (row->radius > 0 || (row->run_out > 0 && row->set_back > 0))) {
+                const bool minor_k = arms[k].road_class < arms[j].road_class, minor_j = arms[j].road_class < arms[k].road_class;
+                // The turn-in corner: traffic leaving the more important arm on the driving side passes it. Arm j follows arm k
+                // CCW, so with driving on the left a left turn out of j into a lesser arm k uses this corner; with driving on the
+                // right a right turn out of k into a lesser arm j does (the mirror).
+                const bool turn_in = region->driving_side == DrivingSide::Left ? minor_k : minor_j;
+                double run_out = row->run_out, set_back = row->set_back;
+                if (turn_in && row->turn_in_run_out > 0) run_out = row->turn_in_run_out, set_back = row->turn_in_set_back;
+                if (run_out > 0 && set_back > 0 && (minor_k || minor_j) && theta < kPi - 0.01) {
+                    // tangent lengths -> circle-equivalent radius (the geometric mean length times tan(angle / 2)) and the reach ratio
+                    base = std::sqrt(run_out * set_back) * std::tan(theta / 2);
+                    // tau = (tangent length along arm k) / (along arm j); the major arm gets run_out, the minor one set_back
+                    if (tapers) (*tapers)[k] = minor_k ? set_back / run_out : run_out / set_back;
+                } else {
+                    base = row->radius > 0 ? row->radius : base;
+                }
+            }
+            if (base > 0 && theta < kPi - 0.01) base *= region->junction.skew_factor(theta);
         }
         if (base > 0) r[k] = base;
         const CornerKey key{node, arms[j].edge, arms[k].edge};
         const auto it = overrides.corner_radius.find(key);
         if (it != overrides.corner_radius.end()) r[k] = it->second;
+        if (tapers) {
+            const auto ot = overrides.corner_taper.find(key);
+            if (ot != overrides.corner_taper.end()) (*tapers)[k] = ot->second;
+            else if (it != overrides.corner_radius.end()) (*tapers)[k] = 1.0;  // a typed radius is a circular fillet unless a taper is typed too
+        }
     }
     return r;
 }
@@ -335,7 +358,7 @@ JunctionSet build_plain_junctions(const RoadGraph& graph, const RegionPack& regi
         j.cls = classify_arms(j.arms);
         if (j.arms.size() < 3) continue;
         j.major_arms = major_arm_indices(j.arms);
-        j.corner_radii = resolve_corner_radii(id, j.arms, overrides, &region);
+        j.corner_radii = resolve_corner_radii(id, j.arms, overrides, &region, &j.corner_tapers);
         if (j.cls == NodeClass::Merge || j.cls == NodeClass::Diverge) {
             generate_merge_diverge(j, graph, region, overrides);
         } else {
@@ -371,7 +394,7 @@ JunctionSet build_plain_junctions(const RoadGraph& graph, const RegionPack& regi
                 j.arms[a].flare.spread_left = sh.spread_left;
                 j.arms[a].flare.spread_right = sh.spread_right;
             }
-            j.trims = compute_trims(j.arms, j.corner_radii);
+            j.trims = compute_trims(j.arms, j.corner_radii, &j.corner_tapers);
             std::string dropped;
             for (const auto& [a, sh] : shapes) {
                 JunctionArm& arm = j.arms[a];
@@ -395,7 +418,7 @@ JunctionSet build_plain_junctions(const RoadGraph& graph, const RegionPack& regi
                     arm.flare.length = full + std::min(wanted, avail);
                 }
             }
-            if (!dropped.empty()) j.trims = compute_trims(j.arms, j.corner_radii);
+            if (!dropped.empty()) j.trims = compute_trims(j.arms, j.corner_radii, &j.corner_tapers);
             for (const auto& [a, sh] : shapes)
                 if (j.arms[a].flare.active()) j.trims[a] = j.arms[a].flare.length;
             for (TurnPocket& p : j.pockets) {

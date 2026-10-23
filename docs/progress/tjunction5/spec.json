@@ -10,7 +10,7 @@
    295,
    267
   ],
-  "minor_h": 50,
+  "minor_h": 50.75,
   "kap": 0,
   "main": "b_road_rural_main",
   "minor": "rural_minor_5m5",
@@ -23,6 +23,17 @@
    "minor": "b_road_rural",
    "rf": 7.7,
    "rb": 8.3
+  },
+  "ds": 0,
+  "fit": {
+   "rf": 10,
+   "rb": 14.4,
+   "rfr": 1.06,
+   "rbr": 2.25,
+   "ds": 0,
+   "minor_h": 50.75,
+   "rms_m": 0.29,
+   "note": "per-corner fit to the hand-read kerb traces (fit2.mjs, old penalty); rf = corner between the minor and the +main direction, rb = with the -main direction; r*r = reach ratio (tangent length along the main edge / along the minor edge)"
   }
  },
  "78": {
@@ -39,9 +50,9 @@
   "minor_h": 143,
   "kap": 0,
   "main": "b_road_rural_main",
-  "minor": "rural_apron_9m",
-  "rf": 4,
-  "rb": 9,
+  "minor": "rural_access_9m",
+  "rf": null,
+  "rb": null,
   "thr": 4,
   "dl": -0.25,
   "tag": "x",
@@ -51,7 +62,18 @@
    "rf": 8.5,
    "rb": 8.5
   },
-  "dh": 0.7
+  "dh": 0.7,
+  "ds": -1.31,
+  "fit": {
+   "rf": 8.89,
+   "rb": 10.67,
+   "rfr": 1.5,
+   "rbr": 1.35,
+   "ds": -1.31,
+   "minor_h": 143,
+   "rms_m": 0.79,
+   "note": "per-corner fit to the hand-read kerb traces (fit2.mjs, old penalty); rf = corner between the minor and the +main direction, rb = with the -main direction; r*r = reach ratio (tangent length along the main edge / along the minor edge)"
+  }
  },
  "79": {
   "photo": "aerial/79_oxon_ortho_tjunction_triangle_t36_12cm.png",
@@ -64,7 +86,7 @@
    285,
    262
   ],
-  "minor_h": 137,
+  "minor_h": 143.75,
   "kap": 0,
   "main": "rural_b_main_noedge",
   "minor": "rural_apron_9m",
@@ -79,7 +101,18 @@
    "rf": 11,
    "rb": 16
   },
-  "dh": -0.4
+  "dh": -0.4,
+  "fit": {
+   "rf": 16,
+   "rb": 10.35,
+   "rfr": 1.5,
+   "rbr": 0.89,
+   "ds": -1.94,
+   "minor_h": 143.75,
+   "rms_m": 0.59,
+   "note": "per-corner fit to the hand-read kerb traces (fit2.mjs, old penalty); rf = corner between the minor and the +main direction, rb = with the -main direction; r*r = reach ratio (tangent length along the main edge / along the minor edge)"
+  },
+  "ds": -1.94
  },
  "80": {
   "photo": "aerial/80_oxon_ortho_tjunction_rural_hatched_edge_t8_12cm.png",
@@ -92,9 +125,9 @@
    239,
    307
   ],
-  "minor_h": -125,
+  "minor_h": -133.63,
   "kap": 0,
-  "main": "a_road_rural_hatched",
+  "main": "b_road_rural_hatched",
   "minor": "rural_minor_5m5",
   "rf": null,
   "rb": null,
@@ -107,7 +140,18 @@
    "rf": 7.5,
    "rb": 9
   },
-  "dh": 0.35
+  "dh": 0.35,
+  "ds": 2.31,
+  "fit": {
+   "rf": 16.88,
+   "rb": 13.5,
+   "rfr": 1.5,
+   "rbr": 0.93,
+   "ds": 2.31,
+   "minor_h": -133.63,
+   "rms_m": 0.2,
+   "note": "per-corner fit to the hand-read kerb traces (fit2.mjs, old penalty); rf = corner between the minor and the +main direction, rb = with the -main direction; r*r = reach ratio (tangent length along the main edge / along the minor edge)"
+  }
  },
  "81": {
   "photo": "aerial/81_oxon_ortho_tjunction_rural_t7_12cm.png",
@@ -177,12 +221,12 @@
    310,
    300
   ],
-  "minor_h": -12,
+  "minor_h": -18,
   "kap": 0,
   "main": "a_road_rural_wide",
-  "minor": "rural_track_5m",
-  "rf": 8,
-  "rb": 36,
+  "minor": "rural_lane_5m_dashed",
+  "rf": null,
+  "rb": null,
   "thr": 6,
   "tag": "x",
   "half": 170,
@@ -193,7 +237,19 @@
    "rb": 10
   },
   "dl": 0.8,
-  "dh": 2.5
+  "dh": 2.5,
+  "main2": "a_road_rural_wide_dashed",
+  "ds": -8.63,
+  "fit": {
+   "rf": 6.87,
+   "rb": 58.74,
+   "rfr": 0.83,
+   "rbr": 1,
+   "ds": -8.63,
+   "minor_h": -18,
+   "rms_m": 0.76,
+   "note": "per-corner fit to the hand-read kerb traces (fit2.mjs, old penalty); rf = corner between the minor and the +main direction, rb = with the -main direction; r*r = reach ratio (tangent length along the main edge / along the minor edge)"
+  }
  },
  "91": {
   "photo": "aerial/91_oxon_ortho_lane_tjunction_single_track_c9_12cm.png",

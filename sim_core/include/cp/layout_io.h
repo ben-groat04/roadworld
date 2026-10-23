@@ -69,6 +69,7 @@ struct LayoutRoundabout {
 struct LayoutCornerRadius {
     Vec2 node, arm_a, arm_b;
     double radius = 0;
+    double taper = 0;  // optional: tangent length along arm_a / along arm_b of the corner curve (see Junction::corner_tapers); 0 = not given (circular fillet)
 };
 
 struct LayoutCrossing {

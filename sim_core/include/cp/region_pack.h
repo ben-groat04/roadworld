@@ -82,6 +82,9 @@ struct RoadType {
     // half: centre -> nearside, one direction (two-way types).
     // one_way_variant, carriageway: offside -> nearside, whole cross-section.
     std::vector<CrossSectionSlot> half;
+    // Optional (two-way types, tjunction5, aerial 90: a pale hard margin on one side only): the cross-section of the half that carries the
+    // backward (b -> a) travel, centre -> its nearside. Empty = the mirror image of `half`.
+    std::vector<CrossSectionSlot> half_backward;
     std::vector<CrossSectionSlot> one_way_variant;
     std::vector<CrossSectionSlot> carriageway;
     double vertical_k_crest = 0;   // m per % grade change
@@ -157,9 +160,16 @@ struct CornerRadiusRule {
     int minor_min = 0, minor_max = 1 << 30;
     int major_min = 0, major_max = 1 << 30;
     double radius = 0;  // m
-    // Optional skew rule of this row ("skew": {exponent, min, max}); without one the junction-wide skew_factor applies.
-    bool has_skew = false;
-    double skew_exponent = 1.0, skew_min = 1.0, skew_max = 1.0;
+    // Bellmouth by its two tangent lengths instead of a radius (tjunction5; aerial 77 to 94): run_out_m = how far the corner curve reaches along
+    // the MAJOR road's kerb line, set_back_m = how far up the MINOR road's, both measured from the kerb-line vertex. The photos' bellmouths have
+    // nearly the same run-out and set-back at every skew angle (run-out 10 to 21 m on eight corners from 38 to 142 degrees), so the radius
+    // follows from the corner angle: tight on the acute corner, sweeping on the obtuse one. The curve is a conic: a circle of radius
+    // sqrt(run_out * set_back) * tan(angle / 2) when the two are equal, an ellipse-like curve (Junction::corner_tapers) when they are not.
+    // 0 = the row gives a radius_m (a circular fillet).
+    double run_out = 0, set_back = 0;
+    // The turn-in corner (the one traffic leaving the major road for the minor one on the driving side passes) may have its own pair; 0 = the same.
+    double turn_in_run_out = 0, turn_in_set_back = 0;
+    std::string source;  // the photos or rule the numbers come from (comment only)
 };
 
 // Turn pockets (ghost-island offside-turn lanes) on priority junctions: region.json junction.turn_pockets.
@@ -203,16 +213,16 @@ struct JunctionRules {
     // road types' own corner_radius. A player override always wins.
     std::vector<CornerRadiusRule> corner_radius;
     // Skewed corners: the radius is scaled by (corner angle / 90 degrees) ^ skew_exponent clamped to [skew_min, skew_max].
-    // Exponent +1 (the default): larger on the obtuse corner, smaller on the acute one. A negative exponent gives the swept
-    // acute corner and tight obtuse corner of the Oxfordshire priority-T photos (UK pack: -1.8). min = max = 1 = off.
+    // Exponent +1 (the default): larger on the obtuse corner, smaller on the acute one. min = max = 1 = off (the UK pack: the
+    // Oxfordshire photos put the swept corner on the turn-in side, not on the obtuse one, see CornerRadiusRule::turn_in_radius).
     double skew_min = 1.0, skew_max = 1.0, skew_exponent = 1.0;
     TurnPocketRules turn_pockets;
 
     // Radius for arms of these road classes (0: no rule matched) and the skew factor for a corner angle.
     double corner_radius_for(int class_a, int class_b) const;
     double skew_factor(double angle) const;
-    // The skew factor of the rule row that matches this pair of road classes (that row's own skew when it has one, else skew_factor).
-    double corner_skew_for(int class_a, int class_b, double angle) const;
+    // The matching rule row (first match wins), or null.
+    const CornerRadiusRule* corner_rule_for(int class_a, int class_b) const;
 };
 
 // Ground grading and earthwork limits (region.json "grading" object, used by grading.h). The values

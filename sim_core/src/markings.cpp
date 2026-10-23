@@ -199,6 +199,27 @@ namespace {
 
 // Dashes that start and end flush with the line (transverse lines, crossing stripes): the gap is stretched
 // or shrunk (never below half of `gap`) so the first mark begins at 0 and the last ends at `length`.
+// A run between two marks that already end at its ends (the arms' dashes stop at the trim lines): gap, mark, gap, ..., mark, gap, with the
+// marks fitted (0.5 to 1.5 of the style's mark) so the pattern runs on through the junction (aerial 89, 80: dashes continue at their own rhythm).
+std::vector<DashSpan> layout_between(double length, double mark, double gap, double min_mark) {
+    std::vector<DashSpan> out;
+    if (!std::isfinite(length) || !(length > 0) || !(mark > 0)) return out;
+    if (gap <= 0) {
+        if (length >= std::max(min_mark, kEps)) out.push_back({0, length});
+        return out;
+    }
+    if (length < gap + std::max(min_mark, 0.3)) return out;
+    int n = std::max(1, static_cast<int>(std::floor((length - gap) / (mark + gap) + 0.5)));
+    double m = (length - (n + 1) * gap) / n;
+    while (n > 1 && m < 0.5 * mark) {
+        --n;
+        m = (length - (n + 1) * gap) / n;
+    }
+    if (m < std::max(min_mark, 0.3) - kEps) return out;
+    for (int i = 0; i < n; ++i) out.push_back({gap + i * (m + gap), gap + i * (m + gap) + m});
+    return out;
+}
+
 std::vector<DashSpan> layout_flush(double length, double mark, double gap, double min_mark) {
     std::vector<DashSpan> out;
     if (!std::isfinite(length) || !(length > 0) || !(mark > 0)) return out;
@@ -515,7 +536,7 @@ void parse_sets(const json& root, double unit, MarkingRules& r, Err& err) {
             if (!bs->is_array()) err.set(sctx + ": \"boundaries\" must be a list");
             else
                 for (const json& b : *bs) {
-                    check_keys(b, {"id", "category", "left", "right", "relation", "style", "inset_m", "keepout_m", "zones", "source"},
+                    check_keys(b, {"id", "category", "left", "right", "relation", "style", "inset_m", "keepout_m", "zones", "through", "source"},
                                sctx + " boundary", err);
                     if (err.failed()) return;
                     BoundaryRule br;
@@ -531,6 +552,7 @@ void parse_sets(const json& root, double unit, MarkingRules& r, Err& err) {
                     else if (rel == "same") br.relation = BoundaryRule::Relation::Same;
                     else err.set(ctx + ": relation must be any, opposing or same");
                     br.style = parse_style_sel(member(b, "style"), unit, ctx, err);
+                    if (member(b, "through")) br.through = parse_style_sel(member(b, "through"), unit, ctx, err);
                     br.inset_m = num(b, "inset_m", 0, ctx, err);
                     br.keepout_m = num(b, "keepout_m", 0, ctx, err);
                     br.source = str(b, "source", "", ctx, err);
@@ -813,6 +835,7 @@ void validate(const MarkingRules& r, Err& err) {
             const std::string ctx = "set \"" + sid + "\" boundary \"" + b.id + "\"";
             need_sel(b.style, ctx);
             for (const ZoneRule& z : b.zones) need_sel(z.style, ctx);
+            need_sel(b.through, ctx);
         }
         for (const BayRule& b : rs.bays) need(b.style, "set \"" + sid + "\" bay");
     }
@@ -2731,6 +2754,49 @@ struct JGen {
         }
     }
 
+    // The style that carries boundary category `cat` of arm i across a side-road mouth: the rule's own `through` style, else the approach
+    // zone's style, else the base style (nullptr when the road type draws none).
+    const std::string* through_style(std::size_t i, MarkingCategory cat) const {
+        const Edge* e = graph.edge(j.arms[i].edge);
+        const RoadType* rt = e ? region.road_type(e->road_type) : nullptr;
+        const RuleSet* rs = rt ? rules.set(rt->markings) : nullptr;
+        if (rs)
+            for (const BoundaryRule& br : rs->boundaries)
+                if (br.category == cat && !br.through.empty()) return select_style(br.through, arm_ctx(i));
+        return approach_line_style(i, cat);
+    }
+
+    // A style laid straight from p0 to p1 between two arms' trim lines: every strand at its own offset, marks running on at the pattern's own
+    // rhythm (layout_between), and the style's rungs along the first strand's marks (the hatched ladder of aerial 94, 80).
+    void across_line(Vec3 p0, Vec3 p1, const std::string& sid, MarkingCategory cat) {
+        const LineStyle* st = style_of(rules, sid);
+        const double len = (p1.xy() - p0.xy()).length();
+        if (!st || st->strands.empty() || len < 0.5) return;
+        const Vec2 t = (p1.xy() - p0.xy()) * (1.0 / len), n = left_normal(t);
+        const double min_mark = st->min_mark > 0 ? st->min_mark : rules.min_mark_m;
+        const auto at = [&](double s, double off) {
+            const Vec2 q = p0.xy() + t * s + n * off;
+            return Vec3{q.x, q.y, surface_z(q) + (follow_junction_surface ? 0.03 : 0.0)};
+        };
+        for (std::size_t si = 0; si < st->strands.size(); ++si) {
+            const Strand& sd = st->strands[si];
+            for (const DashSpan& d : layout_between(len, sd.mark, sd.gap, min_mark)) {
+                std::vector<Vec3> c{at(d.s0, sd.offset), at(d.s1, sd.offset)};
+                std::vector<Vec3> ring;
+                if (stroke_ring(c, sd.width, ring)) b.add(cat, sid, ring, true);
+                if (si == 0 && st->rungs.pitch > 0) {
+                    const Rungs& rg = st->rungs;
+                    const double skew = rg.half_span * std::tan(rg.angle_deg * kPi / 180);
+                    for (double l = d.s0; l <= d.s1 + 1e-6; l += rg.pitch) {
+                        std::vector<Vec3> pl{at(l - skew, -rg.half_span), at(l, 0), at(l + skew, rg.half_span)};
+                        std::vector<Vec3> rr;
+                        if (stroke_ring(pl, rg.width, rr)) b.add(cat, sid, rr, true);
+                    }
+                }
+            }
+        }
+    }
+
     // The major road's centre line carried straight across a side-road mouth (a T or a crossroads): it does not break at
     // the junction. Photos: aerial 15, GSV A40 Brynich ghost-island T (180306).
     void through_centre_lines() {
@@ -2744,12 +2810,20 @@ struct JGen {
         // Two-way on both: a centre line exists only between opposing flows.
         for (const JunctionArm* a : {&ai, &ak})
             if (a->inbound_count() == 0 || a->outbound_count() == 0) return;
-        const std::string* sid = approach_line_style(static_cast<std::size_t>(i), MarkingCategory::CentreLine);
-        const std::string* sk = approach_line_style(static_cast<std::size_t>(k), MarkingCategory::CentreLine);
-        if (!sid || !sk || *sid != *sk) return;
+        const std::string* sid = through_style(static_cast<std::size_t>(i), MarkingCategory::CentreLine);
+        const std::string* sk = through_style(static_cast<std::size_t>(k), MarkingCategory::CentreLine);
+        if (!sid || !sk) return;
         const Vec3 p0 = arm_point(ai, trim_of(j, i), 0).pos, p1 = arm_point(ak, trim_of(j, k), 0).pos;
         b.edge = EdgeId{};  // a junction-interior line: not tied to one arm
-        dashed_polyline({p0, p1}, *sid, MarkingCategory::CentreLine);
+        if (*sid == *sk) {
+            across_line(p0, p1, *sid, MarkingCategory::CentreLine);
+        } else {
+            // The two arms carry different centre lines (aerial 90: a bold solid line on one carriageway, warning dashes on the other): each
+            // runs to the node, where they change over.
+            const Vec3 mid{j.pos.x, j.pos.y, j.pos.z};
+            across_line(p0, mid, *sid, MarkingCategory::CentreLine);
+            across_line(mid, p1, *sk, MarkingCategory::CentreLine);
+        }
     }
 
     // Lane lines carried through a merge / diverge: between each pair of same-direction connectors into / out of the

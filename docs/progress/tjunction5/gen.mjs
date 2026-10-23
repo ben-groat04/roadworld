@@ -8,7 +8,7 @@ import { writeFileSync, mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 const a = process.argv.slice(2); const name = a[0];
 const o = (k, d) => { const i = a.indexOf('--' + k); return i >= 0 ? a[i + 1] : d; };
-const mainT = o('main', 'a_road_rural'), minorT = o('minor', 'b_road_rural');
+const mainT = o('main', 'a_road_rural'), minorT = o('minor', 'b_road_rural'), main2T = o('main2', '');
 const md = +o('main_dir', 0), rel = +o('minor_rel', 90), hand = o('hand', 'left');
 const rad_o = o('radius', ''), rf_o = o('rf', ''), rb_o = o('rb', ''), mpp = +o('mpp', 8), px = +o('px', 560), out = resolve(o('out', '.'));
 const rad = Math.PI / 180, L = 250;
@@ -24,7 +24,8 @@ function minorPts() {
 const lay = {
   format: 'cp-test-layout', version: 1, name, region: 'uk', driving_side: hand,
   roads: [
-    { type: mainT, points: [[-mx * L, -my * L, 0], [0, 0, 0], [mx * L, my * L, 0]], notes: 'major road' },
+    ...(main2T ? [{ type: mainT, points: [[-mx * L, -my * L, 0], [0, 0, 0]], notes: 'major road, -main half' }, { type: main2T, points: [[0, 0, 0], [mx * L, my * L, 0]], notes: 'major road, +main half' }]
+      : [{ type: mainT, points: [[-mx * L, -my * L, 0], [0, 0, 0], [mx * L, my * L, 0]], notes: 'major road' }]),
     { type: minorT, points: minorPts(), notes: 'minor road' },
   ],
   junctions: {}, cameras: [],
