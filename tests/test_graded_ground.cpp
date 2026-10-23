@@ -44,7 +44,8 @@ struct World {
     std::unique_ptr<WorldCache> cache;
     std::unique_ptr<GradedGround> gg;
 
-    explicit World(GradedGroundParams gp = {}, double flat_half_m = 0) : hf(flat_half_m > 0 ? make_flat(flat_half_m) : make_hills()) {
+    explicit World(GradedGroundParams gp = {}, double flat_half_m = 0, const Heightfield* custom = nullptr)
+        : hf(custom ? *custom : flat_half_m > 0 ? make_flat(flat_half_m) : make_hills()) {
         auto p = load_region_pack_by_id(CP_DATA_DIR, "uk");
         REQUIRE_MESSAGE(p, p.error);
         region = std::make_shared<const RegionPack>(*p);
@@ -91,6 +92,17 @@ bool same_tiles(const GradedGround& a, const GradedGround& b, std::size_t* diff_
         if (!o || o->grid.h != t.grid.h) {
             ok = false;
             ++diff;
+            if (o) {
+                double worst = 0, wx = 0, wy = 0;
+                for (int b = 0; b < t.grid.ny; ++b)
+                    for (int a2 = 0; a2 < t.grid.nx; ++a2) {
+                        const double d = std::abs(static_cast<double>(t.grid.at(a2, b)) - static_cast<double>(o->grid.at(a2, b)));
+                        if (d > worst) { worst = d; wx = t.grid.x(a2); wy = t.grid.y(b); }
+                    }
+                MESSAGE("tile (" << k.i << ", " << k.j << ") differs from the from-scratch build by up to " << worst << " m at (" << wx << ", " << wy << ")");
+            } else {
+                MESSAGE("tile (" << k.i << ", " << k.j << ") is missing from the other ground");
+            }
         }
     }
     if (diff_tiles) *diff_tiles = diff;
@@ -340,4 +352,99 @@ TEST_CASE("graded ground: the cost of one edit is flat in the size of the connec
     CHECK(c.best_total_ms <= 2.0 * a.best_total_ms + 5.0);
     CHECK(b.best_total_ms <= 2.0 * a.best_total_ms + 5.0);
     CHECK(c.best_total_ms < 100.0);
+}
+
+// ---- walls and shared structures: the neighbour reach constants are pinned by tests, not assumed ----
+namespace {
+
+// A steep side slope (rising to the north at 'grade'), 1024 m square, with a few rolls so cuts and fills vary along a road.
+Heightfield make_side_slope(double grade) {
+    Heightfield hf({-512, -512}, 4.0, 257, 257);
+    for (int j = 0; j < hf.ny(); ++j)
+        for (int i = 0; i < hf.nx(); ++i) {
+            const double x = hf.origin().x + i * 4.0, y = hf.origin().y + j * 4.0;
+            hf.set(i, j, static_cast<float>(200 + grade * y + 2.0 * std::sin(x / 60.0)));
+        }
+    return hf;
+}
+
+struct WallCounts {
+    int wall_samples = 0, sup_samples = 0, roads = 0;
+};
+
+// The public pipeline over every road (what a from-scratch prepare sees): how many samples carry a wall / leave earthworks to a shared structure.
+WallCounts pipeline_counts(const World& w, const GradingParams& p) {
+    std::vector<SampledRoad> all = sample_graph_for_grading(w.g, p);
+    const GroundFn natural = ground_fn(w.hf);
+    for (SampledRoad& r : all) classify_road(r, natural, p, StructureMode::Authored);
+    prepare_grading_roads(all, natural, p);
+    WallCounts c;
+    c.roads = static_cast<int>(all.size());
+    for (const SampledRoad& r : all)
+        for (const RoadSample& s : r.samples) {
+            c.wall_samples += (s.wL || s.wR) ? 1 : 0;
+            c.sup_samples += (s.sL || s.sR) ? 1 : 0;
+        }
+    return c;
+}
+
+}  // namespace
+
+TEST_CASE("graded ground: a long retaining-wall run on a slope, edits beside it, equal a from-scratch build") {
+    const Heightfield slope = make_side_slope(0.9);
+    World w({}, 0, &slope);
+    w.road(-420, 0, 420, 0);                // an 840 m road along the contour of a 50 % slope: cut wall uphill, fill wall downhill, all the way
+    CHECK(same_tiles(*w.gg, w.fresh()));
+    w.road(-400, 14, 400, 14);              // 14 m uphill, 7 m higher: parallel, a wall run longer than kInteractM beside the first, shared structures
+    CHECK(same_tiles(*w.gg, w.fresh()));
+    w.road(150, -150, 160, 150);            // crosses both walls mid-run: changes the far ends of the two long roads too (road-wide fields)
+    CHECK(same_tiles(*w.gg, w.fresh()));
+    w.road(-300, 80, -150, 120, "b_road");  // a branch that starts beside the uphill wall run
+    CHECK(same_tiles(*w.gg, w.fresh()));
+    const NodeId n = w.node_at(-400, 14);
+    REQUIRE(n.value != 0);
+    REQUIRE(w.st.execute(make_move_node(n, w.on(-380, 30))));   // an end moves along a wall run
+    w.sync();
+    CHECK(same_tiles(*w.gg, w.fresh()));
+    const GradingParams p = GradingParams::from_rules(w.region->grading);
+    const WallCounts c = pipeline_counts(w, p);
+    std::printf("[graded ground] wall network: %d roads, %d samples with walls, %d with shared-structure samples\n", c.roads, c.wall_samples, c.sup_samples);
+    CHECK(c.wall_samples > 200);   // the scenario really has long wall runs (else the test says nothing about their reach)
+    for (int k = 0; k < 3; ++k) {   // undo the last three edits, state by state
+        REQUIRE(w.st.undo());
+        w.sync();
+        CHECK(same_tiles(*w.gg, w.fresh()));
+    }
+}
+
+TEST_CASE("graded ground: tile heights on a wall network equal the public pipeline over every road") {
+    GradedGroundParams gp;
+    gp.imprint = false;
+    const Heightfield slope = make_side_slope(0.9);
+    World w(gp, 0, &slope);
+    w.road(-420, 0, 420, 0);
+    w.road(-400, 12, 400, 12);
+    w.road(100, -140, 110, 140);
+    w.road(-350, -60, -200, -20, "b_road");
+    GradingParams p = GradingParams::from_rules(w.region->grading);
+    p.formation_drop = gp.imprint_params.formation_drop;
+    std::vector<SampledRoad> all = sample_graph_for_grading(w.g, p);
+    const GroundFn natural = ground_fn(w.hf);
+    for (SampledRoad& r : all) classify_road(r, natural, p, StructureMode::Authored);
+    const std::vector<GradingRoad> prepared = prepare_grading_roads(all, natural, p);
+    int checked = 0, bad = 0;
+    for (const auto& [k, t] : w.gg->tiles()) {
+        const int nt = 2 * (t.nx + 1) - 1;
+        std::vector<float> ref(static_cast<std::size_t>(nt) * static_cast<std::size_t>(nt));
+        GradeWorkspace ws;
+        grade_tile_smooth_into(prepared, p, TileSpec{t.x0, t.y0, nt, nt, 0.5}, natural, ref.data(), nullptr, ws);
+        for (int b = 0; b <= t.ny; ++b)
+            for (int a = 0; a <= t.nx; ++a) {
+                const double want = static_cast<double>(ref[static_cast<std::size_t>(2 * b) * static_cast<std::size_t>(nt) + static_cast<std::size_t>(2 * a)]);
+                if (std::abs(t.vertex(a, b) - want) > 1e-3 && ++bad <= 5) std::printf("MISMATCH tile (%d,%d) vertex (%d,%d) at (%.1f, %.1f): got %.4f want %.4f\n", int(k.i), int(k.j), a, b, t.x0 + a, t.y0 + b, t.vertex(a, b), want);
+                ++checked;
+            }
+    }
+    CHECK(bad == 0);
+    CHECK(checked > 50000);
 }

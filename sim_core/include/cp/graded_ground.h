@@ -9,8 +9,9 @@
 // Incremental: update() takes the ChangeList of WorldCache::update() and
 //   * resamples and classifies ONLY the edges the change list names (no re-sampling of the whole graph),
 //   * remembers each road's FOOTPRINT as the tiles its sampled centreline reaches (not its bounding box),
-//   * regrades only the tiles the footprints of the changed roads (old and new), of the roads they interact with (grading boxes
-//     that overlap: walls, medians and shared structures depend on neighbours) and of changed junction nodes reach,
+//   * regrades only the tiles that can have changed: the footprints of the changed roads (old and new), the tiles near the stations
+//     whose PREPARED form really changed in a neighbouring road (compared field by field, so a road's far end is regraded only if the
+//     edit changed it), and the tiles the world cache's rebuilt road-surface chunks reach (the imprint),
 //   * grades blocks of a tile only where a road's coarse segment boxes reach (not the whole tile),
 //   * keeps every road's PREPARED form between edits and re-prepares only the roads an edit can change, and
 //   * reports a tile only when its heights really changed.
@@ -101,12 +102,13 @@ private:
         Box2 box;                       // road_box: where its earthworks can reach
         std::vector<TileKey> footprint; // tiles its samples reach (box margin + smoothing halo)
         GradingRoad graded;             // prepared with its neighbours (walls, medians, shared structures); nbr is filled per tile job
+        double margin = 0;              // how far beyond its samples its earthworks and the smoothing reach (footprint margin)
         bool prepared = false;
         bool has_sup = false;           // some sample leaves its earthworks to a neighbour's shared structure (depends on two hops)
     };
 
     bool resample(const Edge& e, Rec& out);
-    void footprint_of(const Rec& r, std::vector<TileKey>& out) const;
+    void footprint_of(Rec& r, std::vector<TileKey>& out) const;
     struct Block { int a0, a1, b0, b1; };
     struct Job {
         GroundTile tile;
@@ -123,7 +125,10 @@ private:
     // Adds the roads whose box overlaps `box` grown by `margin` to `out`.
     void query_boxes(const Box2& box, double margin, std::set<EdgeId>& out) const;
     // Prepares `members` (all in recs_) with everything within two overlap hops of them as context.
-    void prepare_batch(const std::vector<EdgeId>& members, GradedGroundUpdate& stat);
+    // Marks the tiles whose ground can change because a road's prepared form went from `old` (null: first time) to its current one.
+    void mark_prepared_change(const Rec& r, const GradingRoad* old, std::set<TileKey>& dirty_tiles) const;
+    void mark_box_tiles(const Box2& box, std::set<TileKey>& dirty_tiles) const;
+    void prepare_batch(const std::vector<EdgeId>& members, GradedGroundUpdate& stat, std::set<TileKey>& dirty_tiles);
 
     const Heightfield& hf_;
     const RoadGraph& graph_;
@@ -134,7 +139,6 @@ private:
     bool initialised_ = false;
     std::uint64_t update_no_ = 0;
     std::map<EdgeId, Rec> recs_;
-    std::map<NodeId, Vec2> node_pos_;
     std::map<TileKey, int> refs_;               // tile -> number of road footprints reaching it
     std::map<TileKey, GroundTile> tiles_;
     std::map<TileKey, std::vector<EdgeId>> index_;

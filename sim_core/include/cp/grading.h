@@ -184,6 +184,10 @@ struct SampledRoad {
 
 using GroundFn = std::function<double(double, double)>;  // natural ground height at (x, y)
 
+struct Box2 {
+    double x0 = 0, y0 = 0, x1 = 0, y1 = 0;
+};
+
 // Structure from the authored spans (Authored: br / tu already set on the samples, e.g. from
 // the graph's StructureSpans) or decided from cut / fill depth (Auto: the prototype's rule).
 enum class StructureMode { Auto, Authored };
@@ -206,8 +210,11 @@ void classify_structures(SampledRoad& road, const GroundFn& ground, const Gradin
 // whose boxes overlap, may be empty); runs are bridged, padded and grown to a minimum. The
 // approach to a portal / abutment is an ordinary slope: only a wing wall of
 // min(wing_max, wing_ratio * H) metres blends into a full wall right at the structure.
+// `near_boxes` (optional, parallel to `near`): the boxes to filter each neighbour's footprint by (default: road_box of the neighbour as it
+// is now). prepare_grading_roads passes boxes taken BEFORE any road is classified with neighbours, so a road's walls do not depend on
+// whether a lower-numbered neighbour was classified before it.
 void classify_walls(SampledRoad& road, const GroundFn& ground, const GradingParams& p,
-                    const std::vector<const SampledRoad*>& near);
+                    const std::vector<const SampledRoad*>& near, const std::vector<Box2>* near_boxes = nullptr);
 
 // classify_structures + classify_walls without neighbours (prepare_grading_roads redoes the
 // walls with the neighbours in place).
@@ -215,7 +222,8 @@ void classify_road(SampledRoad& road, const GroundFn& ground, const GradingParam
 
 // Dual carriageways: the inner side facing the opposite-direction parallel partner of the same
 // type gets no wall (sets mL / mR and clears wL / wR from wL0 / wR0 first; idempotent).
-void mark_medians(std::vector<SampledRoad>& roads, const GradingParams& p, const std::vector<char>* active = nullptr);
+// `boxes` (optional, parallel to `roads`): the boxes to pair roads by (default: road_box of each road as it is now).
+void mark_medians(std::vector<SampledRoad>& roads, const GradingParams& p, const std::vector<char>* active = nullptr, const std::vector<Box2>* boxes = nullptr);
 
 // Wall weight per sample and side (wwL / wwR) from the final wall runs.
 void compute_wall_weights(SampledRoad& road, const GradingParams& p);
@@ -225,10 +233,6 @@ void compute_wall_weights(SampledRoad& road, const GradingParams& p);
 double slope_reach(const SampledRoad& road, const GroundFn& ground, const GradingParams& p);
 
 // ---- prepared roads for grade_tile ----
-
-struct Box2 {
-    double x0 = 0, y0 = 0, x1 = 0, y1 = 0;
-};
 
 struct GradingSample {
     double x = 0, y = 0, z = 0;

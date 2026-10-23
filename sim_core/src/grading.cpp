@@ -640,7 +640,7 @@ void classify_structures(SampledRoad& road, const GroundFn& ground, const Gradin
 }
 
 void classify_walls(SampledRoad& road, const GroundFn& ground, const GradingParams& p,
-                    const std::vector<const SampledRoad*>& near_roads) {
+                    const std::vector<const SampledRoad*>& near_roads, const std::vector<Box2>* near_boxes) {
     std::vector<RoadSample>& S = road.samples;
     const std::size_t n = S.size();
     if (n == 0) return;
@@ -648,7 +648,7 @@ void classify_walls(SampledRoad& road, const GroundFn& ground, const GradingPara
     NeighbourGround ng;
     ng.terrain = &ground;
     ng.p = &p;
-    for (const SampledRoad* o : near_roads) ng.near.push_back({o, road_box(*o, p)});
+    for (std::size_t k = 0; k < near_roads.size(); ++k) ng.near.push_back({near_roads[k], near_boxes ? (*near_boxes)[k] : road_box(*near_roads[k], p)});
     // Walls only where the batter slope (after the verge) cannot daylight within wall_start of
     // height. Per side: wall type per sample (1 cut, 2 fill), gaps bridged, runs grown, never
     // into bridge / tunnel samples, so no short stubs. Plans: see plan_side.
@@ -905,15 +905,22 @@ Box2 road_box(const SampledRoad& road, const GradingParams& p) {
     return r;
 }
 
-void mark_medians(std::vector<SampledRoad>& roads, const GradingParams& p, const std::vector<char>* active) {
+void mark_medians(std::vector<SampledRoad>& roads, const GradingParams& p, const std::vector<char>* active, const std::vector<Box2>* boxes) {
     std::vector<SampledRoad*> rs;     // every road (context included: its geometry is read)
     std::vector<SampledRoad*> as;     // the roads whose flags are set
+    std::vector<Box2> rbox;
     for (std::size_t i = 0; i < roads.size(); ++i) {
         SampledRoad& r = roads[i];
         if (r.samples.size() <= 1) continue;
         rs.push_back(&r);
+        rbox.push_back(boxes ? (*boxes)[i] : road_box(r, p));
         if (!active || (*active)[i]) as.push_back(&r);
     }
+    auto box_of = [&](const SampledRoad* r) {
+        for (std::size_t k = 0; k < rs.size(); ++k)
+            if (rs[k] == r) return rbox[k];
+        return road_box(*r, p);
+    };
     for (SampledRoad* r : as)
         for (RoadSample& s : r->samples) {
             s.mL = s.mR = false;
@@ -923,10 +930,11 @@ void mark_medians(std::vector<SampledRoad>& roads, const GradingParams& p, const
     for (SampledRoad* r : as) {
         if (!r->dual) continue;
         const double lim = r->median_gap + 2 * r->half_width + 2;
-        const Box2 bb = road_box(*r, p);
-        for (SampledRoad* r2 : rs) {
+        const Box2 bb = box_of(r);
+        for (std::size_t k2 = 0; k2 < rs.size(); ++k2) {
+            SampledRoad* r2 = rs[k2];
             if (r2 == r || r2->type_id != r->type_id) continue;
-            const Box2 b2 = road_box(*r2, p);
+            const Box2 b2 = rbox[k2];
             if (b2.x1 < bb.x0 || b2.x0 > bb.x1 || b2.y1 < bb.y0 || b2.y0 > bb.y1) continue;
             for (std::size_t i = 0; i < r->samples.size(); i += 2) {
                 RoadSample& s = r->samples[i];
@@ -1051,29 +1059,35 @@ double slope_reach(const SampledRoad& road, const GroundFn& ground, const Gradin
 std::vector<GradingRoad> prepare_grading_roads(std::vector<SampledRoad>& roads, const GroundFn& ground,
                                                const GradingParams& p, const std::vector<char>* active) {
     auto on = [&](std::size_t i) { return !active || (*active)[i]; };
+    // Every neighbour test below (walls, medians, shared structures) pairs roads by the box each road has BEFORE any road is classified
+    // with its neighbours. A road's result is then a function of its own samples and its neighbours' sampled geometry only: not of the
+    // order the roads are listed in, nor of whether a neighbour was classified before it (what lets an edit re-prepare only its neighbours).
+    std::vector<Box2> snap(roads.size());
+    for (std::size_t i = 0; i < roads.size(); ++i)
+        if (roads[i].samples.size() > 1) snap[i] = road_box(roads[i], p);
     {  // walls with the neighbouring roads' earthworks in place (structure flags are final here)
         std::vector<SampledRoad*> rs;
-        std::vector<Box2> boxes;
         std::vector<std::size_t> orig;
         for (std::size_t i = 0; i < roads.size(); ++i)
             if (roads[i].samples.size() > 1) {
                 rs.push_back(&roads[i]);
-                boxes.push_back(road_box(roads[i], p));
                 orig.push_back(i);
             }
         for (std::size_t a = 0; a < rs.size(); ++a) {
             if (!on(orig[a])) continue;
             std::vector<const SampledRoad*> near_roads;
+            std::vector<Box2> near_boxes;
             for (std::size_t b = 0; b < rs.size(); ++b) {
                 if (a == b) continue;
-                const Box2 &x = boxes[a], &y = boxes[b];
+                const Box2 &x = snap[orig[a]], &y = snap[orig[b]];
                 if (y.x1 < x.x0 || y.x0 > x.x1 || y.y1 < x.y0 || y.y0 > x.y1) continue;
                 near_roads.push_back(rs[b]);
+                near_boxes.push_back(y);
             }
-            classify_walls(*rs[a], ground, p, near_roads);
+            classify_walls(*rs[a], ground, p, near_roads, &near_boxes);
         }
     }
-    mark_medians(roads, p, active);
+    mark_medians(roads, p, active, &snap);
     for (std::size_t i = 0; i < roads.size(); ++i)
         if (roads[i].samples.size() > 1 && on(i)) compute_wall_weights(roads[i], p);
     {  // the upper road of a shared structure builds nothing on that side while the lower road's structure is at full weight (its own earthworks come back as the structure tapers at the ends)
@@ -1081,7 +1095,7 @@ std::vector<GradingRoad> prepare_grading_roads(std::vector<SampledRoad>& roads, 
         std::vector<Box2> boxes;
         std::vector<std::size_t> orig;
         for (std::size_t i = 0; i < roads.size(); ++i)
-            if (roads[i].samples.size() > 1) { rs.push_back(&roads[i]); boxes.push_back(road_box(roads[i], p)); orig.push_back(i); }
+            if (roads[i].samples.size() > 1) { rs.push_back(&roads[i]); boxes.push_back(snap[i]); orig.push_back(i); }
         for (std::size_t a = 0; a < rs.size(); ++a) {
             if (!on(orig[a])) continue;
             for (RoadSample& s : rs[a]->samples) {
