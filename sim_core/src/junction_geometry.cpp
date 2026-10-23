@@ -436,13 +436,43 @@ void generate_geometry(Junction& junction, const RoadGraph&, const RegionPack& r
                     std::vector<Vec3> cut;
                     const int n_seg = std::max(4, static_cast<int>(std::ceil(phi * (t1 - t0) / kFilletStep)));
                     cut.push_back(Ek);
+                    // The leave point is joined to the curve by a cubic that leaves the kerb line along it and arrives along the conic's own tangent, so a
+                    // leave nearer the vertex than a tangent taper allows still reads as one smooth kerb (no straight chord, no corner).
+                    const auto tangent_at = [&](double s) {
+                        Vec2 T = B(std::min(1.0, s + 1e-4)) - B(std::max(0.0, s - 1e-4));
+                        return T * (1.0 / T.length());
+                    };
+                    const auto blend = [&](Vec2 p0, Vec2 d0, Vec2 p1, Vec2 d1, double z0, double z1, bool skip_last) {
+                        const double h = (p1 - p0).length() / 3.0;
+                        const Vec2 c1 = p0 + d0 * h, c2 = p1 - d1 * h;
+                        const double turn = std::fabs(std::atan2(d0.cross(d1), d0.dot(d1)));
+                        const int kN = std::clamp(static_cast<int>(std::ceil(turn / (1.5 * kPi / 180))), 12, 48);
+                        for (int i = 1; i < kN + (skip_last ? 0 : 1); ++i) {
+                            const double u = static_cast<double>(i) / kN, v = 1 - u;
+                            const Vec2 pt = p0 * (v * v * v) + c1 * (3 * v * v * u) + c2 * (3 * v * u * u) + p1 * (u * u * u);
+                            cut.push_back({pt.x, pt.y, z0 + (z1 - z0) * u});
+                        }
+                    };
+                    {
+                        const double hk = arm_point(ak, s_ek, a).heading_out;
+                        Vec2 dE{-std::cos(hk), -std::sin(hk)};  // along the kerb line toward the vertex
+                        const Vec2 pb = B(t0);
+                        if ((pb - Ek.xy()).dot(dE) < 0) dE = dE * -1.0;
+                        blend(Ek.xy(), dE, pb, tangent_at(t0), Ek.z, c.p.z + (c.q.z - c.p.z) * t0, true);
+                    }
                     for (int i = 0; i <= n_seg; ++i) {
                         if (i > 0 && t1 - t0 < 1e-9) break;  // a kinked cut through the shoulder alone
                         const double s = t0 + (t1 - t0) * i / n_seg;
                         const Vec2 pt = B(s);
                         cut.push_back({pt.x, pt.y, c.p.z + (c.q.z - c.p.z) * s});
                     }
-                    cut.push_back(Ej);
+                    {
+                        const double hj = arm_point(aj, s_ej, -b).heading_out;
+                        Vec2 dJ{std::cos(hj), std::sin(hj)};  // out along arm j's kerb line
+                        const Vec2 pb = B(t1);
+                        if ((Ej.xy() - pb).dot(dJ) < 0) dJ = dJ * -1.0;
+                        blend(pb, tangent_at(t1), Ej.xy(), dJ, c.p.z + (c.q.z - c.p.z) * t1, Ej.z, false);
+                    }
                     c.kerb = std::move(cut);
                     c.p = Ek, c.q = Ej, c.sp = s_ek, c.sq = s_ej;
                 }
