@@ -1583,7 +1583,7 @@ void build_wall_run(const StructureWallRun& run, const std::vector<WPt>& rs, con
     ws.T = T;
     ws.face_t = P.wall_face_thickness;
     ws.face_inner = run.cut;  // a cut wall shows its road-side face; a fill wall its outer face
-    ws.joints = true;
+    ws.joints = P.wall_joint_width > 1e-6;
     ws.raked = P.wall_raked_top;
     ws.joint_w = P.wall_joint_width;
     ws.joint_proud = P.wall_joint_proud;
