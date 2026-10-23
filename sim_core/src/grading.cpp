@@ -612,6 +612,7 @@ void plan_sides(RoadPlan& rp, const GradingParams& p, const GroundFn& ground) {
             Stn& t = S[static_cast<std::size_t>(i)];
             if (t.tu) { skip[static_cast<std::size_t>(i)] = 1; continue; }
             make_cand(t.P[side], p, t.C[side]);
+            if (t.ext) t.C[side].r_ok = false;  // a run-out ends in a cone: a rock face (1:0.5) cannot taper to nothing over the tip, so a run-out cut is soil or wall
             C[static_cast<std::size_t>(i)] = t.C[side];
             if (t.mode[side] != 0) skip[static_cast<std::size_t>(i)] = 1;
             // a bridge station: a side that is not clearly cut is the open (fill) side of the structure

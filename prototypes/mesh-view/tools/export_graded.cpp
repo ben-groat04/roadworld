@@ -218,7 +218,7 @@ int main(int argc, char** argv) {
         }
         std::ofstream jf(std::filesystem::path(dump_dir) / "ground.json");
         jf << "{\"x0\":" << gg->x0 << ",\"y0\":" << gg->y0 << ",\"res\":0.5,\"nx\":" << gg->nx << ",\"ny\":" << gg->ny
-           << ",\"verge\":" << p.verge << ",\"wall_thickness\":" << p.wall_thickness << ",\"batter\":" << p.batter << ",\"roads\":[";
+           << ",\"formation_drop\":" << p.formation_drop << ",\"verge\":" << p.verge << ",\"wall_thickness\":" << p.wall_thickness << ",\"batter\":" << p.batter << ",\"roads\":[";
         for (std::size_t ri = 0; ri < roads.size(); ++ri) {
             const auto& r = roads[ri];
             jf << (ri ? "," : "") << "{\"half_width\":" << r.half_width << ",\"type\":\"" << r.type_id << "\",\"free_start\":" << (r.ext_front.empty() ? "false" : "true")

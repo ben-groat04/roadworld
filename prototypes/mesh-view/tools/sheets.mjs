@@ -3,7 +3,7 @@
 // Reads BOTH the plan ribbons (ground.json "samples": one section polyline per station and side, red) and the raster the render reads
 // (ground.bin: natural = grey dashed, graded = black), so a sheet shows the plan and its result. Numbers per station: formation width, verge,
 // wall height and setback, batter ratio, rock ledges, daylight distance daylight_e, roll-over band (e_end - daylight_e), ground against road level.
-// Writes <out>/<name>_sections.png and <out>/<name>_plan.png.
+// Writes <out>/<name>_sections.png, _plan.png and _profile.png (crest/toe heights along each road side).
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { resolve, join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -129,5 +129,42 @@ await page.evaluate(([n, g, f]) => { const d = s => { const b = atob(s), u = new
 dim = await page.evaluate(([c, d]) => { d.nat = window.__nat; d.grd = window.__grd; d.fp = window.__fp; return eval(c)(d); }, [planCode, { J: { x0: J.x0, y0: J.y0, res: J.res, nx: J.nx, ny: J.ny }, roads: roads.map(r => ({ ri: r.ri, S: r.S })), label: `${L}: plan view of the disturbance (top-down, north up) with the plan's reach` }]);
 await page.setViewportSize({ width: dim.W, height: dim.H });
 writeFileSync(join(outDir, `${name}${suf}_plan.png`), await page.screenshot({ type: 'png', clip: { x: 0, y: 0, width: dim.W, height: dim.H } }));
+// ---- crest / toe height profile along each road (plan values: wall_top = crest, wall_foot = toe), natural ground at the footprint edge, road level
+{
+  const f1 = v => (Math.round(v * 10) / 10).toFixed(1);
+  const rows = [];
+  for (const r of roads) for (const sd of [0, 1]) rows.push({ r, sd });
+  const cw = 1500, rh = 300, W = cw, H = rows.length * rh + 34;
+  const svg = [`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" font-family="sans-serif"><rect width="${W}" height="${H}" fill="#fff"/><text x="8" y="22" font-size="15" font-weight="bold">${L}: crest and toe height profile along the road (metres; chainage s along the road, from the plan ribbons)</text>`];
+  rows.forEach(({ r, sd }, n) => {
+    const S = r.S.filter(s => !s.br && !s.tu), oy = 34 + n * rh, pl = 50, pr = 20, pt = 40, pb = 60, pw = W - pl - pr, ph = rh - pt - pb;
+    if (!S.length) return;
+    const sg = sd === 0 ? 1 : -1;
+    const s0 = S[0].s, s1 = S[S.length - 1].s;
+    const vals = [];
+    const rec = S.map(s => { const p = s.pl[sd], e = s.hw + 0.5, nxv = -Math.sin(s.h) * sg, nyv = Math.cos(s.h) * sg;
+      const nz = samp(nat, s.x + nxv * e, s.y + nyv * e);
+      const wall = p.wall_h >= 0.05 && p.type === 2;
+      const o = { s: s.s, road: s.z - 0.15, nat: nz, top: wall ? p.wall_top : NaN, foot: wall ? p.wall_foot : NaN, h: wall ? p.wall_h : 0, type: p.type, ext: s.ext };
+      for (const v of [o.road, o.nat, o.top, o.foot]) if (!Number.isNaN(v)) vals.push(v); return o; });
+    const zmin = Math.min(...vals) - 1, zmax = Math.max(...vals) + 1;
+    const X = s => pl + (s - s0) / (s1 - s0) * pw, Y = z => oy + pt + (zmax - z) / (zmax - zmin) * ph;
+    svg.push(`<rect x="2" y="${oy + 2}" width="${W - 4}" height="${rh - 4}" fill="none" stroke="#bbb"/>`);
+    for (let z = Math.ceil(zmin / 2) * 2; z <= zmax; z += 2) svg.push(`<line x1="${pl}" y1="${Y(z)}" x2="${pl + pw}" y2="${Y(z)}" stroke="#eee"/><text x="4" y="${Y(z) + 3}" font-size="10" fill="#444">${z}</text>`);
+    const line = (key, col, w, dash) => { let d = '', on = false; rec.forEach(o => { const v = o[key]; if (Number.isNaN(v)) { on = false; return; } d += (on ? 'L' : 'M') + X(o.s).toFixed(1) + ' ' + Y(v).toFixed(1); on = true; }); svg.push(`<path d="${d}" fill="none" stroke="${col}" stroke-width="${w}"${dash ? ' stroke-dasharray="5 4"' : ''}/>`); };
+    line('nat', '#888', 1.6, true); line('road', '#2060d0', 2, false); line('foot', '#b05010', 2.2, false); line('top', '#d010d0', 2.2, false);
+    const walls = rec.filter(o => o.h >= 0.05);
+    const hmax = walls.reduce((a, o) => Math.max(a, o.h), 0), hmin = walls.length ? walls.reduce((a, o) => Math.min(a, o.h), 99) : 0;
+    const first = walls[0], last = walls[walls.length - 1];
+    svg.push(`<text x="${pl}" y="${oy + 18}" font-size="12.5" font-weight="bold">road ${r.ri}, ${sd === 0 ? 'left' : 'right'} side: s ${f1(s0)} to ${f1(s1)} m</text>`);
+    svg.push(`<text x="${pl}" y="${oy + 33}" font-size="10.5" fill="#333">${walls.length ? `wall stations ${walls.length} (every 2 m): height min ${f1(hmin)} / max ${f1(hmax)} m; first wall station s ${f1(first.s)} (h ${f1(first.h)}), last s ${f1(last.s)} (h ${f1(last.h)}); crest max ${f1(Math.max(...walls.map(o => o.top)))} m, toe min ${f1(Math.min(...walls.map(o => o.foot)))} m` : 'no wall on this side (slope, rock face, supported or structure)'}</text>`);
+    svg.push(`<text x="${pl}" y="${oy + rh - 12}" font-size="10" fill="#666">blue road formation level (surface - 0.15), grey dashed natural ground 0.5 m outside the footprint edge, magenta wall crest (wall_top), brown wall toe (wall_foot); x axis s (m)</text>`);
+    for (let s = Math.ceil(s0 / 20) * 20; s <= s1; s += 20) svg.push(`<text x="${X(s) - 8}" y="${oy + pt + ph + 14}" font-size="10" fill="#444">${s}</text>`);
+  });
+  svg.push('</svg>');
+  await page.setContent('<body style="margin:0">' + svg.join('') + '</body>');
+  await page.setViewportSize({ width: W, height: H });
+  writeFileSync(join(outDir, `${name}${suf}_profile.png`), await page.screenshot({ type: 'png', clip: { x: 0, y: 0, width: W, height: H } }));
+}
 await browser.close();
 console.log('wrote', join(outDir, `${name}${suf}_sections.png`), 'and _plan.png');
