@@ -188,9 +188,10 @@ std::vector<int> major_arm_indices(const std::vector<JunctionArm>& arms) {
 
 std::vector<double> resolve_corner_radii(NodeId node, const std::vector<JunctionArm>& arms,
                                          const JunctionOverrides& overrides, const RegionPack* region,
-                                         std::vector<double>* tapers) {
+                                         std::vector<double>* tapers, std::vector<double>* leaves) {
     std::vector<double> r(arms.size(), region ? region->junction.default_corner_radius : kDefaultCornerRadius);
     if (tapers) tapers->assign(arms.size(), 1.0);
+    if (leaves) leaves->assign(arms.size(), 0.0);
     for (std::size_t k = 0; k < arms.size(); ++k) {
         const std::size_t j = (k + 1) % arms.size();
         // Region default: the larger of the two arms' road-type radii (0 = n/a), else the fallback. With a
@@ -213,6 +214,7 @@ std::vector<double> resolve_corner_radii(NodeId node, const std::vector<Junction
                     // tangent lengths -> circle-equivalent radius (the geometric mean length times tan(angle / 2)) and the reach ratio
                     base = std::sqrt(run_out * set_back) * std::tan(theta / 2);
                     tangent_row = true;
+                    if (leaves) (*leaves)[k] = row->leave > 0 ? row->leave : region->junction.corner_leave;
                     // tau = (tangent length along arm k) / (along arm j); the major arm gets run_out, the minor one set_back
                     if (tapers) (*tapers)[k] = minor_k ? set_back / run_out : run_out / set_back;
                 } else {
@@ -230,6 +232,11 @@ std::vector<double> resolve_corner_radii(NodeId node, const std::vector<Junction
             if (ot != overrides.corner_taper.end()) (*tapers)[k] = ot->second;
             else if (it != overrides.corner_radius.end()) (*tapers)[k] = 1.0;  // a typed radius is a circular fillet unless a taper is typed too
         }
+        if (leaves && it != overrides.corner_radius.end()) (*leaves)[k] = 0;
+        if (leaves) {
+            const auto ol = overrides.corner_leave.find(key);
+            if (ol != overrides.corner_leave.end()) (*leaves)[k] = ol->second;  // a typed leave wins over the row and the region default
+        }  // a typed fillet is drawn as typed (a typed taper is cut at the region default, see generate_geometry)
     }
     return r;
 }
@@ -360,7 +367,7 @@ JunctionSet build_plain_junctions(const RoadGraph& graph, const RegionPack& regi
         j.cls = classify_arms(j.arms);
         if (j.arms.size() < 3) continue;
         j.major_arms = major_arm_indices(j.arms);
-        j.corner_radii = resolve_corner_radii(id, j.arms, overrides, &region, &j.corner_tapers);
+        j.corner_radii = resolve_corner_radii(id, j.arms, overrides, &region, &j.corner_tapers, &j.corner_leave);
         if (j.cls == NodeClass::Merge || j.cls == NodeClass::Diverge) {
             generate_merge_diverge(j, graph, region, overrides);
         } else {

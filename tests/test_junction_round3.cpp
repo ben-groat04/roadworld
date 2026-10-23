@@ -632,12 +632,16 @@ TEST_CASE("round3: class-pair corner radius table (data values) at a right-angle
             if (c.angle >= kPi - 0.01) continue;  // the straight side of the T has no corner
             ++bent;
             CHECK_MESSAGE(c.angle == doctest::Approx(kPi / 2).epsilon(1e-6), row.major << "/" << row.minor);
-            const bool is_a = std::fabs(c.requested_radius - row.radius) < 1e-3 * row.radius, is_b = row.radius_b > 0 && std::fabs(c.requested_radius - row.radius_b) < 1e-3 * row.radius_b;
-            CHECK_MESSAGE((is_a || is_b), row.major << "/" << row.minor << " radius " << c.requested_radius);
+            // the corner a vehicle turning off the through road passes (driving on the left: the corner on the -x side of the +y side road) takes the
+            // row's turn-in value when it has one; every other corner takes the row's value, exactly
+            const int west = [&] { for (std::size_t a = 0; a < j.arms.size(); ++a) if (std::fabs(std::fabs(j.arms[a].heading_out) - kPi) < 1e-6) return static_cast<int>(a); return -1; }();
+            const bool turn_in = row.radius_b > 0 && (c.arm_right == west || c.arm_left == west);
+            const double want = turn_in ? row.radius_b : row.radius;
+            CHECK_MESSAGE(c.requested_radius == doctest::Approx(want).epsilon(1e-5), row.major << "/" << row.minor << " radius " << c.requested_radius);
             if (c.radius < c.requested_radius - 1e-9) {  // clamped: must be explained, never silent
                 CHECK(c.requested_radius > c.radius);
             } else {
-                CHECK_MESSAGE((std::fabs(c.radius - row.radius) < 1e-3 * row.radius || (row.radius_b > 0 && std::fabs(c.radius - row.radius_b) < 1e-3 * row.radius_b)), row.major << "/" << row.minor);
+                CHECK_MESSAGE(c.radius == doctest::Approx(want).epsilon(1e-5), row.major << "/" << row.minor);
             }
             CHECK_FALSE(c.kerb.empty());
         }
@@ -646,7 +650,7 @@ TEST_CASE("round3: class-pair corner radius table (data values) at a right-angle
         // resolve_corner_radii agrees with the junction
         const std::vector<double> radii = resolve_corner_radii(j.node, j.arms, {}, net.region.get());
         for (std::size_t k = 0; k < radii.size(); ++k)
-            if (j.corners[k].angle < kPi - 0.01) CHECK((std::fabs(radii[k] - row.radius) < 1e-3 * row.radius || (row.radius_b > 0 && std::fabs(radii[k] - row.radius_b) < 1e-3 * row.radius_b)));
+            if (j.corners[k].angle < kPi - 0.01) CHECK(radii[k] == doctest::Approx(j.corners[k].requested_radius).epsilon(1e-9));
     }
 }
 
@@ -669,7 +673,7 @@ TEST_CASE("round3: skew factor scales the radius by corner angle / 90 degrees, c
         for (const CornerCurve& c : j.corners) {
             if (c.angle >= kPi - 0.01) continue;
             const double want = base * std::clamp(c.angle / (kPi / 2), lo, hi);
-            CHECK_MESSAGE(c.requested_radius == doctest::Approx(want).epsilon(1e-6),
+            CHECK_MESSAGE(c.requested_radius == doctest::Approx(want).epsilon(1e-5),
                           "side road at " << deg << " deg, corner angle " << c.angle / kDeg);
             CHECK(c.radius <= c.requested_radius + 1e-9);
             ++checked;

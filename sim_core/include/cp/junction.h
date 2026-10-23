@@ -170,6 +170,11 @@ struct CornerCurve {
                                        // (edge length / 40 m cap) left no room: an ordinary clamp, NOT degraded
     bool overridden = false;
     std::vector<Vec3> kerb;            // empty if there is no corner (angle >= pi: straight kerb)
+    // Arm parameters (m from the node) where the drawn kerb leaves arm_right's and arm_left's kerb lines, i.e. kerb.front() / kerb.back().
+    // A conic bellmouth (rural T rows) is cut where it first lies JunctionRules::corner_leave_m off the kerb line, so these are the true tangent
+    // points of the drawn kerb (tjunction6), not the conic's virtual ones. 0 = not set (no corner).
+    double s_right = 0, s_left = 0;
+    Vec3 conic_p, conic_q;             // the conic corner's own tangent points on arm_right's and arm_left's kerb lines before the cut (= kerb.front() / back() when not cut)
 };
 
 // Where a pedestrian crossing sits on an arm (v0: positions only, no signals/priority).
@@ -225,6 +230,9 @@ struct Junction {
     // Per corner k: reach ratio tau = (tangent length along arm k) / (tangent length along arm k+1) of the corner curve; 1 = a circular
     // fillet of corner_radii[k]. Empty = all 1. Other values give an asymmetric conic corner (tjunction5: aerial 79, 90, 94 kerbs).
     std::vector<double> corner_tapers;
+    // Per corner k: where the drawn kerb leaves the major kerb line, m from the kerb-line vertex, when the radius came from a region tangent-length
+    // row (rural minor roads, aprons, lanes: aerial 77-94); 0 = the corner is drawn whole (other circular fillets). See JunctionRules::corner_leave.
+    std::vector<double> corner_leave;
     std::vector<double> trims;         // per arm, m from the node to the trim line (the junction boundary)
     std::vector<CornerCurve> corners;  // per corner k (size n)
     PolygonSet carriageway;            // asphalt inside the trim lines and corners
@@ -323,6 +331,7 @@ struct PocketKey {
 struct JunctionOverrides {
     std::map<ConnectorKey, ConnectorOverride> connectors;
     std::map<CornerKey, double> corner_radius;  // m; 0 = sharp
+    std::map<CornerKey, double> corner_leave;   // m from the kerb-line vertex where the painted marks and visible kerb return begin (see Junction::corner_leave); absent = the region rule
     std::map<CornerKey, double> corner_taper;   // reach ratio of that corner (see Junction::corner_tapers); absent = the region rule
     // Merge / diverge nodes: gore (chevron area) length in metres for that node, replacing the region's speed table (negative = ignored).
     std::map<NodeId, double> gore_length;
@@ -359,7 +368,7 @@ std::vector<int> major_arm_indices(const std::vector<JunctionArm>& arms);
 // With `tapers` non-null it also receives the per-corner reach ratio (region rule rows with a reach, then the override).
 std::vector<double> resolve_corner_radii(NodeId node, const std::vector<JunctionArm>& arms,
                                          const JunctionOverrides& overrides, const RegionPack* region = nullptr,
-                                         std::vector<double>* tapers = nullptr);
+                                         std::vector<double>* tapers = nullptr, std::vector<double>* leaves = nullptr);
 
 // [B] Real (junction_geometry.cpp), pure. Trim distance per arm (m from the node along the
 // centreline) so that a kerb fillet of radius radii[k] fits tangent to both kerb lines of

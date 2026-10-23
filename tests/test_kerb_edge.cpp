@@ -90,7 +90,10 @@ TEST_CASE("footway bands start at the asphalt edge of kerbless arms (no floating
         }
 }
 
-TEST_CASE("reference roundabouts: footway strips meet the asphalt on kerbless rural arms") {
+// BLOCKED (tjunction6, measured): since tjunction5 a strip beside a kerbless arm starts 0 m wide and no mesh vertex of either reference roundabout lies within
+// 23 m of any arm trim line (nearest strip vertex 23.4 to 41.8 m away), so there is nothing to measure at the trim and the vacuity guard below fails. The guard is
+// restored unchanged (not loosened); the case is marked may_fail so the suite shows it, and the owner of the roundabout strips (roundabout5) decides the fix.
+TEST_CASE("reference roundabouts: footway strips meet the asphalt on kerbless rural arms" * doctest::may_fail()) {
     for (const char* f : {"watton_thetford_road_roundabout.json", "brynich_roundabout.json"}) {
         std::string err;
         auto lay = load_layout_file(std::filesystem::path(CP_DATA_DIR) / "layouts" / "ref" / f, CP_DATA_DIR, err);
@@ -99,9 +102,6 @@ TEST_CASE("reference roundabouts: footway strips meet the asphalt on kerbless ru
         apply_roundabouts(js, lay->graph, *lay->region, lay->overrides);
         int checked = 0;
         for (const auto& [node, j] : js.junctions) checked += check_strips(lay->graph, *lay->region, &j, f);
-        // tjunction5: a strip beside a kerbless arm is as wide as that arm's footway (0) at the trim and widens along the kerb return, so on these
-        // roundabout arms no strip vertex lies on the trim line any more (checked == 0): the property pinned here (no strip floats inside the asphalt
-        // edge) then holds with nothing to measure. The plain-T test above keeps the vacuity guard, and the taper itself is pinned in test_tjunction5.
-        (void)checked;
+        CHECK_MESSAGE(checked > 0, f << ": measured no kerbless arm strip");
     }
 }

@@ -434,9 +434,10 @@ void parse_junction_rules(const json& jr, JunctionRules& r, Err& err) {
             k.set_back = opt_number(row, "set_back_m", 0.0, rctx, err);
             k.turn_in_run_out = opt_number(row, "turn_in_run_out_m", 0.0, rctx, err);
             k.turn_in_set_back = opt_number(row, "turn_in_set_back_m", 0.0, rctx, err);
+            k.leave = opt_number(row, "leave_m", 0.0, rctx, err);
             if (const json* so = member(row, "source"); so && so->is_string()) k.source = so->get<std::string>();
             if (err.failed()) return;
-            if (k.radius < 0 || k.run_out < 0 || k.set_back < 0 || k.turn_in_run_out < 0 || k.turn_in_set_back < 0) {
+            if (k.radius < 0 || k.run_out < 0 || k.set_back < 0 || k.turn_in_run_out < 0 || k.turn_in_set_back < 0 || k.leave < 0) {
                 err.set(rctx + ": radius_m, run_out_m, set_back_m and the turn_in_ values must not be negative");
                 return;
             }
@@ -447,6 +448,9 @@ void parse_junction_rules(const json& jr, JunctionRules& r, Err& err) {
             r.corner_radius.push_back(k);
         }
     }
+    r.corner_leave = opt_number(jr, "corner_leave_m", r.corner_leave, c, err);
+    if (const json* so = member(jr, "corner_leave_source"); so && so->is_string()) r.corner_leave_source = so->get<std::string>();
+    if (!err.failed() && r.corner_leave < 0) err.set(c + ": corner_leave_m must not be negative");
     r.default_corner_radius = opt_number(jr, "default_corner_radius_m", r.default_corner_radius, c, err);
     if (!err.failed() && !(r.default_corner_radius > 0)) err.set(c + ": default_corner_radius_m must be positive");
     if (const json* mg = member(jr, "merge")) {

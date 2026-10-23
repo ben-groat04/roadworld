@@ -13,8 +13,10 @@
 #include "cp/lanes.h"
 #include "cp/markings.h"
 #include "cp/road_commands.h"
+#include "tjunction_styles.h"
 
 using namespace cp;
+using namespace cp::test_styles;
 
 namespace {
 
@@ -27,7 +29,7 @@ struct Tee5 {
     NodeId centre;
     EdgeId major_e, major_w, minor;
     // major_e / major_w along +x / -x, the minor road along minor_deg. `mut` may edit the region pack (driving side) before the graph sees it.
-    Tee5(const char* east_type, const char* west_type, const char* minor_type, double minor_deg, bool right_hand = false) {
+    Tee5(const Styled& east_type, const Styled& west_type, const Styled& minor_type, double minor_deg, bool right_hand = false) {
         auto p = load_region_pack_by_id(CP_DATA_DIR, "uk");
         REQUIRE_MESSAGE(p, p.error);
         RegionPack copy = *p;
@@ -38,9 +40,9 @@ struct Tee5 {
         major_w = spoke(180, 150, west_type);
         minor = spoke(minor_deg, 150, minor_type);
     }
-    EdgeId spoke(double deg, double len, const char* type) {
+    EdgeId spoke(double deg, double len, const Styled& styled) {
         DrawRoadSpec s;
-        s.road_type = type;
+        s.road_type = styled.type;
         RoadEnd c, far;
         far.pos = {len * std::cos(deg * kD5), len * std::sin(deg * kD5), 0};
         c.pos = {0, 0, 0};
@@ -50,7 +52,9 @@ struct Tee5 {
         REQUIRE(st.execute(make_draw_road(s)));
         const Edge& e = g.edges().rbegin()->second;
         if (!centre.valid()) centre = e.a;
-        return e.id;
+        const EdgeId id = e.id;
+        if (!styled.style.is_default()) REQUIRE(st.execute(make_set_edge_style(id, styled.style)));
+        return id;
     }
 };
 
@@ -68,7 +72,7 @@ struct Built5 {
     JunctionSet js;
     const Junction* j = nullptr;
     MarkingSet s;
-    Built5(const char* east, const char* west, const char* minor, double deg = 90, bool right_hand = false) : t(east, west, minor, deg, right_hand) {
+    Built5(const Styled& east, const Styled& west, const Styled& minor, double deg = 90, bool right_hand = false) : t(east, west, minor, deg, right_hand) {
         js = build_junctions(t.g, *t.region, {});
         j = js.find(t.centre);
         REQUIRE(j);
@@ -91,18 +95,22 @@ struct Built5 {
 
 }  // namespace
 
-TEST_CASE("tjunction5: a road type may carry a different cross-section on its two halves (aerial 90: hard margin on one side only)") {
+TEST_CASE("tjunction5: an edge may carry a hard margin on one side only, as style data (aerial 90); the default rural A has none of it") {
     auto p = load_region_pack_by_id(CP_DATA_DIR, "uk");
     REQUIRE_MESSAGE(p, p.error);
-    const RoadType* t = p->road_type("a_road_rural_wide");
+    const RoadType* t = p->road_type("a_road_rural");
     REQUIRE(t);
-    CHECK(!t->half_backward.empty());
     Edge e;
+    e.style = solid90();
     const std::vector<Lane> lanes = instantiate_lanes(e, *t, p->driving_side);
     int strips_left = 0, strips_right = 0;
+    double margin = 0;
     for (const Lane& l : lanes)
-        if (l.lane_type == "hard_strip") (l.offset > 0 ? strips_left : strips_right)++;
-    CHECK(strips_left + strips_right == 1);  // one pale margin, on the village side only (aerial 90)
+        if (l.lane_type == "hard_strip") (l.offset > 0 ? strips_left : strips_right)++, margin = l.width;
+    CHECK(strips_left == 1);  // one pale margin, on the village side only (aerial 90) ...
+    CHECK(strips_right == 0);
+    CHECK(margin == doctest::Approx(2.4));  // ... 2.4 m wide
+    e.style = EdgeStyle{};  // the unstyled default (no photo's margin): the type's own 0.125 m strip each side
     // the mirrored types are unchanged: a_road_rural has a hard strip each side
     const RoadType* a = p->road_type("a_road_rural");
     REQUIRE(a);
@@ -128,14 +136,17 @@ TEST_CASE("tjunction5: a corner's reach ratio is the ratio of its two tangent le
         for (const CornerCurve& c : j->corners)
             if (c.angle < kPi - 0.01 && std::fabs(c.kerb.front().y) < std::fabs(c.kerb.back().y) && c.kerb.back().x > 0) cc = &c;
         REQUIRE(cc);
-        REQUIRE(cc->kerb.size() > 3);
-        const Vec3 p = cc->kerb.front(), q = cc->kerb.back();  // p on the east arm's kerb line (y = const), q on the minor arm's (x = const)
+        REQUIRE(cc->kerb.size() >= 3);
+        const Vec3 p = cc->conic_p, q = cc->conic_q;  // the conic's own tangent points: p on the east arm's kerb line (y = const), q on the minor arm's (x = const); the drawn kerb is cut short of them
         const double lk = std::fabs(q.x - p.x), lj = std::fabs(p.y - q.y);  // tangent lengths from the kerb-line vertex (q.x, p.y)
         CHECK(lk / lj == doctest::Approx(reach).epsilon(1e-6));
         CHECK(lk * lj == doctest::Approx(r * r).epsilon(1e-6));  // a circle (reach 1) has both lengths r at a square corner; the product stays r^2
         // tangent at both ends: the first / last kerb segments run along the arm kerb lines
-        CHECK(std::fabs(cc->kerb[1].y - p.y) < 0.05 * std::max(lk, lj));
-        CHECK(std::fabs(cc->kerb[cc->kerb.size() - 2].x - q.x) < 0.05 * std::max(lk, lj));
+        // the cut is a taper tangent to the curve: no kink where it joins (first / last segment directions agree with the next to within 12 degrees: a leave nearer the vertex than the curve's tangent allows joins by a short chord, rule: no corner reads as a polygon, source: round-6 design bound, kinks measured 5-10 degrees)
+        const auto ang = [](Vec3 a, Vec3 b, Vec3 c2) { const Vec2 u = b.xy() - a.xy(), v = c2.xy() - b.xy(); return std::fabs(std::atan2(u.cross(v), u.dot(v))); };
+        CHECK(ang(cc->kerb[0], cc->kerb[1], cc->kerb[2]) < 12.0 * kPi / 180);
+        const std::size_t nk = cc->kerb.size();
+        CHECK(ang(cc->kerb[nk - 3], cc->kerb[nk - 2], cc->kerb[nk - 1]) < 12.0 * kPi / 180);
         // the carriageway fills the corner: the vertex is inside the junction surface, the curve's mid point is not outside the kerb-line vertex
         const Vec3 mid = cc->kerb[cc->kerb.size() / 2];
         CHECK(mid.x >= q.x - 1e-6);  // inside the rectangle spanned by the kerb-line vertex and the two tangent points ...
@@ -164,8 +175,8 @@ TEST_CASE("tjunction5: the pavement strip of a kerbed side road dies away on the
 
 TEST_CASE("tjunction5: the centre ladder of an A road runs on through a side-road mouth (aerial 94); a B road keeps its rails without rungs (aerial 80)") {
     for (bool a_road : {true, false}) {
-        INFO(std::string(a_road ? "a_road_rural_hatched (rural_hatched_through)" : "b_road_rural_hatched (rural_hatched)"));
-        const char* main_t = a_road ? "a_road_rural_hatched" : "b_road_rural_hatched";
+        INFO(std::string(a_road ? "a_road_rural + rural_hatched_through" : "b_road_rural_main + rural_hatched"));
+        const Styled main_t = a_road ? Styled("a_road_rural", hatched_a()) : Styled("b_road_rural_main", hatched_b());
         Built5 b(main_t, main_t, "rural_apron_concrete_6m", 90);
         int rungs = 0, rails = 0;
         for (const Marking& m : b.s.marks) {
@@ -183,7 +194,7 @@ TEST_CASE("tjunction5: the centre ladder of an A road runs on through a side-roa
 
 TEST_CASE("tjunction5: aerial 90: the bold solid centre line runs through the mouth, the far carriageway has warning dashes, no arrows on the solid approach") {
     // east arm: the dashed half (set rural_warning_centre), west arm: the solid half (set rural_solid_centre)
-    Built5 b("a_road_rural_wide_dashed", "a_road_rural_wide", "rural_lane_5m_dashed", 90);
+    Built5 b(Styled("a_road_rural", warning90()), Styled("a_road_rural", solid90()), Styled("rural_track_5m", dashed90()), 90);
     int solid_west = 0, solid_east = 0, dashes_east = 0, solid_through = 0, dashes_west = 0;
     for (const Marking& m : b.s.marks) {
         if (m.category != MarkingCategory::CentreLine) continue;
@@ -205,9 +216,9 @@ TEST_CASE("tjunction5: aerial 90: the bold solid centre line runs through the mo
 
 TEST_CASE("tjunction5: the minor lanes of aerial 89, 94 carry the give way row but no triangle; aerial 91 carries a triangle under a lane-width main road; 78, 90 minors have centre dashes") {
     {  // aerial 89 and 94: worn / broken row along the main edge, no triangle, no centre line on the minor
-        for (const char* minor : {"rural_lane_5m_unmarked", "rural_apron_concrete_6m"}) {
-            INFO(minor);
-            Built5 b("rural_b_main_noedge", "rural_b_main_noedge", minor, 90);
+        for (const Styled& minor : {Styled("rural_track_5m", unmarked89()), Styled("rural_apron_concrete_6m")}) {
+            INFO(minor.type);
+            Built5 b(Styled("b_road_rural_main", noedge()), Styled("b_road_rural_main", noedge()), minor, 90);
             CHECK(b.count(MarkingCategory::GiveWayLine) > 0);
             CHECK(b.count(MarkingCategory::GiveWayTriangle) == 0);
             int minor_centre = 0;
@@ -222,8 +233,8 @@ TEST_CASE("tjunction5: the minor lanes of aerial 89, 94 carry the give way row b
         CHECK(b.count(MarkingCategory::GiveWayTriangle) > 0);
     }
     {  // aerial 78 (9 m access road) and 90 (5.2 m lane): a centre dash (the warning pattern) on the minor road
-        for (const char* minor : {"rural_access_9m", "rural_lane_5m_dashed"}) {
-            INFO(minor);
+        for (const Styled& minor : {Styled("rural_access_9m"), Styled("rural_track_5m", dashed90())}) {
+            INFO(minor.type);
             Built5 b("b_road_rural_main", "b_road_rural_main", minor, 90);
             int minor_centre = 0;
             for (const Marking& m : b.s.marks)
@@ -234,7 +245,7 @@ TEST_CASE("tjunction5: the minor lanes of aerial 89, 94 carry the give way row b
 }
 
 TEST_CASE("tjunction5: a centre line carried across the mouth keeps the arms' rhythm: a full gap at each trim line (aerial 89, centre warning line 6 m marks and 3 m gaps)") {
-    Built5 b("rural_b_main_noedge", "rural_b_main_noedge", "rural_lane_5m_unmarked", 90);
+    Built5 b(Styled("b_road_rural_main", noedge()), Styled("b_road_rural_main", noedge()), Styled("rural_track_5m", unmarked89()), 90);
     double trim_e = 0, trim_w = 0;
     for (std::size_t i = 0; i < b.j->arms.size(); ++i) {
         if (b.j->arms[i].edge == b.t.major_e) trim_e = b.j->trims[i];

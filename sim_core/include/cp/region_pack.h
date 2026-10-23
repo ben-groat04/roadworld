@@ -171,6 +171,9 @@ struct CornerRadiusRule {
     // the left), may have its own pair; 0 = the same as the other corner. Single-track lanes need it: on aerial 90, 91 and 94 that corner reaches 21 m
     // along the major road and 21 m up the lane, the other one about 11 m and 12 m; rural minor roads and aprons (77 to 80) show no difference.
     double turn_in_run_out = 0, turn_in_set_back = 0;
+    // Where the drawn kerb leaves the major road's kerb line, m from the kerb-line vertex (tangent-length rows only); 0 = JunctionRules::corner_leave.
+    // The painted give way run and the broken edge dashes start there (aerial 77 to 94 measured painted runs).
+    double leave = 0;
     std::string source;  // the photos or rule the numbers come from (comment only)
 };
 
@@ -219,6 +222,12 @@ struct JunctionRules {
     // a row with run_out_m / set_back_m takes the angle into account through its tangent lengths.
     double skew_min = 1.0, skew_max = 1.0, skew_exponent = 1.0;
     TurnPocketRules turn_pockets;
+    // A conic bellmouth (rows with run_out_m / set_back_m) is drawn from the point where it first lies this far (m) off the kerb line of each arm it
+    // joins, with a straight run from the kerb line to that point tangent to the curve there: the curve's own shallow tails, a few centimetres off the
+    // edge over ten metres, are not part of the visible kerb, and the markings (the give-way row and broken edge dashes) start and end where the kerb
+    // visibly leaves the major road's edge (aerial 77: 23 m of dashes against 35 m between the conic's virtual tangent points). 0 = the whole conic.
+    double corner_leave = 0.0;
+    std::string corner_leave_source;
 
     // Radius for arms of these road classes (0: no rule matched) and the skew factor for a corner angle.
     double corner_radius_for(int class_a, int class_b) const;

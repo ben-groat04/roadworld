@@ -37,5 +37,7 @@ RoadCommandPtr make_set_structure_span(EdgeId id, double s0, double s1, Structur
 // Changes the edge's road type and refits it. Fails if the edge is missing, the graph has no region pack, the
 // type is not in it, or the edge already has that type (graph unchanged, apply returns false).
 RoadCommandPtr make_change_road_type(EdgeId id, std::string road_type);
+// Sets the edge's deviations from its road type (EdgeStyle: marking set, lane width, hard margins). Fails if the edge is missing or already has that style.
+RoadCommandPtr make_set_edge_style(EdgeId id, EdgeStyle style);
 
 }  // namespace cp

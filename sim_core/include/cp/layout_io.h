@@ -56,6 +56,7 @@ struct LayoutStructure {
 struct LayoutRoad {
     std::string type;
     bool one_way = false;
+    EdgeStyle style;  // optional "style": this stretch's deviations from its road type (see EdgeStyle); applied to the edges that run along the listed points
     std::vector<LayoutPoint> points;
     std::vector<LayoutStructure> structures;
 };
@@ -69,6 +70,8 @@ struct LayoutRoundabout {
 struct LayoutCornerRadius {
     Vec2 node, arm_a, arm_b;
     double radius = 0;
+    bool has_radius = true;  // false: only "leave" is typed, the region row decides the corner's shape
+    double leave = 0;  // optional: m from the kerb-line vertex along the main kerb where the kerb leaves the main edge (marks start there); 0 = the region rule
     double taper = 0;  // optional: tangent length along arm_a / along arm_b of the corner curve (see Junction::corner_tapers); 0 = not given (circular fillet)
 };
 

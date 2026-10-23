@@ -59,12 +59,44 @@ std::vector<Lane> two_way(const std::vector<CrossSectionSlot>& half, const std::
     return out;
 }
 
+// The edge's own deviations (EdgeStyle) applied to one half cross-section: driving slots take lane_width, the hard strip takes margin
+// (inserted before the verge when the half has none, removed for 0; margin < 0 keeps the type's).
+std::vector<CrossSectionSlot> styled(std::vector<CrossSectionSlot> half, double lane_width, double margin) {
+    if (lane_width > 0)
+        for (CrossSectionSlot& s : half)
+            if (s.lane_type == "driving") s.width = lane_width;
+    if (margin >= 0) {
+        auto hs = std::find_if(half.begin(), half.end(), [](const CrossSectionSlot& s) { return s.lane_type == "hard_strip"; });
+        if (hs != half.end()) {
+            hs->width = margin;
+            hs->new_build_width = 0;
+            if (margin <= 0) half.erase(hs);
+        } else if (margin > 0) {
+            CrossSectionSlot s;
+            s.lane_type = "hard_strip";
+            s.width = margin;
+            auto at = std::find_if(half.begin(), half.end(), [](const CrossSectionSlot& v) { return v.lane_type == "verge"; });
+            half.insert(at, s);
+        }
+    }
+    return half;
+}
+
 }  // namespace
 
 std::vector<Lane> instantiate_lanes(const Edge& e, const RoadType& type, DrivingSide side) {
     std::vector<Lane> lanes;
+    const EdgeStyle& st = e.style;
     if (type.dual) lanes = centred(type.carriageway, side);
-    else if (type.two_way && !e.one_way) lanes = two_way(type.half, type.half_backward, side);
+    else if (type.two_way && !e.one_way) {
+        if (st.lane_width_m > 0 || st.margin_left_m >= 0 || st.margin_right_m >= 0) {
+            // the half given in the type lies on the nearside of a -> b (the left with driving on the left); the other half mirrors it unless the type lists its own
+            const double m_near = side == DrivingSide::Left ? st.margin_left_m : st.margin_right_m, m_off = side == DrivingSide::Left ? st.margin_right_m : st.margin_left_m;
+            lanes = two_way(styled(type.half, st.lane_width_m, m_near), styled(type.half_backward.empty() ? type.half : type.half_backward, st.lane_width_m, m_off), side);
+        } else {
+            lanes = two_way(type.half, type.half_backward, side);
+        }
+    } else if (st.lane_width_m > 0) lanes = centred(styled(type.one_way_variant, st.lane_width_m, -1), side);
     else lanes = centred(type.one_way_variant, side);
     std::stable_sort(lanes.begin(), lanes.end(),
                      [](const Lane& a, const Lane& b) { return a.offset > b.offset; });

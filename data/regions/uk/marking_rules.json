@@ -213,6 +213,14 @@
       "_source": "23 Oct (tjunction5): aerial/89 shows a worn broken give way row along the main road's edge across its mouth (zoomed 7x: marks about 0.7 m at about 0.85 m pitch) and aerial/94 the same broken row along the A41's edge across the apron, neither a triangle nor a centre line on the minor: so the line is painted (as the default), the triangle never, no centre line"
     },
 
+    "lane_unmarked_narrow": {
+      "give_way_triangle": "never",
+      "give_way_row_minor_width": true,
+      "boundaries": [],
+      "bays": [],
+      "_source": "23 Oct (tjunction6): aerial/89, a lane about 5 m wide joining a B road: the worn broken give way row is a single row as wide as the side road (about 5 m), not the whole run between the kerb tangent points; aerial/94 (apron onto the A41) keeps the full run (set lane_unmarked)"
+    },
+
     "rural_plain_centre": {
       "arrows_min_lanes": 1,
       "boundaries": [
@@ -339,7 +347,7 @@
       "setback_m": 0.5,
       "line_gap_m": 0.3,
       "at_major_edge": true, "single_row_outbound": true, "skip_unmarked": false, "centre_stub": true, "centre_stub_end_m": 0.3,
-      "triangle": { "mode": "conditional", "major_class_at_least": 60, "style": "fill_white", "gap_from_line_m": 3.2, "base_m": 1.4, "height_m": 3.5, "stroke_m": 0.2 },
+      "triangle": { "mode": "conditional", "major_class_at_least": 60, "style": "fill_white", "gap_from_line_m": 3.2, "base_m": 1.4, "height_m": 3.5, "stroke_m": 0.3 },
       "equal_class": "straightest_pair_has_priority",
       "equal_class_max_deviation_deg": 30,
       "source": "22 Oct (tjunction3), skip_unmarked (default false; true = a lane without a marking set gets no give way line or triangle): aerial/90 (double dotted line across the whole mouth plus a worn triangle) and aerial/91 (double dotted row across the mouth, worn triangle glyph on the lane) are painted; aerial/89 shows only a thin broken row along the main edge (one pixel wide, 1 to 2 m pitch: the broken edge line, not a give way line), so 2 of 3 lane photos carry the line and it is the default. Measured on the rectified 12.5 cm orthophotos aerial/77 and aerial/80 (24 px per metre after rotating the main road level): the double dashed line lies ON the major road's edge line (edge line to edge line 6.96 m in 77) and runs the whole mouth from fillet tangent to fillet tangent (22.9 m in 77, 23.5 m in 80); two rows of dashes from the minor road centre line to the inbound corner, one row on the other half; dash pitch 0.95 m; the minor centre line (6 m mark, 3 m gap, warning pattern) runs on to within 0.3 m of the line; the triangle base is 3.6 to 4.9 m back from the line, height 3.4 to 3.6 m, base width about 1.5 m. Older text: dimensions from memory of diagrams 1003 / 1023 (Chapter 3 not extracted); setback keeps the line outside the junction trim. Triangle only where the major road is road class 60 or more (a B road or above): side streets joining side streets get the line alone, as the owner's photos show. Equal-class junctions: the straightest pair of arms has priority; a Y bent more than 30 degrees from straight stays unmarked"

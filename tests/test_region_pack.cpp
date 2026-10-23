@@ -32,7 +32,7 @@ TEST_CASE("UK region pack loads from the repo data dir") {
     CHECK(pack->driving_side == DrivingSide::Left);
     CHECK(pack->headroom_m == doctest::Approx(5.3));
     CHECK(pack->lane_types.size() == 7);
-    CHECK(pack->road_types.size() == 25);  // 10 original types + the 11 rural types of tjunction4 (aerial 77 to 94) + 4 of tjunction5 (access road and lane with centre dashes, the dashed half of the aerial 90 road, the B-road hatched centre)
+    CHECK(pack->road_types.size() == 16);  // 10 original types + the generic rural types (aprons, lanes, minor roads); stretches that differ from a type (wider, hatched, one-sided margin) are per-edge EdgeStyle data (tjunction6), not types
 
     const RoadType* res = pack->road_type("residential");
     REQUIRE(res);

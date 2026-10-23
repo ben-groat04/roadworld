@@ -15,9 +15,12 @@
 
 #include "doctest/doctest.h"
 #include "cp/markings.h"
+#include "cp/lanes.h"
 #include "cp/road_commands.h"
+#include "tjunction_styles.h"
 
 using namespace cp;
+using namespace cp::test_styles;
 
 namespace {
 
@@ -29,7 +32,7 @@ struct Tee {
     CommandStack<RoadGraph> st{g};
     NodeId centre;
     EdgeId major_e, major_w, minor;
-    Tee(const char* major_type, const char* minor_type, double minor_deg) {
+    Tee(const Styled& major_type, const Styled& minor_type, double minor_deg) {
         auto p = load_region_pack_by_id(CP_DATA_DIR, "uk");
         REQUIRE_MESSAGE(p, p.error);
         region = std::make_shared<const RegionPack>(*p);
@@ -38,9 +41,9 @@ struct Tee {
         major_w = spoke(180, 150, major_type);
         minor = spoke(minor_deg, 150, minor_type);
     }
-    EdgeId spoke(double deg, double len, const char* type) {
+    EdgeId spoke(double deg, double len, const Styled& styled) {
         DrawRoadSpec s;
-        s.road_type = type;
+        s.road_type = styled.type;
         RoadEnd c, far;
         far.pos = {len * std::cos(deg * kDeg4), len * std::sin(deg * kDeg4), 0};
         c.pos = {0, 0, 0};
@@ -50,7 +53,9 @@ struct Tee {
         REQUIRE(st.execute(make_draw_road(s)));
         const Edge& e = g.edges().rbegin()->second;
         if (!centre.valid()) centre = e.a;
-        return e.id;
+        const EdgeId id = e.id;
+        if (!styled.style.is_default()) REQUIRE(st.execute(make_set_edge_style(id, styled.style)));
+        return id;
     }
 };
 
@@ -68,7 +73,7 @@ struct Built {
     JunctionSet js;
     const Junction* j = nullptr;
     MarkingSet s;
-    Built(const char* major, const char* minor, double deg = 90) : t(major, minor, deg) {
+    Built(const Styled& major, const Styled& minor, double deg = 90) : t(major, minor, deg) {
         js = build_junctions(t.g, *t.region, {});
         j = js.find(t.centre);
         REQUIRE(j);
@@ -101,14 +106,15 @@ struct Built {
     }
 };
 
-double asphalt_width(const RegionPack& r, const char* id, bool driving_only) {
-    const RoadType* t = r.road_type(id);
-    REQUIRE_MESSAGE(t, id);
+// Asphalt width of a road type with an edge's own style applied (the lanes the edge instantiates).
+double asphalt_width(const RegionPack& r, const Styled& styled, bool driving_only) {
+    const RoadType* t = r.road_type(styled.type);
+    REQUIRE_MESSAGE(t, styled.type);
+    Edge e;
+    e.style = styled.style;
     double w = 0;
-    // both halves; a type may carry an unmirrored second half (half_backward, aerial 90: the pale margin on one side only)
-    for (const std::vector<CrossSectionSlot>* half : {&t->half, t->half_backward.empty() ? &t->half : &t->half_backward})
-        for (const CrossSectionSlot& s : *half)
-            if (s.lane_type == "driving" || (!driving_only && (s.lane_type == "hard_strip" || s.lane_type == "hard_shoulder"))) w += s.width;
+    for (const Lane& l : instantiate_lanes(e, *t, r.driving_side))
+        if (l.lane_type == "driving" || (!driving_only && (l.lane_type == "hard_strip" || l.lane_type == "hard_shoulder"))) w += l.width;
     return w;
 }
 
@@ -119,23 +125,23 @@ TEST_CASE("tjunction4: road types carry the asphalt widths measured on the photo
     REQUIRE_MESSAGE(p, p.error);
     const RegionPack& r = *p;
     // id, driving width, tolerance: the photo measurement (see the header) +-15 % by eye at 8 px per metre
-    struct Row { const char* id; double driving; };
+    struct Row { Styled id; double driving; };
     for (const Row& w : {Row{"b_road_rural_main", 6.6},        // aerial/77: 6.5 to 6.75
                          Row{"rural_lane_5m", 5.2},            // aerial/91 main road: 5 to 5.6, no centre line
                          Row{"rural_minor_5m5", 5.5},          // aerial/77 and 80 minor roads: 4.8 to 5.6, with dashed centre line
                          Row{"rural_track_5m", 5.2},           // aerial/91 main and 90 minor: 5 to 5.6
-                         Row{"rural_lane_5m_unmarked", 5.2},   // aerial/89 minor: 5 to 6.3
-                         Row{"rural_b_main_noedge", 7.0},      // aerial/89 main 7.2, 79 main about 7
+                         Row{{"rural_track_5m", unmarked89()}, 5.2},   // aerial/89 minor: 5 to 6.3
+                         Row{{"b_road_rural_main", noedge()}, 7.0},      // aerial/89 main 7.2, 79 main about 7
                          Row{"rural_apron_9m", 9.0},           // aerial/79 minor
                          Row{"rural_apron_concrete_6m", 6.0},  // aerial/94 minor lane (the mouth is flared by the corner radii)
-                         Row{"rural_wide_minor_9m", 9.4},      // aerial/81 minor 8.8 to 10.6
-                         Row{"a_road_rural_pocket", 9.1}}) {   // aerial/81 main 8.9
-        CAPTURE(w.id);
+                         Row{{"rural_minor_5m5", wide_minor81()}, 9.4},      // aerial/81 minor 8.8 to 10.6
+                         Row{{"a_road_rural", pocket81()}, 9.1}}) {   // aerial/81 main 8.9
+        CAPTURE(w.id.type);
         CHECK(asphalt_width(r, w.id, true) == doctest::Approx(w.driving).epsilon(0.001));
     }
     // aerial/90: two 3.65 m lanes and ONE pale hard margin of 2.4 m (village side only) = 9.7 m of asphalt; measured 10.1 m between the pale margin's outer
     // edge and the east asphalt edge on the 12.5 cm photo (+-15 % by eye); round 4 had a margin each side (12.1 m), which the photo does not show
-    CHECK(asphalt_width(r, "a_road_rural_wide", false) == doctest::Approx(9.7).epsilon(0.01));
+    CHECK(asphalt_width(r, Styled("a_road_rural", solid90()), false) == doctest::Approx(9.7).epsilon(0.01));
     // the old rural widths are kept for every earlier case
     CHECK(asphalt_width(r, "a_road_rural", true) == doctest::Approx(7.3).epsilon(0.001));
     CHECK(asphalt_width(r, "b_road_rural", true) == doctest::Approx(6.4).epsilon(0.001));
@@ -144,9 +150,9 @@ TEST_CASE("tjunction4: road types carry the asphalt widths measured on the photo
 TEST_CASE("tjunction4: a lane of the unmarked set carries the worn give way row but no triangle and no centre line (aerial 89, 94)") {
     // aerial 89 (zoomed 7x: a worn broken row of 0.7 m marks at about 0.85 m pitch along the main edge across the mouth) and aerial 94 (the same row
     // along the A41's edge across the apron): the row is painted; neither photo shows a triangle or a minor-road centre line (round 4 had no row: pinned a fault)
-    for (const char* minor : {"rural_lane_5m_unmarked", "rural_apron_concrete_6m"}) {
-        INFO(minor);
-        Built b("rural_b_main_noedge", minor);
+    for (const Styled& minor : {Styled("rural_track_5m", unmarked89()), Styled("rural_apron_concrete_6m")}) {
+        INFO(minor.type);
+        Built b(Styled("b_road_rural_main", noedge()), minor);
         CHECK(b.count(MarkingCategory::GiveWayLine) > 0);
         CHECK(b.count(MarkingCategory::GiveWayTriangle) == 0);
         CHECK(b.count_on(MarkingCategory::CentreLine, b.t.minor) == 0);
@@ -174,10 +180,10 @@ TEST_CASE("tjunction4: no centre line, and no warning line in its place, on a ro
 }
 
 TEST_CASE("tjunction4: plain lane arrows on the main road of the aerial 81 type, none on the plain rural A") {
-    Built with("a_road_rural_pocket", "rural_wide_minor_9m");
+    Built with(Styled("a_road_rural", pocket81()), Styled("rural_minor_5m5", wide_minor81()));
     CHECK(with.count_on(MarkingCategory::Arrow, with.t.major_e) > 0);
     CHECK(with.count_on(MarkingCategory::Arrow, with.t.major_w) > 0);
-    Built without("a_road_rural", "rural_wide_minor_9m");
+    Built without(Styled("a_road_rural"), Styled("rural_minor_5m5", wide_minor81()));
     CHECK(without.count(MarkingCategory::Arrow) == 0);
     // the centre strip is two broken lines about 1.7 m apart (aerial/81)
     std::vector<double> rows;
@@ -205,9 +211,9 @@ TEST_CASE("tjunction4: the urban default has no parking bay lines or dividers (n
 TEST_CASE("tjunction4: bellmouths of rural minor roads and aprons are given by tangent lengths measured on aerial 77, 78, 79, 80") {
     // region.json corner_radius_by_class: run-out 14.5 m along the major road's kerb, set-back 11 m up the minor road's (mean of eight corners, FIT.md:
     // run-outs 10.4 to 19.9 m, set-backs 6.9 to 14.6 m). At a right angle the circle-equivalent radius is sqrt(14.5 * 11) = 12.63 m on both corners.
-    for (const char* minor : {"rural_apron_9m", "rural_minor_5m5", "rural_wide_minor_9m"}) {
-        INFO(minor);
-        Built b("b_road_rural_main", minor);
+    for (const Styled& minor : {Styled("rural_apron_9m"), Styled("rural_minor_5m5"), Styled("rural_minor_5m5", wide_minor81())}) {
+        INFO(minor.type);
+        Built b(Styled("b_road_rural_main"), minor);
         CHECK(b.radius_of_corners_min() == doctest::Approx(12.6293).epsilon(1e-4));
         CHECK(b.radius_of_corners_max() == doctest::Approx(12.6293).epsilon(1e-4));
     }
@@ -216,7 +222,7 @@ TEST_CASE("tjunction4: bellmouths of rural minor roads and aprons are given by t
     auto chord = [](const Built& b) {
         double x0 = 1e9, x1 = -1e9;
         for (const CornerCurve& c : b.j->corners)
-            for (const Vec3& p : c.kerb) x0 = std::min(x0, p.x), x1 = std::max(x1, p.x);
+            for (const Vec3& p : {c.conic_p, c.conic_q}) x0 = std::min(x0, p.x), x1 = std::max(x1, p.x);
         return x1 - x0;
     };
     Built apron("b_road_rural_main", "rural_apron_9m");

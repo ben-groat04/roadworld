@@ -528,7 +528,7 @@ void parse_sets(const json& root, double unit, MarkingRules& r, Err& err) {
     for (auto it = ss->begin(); it != ss->end(); ++it) {
         if (!it.key().empty() && it.key()[0] == '_') continue;
         const std::string sctx = "set \"" + it.key() + "\"";
-        check_keys(it.value(), {"boundaries", "bays", "give_way_triangle", "give_way_line", "arrows_min_lanes"}, sctx, err);
+        check_keys(it.value(), {"boundaries", "bays", "give_way_triangle", "give_way_line", "give_way_row_minor_width", "arrows_min_lanes"}, sctx, err);
         if (err.failed()) return;
         RuleSet rs;
         rs.id = it.key();
@@ -612,6 +612,10 @@ void parse_sets(const json& root, double unit, MarkingRules& r, Err& err) {
         if (const json* gl = member(it.value(), "give_way_line")) {
             if (!gl->is_boolean()) err.set(sctx + ": give_way_line must be true or false");
             else rs.give_way_line = gl->get<bool>();
+        }
+        if (const json* gm = member(it.value(), "give_way_row_minor_width")) {
+            if (!gm->is_boolean()) err.set(sctx + ": give_way_row_minor_width must be true or false");
+            else rs.give_way_row_minor_width = gm->get<bool>();
         }
         if (member(it.value(), "arrows_min_lanes")) rs.arrows_min_lanes = int_num(it.value(), "arrows_min_lanes", 2, 1, 64, sctx, err);
         if (err.failed()) return;
@@ -1214,6 +1218,9 @@ double strand_depth(const LineStyle& st, double& env_min) {
 
 // ---- contexts
 
+// The marking set of an edge: its own (EdgeStyle::markings) when it has one, else its road type's.
+const std::string& marking_set_id(const Edge* e, const RoadType& rt) { return e && !e->style.markings.empty() ? e->style.markings : rt.markings; }
+
 MarkCtx make_ctx(const Edge& e, const RoadType& rt, const std::vector<Lane>& lanes, const MarkingRules& rules) {
     MarkCtx c;
     c.speed = rt.speed_limit;
@@ -1243,6 +1250,18 @@ bool is_ring_arm(const RoadGraph& g, const RegionPack& region, const JunctionArm
 
 double trim_of(const Junction& j, int arm) {
     return j.trims.size() == j.arms.size() ? j.trims[static_cast<std::size_t>(arm)] : 0.0;
+}
+
+// Where the drawn kerb of the corner between arm 'arm' and arm 'other' leaves arm 'arm' (m from the node): the true tangent point
+// of the kerb, inside the trim line (CornerCurve::s_right / s_left). Falls back to the trim when no such corner is drawn.
+double kerb_leave_of(const Junction& j, int arm, int other) {
+    const double trim = trim_of(j, arm);
+    for (const CornerCurve& c : j.corners) {
+        if (c.kerb.empty()) continue;
+        if (c.arm_right == arm && c.arm_left == other && c.s_right > 0) return std::min(trim, c.s_right);
+        if (c.arm_left == arm && c.arm_right == other && c.s_left > 0) return std::min(trim, c.s_left);
+    }
+    return trim;
 }
 
 // Arms that have priority at a junction: the highest road class (width breaks ties) from collect_arms'
@@ -1280,6 +1299,7 @@ struct MouthChord {
     Vec2 p0, p1;               // chord ends (on the trim lines, at the edge-line lateral)
     Vec2 dir, nout;            // unit p0 -> p1; unit normal pointing away from the through road, towards the minor road
     double len = 0;
+    double row_t0 = 0, row_t1 = 0;  // the stretch of the chord the row covers when the minor road is narrow (its carriageway edges cross the chord here); 0..0 = whole chord
     double t_c = 0;            // distance from p0 where the chord crosses the minor road's centre line
     int inbound_end = 0;       // 0: the p0 end of the chord lies on the minor road's inbound side, 1: the p1 end
     double s_axis = 0;         // distance along the minor arm from the node to where the chord crosses its centre line
@@ -1353,13 +1373,13 @@ std::vector<ArmLayout> compute_arm_layout(const RoadGraph& g, const RegionPack& 
                 L.line_s0 = trim + rules.stop_line.setback_m;
             } else if (rules.give_way.enabled && prio.size() < j.arms.size() &&
                        std::find(prio.begin(), prio.end(), static_cast<int>(i)) == prio.end() &&
-                       !(rules.give_way.skip_unmarked && !rules.set(rt->markings)) &&
-                       !(rules.set(rt->markings) && !rules.set(rt->markings)->give_way_line)) {
+                       !(rules.give_way.skip_unmarked && !rules.set(marking_set_id(e, *rt))) &&
+                       !(rules.set(marking_set_id(e, *rt)) && !rules.set(marking_set_id(e, *rt))->give_way_line)) {
                 L.style = select_style(rules.give_way.style, L.ctx);
                 if (L.style) {
                     L.give_way = true;
                     TriangleMode mode = rules.give_way.triangle_mode;
-                    if (const RuleSet* rs = rules.set(rt->markings); rs && rs->give_way_triangle) mode = *rs->give_way_triangle;
+                    if (const RuleSet* rs = rules.set(marking_set_id(e, *rt)); rs && rs->give_way_triangle) mode = *rs->give_way_triangle;
                     const GiveWayRule& gw = rules.give_way;
                     L.triangle = gw.triangle && (mode == TriangleMode::Always ||
                                  (mode == TriangleMode::Conditional &&
@@ -1616,7 +1636,7 @@ const Edge* chain_neighbour(const RoadGraph& g, const Edge& cur, NodeId node) {
     const EdgeId other = es[0] == cur.id ? es[1] : es[0];
     const Edge* o = g.edge(other);
     if (!o || o->a == o->b || o->id == cur.id) return nullptr;
-    if (o->road_type != cur.road_type || o->one_way != cur.one_way) return nullptr;
+    if (o->road_type != cur.road_type || o->one_way != cur.one_way || !(o->style == cur.style)) return nullptr;
     return o;
 }
 
@@ -1992,10 +2012,10 @@ MarkingSet generate_edge_markings(const RoadGraph& graph, const RegionPack& regi
         out.warnings.push_back("edge " + std::to_string(edge.value) + ": unknown road type \"" + e->road_type + "\"");
         return out;
     }
-    const RuleSet* rs = rules.set(rt->markings);
+    const RuleSet* rs = rules.set(marking_set_id(e, *rt));
     if (!rs) {
-        if (!rt->markings.empty())
-            out.warnings.push_back("edge " + std::to_string(edge.value) + ": no marking set \"" + rt->markings + "\"");
+        if (!marking_set_id(e, *rt).empty())
+            out.warnings.push_back("edge " + std::to_string(edge.value) + ": no marking set \"" + marking_set_id(e, *rt) + "\"");
         return out;
     }
     const double length = e->horizontal.length();
@@ -2081,7 +2101,8 @@ struct JGen {
                 return false;
         double lat_i = 0, lat_k = 0;
         if (!facing_edge_lateral(ai, sgn, lat_i) || !facing_edge_lateral(ak, -sgn, lat_k)) return false;
-        const Vec2 p0 = arm_point(ai, trim_of(j, pi), lat_i).pos.xy(), p1 = arm_point(ak, trim_of(j, pk), lat_k).pos.xy();
+        const Vec2 p0 = arm_point(ai, kerb_leave_of(j, pi, static_cast<int>(mi)), lat_i).pos.xy(),
+                   p1 = arm_point(ak, kerb_leave_of(j, pk, static_cast<int>(mi)), lat_k).pos.xy();
         const double len = (p1 - p0).length();
         if (len < 2.0) return false;
         c.dir = (p1 - p0) * (1.0 / len);
@@ -2119,6 +2140,21 @@ struct JGen {
         if (sin_phi < 0.25) return false;
         const Vec2 nl = left_normal(hd);
         const int inbound_sign = (lo + hi) > 0 ? 1 : -1;
+        {  // a set that paints the row across the minor road's own carriageway only (aerial 89): where its two edges cross the chord
+            const Edge* me = graph.edge(m.edge);
+            const RoadType* mrt = me ? region.road_type(me->road_type) : nullptr;
+            const RuleSet* mrs = mrt ? rules.set(marking_set_id(me, *mrt)) : nullptr;
+            if (mrs && mrs->give_way_row_minor_width && !m.lanes.empty()) {
+                double e_lo = 1e9, e_hi = -1e9;
+                for (const LaneRef& l : m.lanes) e_lo = std::min(e_lo, l.lateral - l.width / 2), e_hi = std::max(e_hi, l.lateral + l.width / 2);
+                double sa = 0, sb = 0;
+                Vec2 qa, qb;
+                if (cross(e_lo, sa, qa) && cross(e_hi, sb, qb)) {
+                    c.row_t0 = std::max(0.0, std::min((qa - p0).dot(c.dir), (qb - p0).dot(c.dir)));
+                    c.row_t1 = std::min(len, std::max((qa - p0).dot(c.dir), (qb - p0).dot(c.dir)));
+                }
+            }
+        }
         c.ok = true;
         c.arm0 = pi;
         c.arm1 = pk;
@@ -2203,6 +2239,11 @@ struct JGen {
             const double off = sd.offset - mid;
             std::vector<std::pair<double, double>> ranges{{in0, in1}};
             if (si == 0 || !rules.give_way.single_row_outbound) ranges.push_back({out0, out1});
+            if (c.row_t1 > c.row_t0) {  // narrow minor road: a single row as wide as the side road
+                ranges.clear();
+                ranges.push_back({c.row_t0, c.row_t1});
+                if (si > 0) continue;
+            }
             for (const auto& [r0, r1] : ranges)
                 for (const DashSpan& d : layout_flush(r1 - r0, sd.mark, sd.gap, min_mark)) {
                     const double t0 = r0 + d.s0, t1 = r0 + d.s1;
@@ -2315,7 +2356,7 @@ struct JGen {
             const Edge* e = graph.edge(arm.edge);
             const RoadType* rt = e ? region.road_type(e->road_type) : nullptr;
             if (!rt) continue;
-            const RuleSet* aset = rules.set(rt->markings);
+            const RuleSet* aset = rules.set(marking_set_id(e, *rt));
             const int min_lanes = aset && aset->arrows_min_lanes ? *aset->arrows_min_lanes : ar.min_inbound_lanes;
             if (arm.inbound_count() < min_lanes || is_ring_arm(graph, region, arm)) continue;
             const MarkCtx ctx = make_ctx(*e, *rt, instantiate_lanes(*e, *rt, region.driving_side), rules);
@@ -2550,7 +2591,7 @@ struct JGen {
         std::vector<double> out;
         const Edge* e = graph.edge(arm.edge);
         const RoadType* rt = e ? region.road_type(e->road_type) : nullptr;
-        const RuleSet* rs = rt ? rules.set(rt->markings) : nullptr;
+        const RuleSet* rs = rt ? rules.set(marking_set_id(e, *rt)) : nullptr;
         if (!rs) return out;
         for (const BoundaryLine& bl : edge_boundaries(instantiate_lanes(*e, *rt, region.driving_side), *rs))
             if (bl.rule->category == MarkingCategory::EdgeLine) out.push_back(arm.at_a ? bl.lateral : -bl.lateral);
@@ -2578,7 +2619,33 @@ struct JGen {
                             side_road = true;
                             if (m < layout.size() && layout[m].chord.ok) gw_chord = true;
                         }
-                    if (gw_chord) continue;  // aerial 77, 80, 81: the give way marking takes the place of the edge line across the mouth
+                    const auto pick_lat = [](const std::vector<double>& v, int s, double& out_lat) {
+                        bool found = false;
+                        for (double l : v)
+                            if (l * s > 0 && (!found || l * s > out_lat * s)) out_lat = l, found = true;
+                        return found;
+                    };
+                    if (gw_chord) {  // aerial 77, 80, 81: the give way marking takes the place of the edge line between the kerb's tangent points;
+                        // the edge line itself runs on solid from the trim line to those points (tjunction6)
+                        double la = 0, lb = 0;
+                        const std::string* es = approach_line_style(static_cast<std::size_t>(i), MarkingCategory::EdgeLine);
+                        if (es && pick_lat(li, sgn, la) && pick_lat(lk, -sgn, lb))
+                            for (const auto& [ar, lat, other_arm] : {std::tuple<int, double, int>{i, la, k}, {k, lb, i}}) {
+                                for (std::size_t m = 0; m < j.arms.size(); ++m) {
+                                    if (static_cast<int>(m) == i || static_cast<int>(m) == k || !layout[m].chord.ok) continue;
+                                    const JunctionArm& A = j.arms[static_cast<std::size_t>(ar)];
+                                    const double s_in = kerb_leave_of(j, ar, static_cast<int>(m)), s_out = trim_of(j, ar);
+                                    if (s_out - s_in < 0.2) continue;
+                                    Vec3 q0 = arm_point(A, s_out, lat).pos, q1 = arm_point(A, s_in, lat).pos;
+                                    q0.z = arm_surface_z(params, A, s_out, lat, q0.z);
+                                    q1.z = arm_surface_z(params, A, s_in, lat, q1.z);
+                                    b.edge = A.edge;
+                                    dashed_polyline({q0, q1}, *es, MarkingCategory::EdgeLine);
+                                }
+                                (void)other_arm;
+                            }
+                        continue;
+                    }
                     auto pick = [](const std::vector<double>& v, int s, double& out_lat) {
                         bool found = false;
                         for (double l : v)
@@ -2600,9 +2667,13 @@ struct JGen {
                     const std::string* sid = select_style(mr.style, arm_ctx(static_cast<std::size_t>(i)));
                     const LineStyle* st = sid ? style_of(rules, *sid) : nullptr;
                     if (!st || st->strands.empty()) continue;
-                    Vec3 p0 = arm_point(ai, trim_of(j, i), lat_i).pos, p1 = arm_point(ak, trim_of(j, k), lat_k).pos;
-                    p0.z = arm_surface_z(params, ai, trim_of(j, i), lat_i, p0.z);
-                    p1.z = arm_surface_z(params, ak, trim_of(j, k), lat_k, p1.z);
+                    int side_arm = -1;
+                    for (std::size_t m = 0; m < j.arms.size(); ++m)
+                        if (static_cast<int>(m) != i && static_cast<int>(m) != k && (wrap_angle(j.arms[m].heading_out - ai.heading_out) > 0) == (sgn > 0)) side_arm = static_cast<int>(m);
+                    const double s_i = side_arm >= 0 ? kerb_leave_of(j, i, side_arm) : trim_of(j, i), s_k = side_arm >= 0 ? kerb_leave_of(j, k, side_arm) : trim_of(j, k);
+                    Vec3 p0 = arm_point(ai, s_i, lat_i).pos, p1 = arm_point(ak, s_k, lat_k).pos;
+                    p0.z = arm_surface_z(params, ai, s_i, lat_i, p0.z);
+                    p1.z = arm_surface_z(params, ak, s_k, lat_k, p1.z);
                     const double len = (p1.xy() - p0.xy()).length();
                     const Strand& sd = st->strands[0];
                     const double min_mark = st->min_mark > 0 ? st->min_mark : rules.min_mark_m;
@@ -2694,7 +2765,7 @@ struct JGen {
     const std::string* approach_line_style(std::size_t i, MarkingCategory cat) const {
         const Edge* e = graph.edge(j.arms[i].edge);
         const RoadType* rt = e ? region.road_type(e->road_type) : nullptr;
-        const RuleSet* rs = rt ? rules.set(rt->markings) : nullptr;
+        const RuleSet* rs = rt ? rules.set(marking_set_id(e, *rt)) : nullptr;
         if (!rs) return nullptr;
         const MarkCtx ctx = arm_ctx(i);
         for (const BoundaryRule& br : rs->boundaries) {
@@ -2759,7 +2830,7 @@ struct JGen {
     const std::string* through_style(std::size_t i, MarkingCategory cat) const {
         const Edge* e = graph.edge(j.arms[i].edge);
         const RoadType* rt = e ? region.road_type(e->road_type) : nullptr;
-        const RuleSet* rs = rt ? rules.set(rt->markings) : nullptr;
+        const RuleSet* rs = rt ? rules.set(marking_set_id(e, *rt)) : nullptr;
         if (rs)
             for (const BoundaryRule& br : rs->boundaries)
                 if (br.category == cat && !br.through.empty()) return select_style(br.through, arm_ctx(i));
