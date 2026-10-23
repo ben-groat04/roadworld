@@ -1,0 +1,125 @@
+diff --git a/sim_core/src/grading.cpp b/sim_core/src/grading.cpp
+index 68ec659..aad200e 100644
+--- a/sim_core/src/grading.cpp
++++ b/sim_core/src/grading.cpp
+@@ -701,6 +701,13 @@ void plan_sides(RoadPlan& rp, const GradingParams& p, const GroundFn& ground) {
+             // wall height here: the requested one, or the end ramp / wing envelope beside a wall
+             double h = henv[static_cast<std::size_t>(i)];
+             if (pk == PWall) h = std::max(h, c.w_h);
++            // a free road end: a wall rakes with its retained height (0.75 wall_end_rate m per m, the steepest part of the taper) and is down to the ground at the end plane
++            bool capped = false;
++            {
++                const bool f0 = !S.front().br && !S.front().tu, f1 = !S.back().br && !S.back().tu;
++                const double dend = std::min(f0 ? t.s - S.front().s : 1e18, f1 ? S.back().s - t.s : 1e18), cap = 0.75 * rate * dend;
++                if (dend < 1e17 && h > cap) { h = cap; capped = true; }
++            }
+             if (h < kWallPlan) h = 0;
+             if (h > 0) {
+                 const double hn = std::max(0.0, (P.cut ? 1.0 : -1.0) * (P.at(p.wall_thickness) - P.zf));
+@@ -710,7 +717,7 @@ void plan_sides(RoadPlan& rp, const GradingParams& p, const GroundFn& ground) {
+                     h = 0;
+                 } else {
+                     Built B = build_soil(P, p, h, nat);
+-                    if (!B.ok && !nat) {  // a taller wall always daylights sooner: take the one that reaches the ground
++                    if (!B.ok && !nat && !capped) {  // a taller wall always daylights sooner: take the one that reaches the ground
+                         h = std::min(hn, p.wall_cap);
+                         B = build_soil(P, p, h, h >= hn - 0.05);
+                     }
+@@ -920,6 +927,7 @@ std::vector<GradingRoad> prepare_grading_roads(std::vector<SampledRoad>& roads,
+         for (Stn& t : rp.st)
+             for (int side = 0; side < 2; ++side) probe_side(t, side, ground, p, &idx, rp.self);
+         // between roads, in plan space
++        const bool free0 = !rp.st.front().br && !rp.st.front().tu, free1 = !rp.st.back().br && !rp.st.back().tu;
+         for (Stn& t : rp.st) {
+             for (int side = 0; side < 2; ++side) {
+                 const Probe& P = t.P[side];
+@@ -935,8 +943,14 @@ std::vector<GradingRoad> prepare_grading_roads(std::vector<SampledRoad>& roads,
+                 if (std::abs(Dz) < kEqualLevel) {
+                     if (med) t.mode[side] = 1;  // the central reservation of a dual carriageway is flat; two other roads at one level each land their slope on the other's footprint
+                     else continue;
+-                } else if (Dz > 0 && Dz <= p.wall_cap) t.mode[side] = 2;
+-                else if (Dz < 0 && -Dz <= p.wall_cap) t.mode[side] = 3;
++                } else if (Dz > 0 && Dz <= p.wall_cap) {
++                    // a shared wall ends before a free end plane: its height rakes away (the bench taper, 2 H / wall_end_rate) so it is down to the ground at the plane
++                    const double dend = std::min(free0 ? t.s - rp.st.front().s : 1e18, free1 ? rp.st.back().s - t.s : 1e18);
++                    if (dend >= 2.0 * Dz / std::max(0.05, p.wall_end_rate)) t.mode[side] = 2;
++                } else if (Dz < 0 && -Dz <= p.wall_cap) {
++                    const double dend = std::min(free0 ? t.s - rp.st.front().s : 1e18, free1 ? rp.st.back().s - t.s : 1e18);
++                    if (dend >= -2.0 * Dz / std::max(0.05, p.wall_end_rate)) t.mode[side] = 3;
++                }
+             }
+         }
+         plan_sides(rp, p, ground);
+@@ -1266,14 +1280,6 @@ void grade_tile_into(const std::vector<GradingRoad>& roads, const GradingParams&
+                     int c = 0;
+                     double lvl = sp_eval(s, el, &c);
+                     if (c == 1) lvl = s.wall_top;
+-                    if (c == 1 && s.shared) {  // the shared wall's wing: the wall carries on past the plane while the platform's end slope is higher than the ground the lower road's end slope makes
+-                        const double hv = hinge(std::max(0.0, a - p.verge), p.round_hinge) / p.batter;
+-                        const double top = b + smax(lvl - hv - b, kk + (kfront - kk) * mixa), foot = b >= zf ? std::min(b, zf + hv) : std::max(b, zf - hv);
+-                        if (top - foot >= kWallVisible) {
+-                            if (top < ws.fp_z[o]) ws.fp_z[o] = static_cast<float>(top);
+-                            return;
+-                        }
+-                    }
+                     plain_at(a, 1.0, lvl);
+                 }
+             } else if (s.type != SectionType::Supported) plain_at(ec, 1.0, zf);
+@@ -1572,57 +1578,6 @@ std::vector<WallRun> wall_runs(const SampledRoad& road, const GroundFn& ground,
+             flush();
+         }
+     }
+-    // The wing of a shared wall at a free end: the wall carries on past the plane, its top following the platform's end slope and its foot the lower road's end slope, until
+-    // the two meet (the height dies at the sum of the two end batters).
+-    for (const int e : {0, 1}) {
+-        if (road.end_len[e] <= 0 || n < 2) continue;
+-        const RoadSample& E = S[static_cast<std::size_t>(e == 0 ? 0 : n - 1)];
+-        if (E.br || E.tu) continue;
+-        const double hw = road.half_width, zf = E.z - p.formation_drop, T = p.wall_thickness;
+-        const double ox = std::cos(E.h) * (e == 0 ? -1.0 : 1.0), oy = std::sin(E.h) * (e == 0 ? -1.0 : 1.0);
+-        const double nxr = -std::sin(E.h), nyr = std::cos(E.h);
+-        for (int sd = 0; sd < 2; ++sd) {
+-            const SidePlan& s = E.pl[sd];
+-            if (!s.shared || s.type != SectionType::WallSlope || s.n < 2) continue;
+-            const double sg = sd == 0 ? 1.0 : -1.0, lvl = s.wall_top;
+-            const double ngx = (ground(E.x + 1.0, E.y) - ground(E.x - 1.0, E.y)) / 2.0, ngy = (ground(E.x, E.y + 1.0) - ground(E.x, E.y - 1.0)) / 2.0;
+-            const double dn_a = ngx * ox + ngy * oy, gdd = ngx * ngx + ngy * ngy + 2.0 * std::abs(dn_a) / p.batter + 1.0 / (p.batter * p.batter);
+-            const double kfront = std::max(p.round_daylight / (2 * p.batter), kCreaseK * gdd);
+-            WallRun run;
+-            run.side = sd == 0 ? 'L' : 'R';
+-            run.cut = true;
+-            run.shared = true;
+-            run.lo = 0;
+-            run.hi = T;
+-            for (double a = 0; a <= road.end_len[e]; a += 1.0) {
+-                const double hv = hinge(std::max(0.0, a - p.verge), p.round_hinge) / p.batter;
+-                const double px = E.x + ox * a + nxr * sg * hw, py = E.y + oy * a + nyr * sg * hw;
+-                const double nat = ground(px - nyr * sg * 0 + nxr * sg * T * 0.5, py + nyr * sg * T * 0.5);
+-                const double kk = roll_k(p), kmix = kk + (kfront - kk) * std::clamp(a / (2.0 * p.round_daylight), 0.0, 1.0);  // the same roll-over the raster rounds the platform's toe with
+-                const double top = nat + smax(lvl - hv - nat, kmix), foot = nat >= zf ? std::min(nat, zf + hv) : std::max(nat, zf - hv), h = top - foot;
+-                WallPoint wp;
+-                wp.x = px;
+-                wp.y = py;
+-                wp.h = E.h;
+-                wp.nat = true;
+-                if (h < kWallVisible) {  // the wing's last point: the low remains of the wall (below the visible height), the ground there is the platform's slope
+-                    wp.zTop = top;
+-                    wp.zBot = foot;
+-                    wp.top = top + 0.4 + std::max(0.0, 0.5 - h);
+-                    run.pts.push_back(wp);
+-                    break;
+-                }
+-                wp.zTop = top;
+-                wp.zBot = foot;
+-                wp.top = top + 0.4 + std::max(0.0, 0.5 - h);
+-                run.pts.push_back(wp);
+-            }
+-            if (run.pts.size() >= 2) {
+-                if (e == 0) std::reverse(run.pts.begin(), run.pts.end());  // points run with the road: the plane's neighbour first at the last end, the far point first at the first end
+-                runs.push_back(run);
+-            }
+-        }
+-    }
+     return runs;
+ }
+ 
