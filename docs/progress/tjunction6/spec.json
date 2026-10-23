@@ -51,8 +51,8 @@
   "kap": 0,
   "main": "b_road_rural_main",
   "minor": "rural_access_9m",
-  "rf": null,
-  "rb": null,
+  "rf": 9,
+  "rb": 9.56,
   "thr": 4,
   "dl": -0.25,
   "tag": "x",
@@ -73,7 +73,11 @@
    "minor_h": 143,
    "rms_m": 0.79,
    "note": "per-corner fit to the hand-read kerb traces (fit2.mjs, old penalty); rf = corner between the minor and the +main direction, rb = with the -main direction; r*r = reach ratio (tangent length along the main edge / along the minor edge)"
-  }
+  },
+  "rfr": 1.13,
+  "rbr": 1.35,
+  "rfl": 7,
+  "rbl": 7
  },
  "79": {
   "photo": "aerial/79_oxon_ortho_tjunction_triangle_t36_12cm.png",
@@ -174,12 +178,12 @@
    285,
    218
   ],
-  "minor_h": 178,
+  "minor_h": 172,
   "kap": 0,
   "main": "a_road_rural",
   "minor": "rural_minor_5m5",
-  "rf": null,
-  "rb": null,
+  "rf": 30.38,
+  "rb": 4,
   "thr": 6,
   "tag": "x",
   "half": 170,
@@ -191,8 +195,8 @@
    "rb": 3
   },
   "dh": -0.5,
-  "rfr": null,
-  "rbr": null,
+  "rfr": 0.21,
+  "rbr": 0.71,
   "ds": 0,
   "note": "lower corner: kerb trace doubtful (shadow); mask IoU (gamma 0.45) 0.848 default vs 0.641 with the traced tight corners, so the default sweep stays",
   "style_main": {
@@ -201,7 +205,9 @@
   },
   "style_minor": {
    "lane_width_m": 4.7
-  }
+  },
+  "rfl": 3.25,
+  "rbl": 3.25
  },
  "89": {
   "photo": "aerial/89_oxon_ortho_lane_tjunction_single_track_c3_12cm.png",
@@ -259,8 +265,8 @@
   "kap": 0,
   "main": "a_road_rural",
   "minor": "rural_track_5m",
-  "rf": null,
-  "rb": null,
+  "rf": 8.06,
+  "rb": 56.17,
   "thr": 6,
   "tag": "x",
   "half": 170,
@@ -292,7 +298,11 @@
   },
   "style_minor": {
    "markings": "rural_lane_dashed"
-  }
+  },
+  "rfr": 1.49,
+  "rbr": 0.64,
+  "rfl": 19.19,
+  "rbl": 22
  },
  "91": {
   "photo": "aerial/91_oxon_ortho_lane_tjunction_single_track_c9_12cm.png",
@@ -309,8 +319,8 @@
   "kap": -3.19,
   "main": "rural_lane_5m",
   "minor": "rural_track_5m",
-  "rf": null,
-  "rb": null,
+  "rf": 8.81,
+  "rb": 21,
   "thr": 6,
   "tag": "x",
   "half": 170,
@@ -322,7 +332,11 @@
    "rf": 9,
    "rb": 9
   },
-  "ds": -0.88
+  "ds": -0.88,
+  "rfr": 0.95,
+  "rbr": 0.89,
+  "rfl": 10,
+  "rbl": 14.5
  },
  "94": {
   "photo": "aerial/94_oxon_ortho_tjunction_wide_mouth_a41_12cm.png",
@@ -339,8 +353,8 @@
   "kap": 0,
   "main": "a_road_rural",
   "minor": "rural_apron_concrete_6m",
-  "rf": null,
-  "rb": null,
+  "rf": 12.44,
+  "rb": 17.5,
   "thr": 4,
   "half": 170,
   "ds": 1.88,
@@ -355,6 +369,10 @@
   "dh": 0.2,
   "style_main": {
    "markings": "rural_hatched_through"
-  }
+  },
+  "rfr": 1.07,
+  "rbr": 0.99,
+  "rfl": 7.75,
+  "rbl": 17.5
  }
 }
