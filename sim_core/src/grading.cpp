@@ -957,6 +957,17 @@ std::vector<GradingRoad> prepare_grading_roads(std::vector<SampledRoad>& roads, 
             double Hf = 0;
             const double nx = -std::sin(t.h), ny = std::cos(t.h);
             for (double q = -t.hw; q <= t.hw + 1e-9; q += 1.0) Hf = std::max(Hf, std::abs(ground(t.x + nx * q, t.y + ny * q) - t.zf));
+            for (int side = 0; side < 2; ++side) {  // a shared platform / median strip beside the road ends at the plane too: its height over the ground sets the reach
+                const SidePlan& s = t.rs->pl[side];
+                if (!(s.shared || s.type == SectionType::Median) || s.n < 2) continue;
+                const double sg = side == 0 ? 1.0 : -1.0;
+                for (double e = 0; e <= s.e_end + 1e-9; e += 1.0) {
+                    int c = 0;
+                    double lvl = sp_eval(s, e, &c);
+                    if (c == 1) lvl = s.wall_top;
+                    Hf = std::max(Hf, std::abs(ground(t.x + nx * sg * (t.hw + e), t.y + ny * sg * (t.hw + e)) - lvl));
+                }
+            }
             const double front = p.verge + p.round_hinge + Hf * p.batter + 2.0 * p.round_daylight;
             rp.r->end_len[e] = std::min(p.corridor_max, std::max(reach, front) + 2.0);
         }
@@ -1207,11 +1218,11 @@ void grade_tile_into(const std::vector<GradingRoad>& roads, const GradingParams&
             };
             // the plain verge-and-batter design at lateral e: cut (rising from the formation) and fill (falling), weighted by which side of the formation the ground is on,
             // so there is no jump where the ground crosses the formation level
-            auto plain_at = [&](double e, double w) {
+            auto plain_at = [&](double e, double w, double lvl) {
                 const double bt = p.batter, kb = p.round_daylight / (2 * bt), hv = hinge(std::max(0.0, e - p.verge), p.round_hinge) / bt;
-                const double wc = std::clamp(0.5 + (b - zf), 0.0, 1.0);
-                if (wc > 0) add_cut(o, w * wc * smax(b - (zf + hv), kb), e, false);
-                if (wc < 1) add_fill(o, w * (1.0 - wc) * smax((zf - hv) - b, kb), e);
+                const double wc = std::clamp(0.5 + (b - lvl), 0.0, 1.0);
+                if (wc > 0) add_cut(o, w * wc * smax(b - (lvl + hv), kb), e, false);
+                if (wc < 1) add_fill(o, w * (1.0 - wc) * smax((lvl - hv) - b, kb), e);
             };
             auto usable = [](const SidePlan& s) { return s.n >= 2 && !s.shared && (s.type == SectionType::Slope || s.type == SectionType::WallSlope || s.type == SectionType::RockFace); };
             if (aq <= hw) {
@@ -1233,10 +1244,26 @@ void grade_tile_into(const std::vector<GradingRoad>& roads, const GradingParams&
             const SidePlan& s = E.side[q > 0 ? 0 : 1];
             const double ec = std::hypot(a, aq - hw);
             if (usable(s)) sect(s, ec, 1.0);
-            else if (s.type != SectionType::Supported) plain_at(ec, 1.0);  // a median / shared side: the plain design ties the ground in
+            else if (s.shared || s.type == SectionType::Median) {  // a median / the shared platform: the facing road's end carries on at the level of the strip between the two roads; it ends at the plane at the end batter
+                const double el = aq - hw;
+                if (el <= s.e_end && s.n >= 2) {
+                    int c = 0;
+                    double lvl = sp_eval(s, el, &c);
+                    if (c == 1) lvl = s.wall_top;
+                    if (c == 1 && s.shared) {  // the shared wall's wing: the wall carries on past the plane while the platform's end slope is higher than the ground the lower road's end slope makes
+                        const double hv = hinge(std::max(0.0, a - p.verge), p.round_hinge) / p.batter;
+                        const double top = std::max(b, lvl - hv), foot = b >= zf ? std::min(b, zf + hv) : std::max(b, zf - hv);
+                        if (top - foot >= kWallVisible) {
+                            if (top < ws.fp_z[o]) ws.fp_z[o] = static_cast<float>(top);
+                            return;
+                        }
+                    }
+                    plain_at(a, 1.0, lvl);
+                }
+            } else if (s.type != SectionType::Supported) plain_at(ec, 1.0, zf);
             else {  // a supported side is held by the neighbouring road: the end slope of the front fades out sideways over a short distance (no fin where it stops), nothing wraps
                 const double Fd = std::max(2.0 * p.round_daylight, std::sqrt(10.0 * std::abs(zf - b))), u = std::clamp((aq - hw) / Fd, 0.0, 1.0), w = 1.0 - u * u * (3.0 - 2.0 * u);  // fade length: the crease limit (curvature 6 D / F^2)
-                if (w > 0) plain_at(a, w);
+                if (w > 0) plain_at(a, w, zf);
             }
         };
 
@@ -1473,6 +1500,7 @@ std::vector<WallRun> wall_runs(const SampledRoad& road, const GroundFn& ground, 
         if (road.end_len[e] <= 0 || n < 2) continue;
         const RoadSample& E = S[static_cast<std::size_t>(e == 0 ? 0 : n - 1)];
         if (E.br || E.tu) continue;
+        if (std::getenv("CP_DBG_HW")) std::fprintf(stderr, "HW e=%d x=%.1f y=%.1f L: type %d cut %d wh %.2f sh %d  R: type %d cut %d wh %.2f sh %d\n", e, E.x, E.y, (int)E.pl[0].type, (int)E.pl[0].cut, E.pl[0].wall_h, (int)E.pl[0].shared, (int)E.pl[1].type, (int)E.pl[1].cut, E.pl[1].wall_h, (int)E.pl[1].shared);
         const double hw = road.half_width, zf = E.z - p.formation_drop, T = p.wall_thickness;
         const double ox = std::cos(E.h) * (e == 0 ? -1.0 : 1.0), oy = std::sin(E.h) * (e == 0 ? -1.0 : 1.0);  // outward from the end plane
         const double nxr = -std::sin(E.h), nyr = std::cos(E.h);                                               // left of the road
@@ -1527,6 +1555,52 @@ std::vector<WallRun> wall_runs(const SampledRoad& road, const GroundFn& ground, 
                 }
             }
             flush();
+        }
+    }
+    // The wing of a shared wall at a free end: the wall carries on past the plane, its top following the platform's end slope and its foot the lower road's end slope, until
+    // the two meet (the height dies at the sum of the two end batters).
+    for (const int e : {0, 1}) {
+        if (road.end_len[e] <= 0 || n < 2) continue;
+        const RoadSample& E = S[static_cast<std::size_t>(e == 0 ? 0 : n - 1)];
+        if (E.br || E.tu) continue;
+        const double hw = road.half_width, zf = E.z - p.formation_drop, T = p.wall_thickness;
+        const double ox = std::cos(E.h) * (e == 0 ? -1.0 : 1.0), oy = std::sin(E.h) * (e == 0 ? -1.0 : 1.0);
+        const double nxr = -std::sin(E.h), nyr = std::cos(E.h);
+        for (int sd = 0; sd < 2; ++sd) {
+            const SidePlan& s = E.pl[sd];
+            if (!s.shared || s.type != SectionType::WallSlope || s.n < 2) continue;
+            const double sg = sd == 0 ? 1.0 : -1.0, lvl = s.wall_top;
+            WallRun run;
+            run.side = sd == 0 ? 'L' : 'R';
+            run.cut = true;
+            run.shared = true;
+            run.lo = 0;
+            run.hi = T;
+            for (double a = 0; a <= road.end_len[e]; a += 1.0) {
+                const double hv = hinge(std::max(0.0, a - p.verge), p.round_hinge) / p.batter;
+                const double px = E.x + ox * a + nxr * sg * hw, py = E.y + oy * a + nyr * sg * hw;
+                const double nat = ground(px - nyr * sg * 0 + nxr * sg * T * 0.5, py + nyr * sg * T * 0.5);
+                const double top = std::max(nat, lvl - hv), foot = nat >= zf ? std::min(nat, zf + hv) : std::max(nat, zf - hv), h = top - foot;
+                WallPoint wp;
+                wp.x = px;
+                wp.y = py;
+                wp.h = E.h;
+                wp.nat = true;
+                if (h < kWallVisible) {
+                    wp.zTop = wp.zBot = foot;
+                    wp.top = foot;
+                    run.pts.push_back(wp);
+                    break;
+                }
+                wp.zTop = top;
+                wp.zBot = foot;
+                wp.top = top + 0.4 + std::max(0.0, 0.5 - h);
+                run.pts.push_back(wp);
+            }
+            if (run.pts.size() >= 2) {
+                if (e == 0) std::reverse(run.pts.begin(), run.pts.end());  // points run with the road: the plane's neighbour first at the last end, the far point first at the first end
+                runs.push_back(run);
+            }
         }
     }
     return runs;

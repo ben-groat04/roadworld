@@ -38,7 +38,6 @@ const char* const kCases[] = {"straight_crossfall", "cutting",     "embankment",
 // where the strips of the inside of the bend overlap and the ground is the nearest-strip distance field, whose medial ridge measures 0.33 on 3 texels (x=84, y=96.5). A smooth union of the strips
 // (tried: polynomial k = 0.3 m) moved the ridge to the seams of every other case (0.30 to 0.34 there), so it was dropped. 0.33 per 0.5 m is a 9 degree change over a metre: invisible (docs/progress/grade-r12/COMPARE.md).
 constexpr double kCreaseMax = 0.3;
-constexpr double kCreaseMaxTightBend = 0.34;
 
 bool verbose() {
 #if defined(_MSC_VER)
@@ -295,10 +294,23 @@ TEST_CASE("grading plan: a wall retains ground at its back face, ends buried or 
         const Graded g = grade_region(*c);
         int floating = 0, retain_bad = 0, rate_bad = 0, short_runs = 0;
         std::string where;
+        struct EndPt { double x, y; int run; };
+        std::vector<EndPt> all_ends;  // every run end of the case: a run end that meets another run's end is a corner of one wall, not a free end
+        {
+            int id = 0;
+            for (const SampledRoad& rr : c->roads)
+                for (const WallRun& wr : wall_runs(rr, c->ground, p)) {
+                    if (!wr.pts.empty()) { all_ends.push_back({wr.pts.front().x, wr.pts.front().y, id}); all_ends.push_back({wr.pts.back().x, wr.pts.back().y, id}); }
+                    ++id;
+                }
+        }
+        int run_id = -1;
         for (std::size_t ri = 0; ri < c->roads.size(); ++ri) {
             const SampledRoad& r = c->roads[ri];
             // one wall plan per side and station: the plan record has no tier field at all
             for (const WallRun& run : wall_runs(r, c->ground, p)) {
+                ++run_id;
+                if (std::getenv("CP_DUMP_RUNS") && !run.pts.empty()) std::fprintf(stderr, "RUN %s road %zu id %d cut %d shared %d over %d n %zu first %.1f,%.1f h %.2f last %.1f,%.1f h %.2f\n", name, ri, run_id, (int)run.cut, (int)run.shared, (int)run.over, run.pts.size(), run.pts.front().x, run.pts.front().y, run.pts.front().zTop - run.pts.front().zBot, run.pts.back().x, run.pts.back().y, run.pts.back().zTop - run.pts.back().zBot);
                 ++runs_total;
                 pts_total += static_cast<int>(run.pts.size());
                 double peak = 0;
@@ -330,6 +342,19 @@ TEST_CASE("grading plan: a wall retains ground at its back face, ends buried or 
                         for (const RoadSample& q : rr.samples)
                             if ((q.br || q.tu) && std::hypot(q.x - w.x, q.y - w.y) < 8) near_struct = true;
                     if (near_struct) continue;
+                    {   bool joined = false;
+                        for (const EndPt& o : all_ends) if (o.run != run_id && std::hypot(o.x - w.x, o.y - w.y) < p.wall_thickness + 0.5) joined = true;
+                        if (joined) continue;
+                    }
+                    if (run.cut && run.pts.size() >= 2) {  // a cut wall's end stands in the soil that carries on past it: the ground a metre beyond the end, at the wall's back face, is within a metre of the wall top
+                        const WallPoint& pv = run.pts[i == 0 ? 1 : run.pts.size() - 2];
+                        const double dl = std::hypot(w.x - pv.x, w.y - pv.y);
+                        if (dl > 1e-6) {
+                            const double ux = -std::sin(w.h) * sg, uy = std::cos(w.h) * sg;
+                            const double gb = g.at(w.x + (w.x - pv.x) / dl + ux * (p.wall_thickness + 0.5), w.y + (w.y - pv.y) / dl + uy * (p.wall_thickness + 0.5));
+                            if (gb >= w.zTop - 1.0) continue;
+                        }
+                    }
                     {   // butted into a rock face (photo 04) or a neighbouring road's structure: buried in the ground there
                         bool near_rock = false;
                         for (const SampledRoad& rr : c->roads)
@@ -694,7 +719,7 @@ TEST_CASE("grading invariants: no crease (slope change between adjacent free tex
                 for (double x = rx0; x <= rx1; x += 0.5) std::fprintf(stderr, "ROW %s y=%.1f x=%.1f g=%.3f n=%.3f\n", name, ry, x, g.at(x, ry), c->ground(x, ry));
         }
         MESSAGE(std::string(name) << " max slope change per texel: " << worst << " (" << where << ")");
-        CHECK_MESSAGE(worst <= (std::string(name) == "tight_curve_high_fill" ? kCreaseMaxTightBend : kCreaseMax), std::string(name) << " " << worst << " at " << where);
+        CHECK_MESSAGE(worst <= kCreaseMax, std::string(name) << " " << worst << " at " << where);
     }
 }
 
