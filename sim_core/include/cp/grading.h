@@ -215,7 +215,7 @@ void classify_road(SampledRoad& road, const GroundFn& ground, const GradingParam
 
 // Dual carriageways: the inner side facing the opposite-direction parallel partner of the same
 // type gets no wall (sets mL / mR and clears wL / wR from wL0 / wR0 first; idempotent).
-void mark_medians(std::vector<SampledRoad>& roads, const GradingParams& p);
+void mark_medians(std::vector<SampledRoad>& roads, const GradingParams& p, const std::vector<char>* active = nullptr);
 
 // Wall weight per sample and side (wwL / wwR) from the final wall runs.
 void compute_wall_weights(SampledRoad& road, const GradingParams& p);
@@ -262,8 +262,12 @@ struct GradingRoad {
 // Recomputes the walls of every road with its neighbours in place, runs mark_medians and
 // compute_wall_weights (mutating `roads`), then packs every road with at least two samples.
 // Roads closer than their reach to a tile contribute to it.
+// `active` (optional, one flag per road): only the flagged roads are prepared and returned (in order); the others are context, read
+// for their geometry only (neighbour footprints, medians). A road's result depends on the geometry of the roads whose boxes overlap
+// its own, and, for samples that leave their earthworks to a neighbour's shared structure (RoadSample::sL / sR), on the final walls of
+// those neighbours: the caller passes every road such a sample needs as active too (graded_ground.cpp does).
 std::vector<GradingRoad> prepare_grading_roads(std::vector<SampledRoad>& roads, const GroundFn& ground,
-                                               const GradingParams& p);
+                                               const GradingParams& p, const std::vector<char>* active = nullptr);
 
 // Bounding box of a road's samples grown by wall-start reach + box_margin.
 Box2 road_box(const SampledRoad& road, const GradingParams& p);

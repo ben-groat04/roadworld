@@ -17,6 +17,13 @@ constexpr double kReachMarginM = 16.0;
 constexpr double kNodeRadiusM = 80.0;
 // How far along a neighbouring road a change reaches (wall runs, ramps, padding and shared-structure weights are local: tens of metres).
 constexpr double kInteractM = 100.0;
+// Spatial index cell (a grading box is tens to a few hundred metres wide).
+constexpr double kIndexCellM = 128.0;
+// Neighbour queries grow the boxes by this much: the road boxes prepare_grading_roads compares are recomputed from the classified
+// roads (terraced wall plans widen a box after the walls are planned), so the index must find every road prepare could pair.
+constexpr double kBoxSlackM = 24.0;
+// Roads prepared together are batched by the 512 m cell their box centre is in (a one-road edit is one batch).
+constexpr double kBatchCellM = 512.0;
 
 using Clock = std::chrono::steady_clock;
 double ms_since(Clock::time_point t0) { return std::chrono::duration<double, std::milli>(Clock::now() - t0).count(); }
@@ -98,7 +105,6 @@ bool GradedGround::resample(const Edge& e, Rec& out) {
     if (out.road.samples.size() < 2) return false;
     classify_road(out.road, natural_, gp_, StructureMode::Authored);
     out.box = road_box(out.road, gp_);
-    out.stamp = ++stamp_;
     footprint_of(out, out.footprint);
     return true;
 }
@@ -129,74 +135,129 @@ void GradedGround::footprint_of(const Rec& r, std::vector<TileKey>& out) const {
     out.assign(seen.begin(), seen.end());
 }
 
-void GradedGround::build_clusters() {
-    // Roads whose grading boxes overlap interact (walls, medians, shared structures): one cluster per transitive overlap.
-    cluster_of_.clear();
-    clusters_.clear();
-    std::vector<EdgeId> ids;
-    std::vector<const Rec*> rs;
-    for (const auto& [id, r] : recs_) {
-        ids.push_back(id);
-        rs.push_back(&r);
-    }
-    std::vector<int> parent(ids.size());
-    for (std::size_t i = 0; i < parent.size(); ++i) parent[i] = static_cast<int>(i);
-    auto find = [&](int a) {
-        while (parent[static_cast<std::size_t>(a)] != a) {
-            parent[static_cast<std::size_t>(a)] = parent[static_cast<std::size_t>(parent[static_cast<std::size_t>(a)])];
-            a = parent[static_cast<std::size_t>(a)];
-        }
-        return a;
-    };
-    for (std::size_t a = 0; a < ids.size(); ++a)
-        for (std::size_t b = a + 1; b < ids.size(); ++b)
-            if (boxes_overlap(rs[a]->box, rs[b]->box)) parent[static_cast<std::size_t>(find(static_cast<int>(a)))] = find(static_cast<int>(b));
-    std::map<int, int> root_to_cluster;
-    for (std::size_t i = 0; i < ids.size(); ++i) {
-        const int root = find(static_cast<int>(i));
-        auto it = root_to_cluster.find(root);
-        if (it == root_to_cluster.end()) {
-            it = root_to_cluster.emplace(root, static_cast<int>(clusters_.size())).first;
-            clusters_.emplace_back();
-        }
-        clusters_[static_cast<std::size_t>(it->second)].push_back(ids[i]);
-        cluster_of_[ids[i]] = it->second;
-    }
+void GradedGround::index_add(EdgeId id, const Box2& box) {
+    const std::int64_t i0 = static_cast<std::int64_t>(std::floor(box.x0 / kIndexCellM)), i1 = static_cast<std::int64_t>(std::floor(box.x1 / kIndexCellM));
+    const std::int64_t j0 = static_cast<std::int64_t>(std::floor(box.y0 / kIndexCellM)), j1 = static_cast<std::int64_t>(std::floor(box.y1 / kIndexCellM));
+    for (std::int64_t j = j0; j <= j1; ++j)
+        for (std::int64_t i = i0; i <= i1; ++i) index_[{i, j}].push_back(id);
 }
 
-const GradedGround::Prepared& GradedGround::prepared_cluster(const std::vector<EdgeId>& members, GradedGroundUpdate& stat) {
-    ClusterKey key;
-    for (const EdgeId& id : members) key.emplace_back(id.value, recs_.at(id).stamp);
-    auto it = prep_.find(key);
-    if (it == prep_.end()) {
-        const auto t0 = Clock::now();
-        Prepared p;
-        for (const EdgeId& id : members) p.roads.push_back(recs_.at(id).road);
-        p.graded = prepare_grading_roads(p.roads, natural_, gp_);
-        it = prep_.emplace(std::move(key), std::move(p)).first;
-        stat.ms_prepare += ms_since(t0);
+void GradedGround::index_remove(EdgeId id, const Box2& box) {
+    const std::int64_t i0 = static_cast<std::int64_t>(std::floor(box.x0 / kIndexCellM)), i1 = static_cast<std::int64_t>(std::floor(box.x1 / kIndexCellM));
+    const std::int64_t j0 = static_cast<std::int64_t>(std::floor(box.y0 / kIndexCellM)), j1 = static_cast<std::int64_t>(std::floor(box.y1 / kIndexCellM));
+    for (std::int64_t j = j0; j <= j1; ++j)
+        for (std::int64_t i = i0; i <= i1; ++i) {
+            const auto it = index_.find({i, j});
+            if (it == index_.end()) continue;
+            std::vector<EdgeId>& v = it->second;
+            v.erase(std::remove(v.begin(), v.end(), id), v.end());
+            if (v.empty()) index_.erase(it);
+        }
+}
+
+void GradedGround::query_boxes(const Box2& box, double margin, std::set<EdgeId>& out) const {
+    const Box2 q{box.x0 - margin, box.y0 - margin, box.x1 + margin, box.y1 + margin};
+    const std::int64_t i0 = static_cast<std::int64_t>(std::floor(q.x0 / kIndexCellM)), i1 = static_cast<std::int64_t>(std::floor(q.x1 / kIndexCellM));
+    const std::int64_t j0 = static_cast<std::int64_t>(std::floor(q.y0 / kIndexCellM)), j1 = static_cast<std::int64_t>(std::floor(q.y1 / kIndexCellM));
+    for (std::int64_t j = j0; j <= j1; ++j)
+        for (std::int64_t i = i0; i <= i1; ++i) {
+            const auto it = index_.find({i, j});
+            if (it == index_.end()) continue;
+            for (const EdgeId& id : it->second) {
+                if (out.count(id)) continue;
+                const auto r = recs_.find(id);
+                if (r != recs_.end() && boxes_overlap(r->second.box, q)) out.insert(id);
+            }
+        }
+}
+
+void GradedGround::prepare_batch(const std::vector<EdgeId>& members, GradedGroundUpdate& stat) {
+    const auto t0 = Clock::now();
+    // One prepare call over `active` roads with the roads `context_of` reaches (their direct neighbours) as geometry-only context.
+    // Returns the prepared roads of `active` in ascending id order and, per active road, whether it has shared-structure samples.
+    auto run = [&](const std::vector<EdgeId>& active, int extra_hops, std::vector<GradingRoad>& graded, std::vector<char>& sup, const std::vector<EdgeId>* also_active) {
+        std::set<EdgeId> act(active.begin(), active.end());
+        if (also_active) act.insert(also_active->begin(), also_active->end());
+        std::set<EdgeId> ctx = act;
+        std::set<EdgeId> frontier = act;
+        for (int h = 0; h <= extra_hops; ++h) {
+            std::set<EdgeId> next;
+            for (const EdgeId& id : frontier) query_boxes(recs_.at(id).box, kBoxSlackM, next);
+            frontier.clear();
+            for (const EdgeId& id : next)
+                if (ctx.insert(id).second) frontier.insert(id);
+        }
+        std::vector<EdgeId> ids(ctx.begin(), ctx.end());   // ascending: the order a from-scratch prepare of every road sees them in
+        std::vector<SampledRoad> roads;
+        roads.reserve(ids.size());
+        std::vector<char> mask(ids.size(), 0);
+        for (std::size_t k = 0; k < ids.size(); ++k) {
+            roads.push_back(recs_.at(ids[k]).road);
+            mask[k] = act.count(ids[k]) ? 1 : 0;
+        }
+        std::vector<GradingRoad> out = prepare_grading_roads(roads, natural_, gp_, &mask);   // out follows the active roads in order
+        graded.clear();
+        sup.clear();
+        std::size_t o = 0;
+        std::vector<EdgeId> order;
+        for (std::size_t k = 0; k < ids.size(); ++k) {
+            if (!mask[k]) continue;
+            order.push_back(ids[k]);
+            bool s = false;
+            for (const RoadSample& q : roads[k].samples) s = s || q.sL || q.sR;
+            sup.push_back(s ? 1 : 0);
+            graded.push_back(std::move(out[o++]));
+        }
+        stat.roads_in_prepare += static_cast<int>(ids.size());
+        return order;
+    };
+    std::vector<GradingRoad> g1;
+    std::vector<char> sup1;
+    const std::vector<EdgeId> order1 = run(members, 0, g1, sup1, nullptr);
+    std::vector<EdgeId> supers;
+    for (std::size_t k = 0; k < order1.size(); ++k) {
+        Rec& r = recs_.at(order1[k]);
+        r.graded = std::move(g1[k]);
+        r.graded.nbr.clear();
+        r.prepared = true;
+        r.has_sup = sup1[k] != 0;
+        if (r.has_sup) supers.push_back(order1[k]);
     }
-    it->second.last_used = update_no_;
-    return it->second;
+    if (!supers.empty()) {
+        // A shared structure reads the neighbours' final walls: prepare those too (their own walls need their neighbours' geometry:
+        // one more hop of context) and take the result for the shared-structure roads only.
+        std::set<EdgeId> nb;
+        for (const EdgeId& id : supers) query_boxes(recs_.at(id).box, kBoxSlackM, nb);
+        const std::vector<EdgeId> nbv(nb.begin(), nb.end());
+        std::vector<GradingRoad> g2;
+        std::vector<char> sup2;
+        const std::vector<EdgeId> order2 = run(supers, 0, g2, sup2, &nbv);
+        for (std::size_t k = 0; k < order2.size(); ++k)
+            if (std::binary_search(supers.begin(), supers.end(), order2[k])) {
+                Rec& r = recs_.at(order2[k]);
+                r.graded = std::move(g2[k]);
+                r.graded.nbr.clear();
+            }
+    }
+    stat.roads_reprepared += static_cast<int>(members.size());
+    stat.ms_prepare += ms_since(t0);
 }
 
 void GradedGround::make_job(const TileKey& key, GradedGroundUpdate& stat, Job& job) {
+    (void)stat;
     double x0 = 0, y0 = 0;
     int nx = 0, ny = 0;
     tile_extent(static_cast<int>(key.i), static_cast<int>(key.j), x0, y0, nx, ny);
     const double res = params_.mesh_res;
-    // The roads that can reach the tile: every cluster with a road whose box overlaps it, concatenated (nbr indices shifted).
-    std::set<int> cl;
-    for (const auto& [id, r] : recs_)
-        if (overlaps(r.box, x0 - 1, y0 - 1, x0 + nx * res + 1, y0 + ny * res + 1, kReachMarginM)) cl.insert(cluster_of_.at(id));
-    for (const int c : cl) {
-        const Prepared& p = prepared_cluster(clusters_[static_cast<std::size_t>(c)], stat);
-        const int base = static_cast<int>(job.roads.size());
-        for (const GradingRoad& g : p.graded) {
-            job.roads.push_back(g);
-            for (int& n : job.roads.back().nbr) n += base;
-        }
-    }
+    // The roads that can reach the tile, and their direct neighbours (a slope never reaches across a neighbour: nbr), ascending by id.
+    std::set<EdgeId> reach, ids;
+    query_boxes(Box2{x0 - 1, y0 - 1, x0 + nx * res + 1, y0 + ny * res + 1}, kReachMarginM, reach);
+    ids = reach;
+    for (const EdgeId& id : reach) query_boxes(recs_.at(id).box, kBoxSlackM, ids);
+    for (const EdgeId& id : ids) job.roads.push_back(recs_.at(id).graded);
+    for (std::size_t a = 0; a < job.roads.size(); ++a)
+        for (std::size_t b = 0; b < job.roads.size(); ++b)
+            if (a != b && boxes_overlap(job.roads[a].bbox, job.roads[b].bbox)) job.roads[a].nbr.push_back(static_cast<int>(b));
     job.tile.key = key;
     job.tile.x0 = x0;
     job.tile.y0 = y0;
@@ -281,6 +342,7 @@ GradedGroundUpdate GradedGround::update(const WorldCache& cache, const ChangeLis
                 if (--refs_[k] <= 0) refs_.erase(k);
             }
             changed_boxes.push_back(old->second.box);
+            index_remove(id, old->second.box);
             recs_.erase(old);
         }
         if (const Edge* e = graph_.edge(id)) {
@@ -292,6 +354,7 @@ GradedGroundUpdate GradedGround::update(const WorldCache& cache, const ChangeLis
                     ++refs_[k];
                 }
                 changed_boxes.push_back(r.box);
+                index_add(id, r.box);
                 recs_[id] = std::move(r);
             }
         }
@@ -323,36 +386,57 @@ GradedGroundUpdate GradedGround::update(const WorldCache& cache, const ChangeLis
                 if (tile_extent(i, j, x0, y0, nx, ny)) dirty_tiles.insert({i, j});
             }
     }
-    // Roads whose grading boxes overlap a changed road interact with it (walls, medians, shared structures). Their ground changes only
-    // near the change: the tiles of their footprint within kInteractM of the changed box are regraded, not their whole footprint.
-    for (const Box2& fb : changed_boxes) {
-        for (const auto& [id, r] : recs_) {
-            if (!boxes_overlap(r.box, fb)) continue;
-            for (const TileKey& k : r.footprint) {
-                double x0, y0;
-                int nx, ny;
-                if (tile_extent(static_cast<int>(k.i), static_cast<int>(k.j), x0, y0, nx, ny) && overlaps(fb, x0, y0, x0 + nx * params_.mesh_res, y0 + ny * params_.mesh_res, kInteractM))
-                    dirty_tiles.insert(k);
+    // Roads whose grading boxes overlap a changed road interact with it (walls, medians): hop 1, re-prepared. A road two hops away is
+    // affected only through a shared structure (its `has_sup` samples read hop 1's final walls): re-prepared when it has any.
+    // The tiles of their footprints within kInteractM of the changed boxes are regraded, not their whole footprint.
+    std::set<EdgeId> hop1, redo;
+    for (const EdgeId& id : dirty)
+        if (recs_.count(id)) redo.insert(id);
+    for (const Box2& fb : changed_boxes) query_boxes(fb, kBoxSlackM, hop1);
+    redo.insert(hop1.begin(), hop1.end());
+    {
+        std::set<EdgeId> hop2;
+        for (const EdgeId& id : hop1) query_boxes(recs_.at(id).box, kBoxSlackM, hop2);
+        for (const EdgeId& id : hop2)
+            if (recs_.at(id).has_sup) redo.insert(id);
+    }
+    for (const auto& [id, r] : recs_)
+        if (!r.prepared) redo.insert(id);   // (only ever the roads just resampled: they are in `dirty` already)
+    for (const EdgeId& id : redo) {
+        const Rec& r = recs_.at(id);
+        for (const TileKey& k : r.footprint) {
+            double x0, y0;
+            int nx, ny;
+            if (!tile_extent(static_cast<int>(k.i), static_cast<int>(k.j), x0, y0, nx, ny)) continue;
+            if (all) {
+                dirty_tiles.insert(k);
+                continue;
             }
+            for (const Box2& fb : changed_boxes)
+                if (overlaps(fb, x0, y0, x0 + nx * params_.mesh_res, y0 + ny * params_.mesh_res, kInteractM)) {
+                    dirty_tiles.insert(k);
+                    break;
+                }
         }
+    }
+    {   // prepare, batched by the 512 m cell of the box centre
+        std::map<TileKey, std::vector<EdgeId>> batches;
+        for (const EdgeId& id : redo) {
+            const Box2& bx = recs_.at(id).box;
+            batches[{static_cast<std::int64_t>(std::floor(0.5 * (bx.x0 + bx.x1) / kBatchCellM)), static_cast<std::int64_t>(std::floor(0.5 * (bx.y0 + bx.y1) / kBatchCellM))}].push_back(id);
+        }
+        for (const auto& [cell, members] : batches) prepare_batch(members, stat);
     }
 
     // Phase 1 (serial): which dirty tiles to grade, with their roads. Phase 2 (parallel): grade every block of every tile. Phase 3
     // (parallel): imprint the road surfaces. Phase 4 (serial): keep what changed.
     std::vector<Job> jobs;
-    {
-        bool clusters_built = false;
-        for (const TileKey& k : dirty_tiles) {
-            if (refs_.count(k)) {
-                if (!clusters_built) {
-                    build_clusters();
-                    clusters_built = true;
-                }
-                jobs.emplace_back();
-                make_job(k, stat, jobs.back());
-            } else if (tiles_.erase(k)) {
-                stat.restored.push_back(k);
-            }
+    for (const TileKey& k : dirty_tiles) {
+        if (refs_.count(k)) {
+            jobs.emplace_back();
+            make_job(k, stat, jobs.back());
+        } else if (tiles_.erase(k)) {
+            stat.restored.push_back(k);
         }
     }
     {
@@ -379,9 +463,6 @@ GradedGroundUpdate GradedGround::update(const WorldCache& cache, const ChangeLis
             tiles_[key] = std::move(job.tile);
             stat.rebuilt.push_back(key);
         }
-    }
-    if (prep_.size() > 48) {
-        for (auto it = prep_.begin(); it != prep_.end();) it = it->second.last_used < update_no_ ? prep_.erase(it) : std::next(it);
     }
     stat.ms_total = ms_since(t_all);
     return stat;

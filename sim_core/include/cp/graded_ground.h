@@ -9,11 +9,18 @@
 // Incremental: update() takes the ChangeList of WorldCache::update() and
 //   * resamples and classifies ONLY the edges the change list names (no re-sampling of the whole graph),
 //   * remembers each road's FOOTPRINT as the tiles its sampled centreline reaches (not its bounding box),
-//   * regrades only the tiles the footprints of the changed roads (old and new), of the roads they interact with (transitive
-//     overlap of grading boxes: walls, medians and shared structures depend on neighbours) and of changed junction nodes reach,
+//   * regrades only the tiles the footprints of the changed roads (old and new), of the roads they interact with (grading boxes
+//     that overlap: walls, medians and shared structures depend on neighbours) and of changed junction nodes reach,
 //   * grades blocks of a tile only where a road's coarse segment boxes reach (not the whole tile),
-//   * keeps the prepared roads of an interacting cluster between edits, and
+//   * keeps every road's PREPARED form between edits and re-prepares only the roads an edit can change, and
 //   * reports a tile only when its heights really changed.
+// The cost of an edit follows the edit's neighbourhood, never the size of the network:
+//   * a spatial index (a grid of cells to the roads whose grading box reaches them) answers "which boxes overlap this box";
+//   * what prepare_grading_roads (cp/grading.h) computes for a road depends on the GEOMETRY of its direct neighbours (walls, medians:
+//     the roads whose boxes overlap its own) and, only for samples that leave their earthworks to a neighbour's shared structure
+//     (RoadSample::sL / sR: rare), on the final walls of those neighbours, which depend on their direct neighbours' geometry. So a
+//     changed road dirties its direct neighbours, plus the roads two hops away that have such shared-structure samples; each batch is
+//     prepared with its direct neighbours as geometry-only context (prepare's `active` mask). Everything else keeps its prepared form.
 // The result equals a from-scratch build (tests/test_graded_ground.cpp).
 #include <chrono>
 #include <cstdint>
@@ -54,6 +61,8 @@ struct GradedGroundUpdate {
     std::vector<TileKey> rebuilt;   // tiles whose graded heights changed (graded again or newly graded)
     std::vector<TileKey> restored;  // tiles that went back to the natural terrain
     int roads_resampled = 0;
+    int roads_reprepared = 0;       // roads whose prepared form was recomputed (the changed roads' two-hop neighbourhood)
+    int roads_in_prepare = 0;       // roads handed to prepare_grading_roads, context included (what the prepare cost follows)
     int tiles_graded = 0;           // tiles graded in this update (some may come out unchanged)
     double ms_total = 0, ms_sample = 0, ms_prepare = 0, ms_grade = 0, ms_imprint = 0;
 };
@@ -84,20 +93,17 @@ public:
     bool tile_extent(int i, int j, double& x0, double& y0, int& nx, int& ny) const;
     int tile_cells() const { return params_.tile_cells; }
     const GradedGroundParams& params() const { return params_; }
+    void set_threads(int n) { params_.threads = n; }   // worker threads from the next update on (see GradedGroundParams::threads)
 
 private:
     struct Rec {
         SampledRoad road;               // sampled and classified (Authored structures)
         Box2 box;                       // road_box: where its earthworks can reach
         std::vector<TileKey> footprint; // tiles its samples reach (box margin + smoothing halo)
-        std::uint64_t stamp = 0;        // changes whenever the road is resampled
+        GradingRoad graded;             // prepared with its neighbours (walls, medians, shared structures); nbr is filled per tile job
+        bool prepared = false;
+        bool has_sup = false;           // some sample leaves its earthworks to a neighbour's shared structure (depends on two hops)
     };
-    struct Prepared {
-        std::vector<SampledRoad> roads;     // the cluster's roads after prepare (walls with neighbours, medians)
-        std::vector<GradingRoad> graded;    // prepared roads (those with at least two samples)
-        std::uint64_t last_used = 0;
-    };
-    using ClusterKey = std::vector<std::pair<std::uint64_t, std::uint64_t>>;  // (edge id, stamp), sorted
 
     bool resample(const Edge& e, Rec& out);
     void footprint_of(const Rec& r, std::vector<TileKey>& out) const;
@@ -111,8 +117,13 @@ private:
     void grade_block(Job& job, const Block& blk, GradeWorkspace& ws, std::vector<float>& scratch) const;
     std::size_t thread_count() const;
     void run_parallel(std::size_t n, const std::function<void(std::size_t, std::size_t)>& fn) const;
-    const Prepared& prepared_cluster(const std::vector<EdgeId>& members, GradedGroundUpdate& stat);
-    void build_clusters();
+    // Spatial index: grid cells of kIndexCellM to the roads whose box reaches them.
+    void index_add(EdgeId id, const Box2& box);
+    void index_remove(EdgeId id, const Box2& box);
+    // Adds the roads whose box overlaps `box` grown by `margin` to `out`.
+    void query_boxes(const Box2& box, double margin, std::set<EdgeId>& out) const;
+    // Prepares `members` (all in recs_) with everything within two overlap hops of them as context.
+    void prepare_batch(const std::vector<EdgeId>& members, GradedGroundUpdate& stat);
 
     const Heightfield& hf_;
     const RoadGraph& graph_;
@@ -121,15 +132,12 @@ private:
     GroundFn natural_;
     bool enabled_ = false;
     bool initialised_ = false;
-    std::uint64_t stamp_ = 0, update_no_ = 0;
+    std::uint64_t update_no_ = 0;
     std::map<EdgeId, Rec> recs_;
     std::map<NodeId, Vec2> node_pos_;
     std::map<TileKey, int> refs_;               // tile -> number of road footprints reaching it
     std::map<TileKey, GroundTile> tiles_;
-    std::map<ClusterKey, Prepared> prep_;
-    // cluster membership for the current update
-    std::map<EdgeId, int> cluster_of_;
-    std::vector<std::vector<EdgeId>> clusters_;
+    std::map<TileKey, std::vector<EdgeId>> index_;
     std::vector<GradeWorkspace> ws_pool_;
 };
 
