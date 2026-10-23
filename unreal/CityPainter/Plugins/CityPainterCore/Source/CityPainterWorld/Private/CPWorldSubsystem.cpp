@@ -120,6 +120,12 @@ FCPEditResult UCPWorldSubsystem::Publish(const TCHAR* What, FCPEditResult Result
 		static_cast<int32>(Result.Changes.Count(CPLayer::RoadMesh, ECPTileChange::Removed)), static_cast<int32>(Result.Changes.Count(CPLayer::Markings, ECPTileChange::Added)),
 		static_cast<int32>(Result.Changes.Count(CPLayer::Markings, ECPTileChange::Changed)), static_cast<int32>(Result.Changes.Count(CPLayer::Markings, ECPTileChange::Removed)),
 		Result.UpdateMs);
+	if (Sim)
+	{
+		const FCPGradingStats G = Sim->LastGradingStats();
+		UE_LOG(LogCPWorld, Log, TEXT("Edit '%s': ground regrade %.1f ms (resample %.1f, prepare %.1f, grade %.1f, imprint %.1f); %d road(s) resampled, %d tiles graded, %d changed, %d back to natural"), What,
+			G.TotalMs, G.SampleMs, G.PrepareMs, G.GradeMs, G.ImprintMs, G.RoadsResampled, G.TilesGraded, G.TilesChanged, G.TilesRestored);
+	}
 	if (!Result.Changes.IsEmpty())
 	{
 		TilesChanged.Broadcast(Result.Changes);

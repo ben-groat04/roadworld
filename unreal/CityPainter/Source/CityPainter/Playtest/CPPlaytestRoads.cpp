@@ -43,6 +43,9 @@ void ScenarioRoads(FBuilder& B)
 	B.CheckRoadMesh(TEXT("A: road surface and markings are drawn"), true);
 	B.CheckUndoDepth(TEXT("A: one command on the undo stack"), 1);
 	B.AssertRoadsOnGround(TEXT("A (straight, world centre)"));
+	B.AssertRegrade(TEXT("A drawn (first road)"), 1, 4);
+	B.Pointer(0, 0);
+	B.AssertPickOnRenderedGround(TEXT("on the new road A"), 0, 0, 0.001);
 
 	// S: S-curve, 4 points, finished with Enter.
 	B.Click(-80, 50);
@@ -56,6 +59,7 @@ void ScenarioRoads(FBuilder& B)
 	B.CheckEdgeEnds(TEXT("S: first and last control points are the clicked ends"), -80, 50, 80, 60);
 	B.CheckUndoDepth(TEXT("S: two commands on the undo stack"), 2);
 	B.AssertRoadsOnGround(TEXT("A and S (4-point curve)"));
+	B.AssertRegrade(TEXT("S drawn (second road, road A untouched)"), 1, 4);
 
 	// T: start south of A, then click ON A (snap on): the road ends by itself and A is split at the junction.
 	B.Click(0, -70);
@@ -67,6 +71,7 @@ void ScenarioRoads(FBuilder& B)
 	B.CheckGraph(TEXT("T: click on road A finishes the road and splits A (2 new nodes, A becomes 2 edges + T)"), 6, 4, TEXT("10_m2_07_t_done.png"));
 	B.CheckUndoDepth(TEXT("T: three commands on the undo stack"), 3);
 	B.AssertRoadsOnGround(TEXT("A, S and T (T joins A: two split edges)"));
+	B.AssertRegrade(TEXT("T drawn (joins A: A is split in two)"), 4, 4);
 	B.CheckStrokePoints(TEXT("T: the auto-finish closed the stroke"), 0);
 
 	// Undo three times (Ctrl+Z), checking each step, the meshes and the stack depth.
@@ -78,6 +83,8 @@ void ScenarioRoads(FBuilder& B)
 	B.CheckUndoDepth(TEXT("undo 2: depth 1"), 1);
 	B.CheckRoadMesh(TEXT("undo 2: road A is still drawn"), true);
 	B.Chord(EKeys::LeftControl, EKeys::Z);
+	B.AssertRegrade(TEXT("undo of the last road"), 1, 4);
+	B.AssertGroundNatural(TEXT("every road undone (A, S and T were all over the world centre)"), {FVector2D(-80, 0), FVector2D(0, 0), FVector2D(80, 0), FVector2D(-30, 80), FVector2D(30, 30), FVector2D(80, 60), FVector2D(0, -70), FVector2D(-40, 10)});
 	B.CheckGraph(TEXT("undo 3 (A)"), 0, 0, TEXT("10_m2_10_undo3.png"));
 	B.CheckUndoDepth(TEXT("undo 3: depth 0 (exactly 3 commands were undone)"), 0);
 	B.CheckRoadMesh(TEXT("undo 3: the road meshes are gone"), false);

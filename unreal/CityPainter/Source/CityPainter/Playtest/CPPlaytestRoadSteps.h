@@ -419,6 +419,59 @@ struct FBuilder
 			UE_LOG(LogCPGame, Display, TEXT("CPPlaytest ROADGAP [%s]: %d samples, gap min %.3f max %.3f, sinking %d floating %d missing %d"), *What, N, MinGap, MaxGap, Below, Above, Missing);
 		});
 	}
+	/**
+	 * The last edit's ground regrade (m2fix4a): only the changed road is resampled, only tiles its footprint reaches are graded, and the
+	 * time is under LimitMs. Every edit's time is also in game.log ("Edit ...: ground regrade"); here it is a check and a metric.
+	 * Source of the limits: the owner's brief (100 ms per edit on the playtest roads); the tile cap is the road's footprint (at most 4 tiles of 256 m for a road under 500 m).
+	 */
+	void AssertRegrade(const FString& What, int32 ExpectResampledAtMost, int32 MaxTilesGraded, double LimitMs = 100.0)
+	{
+		Do(TEXT("assert regrade"), [=](FC& C)
+		{
+			const FCPGradingStats G = C.Sim->GetSim()->LastGradingStats();
+			C.Results->SetMetric(TEXT("regrade_ms: ") + What, G.TotalMs);
+			UE_LOG(LogCPGame, Display, TEXT("CPPlaytest REGRADE [%s]: %.1f ms (resample %.1f, prepare %.1f, grade %.1f, imprint %.1f), %d resampled, %d tiles graded, %d changed, %d restored"), *What, G.TotalMs, G.SampleMs, G.PrepareMs, G.GradeMs, G.ImprintMs, G.RoadsResampled, G.TilesGraded, G.TilesChanged, G.TilesRestored);
+			const bool bOk = G.RoadsResampled <= ExpectResampledAtMost && G.TilesGraded <= MaxTilesGraded && G.TotalMs <= LimitMs;
+			C.Results->AddCheck(TEXT("Regrade after the edit: ") + What, FString::Printf(TEXT("at most %d road(s) resampled, %d tiles graded, %.0f ms"), ExpectResampledAtMost, MaxTilesGraded, LimitMs),
+				FString::Printf(TEXT("%d resampled, %d tiles graded (%d changed, %d restored), %.1f ms (resample %.1f, prepare %.1f, grade %.1f, imprint %.1f)"), G.RoadsResampled, G.TilesGraded, G.TilesChanged, G.TilesRestored, G.TotalMs, G.SampleMs, G.PrepareMs, G.GradeMs, G.ImprintMs), bOk);
+		});
+	}
+	/** After an undo that removed every road: the rendered ground is exactly the natural terrain mesh again, at the probe points and as a tile count. */
+	void AssertGroundNatural(const FString& What, TArray<FVector2D> Probes)
+	{
+		Do(TEXT("assert ground natural"), [=](FC& C)
+		{
+			const FCPSimWorld* Sim = C.Sim->GetSim();
+			double MaxDiff = 0;
+			int32 Graded = 0;
+			for (const FVector2D& P : Probes)
+			{
+				MaxDiff = FMath::Max(MaxDiff, FMath::Abs(Sim->RenderedGroundHeightM(P.X, P.Y) - Sim->NaturalMeshHeightM(P.X, P.Y)));
+				Graded += Sim->IsGroundGraded(P.X, P.Y) ? 1 : 0;
+			}
+			const std::size_t Tiles = Sim->NumGradedGroundTiles();
+			C.Results->AddCheck(TEXT("Undo restores the natural ground: ") + What, TEXT("rendered ground == natural terrain at every probe, no graded tile left"),
+				FString::Printf(TEXT("max difference %.6f m at %d probes, %d probes on graded tiles, %d graded tiles"), MaxDiff, Probes.Num(), Graded, int32(Tiles)), MaxDiff == 0.0 && Graded == 0 && Tiles == 0);
+		});
+	}
+	/** The pointer over (East, North) picks the ground the player sees: the pick height equals the rendered ground, and differs from the natural terrain where the road was graded in. */
+	void AssertPickOnRenderedGround(const FString& What, double East, double North, double MinDiffFromNatural = 0.0)
+	{
+		Do(TEXT("assert pick on rendered ground"), [=](FC& C)
+		{
+			FCPUEGroundPick Pick;
+			const FCPSimWorld* Sim = C.Sim->GetSim();
+			if (!C.PC->GetCursorPick(Pick))
+			{
+				C.Results->AddCheck(TEXT("Pick follows the rendered ground: ") + What, TEXT("a pick"), TEXT("no pick"), false);
+				return;
+			}
+			const double Rendered = Sim->RenderedGroundHeightM(Pick.SimX, Pick.SimY), Natural = Sim->NaturalMeshHeightM(Pick.SimX, Pick.SimY);
+			const bool bOk = FMath::Abs(Pick.HeightM - Rendered) < 0.005 && FMath::Abs(Pick.HeightM - Natural) >= MinDiffFromNatural;
+			C.Results->AddCheck(TEXT("Pick follows the rendered ground: ") + What, FString::Printf(TEXT("pick height equals the rendered ground within 5 mm and is at least %.3f m from the natural terrain"), MinDiffFromNatural),
+				FString::Printf(TEXT("pick %.3f m, rendered ground %.3f m, natural %.3f m"), Pick.HeightM, Rendered, Natural), bOk);
+		});
+	}
 	/** Logs the clicked points' heights, the ground under them, hand-computed chord grades and what the HUD reports; checks the hover segment's grade against the chord. */
 	void CheckGrades(const FString& Label, bool bAssert = true)
 	{
