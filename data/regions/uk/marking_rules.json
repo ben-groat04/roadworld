@@ -35,6 +35,7 @@
     "lane_high_150": { "colour": "white", "strands": [ { "width_m": 0.15, "mark_m": 2.0, "gap_m": 7.0 } ], "source": "DfT TSM Ch5: always 150 mm on 70 mph dual carriageways and motorways" },
 
     "edge_100": { "colour": "white", "strands": [ { "width_m": 0.10, "mark_m": 1.0, "gap_m": 0.0 } ], "source": "DfT TSM Ch5: edge line 100 mm continuous, no hard shoulder" },
+    "edge_broken_100": { "colour": "white", "strands": [ { "width_m": 0.10, "mark_m": 0.5, "gap_m": 0.45 } ], "source": "aerial/90 12.5 cm photo, both main edges at the mouth: a short-dash edge line, one mark and gap every 0.94 m (8 dashes in 7.5 m of the east edge, measured on the photo)" },
     "edge_150": { "colour": "white", "strands": [ { "width_m": 0.15, "mark_m": 1.0, "gap_m": 0.0 } ], "source": "DfT TSM Ch5: edge line 150 mm (70 mph without a shoulder, or with a hard strip)" },
     "edge_200": { "colour": "white", "strands": [ { "width_m": 0.20, "mark_m": 1.0, "gap_m": 0.0 } ], "source": "DfT TSM Ch5: edge line 200 mm on motorways and 70 mph roads with a shoulder or strip" },
 
@@ -244,7 +245,7 @@
           "through": "centre_solid_bold",
           "source": "aerial/90: one bold solid centre line along the north-west approach and on through the mouth to the minor road's centre line (it ends 1.7 m beyond it, measured on the 12.5 cm photo); the south-east carriageway (set rural_warning_centre) has warning dashes from there on" },
         { "id": "edge", "category": "edge_line", "left": "driving", "right": "hard_strip|hard_shoulder|verge", "relation": "any",
-          "style": "edge_100", "inset_m": 0.225, "source": "DfT TSM Ch5" }
+          "style": "edge_broken_100", "inset_m": 0.225, "source": "aerial/90: the edge lines of this 12 m road at the mouth are short dashes (style edge_broken_100)" }
       ],
       "bays": []
     },
@@ -256,7 +257,7 @@
           "style": "warning_high",
           "source": "aerial/90 beyond the mouth (south-east): the 12 m road's centre line is a long-dash warning pattern (6 m marks, 3 m gaps)" },
         { "id": "edge", "category": "edge_line", "left": "driving", "right": "hard_strip|hard_shoulder|verge", "relation": "any",
-          "style": "edge_100", "inset_m": 0.225, "source": "DfT TSM Ch5" }
+          "style": "edge_broken_100", "inset_m": 0.225, "source": "aerial/90: as the set rural_solid_centre (edge_broken_100)" }
       ],
       "bays": []
     },

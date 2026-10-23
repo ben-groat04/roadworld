@@ -28,14 +28,15 @@ const evalP = p => { const q = { ...fixed, ...p, tag: `"g${process.pid}_"` }; q.
   let s = 0, c = 0; for (const [k, v] of Object.entries(st)) { if (skip.includes(k)) continue; s += v.rms * v.rms * v.n; c += v.n; }
   return { cost: Math.sqrt(s / c) + penalty({ ...S, ...fixed, ...p }), st }; };
 const lo = { rf: 2, rb: 2, rfr: 0.2, rbr: 0.2 }, hi = { rf: 60, rb: 60, rfr: 5, rbr: 5 }, mult = new Set(['rf', 'rb', 'rfr', 'rbr']);
-const start = { rf: S.rf ?? 10, rb: S.rb ?? 10, rfr: S.rfr ?? 1, rbr: S.rbr ?? 1, rfl: S.rfl ?? 7, rbl: S.rbl ?? 7, ds: S.ds ?? 0, minor_h: S.minor_h, kap: S.kap ?? 0 };
+const start = { rf: S.rf ?? 10, rb: S.rb ?? 10, rfr: S.rfr ?? 1, rbr: S.rbr ?? 1, rfl: S.rfl ?? 7, rbl: S.rbl ?? 7, ds: S.ds ?? 0, minor_h: S.minor_h, kap: S.kap ?? 0, kapm: S.kapm ?? 0 };
 function search(init) {
   let cur = {}; for (const k of free) cur[k] = init[k]; let best = evalP(cur), f = 1.5, da = 1;
   for (let it = 0; it < 80; it++) {
     let moved = false;
     for (const k of free) for (const sg of [1, -1]) {
-      const c = { ...cur }; c[k] = mult.has(k) ? +(cur[k] * (sg > 0 ? f : 1 / f)).toFixed(2) : +(cur[k] + sg * (k === 'ds' ? 1.0 : k === 'kap' ? 1.5 : 3.0) * da).toFixed(2);
+      const c = { ...cur }; c[k] = mult.has(k) ? +(cur[k] * (sg > 0 ? f : 1 / f)).toFixed(2) : +(cur[k] + sg * (k === 'ds' ? 1.0 : k === 'kap' ? 1.5 : k === 'kapm' ? 0.6 : 3.0) * da).toFixed(2);
       if (k === 'kap' && Math.abs(c[k]) > 9) continue;
+      if (k === 'kapm' && Math.abs(c[k]) > 6) continue;
       if ((k === 'rfl' || k === 'rbl') && (c[k] < 3 || c[k] > 40)) continue;
       if (mult.has(k) && (c[k] < lo[k] || c[k] > hi[k])) continue;
       const r = evalP(c); if (r.cost < best.cost - 0.005) { best = r; cur = c; moved = true; }

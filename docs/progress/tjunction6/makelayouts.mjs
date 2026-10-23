@@ -12,7 +12,7 @@ for (const name of Object.keys(specs)) {
   const spec = specs[name];
   const [px, py, h0] = spec.axis; const hr = h0 * Math.PI / 180, d = [Math.cos(hr), -Math.sin(hr)];
   const h = h0 + (spec.dh || 0);
-  const args = ['--main_dir', h.toFixed(3), '--minor_rel', (spec.minor_h - h).toFixed(3), '--main', spec.main, ...(spec.main2 ? ['--main2', spec.main2] : []), '--minor', spec.minor, '--kap', String(spec.kap || 0)];
+  const args = ['--main_dir', h.toFixed(3), '--minor_rel', (spec.minor_h - h).toFixed(3), '--main', spec.main, ...(spec.main2 ? ['--main2', spec.main2] : []), '--minor', spec.minor, '--kap', String(spec.kap || 0), '--kapm', String(spec.kapm || 0)];
   for (const k of ['rf', 'rb', 'rfr', 'rbr', 'rfl', 'rbl']) if (spec[k] != null) args.push('--' + k, String(spec[k]));
   for (const k of ['style_main', 'style_main2', 'style_minor']) if (spec[k]) args.push('--' + k, JSON.stringify(spec[k]));
   if (spec.hand) args.push('--hand', spec.hand);

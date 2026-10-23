@@ -20,7 +20,7 @@ export function prepare(name, overrides = {}, o = {}) {
   const node = [px + d[0] * s + (-d[1]) * dl, py + d[1] * s + d[0] * dl];
   const h = h0 + (spec.dh || 0);
   const args = ['--main_dir', h.toFixed(3), '--minor_rel', (spec.minor_h - h).toFixed(3), '--node_px', `${node[0].toFixed(1)},${node[1].toFixed(1)}`,
-    '--main', spec.main, ...(spec.main2 ? ['--main2', spec.main2] : []), '--minor', spec.minor, '--kap', String(spec.kap || 0)];
+    '--main', spec.main, ...(spec.main2 ? ['--main2', spec.main2] : []), '--minor', spec.minor, '--kap', String(spec.kap || 0), '--kapm', String(spec.kapm || 0)];
   for (const k of ['rf', 'rb', 'rfr', 'rbr', 'rfl', 'rbl']) if (spec[k] != null) args.push('--' + k, String(spec[k]));
   for (const k of ['style_main', 'style_main2', 'style_minor']) if (spec[k]) args.push('--' + k, JSON.stringify(spec[k]));
   if (spec.hand) args.push('--hand', spec.hand);
