@@ -4,10 +4,17 @@ Composites are private (docs/reference/_compare/roundabout4/, gitignored). "befo
 
 | case | render | reference | composite | before | verdict |
 |---|---|---|---|---|---|
-| 1 whole | after/P64_whole.png | aerial/64_...whole_12cm.png | K1_whole_64.png | roundabout3/after/C1_whole_topdown.png | circle ring 8.4 m, four arms with curved offset axes, kerbs follow the photo (mean 0.3-0.55 m); round 3 was a star with a 6.5 m ring |
-| 1 whole | after/R14_whole.png | aerial/66, aerial/65 | K1_class2_66_65.png | - | two-lane ring with dashes mid-carriageway, small islands with slanted bars; arms radial and one lane each way (photos: curved two-lane) |
-| 2 arm N | after/P64_arm_N.png | aerial/68 (box of 64) | K2_armN_68.png | roundabout3/after/C2_arm_N_topdown.png | island, give-way arc, entry dashes, kerb straight on the entry side and diagonal on the exit side as in the photo |
-| 2 arm W | after/P64_arm_W.png | aerial/69 | K2_armW_69.png | roundabout3/after/C2_arm_W_topdown.png | tight triangular island at the photo's angle |
-| 2 arm E, S | after/P64_arm_E.png, P64_arm_S.png | aerial/64 crops | K2_armE_S_64.png | - | small islands 5.3 x 9 and 4.5 x 9 m |
-| 2 arm | after/R14_arm_N.png | aerial/70, 71, 72, 73 | K2_class2_70_71_72_73.png | - | slanted bars, arrows (72), tactile slabs (73); smaller islands |
-| 3 eye | after/K3_eye_27m.png, K3_eye_37m.png | street/90, 91, 92, 93, 28 | K3_eye_90_91.png, K3_eye_92_93.png | - | grass bank, kerb curving into the ring, island kerb visible; no furniture |
+| 1 whole 64 | after/P64_whole.png | aerial/64_oxon_ortho_bloxham_a361_roundabout_whole_12cm.png | roundabout4/K1_whole_64.png | ../roundabout3/after/C1_whole_topdown.png | circle ring 8.4 m, four arms with curved offset axes, kerbs follow the photo (mean 0.3-0.55 m); round 3 was a star with a 6.5 m ring |
+| 1 whole 66 | after/R14_whole.png | aerial/66_oxon_ortho_bloxham_north_roundabout_whole_12cm.png | roundabout4/K1_class2_66_65.png | ../roundabout3/after/C1_whole_topdown.png | two-lane ring, small islands with slanted bars; arms radial one lane each way (photos: curved two-lane) |
+| 1 whole 65 | after/R14_whole.png | aerial/65_oxon_ortho_winterbrook_wallingford_roundabout_whole_12cm.png | roundabout4/K1_class2_66_65.png | ../roundabout3/after/C1_whole_topdown.png | as above; chevron central kerb of 65 not built |
+| 2 arm N | after/P64_arm_N.png | aerial/68_oxon_ortho_bloxham_a361_arm_N_50m.png | roundabout4/K2_armN_68.png | ../roundabout3/after/C2_arm_N_topdown.png | island, give-way arc, entry dashes, kerb straight on entry side and diagonal on exit side as in the photo |
+| 2 arm W | after/P64_arm_W.png | aerial/69_oxon_ortho_bloxham_a361_arm_W_50m.png | roundabout4/K2_armW_69.png | ../roundabout3/after/C2_arm_W_topdown.png | tight triangular island at the photo angle |
+| 2 arm E | after/P64_arm_E.png | aerial/64_oxon_ortho_bloxham_a361_roundabout_whole_12cm.png | roundabout4/K2_armE_S_64.png | ../roundabout3/after/C2_arm_N_topdown.png | island 5.3 x 9 m |
+| 2 arm S | after/P64_arm_S.png | aerial/64_oxon_ortho_bloxham_a361_roundabout_whole_12cm.png | roundabout4/K2_armE_S_64.png | ../roundabout3/after/C2_arm_N_topdown.png | island 4.5 x 9 m |
+| 2 class2 SW | after/R14_arm_N.png | aerial/70_oxon_ortho_winterbrook_arm_SW_50m.png | roundabout4/K2_class2_70_71_72_73.png | ../roundabout3/after/C2_arm_N_topdown.png | slanted bars, smaller islands |
+| 2 class2 NE | after/R14_arm_N.png | aerial/72_oxon_ortho_bloxham_north_arm_NE_50m.png | roundabout4/K2_class2_70_71_72_73.png | ../roundabout3/after/C2_arm_N_topdown.png | entry arrows |
+| 2 class2 W | after/R14_arm_E.png | aerial/73_oxon_ortho_bloxham_north_arm_W_50m.png | roundabout4/K2_class2_70_71_72_73.png | ../roundabout3/after/C2_arm_N_topdown.png | tactile slabs |
+| 3 eye 90 | after/K3_eye_37m.png | street/90_kartaview_banbury_roundabout_approach1_37m.jpg | roundabout4/K3_eye_90_91.png | ../roundabout3/after/C3_drivers_eye_37m.png | kerb curves into the ring; no furniture so thinner than the photo |
+| 3 eye 91 | after/K3_eye_27m.png | street/91_kartaview_banbury_roundabout_approach1_27m.jpg | roundabout4/K3_eye_90_91.png | ../roundabout3/after/C3_drivers_eye_27m.png | as above |
+| 3 eye 92 | after/K3_eye_37m.png | street/92_kartaview_banbury_roundabout_approach2_48m.jpg | roundabout4/K3_eye_92_93.png | ../roundabout3/after/C3_drivers_eye_37m.png | as above |
+| 3 eye 93 | after/K3_eye_27m.png | street/93_kartaview_banbury_roundabout_approach2_39m.jpg | roundabout4/K3_eye_92_93.png | ../roundabout3/after/C3_drivers_eye_27m.png | as above |
