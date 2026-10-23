@@ -58,6 +58,7 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> HeatMaterial;
 	TUniquePtr<ICPTileMesh> Ribbon;
 	TUniquePtr<ICPTileMesh> Marks;     // the snap ring
+	TUniquePtr<ICPTileMesh> Dots;      // the placed points, round
 	TUniquePtr<ICPTileMesh> Heat;      // colour-mode strips, one section per road
 	int32 HeatSections = 0;
 	bool bObjectsReady = false;

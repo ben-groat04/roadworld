@@ -150,6 +150,11 @@ void UCPOverlayComponent::OnComponentDestroyed(bool bDestroyingHierarchy)
 		Ribbon->Clear();
 		Ribbon.Reset();
 	}
+	if (Dots)
+	{
+		Dots->Clear();
+		Dots.Reset();
+	}
 	if (Marks)
 	{
 		Marks->Clear();
@@ -198,6 +203,10 @@ void UCPOverlayComponent::Clear()
 	if (Marks)
 	{
 		Marks->ClearSection(0);
+	}
+	if (Dots)
+	{
+		Dots->ClearSection(0);
 	}
 }
 
@@ -375,10 +384,51 @@ void UCPOverlayComponent::DrawMarks(const FCPUEToolPreview& Preview)
 		}
 	}
 
-	// Placed points: a dot of PointDotPx radius.
-	for (const FVector& P : Preview.ClickedCm)
+	// Placed points: round dots of PointDotPx radius, flat discs facing up (constant size on screen), through hills like the ring. (The line batch's
+	// points are square sprites: m3ui-r2 audit item 4.)
+	if (UMaterialInstanceDynamic* DotMat = RingMaterial(Theme.PointDot))
 	{
-		Lines->DrawPoint(P + FVector(0, 0, DotLiftCm), Srgb(Theme.PointDot), static_cast<float>(Theme.PointDotPx * 2.0), Foreground);
+		if (AActor* DotOwner = GetOwner())
+		{
+			const double DotR = Theme.PointDotPx * CmPerPx;
+			constexpr int32 DotSides = 20;
+			FCPMeshSection D;
+			if (Preview.ClickedCm.Num() > 0)
+			{
+				const FVector O = Preview.ClickedCm[0] + FVector(0, 0, DotLiftCm);
+				D.OriginUeCm[0] = O.X;
+				D.OriginUeCm[1] = O.Y;
+				D.OriginUeCm[2] = O.Z;
+				for (const FVector& P : Preview.ClickedCm)
+				{
+					const FVector C0 = P + FVector(0, 0, DotLiftCm) - O;
+					const std::int32_t Base = static_cast<std::int32_t>(D.Position.size());
+					D.Position.push_back({static_cast<float>(C0.X), static_cast<float>(C0.Y), static_cast<float>(C0.Z)});
+					D.Normal.push_back({0.f, 0.f, 1.f});
+					D.TangentX.push_back({0.f, 1.f, 0.f});
+					D.UV0.push_back({0.f, 0.f});
+					for (int32 I = 0; I < DotSides; ++I)
+					{
+						const double A = 2.0 * PI * I / DotSides;
+						D.Position.push_back({static_cast<float>(C0.X + FMath::Cos(A) * DotR), static_cast<float>(C0.Y + FMath::Sin(A) * DotR), static_cast<float>(C0.Z)});
+						D.Normal.push_back({0.f, 0.f, 1.f});
+						D.TangentX.push_back({0.f, 1.f, 0.f});
+						D.UV0.push_back({0.f, 0.f});
+					}
+					for (int32 I = 0; I < DotSides; ++I)
+					{
+						const std::int32_t A0 = Base + 1 + I, A1 = Base + 1 + (I + 1) % DotSides;
+						const bool bUp = SignedAreaUp(D.Position[Base], D.Position[A0], D.Position[A1]) > 0.f;
+						D.Indices.insert(D.Indices.end(), bUp ? std::initializer_list<std::int32_t>{Base, A0, A1} : std::initializer_list<std::int32_t>{Base, A1, A0});
+					}
+				}
+				if (!Dots)
+				{
+					Dots = ICPTileMesh::Create(*DotOwner, FName(TEXT("OverlayDots")));
+				}
+				Dots->SetSection(0, D, DotMat);
+			}
+		}
 	}
 
 	// Snap ring: an annulus (inner radius 0.72 of the outer) flat above the ground, constant size on screen, drawn through hills like the prototype.
