@@ -31,7 +31,7 @@ TEST_CASE("UK region pack loads from the repo data dir") {
     CHECK(pack->driving_side == DrivingSide::Left);
     CHECK(pack->headroom_m == doctest::Approx(5.3));
     CHECK(pack->lane_types.size() == 7);
-    CHECK(pack->road_types.size() == 10);
+    CHECK(pack->road_types.size() == 21);  // 10 original types + the 11 rural types of tjunction4 measured on aerial 77 to 94 (widths pinned in test_tjunction4.cpp)
 
     const RoadType* res = pack->road_type("residential");
     REQUIRE(res);
@@ -278,7 +278,7 @@ TEST_CASE("UK rural and urban main road types") {
     for (const auto& [id, t] : pack->road_types)
         if (!t.markings.empty())
             CHECK_MESSAGE((t.markings == "urban_single" || t.markings == "rural_single" || t.markings == "rural_minor" || t.markings == "rural_hatched" || t.markings == "dual" ||
-                           t.markings == "motorway"),
+                           t.markings == "motorway" || t.markings == "lane_unmarked" || t.markings == "rural_plain_centre" || t.markings == "rural_solid_centre"),
                           id);
 }
 

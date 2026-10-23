@@ -428,6 +428,13 @@ void parse_junction_rules(const json& jr, JunctionRules& r, Err& err) {
             k.major_min = static_cast<int>(opt_number(row, "major_min", k.major_min, rctx, err));
             k.major_max = static_cast<int>(opt_number(row, "major_max", k.major_max, rctx, err));
             k.radius = get_number(row, "radius_m", rctx, err);
+            if (const json* sk = member(row, "skew")) {
+                k.has_skew = true;
+                k.skew_exponent = opt_number(*sk, "exponent", 1.0, rctx + ".skew", err);
+                k.skew_min = opt_number(*sk, "min", 1.0, rctx + ".skew", err);
+                k.skew_max = opt_number(*sk, "max", 1.0, rctx + ".skew", err);
+                if (!err.failed() && (!(k.skew_min > 0.1) || k.skew_max < k.skew_min || k.skew_max > 4)) err.set(rctx + ".skew: need 0.1 < min <= max <= 4");
+            }
             if (err.failed()) return;
             if (k.radius < 0) {
                 err.set(rctx + ": radius_m must not be negative");
@@ -450,6 +457,7 @@ void parse_junction_rules(const json& jr, JunctionRules& r, Err& err) {
     if (const json* sk = member(jr, "skew_factor")) {
         r.skew_min = opt_number(*sk, "min", r.skew_min, c + ".skew_factor", err);
         r.skew_max = opt_number(*sk, "max", r.skew_max, c + ".skew_factor", err);
+        r.skew_exponent = opt_number(*sk, "exponent", r.skew_exponent, c + ".skew_factor", err);
         if (!err.failed() && (!(r.skew_min > 0.1) || r.skew_max < r.skew_min || r.skew_max > 4))
             err.set(c + ".skew_factor: need 0.1 < min <= max <= 4");
     }
@@ -693,8 +701,20 @@ double JunctionRules::corner_radius_for(int class_a, int class_b) const {
     return 0;
 }
 
+double JunctionRules::corner_skew_for(int class_a, int class_b, double angle) const {
+    const int minor = std::min(class_a, class_b), major = std::max(class_a, class_b);
+    for (const CornerRadiusRule& r : corner_radius)
+        if (minor >= r.minor_min && minor <= r.minor_max && major >= r.major_min && major <= r.major_max) {
+            if (!r.has_skew) break;
+            const double x = angle / (3.14159265358979323846 / 2);
+            return std::clamp(std::pow(x, r.skew_exponent), r.skew_min, r.skew_max);
+        }
+    return skew_factor(angle);
+}
+
 double JunctionRules::skew_factor(double angle) const {
-    return std::clamp(angle / (3.14159265358979323846 / 2), skew_min, skew_max);
+    const double x = angle / (3.14159265358979323846 / 2);
+    return std::clamp(skew_exponent == 1.0 ? x : std::pow(x, skew_exponent), skew_min, skew_max);
 }
 
 Loaded<LaneTypeTable> parse_lane_types(const std::string& json_text) {

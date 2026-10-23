@@ -507,7 +507,7 @@ void parse_sets(const json& root, double unit, MarkingRules& r, Err& err) {
     for (auto it = ss->begin(); it != ss->end(); ++it) {
         if (!it.key().empty() && it.key()[0] == '_') continue;
         const std::string sctx = "set \"" + it.key() + "\"";
-        check_keys(it.value(), {"boundaries", "bays", "give_way_triangle"}, sctx, err);
+        check_keys(it.value(), {"boundaries", "bays", "give_way_triangle", "give_way_line", "arrows_min_lanes"}, sctx, err);
         if (err.failed()) return;
         RuleSet rs;
         rs.id = it.key();
@@ -587,6 +587,11 @@ void parse_sets(const json& root, double unit, MarkingRules& r, Err& err) {
             else if (gt->get<std::string>() == "conditional") rs.give_way_triangle = TriangleMode::Conditional;
             else err.set(sctx + ": give_way_triangle must be always, never or conditional");
         }
+        if (const json* gl = member(it.value(), "give_way_line")) {
+            if (!gl->is_boolean()) err.set(sctx + ": give_way_line must be true or false");
+            else rs.give_way_line = gl->get<bool>();
+        }
+        if (member(it.value(), "arrows_min_lanes")) rs.arrows_min_lanes = int_num(it.value(), "arrows_min_lanes", 2, 1, 64, sctx, err);
         if (err.failed()) return;
         r.sets.emplace(rs.id, std::move(rs));
     }
@@ -1325,7 +1330,8 @@ std::vector<ArmLayout> compute_arm_layout(const RoadGraph& g, const RegionPack& 
                 L.line_s0 = trim + rules.stop_line.setback_m;
             } else if (rules.give_way.enabled && prio.size() < j.arms.size() &&
                        std::find(prio.begin(), prio.end(), static_cast<int>(i)) == prio.end() &&
-                       !(rules.give_way.skip_unmarked && !rules.set(rt->markings))) {
+                       !(rules.give_way.skip_unmarked && !rules.set(rt->markings)) &&
+                       !(rules.set(rt->markings) && !rules.set(rt->markings)->give_way_line)) {
                 L.style = select_style(rules.give_way.style, L.ctx);
                 if (L.style) {
                     L.give_way = true;
@@ -2283,10 +2289,12 @@ struct JGen {
         if (!ar.enabled || j.cls != NodeClass::Junction) return;
         for (std::size_t i = 0; i < j.arms.size(); ++i) {
             const JunctionArm& arm = j.arms[i];
-            if (arm.inbound_count() < ar.min_inbound_lanes || is_ring_arm(graph, region, arm)) continue;
             const Edge* e = graph.edge(arm.edge);
             const RoadType* rt = e ? region.road_type(e->road_type) : nullptr;
             if (!rt) continue;
+            const RuleSet* aset = rules.set(rt->markings);
+            const int min_lanes = aset && aset->arrows_min_lanes ? *aset->arrows_min_lanes : ar.min_inbound_lanes;
+            if (arm.inbound_count() < min_lanes || is_ring_arm(graph, region, arm)) continue;
             const MarkCtx ctx = make_ctx(*e, *rt, instantiate_lanes(*e, *rt, region.driving_side), rules);
             double len = 0;
             if (!select_value(ar.length_m, ctx, len) || len <= 0) continue;

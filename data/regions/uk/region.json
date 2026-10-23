@@ -128,16 +128,16 @@
   },
   "junction": {
     "_comment": "Junction shaping defaults. All numbers are estimates (UK practice recalled, not checked), tuned by eye; a player override always wins.",
-    "_corner_radius_by_class": "Default kerb radius by the pair of road classes meeting (minor = the less important arm): lane 30, residential 50, ring 60 / rural B 60, B 70, main street 75, rural A 90, dual 100. First match wins; no match = the larger road-type corner_radius_m. Rural B minor (60) onto a rural A major (90) = 8 m (11 Oct, tjunction2): measured on the rectified orthophotos aerial/77 (7.7 m west corner, 8.3 m east) and aerial/80 (7.5 m, 9 m): tangent-to-tangent extents of the bellmouth arc at a near-square T, mouth 22.9 m (77) and 23.5 m (80) along the main edge for a 5.8 to 6.5 m minor road; the skew factor then scales it per corner. Lane (40) onto a rural A or dual (above 80) = 10 m (22 Oct, tjunction3): the mean of the three lane photos' mouths, tangent to tangent along the main edge by eye at 8 px per metre, is 24 m (aerial/89 18.7 m, aerial/91 about 22 m, aerial/90 about 31 m); our 3.5 m lane plus two 10 m corners gives 23.5 m at a square T. tjunction2 had 7 m from aerial/89 alone.",
+    "_corner_radius_by_class": "23 Oct (tjunction4): wide mouths come from the minor road TYPE. Side roads of the apron classes 36 to 39 (rural_apron_9m, rural_apron_concrete_6m: field entrances, farm aprons, aerial 79 and 94) onto a road above class 55 get a 16 m radius on both corners (79: 11 and 16 m; 94: 20 m on the swept corner), every other rural minor 10 m (aerial 77 best window IoU at 10 / 12 m). A `skew` block per row (exponent, min, max) exists but is NOT used: the photos do not agree on which corner of a skewed T is the swept one (acute and swept in 94 and 77, obtuse and swept in 90 and 91, 78 and 79 about square), so one symmetric radius is the default and a curved minor road (the corner solver follows the real kerb line) or a player corner override gives the rest. Default kerb radius by the pair of road classes meeting (minor = the less important arm): lane 30, residential 50, ring 60 / rural B 60, B 70, main street 75, rural A 90, dual 100. First match wins; no match = the larger road-type corner_radius_m. Rural B minor (60) onto a rural A major (90) = 8 m (11 Oct, tjunction2): measured on the rectified orthophotos aerial/77 (7.7 m west corner, 8.3 m east) and aerial/80 (7.5 m, 9 m): tangent-to-tangent extents of the bellmouth arc at a near-square T, mouth 22.9 m (77) and 23.5 m (80) along the main edge for a 5.8 to 6.5 m minor road; the skew factor then scales it per corner. Lane (40) onto a rural A or dual (above 80) = 10 m (22 Oct, tjunction3): the mean of the three lane photos' mouths, tangent to tangent along the main edge by eye at 8 px per metre, is 24 m (aerial/89 18.7 m, aerial/91 about 22 m, aerial/90 about 31 m); our 3.5 m lane plus two 10 m corners gives 23.5 m at a square T. tjunction2 had 7 m from aerial/89 alone.",
     "corner_radius_by_class": [
       { "minor_max": 40, "major_max": 55, "radius_m": 4 },
+      { "minor_min": 36, "minor_max": 39, "major_min": 56, "radius_m": 16 },
       { "minor_max": 40, "major_max": 80, "radius_m": 6 },
       { "minor_max": 40, "radius_m": 10 },
       { "minor_max": 55, "major_max": 55, "radius_m": 6 },
       { "minor_max": 55, "major_max": 80, "radius_m": 9 },
       { "minor_max": 55, "radius_m": 12 },
-      { "minor_max": 80, "major_max": 80, "radius_m": 10 },
-      { "minor_max": 80, "radius_m": 8 },
+      { "minor_max": 80, "radius_m": 10 },
       { "radius_m": 15 }
     ],
     "default_corner_radius_m": 6,

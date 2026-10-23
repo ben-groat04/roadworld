@@ -199,7 +199,7 @@ std::vector<double> resolve_corner_radii(NodeId node, const std::vector<Junction
             if (table > 0) base = table;
             double theta = arms[j].heading_out - arms[k].heading_out;
             if (theta <= 0) theta += 2 * kPi;
-            if (base > 0 && theta < kPi - 0.01) base *= region->junction.skew_factor(theta);
+            if (base > 0 && theta < kPi - 0.01) base *= region->junction.corner_skew_for(arms[k].road_class, arms[j].road_class, theta);
         }
         if (base > 0) r[k] = base;
         const CornerKey key{node, arms[j].edge, arms[k].edge};

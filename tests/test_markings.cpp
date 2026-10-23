@@ -71,8 +71,26 @@ struct Net {
     JunctionSet junctions() const { return build_junctions(g, *region, {}); }
 };
 
+// The UK rules with the OPT-IN bay set (sets["urban_single_bays"]: the old urban set with parking bay lines and 6 m dividers) copied over urban_single.
+const MarkingRules& uk_rules_bays() {
+    static const MarkingRules rules = [] {
+        MarkingRules r = uk_rules();
+        auto it = r.sets.find("urban_single_bays");
+        REQUIRE(it != r.sets.end());
+        RuleSet rs = it->second;
+        rs.id = "urban_single";
+        r.sets["urban_single"] = rs;
+        return r;
+    }();
+    return rules;
+}
+
 MarkingSet all_marks(const Net& n, const JunctionSet& js, const MarkingParams& p = {}) {
     return generate_markings(n.g, *n.region, uk_rules(), js, p).merged();
+}
+
+MarkingSet all_marks_bays(const Net& n, const JunctionSet& js, const MarkingParams& p = {}) {
+    return generate_markings(n.g, *n.region, uk_rules_bays(), js, p).merged();
 }
 
 std::vector<const Marking*> of(const MarkingSet& s, MarkingCategory c) {
@@ -331,8 +349,10 @@ TEST_CASE("markings: straight residential road") {
     CHECK(of(s, MarkingCategory::CentreLine).empty());
     CHECK(of(s, MarkingCategory::LaneLine).empty());
     CHECK(of(s, MarkingCategory::EdgeLine).empty());  // kerbs, no hard shoulder
-    // Parking: one bay line per side and 17 dividers per lane (16 bays of 6 m in 100 m).
-    CHECK(of(s, MarkingCategory::ParkingBay).size() == 2 + 2 * 17);
+    // Parking bays are OFF by default (tjunction4): no photo shows painted bays (aerial 86, 87) and the old rule was an estimate.
+    CHECK(of(s, MarkingCategory::ParkingBay).empty());
+    // The opt-in set keeps the old behaviour: one bay line per side and 17 dividers per lane (16 bays of 6 m in 100 m).
+    CHECK(of(all_marks_bays(n, js), MarkingCategory::ParkingBay).size() == 2 + 2 * 17);
     // Marks sit inside the carriageway (parking lanes included, kerb at 5.0 m).
     for (const Marking& m : s.marks)
         for (const Vec3& p : s.points(m)) CHECK(std::fabs(p.y) <= 5.0);
@@ -1157,7 +1177,7 @@ TEST_CASE("markings: surface height callback: every mark follows it within 1 mm"
             p.surface_height = camber;
             const MarkingSet s = all_marks(n, js, p);
             check_well_formed(s);
-            REQUIRE(!s.marks.empty());
+            if (std::string(type) != "residential") REQUIRE(!s.marks.empty());  // a residential street has no marks by default (bays off, tjunction4)
             const Edge& e = n.g.edges().begin()->second;
             for (const Marking& m : s.marks)
                 for (const Vec3& v : s.points(m)) {
@@ -1606,9 +1626,9 @@ TEST_CASE("markings geometry: parking bays and bay lines stop the configured cle
     const JunctionSet js = n.junctions();
     const Junction* j = js.find(n.centre);
     REQUIRE(j);
-    const MarkingSet s = all_marks(n, js);
+    const MarkingSet s = all_marks_bays(n, js);  // the opt-in bay set: bays are off in the default data (tjunction4)
     const auto bays = of(s, MarkingCategory::ParkingBay);
-    REQUIRE_MESSAGE(!bays.empty(), "the residential type should have parking bays");
+    REQUIRE_MESSAGE(!bays.empty(), "the bay set should have parking bays");
     const int ai = arm_of_edge(*j, major_e);
     const ArmFrame fr = frame_of(*j, ai);
     const double trim = j->trims[static_cast<std::size_t>(ai)];

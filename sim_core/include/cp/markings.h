@@ -203,6 +203,8 @@ struct RuleSet {
     std::vector<BoundaryRule> boundaries;
     std::vector<BayRule> bays;
     std::optional<TriangleMode> give_way_triangle;  // overrides GiveWayRule::triangle_mode for minor arms of this set
+    bool give_way_line = true;                      // false: a minor arm of this set gets no give way line and no triangle (aerial 89: the lane joins unmarked)
+    std::optional<int> arrows_min_lanes;            // overrides ArrowRule::min_inbound_lanes for the arms of this set (aerial 81, 90: plain lane arrows on a one-lane approach)
 };
 
 

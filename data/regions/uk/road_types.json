@@ -183,6 +183,294 @@
       "street_lights": { "lit": false }
     },
     {
+      "id": "b_road_rural_main",
+      "name": "B road / rural single carriageway, 3.3 m lanes (aerial 77: 6.7 m asphalt, edge lines)",
+      "crossfall": 0.025,
+      "verge_crossfall": 0.05,
+      "two_way": true,
+      "speed_limit": 60,
+      "design_speed_kph": 90,
+      "road_class": 80,
+      "corner_radius_m": 12,
+      "half": [
+        { "lane": "driving", "width_m": 3.3 },
+        { "lane": "hard_strip", "width_m": 0.125, "new_build_width_m": 1 },
+        { "lane": "verge", "width_m": 2.5 }
+      ],
+      "one_way_variant": [
+        { "lane": "verge", "width_m": 2.5 },
+        { "lane": "hard_strip", "width_m": 0.125, "new_build_width_m": 1 },
+        { "lane": "driving", "width_m": 3.3, "dir": "forward" },
+        { "lane": "driving", "width_m": 3.3, "dir": "forward" },
+        { "lane": "hard_strip", "width_m": 0.125, "new_build_width_m": 1 },
+        { "lane": "verge", "width_m": 2.5 }
+      ],
+      "vertical_k": { "crest": 45, "sag": 24 },
+      "min_radius_m": 500,
+      "advisory_max_grade_pct": 7,
+      "markings": "rural_single",
+      "street_lights": { "lit": false }
+    },
+    {
+      "id": "rural_lane_5m",
+      "name": "Rural lane, 5.2 m, no centre line under 5.5 m (aerial 91 main road)",
+      "crossfall": 0.025,
+      "verge_crossfall": 0.05,
+      "two_way": true,
+      "speed_limit": 60,
+      "design_speed_kph": 70,
+      "road_class": 58,
+      "corner_radius_m": 8,
+      "half": [
+        { "lane": "driving", "width_m": 2.6 },
+        { "lane": "verge", "width_m": 1.2 }
+      ],
+      "one_way_variant": [
+        { "lane": "verge", "width_m": 1.2 },
+        { "lane": "driving", "width_m": 3.2, "dir": "forward" },
+        { "lane": "verge", "width_m": 1.2 }
+      ],
+      "vertical_k": { "crest": 20, "sag": 15 },
+      "min_radius_m": 150,
+      "advisory_max_grade_pct": 9,
+      "markings": "rural_minor",
+      "street_lights": { "lit": false }
+    },
+    {
+      "id": "rural_b_main_noedge",
+      "name": "B road / rural single carriageway, 3.5 m lanes, no edge lines (aerial 78, 79)",
+      "crossfall": 0.025,
+      "verge_crossfall": 0.05,
+      "two_way": true,
+      "speed_limit": 60,
+      "design_speed_kph": 90,
+      "road_class": 80,
+      "corner_radius_m": 12,
+      "half": [
+        { "lane": "driving", "width_m": 3.5 },
+        { "lane": "verge", "width_m": 2.5 }
+      ],
+      "one_way_variant": [
+        { "lane": "verge", "width_m": 2.5 },
+        { "lane": "driving", "width_m": 3.5, "dir": "forward" },
+        { "lane": "driving", "width_m": 3.5, "dir": "forward" },
+        { "lane": "verge", "width_m": 2.5 }
+      ],
+      "vertical_k": { "crest": 45, "sag": 24 },
+      "min_radius_m": 500,
+      "advisory_max_grade_pct": 7,
+      "markings": "rural_minor",
+      "street_lights": { "lit": false }
+    },
+    {
+      "id": "rural_track_5m",
+      "name": "Rural lane, 5.2 m, unmarked (aerial 91, 90 minor)",
+      "crossfall": 0.03,
+      "verge_crossfall": 0.08,
+      "two_way": true,
+      "speed_limit": 40,
+      "design_speed_kph": 50,
+      "road_class": 40,
+      "corner_radius_m": 8,
+      "half": [
+        { "lane": "driving", "width_m": 2.6 },
+        { "lane": "verge", "width_m": 1 }
+      ],
+      "one_way_variant": [
+        { "lane": "verge", "width_m": 1 },
+        { "lane": "driving", "width_m": 3.2, "dir": "forward" },
+        { "lane": "verge", "width_m": 1 }
+      ],
+      "vertical_k": { "crest": 10, "sag": 10 },
+      "min_radius_m": 60,
+      "advisory_max_grade_pct": 10,
+      "markings": "",
+      "street_lights": { "lit": false }
+    },
+    {
+      "id": "rural_lane_5m_unmarked",
+      "name": "Rural lane, 5.2 m, no paint (aerial 89)",
+      "crossfall": 0.025,
+      "verge_crossfall": 0.06,
+      "two_way": true,
+      "speed_limit": 60,
+      "design_speed_kph": 70,
+      "road_class": 58,
+      "corner_radius_m": 8,
+      "half": [
+        { "lane": "driving", "width_m": 2.6 },
+        { "lane": "verge", "width_m": 1.2 }
+      ],
+      "one_way_variant": [
+        { "lane": "verge", "width_m": 1.2 },
+        { "lane": "driving", "width_m": 3.2, "dir": "forward" },
+        { "lane": "verge", "width_m": 1.2 }
+      ],
+      "vertical_k": { "crest": 20, "sag": 15 },
+      "min_radius_m": 150,
+      "advisory_max_grade_pct": 9,
+      "markings": "lane_unmarked",
+      "street_lights": { "lit": false }
+    },
+    {
+      "id": "rural_apron_9m",
+      "name": "Side road with a wide mouth, 9 m, unmarked, give way (aerial 79)",
+      "crossfall": 0.025,
+      "verge_crossfall": 0.06,
+      "two_way": true,
+      "speed_limit": 40,
+      "design_speed_kph": 50,
+      "road_class": 38,
+      "corner_radius_m": 10,
+      "half": [
+        { "lane": "driving", "width_m": 4.5 },
+        { "lane": "verge", "width_m": 1 }
+      ],
+      "one_way_variant": [
+        { "lane": "verge", "width_m": 1 },
+        { "lane": "driving", "width_m": 4.5, "dir": "forward" },
+        { "lane": "verge", "width_m": 1 }
+      ],
+      "vertical_k": { "crest": 10, "sag": 10 },
+      "min_radius_m": 60,
+      "advisory_max_grade_pct": 10,
+      "markings": "",
+      "street_lights": { "lit": false }
+    },
+    {
+      "id": "rural_apron_concrete_6m",
+      "name": "Concrete farm access apron, 6 m lane flared by the corner radii, no paint (aerial 94)",
+      "crossfall": 0.025,
+      "verge_crossfall": 0.06,
+      "two_way": true,
+      "speed_limit": 30,
+      "design_speed_kph": 30,
+      "road_class": 37,
+      "corner_radius_m": 10,
+      "half": [
+        { "lane": "driving", "width_m": 3 },
+        { "lane": "verge", "width_m": 1 }
+      ],
+      "one_way_variant": [
+        { "lane": "verge", "width_m": 1 },
+        { "lane": "driving", "width_m": 3, "dir": "forward" },
+        { "lane": "verge", "width_m": 1 }
+      ],
+      "vertical_k": { "crest": 8, "sag": 8 },
+      "min_radius_m": 40,
+      "advisory_max_grade_pct": 10,
+      "markings": "lane_unmarked",
+      "street_lights": { "lit": false }
+    },
+    {
+      "id": "a_road_rural_pocket",
+      "name": "A road / rural single carriageway with a double broken centre strip and lane arrows, 9.1 m (aerial 81)",
+      "crossfall": 0.025,
+      "verge_crossfall": 0.05,
+      "two_way": true,
+      "speed_limit": 60,
+      "design_speed_kph": 100,
+      "road_class": 90,
+      "corner_radius_m": 15,
+      "half": [
+        { "lane": "driving", "width_m": 4.55 },
+        { "lane": "hard_strip", "width_m": 0.125, "new_build_width_m": 1 },
+        { "lane": "verge", "width_m": 2.5 }
+      ],
+      "one_way_variant": [
+        { "lane": "verge", "width_m": 2.5 },
+        { "lane": "hard_strip", "width_m": 0.125, "new_build_width_m": 1 },
+        { "lane": "driving", "width_m": 4.55, "dir": "forward" },
+        { "lane": "driving", "width_m": 4.55, "dir": "forward" },
+        { "lane": "hard_strip", "width_m": 0.125, "new_build_width_m": 1 },
+        { "lane": "verge", "width_m": 2.5 }
+      ],
+      "vertical_k": { "crest": 55, "sag": 26 },
+      "min_radius_m": 720,
+      "advisory_max_grade_pct": 7,
+      "markings": "rural_plain_centre",
+      "street_lights": { "lit": false }
+    },
+    {
+      "id": "rural_wide_minor_9m",
+      "name": "Rural minor road, 9.4 m (aerial 81 minor)",
+      "crossfall": 0.025,
+      "verge_crossfall": 0.05,
+      "two_way": true,
+      "speed_limit": 60,
+      "design_speed_kph": 70,
+      "road_class": 62,
+      "corner_radius_m": 10,
+      "half": [
+        { "lane": "driving", "width_m": 4.7 },
+        { "lane": "verge", "width_m": 1.5 }
+      ],
+      "one_way_variant": [
+        { "lane": "verge", "width_m": 1.5 },
+        { "lane": "driving", "width_m": 4.7, "dir": "forward" },
+        { "lane": "verge", "width_m": 1.5 }
+      ],
+      "vertical_k": { "crest": 30, "sag": 20 },
+      "min_radius_m": 255,
+      "advisory_max_grade_pct": 8,
+      "markings": "rural_minor",
+      "street_lights": { "lit": false }
+    },
+    {
+      "id": "a_road_rural_wide",
+      "name": "A road / rural carriageway with a wide hard margin, 12 m, solid centre line (aerial 90)",
+      "crossfall": 0.025,
+      "verge_crossfall": 0.05,
+      "two_way": true,
+      "speed_limit": 60,
+      "design_speed_kph": 100,
+      "road_class": 90,
+      "corner_radius_m": 15,
+      "half": [
+        { "lane": "driving", "width_m": 3.65 },
+        { "lane": "hard_strip", "width_m": 2.4 },
+        { "lane": "verge", "width_m": 2.5 }
+      ],
+      "one_way_variant": [
+        { "lane": "verge", "width_m": 2.5 },
+        { "lane": "hard_strip", "width_m": 2.4 },
+        { "lane": "driving", "width_m": 3.65, "dir": "forward" },
+        { "lane": "driving", "width_m": 3.65, "dir": "forward" },
+        { "lane": "hard_strip", "width_m": 2.4 },
+        { "lane": "verge", "width_m": 2.5 }
+      ],
+      "vertical_k": { "crest": 55, "sag": 26 },
+      "min_radius_m": 720,
+      "advisory_max_grade_pct": 7,
+      "markings": "rural_solid_centre",
+      "street_lights": { "lit": false }
+    },
+    {
+      "id": "rural_minor_5m5",
+      "name": "Rural minor road, 5.5 m with a dashed centre line (aerial 77 and 80 minor roads)",
+      "crossfall": 0.025,
+      "verge_crossfall": 0.05,
+      "two_way": true,
+      "speed_limit": 60,
+      "design_speed_kph": 70,
+      "road_class": 58,
+      "corner_radius_m": 8,
+      "half": [
+        { "lane": "driving", "width_m": 2.75 },
+        { "lane": "verge", "width_m": 1.2 }
+      ],
+      "one_way_variant": [
+        { "lane": "verge", "width_m": 1.2 },
+        { "lane": "driving", "width_m": 3.2, "dir": "forward" },
+        { "lane": "verge", "width_m": 1.2 }
+      ],
+      "vertical_k": { "crest": 20, "sag": 15 },
+      "min_radius_m": 150,
+      "advisory_max_grade_pct": 9,
+      "markings": "rural_minor",
+      "street_lights": { "lit": false }
+    },
+    {
       "id": "country_lane",
       "name": "Single-track country lane",
       "crossfall": 0.03,

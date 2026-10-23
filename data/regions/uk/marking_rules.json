@@ -16,7 +16,8 @@
 
   "styles": {
     "centre_low":       { "colour": "white", "strands": [ { "width_m": 0.10, "mark_m": 2.0, "gap_m": 4.0 } ], "source": "DfT TSM Ch5: centre line 2 m mark / 4 m gap at 40 mph or less, 100 mm" },
-    "ladder_centre":   { "colour": "white", "strands": [ { "offset_m": -0.95, "width_m": 0.12, "mark_m": 7.3, "gap_m": 1.9 }, { "offset_m": 0.95, "width_m": 0.12, "mark_m": 7.3, "gap_m": 1.9 } ], "rungs": { "pitch_m": 3.0, "angle_deg": 35, "width_m": 0.12, "half_span_m": 0.95 }, "source": "aerial/80 (B4100, measured on the rectified 12.5 cm photo at 8 px/m): hatched centre ladder, two broken lines 1.9 m apart, marks about 7.3 m with 1.9 m gaps, three diagonal bars per mark about 3 m apart; the pattern changes to plain dashes within about 15 m of the junction mouth" },
+    "ladder_centre":   { "colour": "white", "strands": [ { "offset_m": -0.95, "width_m": 0.2, "mark_m": 7.3, "gap_m": 1.9 }, { "offset_m": 0.95, "width_m": 0.2, "mark_m": 7.3, "gap_m": 1.9 } ], "rungs": { "pitch_m": 3.0, "angle_deg": 35, "width_m": 0.2, "half_span_m": 0.95 }, "source": "aerial/80 (B4100, measured on the rectified 12.5 cm photo at 8 px/m): hatched centre ladder, two broken lines 1.9 m apart, marks about 7.3 m with 1.9 m gaps, three diagonal bars per mark about 3 m apart; the pattern changes to plain dashes within about 15 m of the junction mouth" },
+    "double_dash_centre": { "colour": "white", "strands": [ { "offset_m": -0.85, "width_m": 0.12, "mark_m": 6.0, "gap_m": 3.0 }, { "offset_m": 0.85, "width_m": 0.12, "mark_m": 6.0, "gap_m": 3.0 } ], "source": "aerial/81 (A361, measured on the 12.5 cm photo at 8 px per metre): two broken lines about 1.7 m apart, marks about 6 m, gaps about 3 m, no rungs (the centre strip ahead of the junction)" },
     "centre_high":      { "colour": "white", "strands": [ { "width_m": 0.10, "mark_m": 3.0, "gap_m": 6.0 } ], "source": "DfT TSM Ch5: centre line 3 m / 6 m above 40 mph" },
     "centre_wide_low":  { "colour": "white", "strands": [ { "width_m": 0.15, "mark_m": 2.0, "gap_m": 4.0 } ], "source": "DfT TSM Ch5: 150 mm on roads 10 m or more wide" },
     "centre_wide_high": { "colour": "white", "strands": [ { "width_m": 0.15, "mark_m": 3.0, "gap_m": 6.0 } ], "source": "DfT TSM Ch5: 150 mm on roads 10 m or more wide" },
@@ -75,6 +76,35 @@
                        "min_marks": [ { "if": { "speed_max": 30 }, "value": 5 }, { "value": 7 } ],
                        "style": [ { "if": { "speed_max": 40 }, "style": "warning_low" }, { "style": "warning_high" } ],
                        "source": "DfT TSM Ch5: lane lines become warning lines on approaches to give way lines, signals and roundabouts" } ],
+          "source": "DfT TSM Ch5: lane line between same-direction lanes" }
+      ],
+      "bays": [],
+      "_bays_off": "23 Oct (tjunction4): the parking bay line and the 6 m bay dividers are OFF by default. No photo shows painted bays (aerial 86 and 87: cars parked along the kerb with no bay paint at all) and the rule rested on an estimate. The old rows (bay_line boundary, category parking_bay, left driving, right parking, relation any, style bay_line, keepout 10 m; bays: parking, 6 m, bay_divider, keepout 10 m, edge_clear 0.06) are kept in docs/progress/tjunction4/STATUS.md to switch back on once a photo supports them"
+    },
+
+    "urban_single_bays": {
+      "_comment": "OPT-IN (tjunction4): the old urban_single set WITH its parking bay line and 6 m bay dividers, which are estimates no photo supports (aerial 86, 87 show no bay paint). Not used by any road type; tests copy it over urban_single to keep the bay code covered, and a player pack may assign it.",
+      "boundaries": [
+        { "id": "centre", "category": "centre_line", "left": "driving", "right": "driving", "relation": "opposing",
+          "style": [ { "if": { "width_min": 10, "speed_max": 40 }, "style": "centre_wide_low" },
+                     { "if": { "width_min": 10 },                 "style": "centre_wide_high" },
+                     { "if": { "width_min": 7.3, "speed_max": 40 }, "style": "centre_low" },
+                     { "if": { "width_min": 7.3 },                "style": "centre_high" } ],
+          "zones": [ { "kind": "approach",
+                       "min_marks": [ { "if": { "lanes_min": 4, "speed_max": 30 }, "value": 7 }, { "if": { "lanes_min": 4 }, "value": 10 },
+                                      { "if": { "speed_max": 30 }, "value": 5 }, { "value": 7 } ],
+                       "style": [ { "if": { "width_min": 10, "speed_max": 40 }, "style": "warning_wide_low" },
+                                  { "if": { "width_min": 10 },                 "style": "warning_wide_high" },
+                                  { "if": { "width_min": 5.5, "speed_max": 40 }, "style": "warning_low" },
+                                  { "if": { "width_min": 5.5 }, "style": "warning_high" } ],
+                       "source": "DfT TSM Ch5: warning line replaces the centre line on junction approaches; minimum marks 5 at 30 mph, 7 above (10 on four or six lanes)" } ],
+          "source": "DfT TSM Ch5: no centre line under about 5.5 m. Choice (estimate): urban streets (the reference does not cover parked residential streets) have no centre line along their length below 7.3 m wide, only the warning line on junction approaches; wider urban streets keep a centre line" },
+        { "id": "lane", "category": "lane_line", "left": "driving", "right": "driving", "relation": "same",
+          "style": [ { "if": { "speed_max": 40 }, "style": "lane_low" }, { "style": "lane_high" } ],
+          "zones": [ { "kind": "approach",
+                       "min_marks": [ { "if": { "speed_max": 30 }, "value": 5 }, { "value": 7 } ],
+                       "style": [ { "if": { "speed_max": 40 }, "style": "warning_low" }, { "style": "warning_high" } ],
+                       "source": "DfT TSM Ch5: lane lines become warning lines on approaches to give way lines, signals and roundabouts" } ],
           "source": "DfT TSM Ch5: lane line between same-direction lanes" },
         { "id": "bay_line", "category": "parking_bay", "left": "driving", "right": "parking", "relation": "any",
           "style": "bay_line", "keepout_m": 10.0, "source": "estimate: continuous line along the parking lane; stops 10 m short of a junction (Highway Code rule 243), photo aerial 42 shows kerbside bays ending about 2.5 lane widths short of the mouth" }
@@ -96,8 +126,8 @@
                        "min_marks": [ { "if": { "speed_max": 30 }, "value": 5 }, { "value": 7 } ],
                        "style": [ { "if": { "width_min": 10, "speed_max": 40 }, "style": "warning_wide_low" },
                                   { "if": { "width_min": 10 },                 "style": "warning_wide_high" },
-                                  { "if": { "speed_max": 40 }, "style": "warning_low" },
-                                  { "style": "warning_high" } ],
+                                  { "if": { "width_min": 5.5, "speed_max": 40 }, "style": "warning_low" },
+                                  { "if": { "width_min": 5.5 }, "style": "warning_high" } ],
                        "source": "DfT TSM Ch5: warning line on junction approaches" },
                      { "kind": "curvature", "min_curvature": 0.005, "min_length_m": 20,
                        "style": [ { "if": { "speed_min": 40, "width_min": 6.1 }, "style": "double_white" },
@@ -127,8 +157,8 @@
                        "distance_m": 8, "min_marks": 1,
                        "style": [ { "if": { "width_min": 10, "speed_max": 40 }, "style": "warning_wide_low" },
                                   { "if": { "width_min": 10 },                 "style": "warning_wide_high" },
-                                  { "if": { "speed_max": 40 }, "style": "warning_low" },
-                                  { "style": "warning_high" } ],
+                                  { "if": { "width_min": 5.5, "speed_max": 40 }, "style": "warning_low" },
+                                  { "if": { "width_min": 5.5 }, "style": "warning_high" } ],
                        "source": "DfT TSM Ch5: warning line on junction approaches" },
                      { "kind": "curvature", "min_curvature": 0.005, "min_length_m": 20,
                        "style": [ { "if": { "speed_min": 40, "width_min": 6.1 }, "style": "double_white" },
@@ -151,6 +181,41 @@
       "bays": []
     },
 
+    "lane_unmarked": {
+      "give_way_line": false,
+      "boundaries": [],
+      "bays": [],
+      "_source": "aerial/89 (lane joining a B road: no give way line or triangle) and aerial/94 (concrete farm apron: no marking of any kind): a minor road of this set carries no paint"
+    },
+
+    "rural_plain_centre": {
+      "arrows_min_lanes": 1,
+      "boundaries": [
+        { "id": "centre", "category": "centre_line", "left": "driving", "right": "driving", "relation": "opposing",
+          "style": "double_dash_centre",
+          "zones": [ { "kind": "approach", "distance_m": 8, "min_marks": 1, "style": "warning_low", "source": "warning line on the last metres to the mouth" } ],
+          "source": "aerial/81: double broken centre strip, 1.7 m wide" },
+        { "id": "edge", "category": "edge_line", "left": "driving", "right": "hard_strip|hard_shoulder|verge", "relation": "any",
+          "style": "edge_100", "inset_m": 0.225,
+          "source": "DfT TSM Ch5: edge line 100 mm 225 mm in from the carriageway edge" }
+      ],
+      "bays": [],
+      "_source": "aerial/81: plain lane arrows beside the centre strip on the approach to the mouth (arrows_min_lanes 1: one lane each way)"
+    },
+
+    "rural_solid_centre": {
+      "arrows_min_lanes": 1,
+      "boundaries": [
+        { "id": "centre", "category": "centre_line", "left": "driving", "right": "driving", "relation": "opposing",
+          "style": "double_white",
+          "zones": [ { "kind": "approach", "distance_m": 40, "min_marks": 5, "style": "warning_high", "source": "aerial/90: the solid centre line stops about 40 m short of the mouth and becomes a warning line" } ],
+          "source": "aerial/90: solid (double) white centre line along the 12 m road, dashed in the last 40 m before the mouth" },
+        { "id": "edge", "category": "edge_line", "left": "driving", "right": "hard_strip|hard_shoulder|verge", "relation": "any",
+          "style": "edge_100", "inset_m": 0.225, "source": "DfT TSM Ch5" }
+      ],
+      "bays": []
+    },
+
     "rural_minor": {
       "boundaries": [
         { "id": "centre", "category": "centre_line", "left": "driving", "right": "driving", "relation": "opposing",
@@ -162,8 +227,8 @@
                        "min_marks": [ { "if": { "speed_max": 30 }, "value": 5 }, { "value": 7 } ],
                        "style": [ { "if": { "width_min": 10, "speed_max": 40 }, "style": "warning_wide_low" },
                                   { "if": { "width_min": 10 },                 "style": "warning_wide_high" },
-                                  { "if": { "speed_max": 40 }, "style": "warning_low" },
-                                  { "style": "warning_high" } ],
+                                  { "if": { "width_min": 5.5, "speed_max": 40 }, "style": "warning_low" },
+                                  { "if": { "width_min": 5.5 }, "style": "warning_high" } ],
                        "source": "DfT TSM Ch5: warning line on junction approaches" },
                      { "kind": "curvature", "min_curvature": 0.005, "min_length_m": 20,
                        "style": [ { "if": { "speed_min": 40, "width_min": 6.1 }, "style": "double_white" },

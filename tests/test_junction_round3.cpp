@@ -608,7 +608,9 @@ TEST_CASE("round3: class-pair corner radius table (data values) at a right-angle
         {"b_road", "residential", 9},         // minor<=55, major<=80
         {"a_road_rural", "residential", 12},  // minor<=55
         {"b_road", "b_road", 10},             // minor<=80, major<=80
-        {"a_road_rural", "b_road", 8},        // minor<=80: 8 m, measured on aerial/77 (7.7, 8.3 m) and aerial/80 (7.5, 9 m)
+        {"a_road_rural", "b_road", 10},       // minor<=80: 10 m (23 Oct tjunction4: aerial/77 best window IoU of the rendered mouth at 10 / 12 m; was 8 m from tangent extents)
+        {"b_road_rural_main", "rural_apron_9m", 16},  // minor class 36..39 onto a road above 55: 16 m wide mouth (aerial/79 11 and 16 m, aerial/94 20 m)
+        {"a_road_rural", "rural_apron_concrete_6m", 16},
         {"a_road_dual", "a_road_rural", 15},  // default row
     };
     for (const Row& row : rows) {

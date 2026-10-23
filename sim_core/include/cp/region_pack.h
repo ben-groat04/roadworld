@@ -157,6 +157,9 @@ struct CornerRadiusRule {
     int minor_min = 0, minor_max = 1 << 30;
     int major_min = 0, major_max = 1 << 30;
     double radius = 0;  // m
+    // Optional skew rule of this row ("skew": {exponent, min, max}); without one the junction-wide skew_factor applies.
+    bool has_skew = false;
+    double skew_exponent = 1.0, skew_min = 1.0, skew_max = 1.0;
 };
 
 // Turn pockets (ghost-island offside-turn lanes) on priority junctions: region.json junction.turn_pockets.
@@ -199,14 +202,17 @@ struct JunctionRules {
     // Default corner radius by the pair of road classes meeting; first match wins, none = the larger of the two
     // road types' own corner_radius. A player override always wins.
     std::vector<CornerRadiusRule> corner_radius;
-    // Skewed corners: the radius is scaled by (corner angle / 90 degrees) clamped to [skew_min, skew_max]
-    // (larger on the obtuse corner, smaller on the acute one). 1 and 1 = off.
-    double skew_min = 1.0, skew_max = 1.0;
+    // Skewed corners: the radius is scaled by (corner angle / 90 degrees) ^ skew_exponent clamped to [skew_min, skew_max].
+    // Exponent +1 (the default): larger on the obtuse corner, smaller on the acute one. A negative exponent gives the swept
+    // acute corner and tight obtuse corner of the Oxfordshire priority-T photos (UK pack: -1.8). min = max = 1 = off.
+    double skew_min = 1.0, skew_max = 1.0, skew_exponent = 1.0;
     TurnPocketRules turn_pockets;
 
     // Radius for arms of these road classes (0: no rule matched) and the skew factor for a corner angle.
     double corner_radius_for(int class_a, int class_b) const;
     double skew_factor(double angle) const;
+    // The skew factor of the rule row that matches this pair of road classes (that row's own skew when it has one, else skew_factor).
+    double corner_skew_for(int class_a, int class_b, double angle) const;
 };
 
 // Ground grading and earthwork limits (region.json "grading" object, used by grading.h). The values

@@ -1,0 +1,248 @@
+{
+ "77": {
+  "photo": "aerial/77_oxon_ortho_tjunction_rural_t15_12cm.png",
+  "axis": [
+   125,
+   66,
+   129.07
+  ],
+  "node": [
+   295,
+   267
+  ],
+  "minor_h": 50,
+  "kap": 0,
+  "main": "b_road_rural_main",
+  "minor": "rural_minor_5m5",
+  "rf": null,
+  "rb": null,
+  "thr": 3,
+  "tag": "x",
+  "old": {
+   "main": "a_road_rural",
+   "minor": "b_road_rural",
+   "rf": 7.7,
+   "rb": 8.3
+  }
+ },
+ "78": {
+  "photo": "aerial/78_oxon_ortho_tjunction_triangle_t16_12cm.png",
+  "axis": [
+   91.8,
+   511.6,
+   49.57
+  ],
+  "node": [
+   270,
+   272
+  ],
+  "minor_h": 143,
+  "kap": 0,
+  "main": "b_road_rural_main",
+  "minor": "rural_apron_9m",
+  "rf": 4,
+  "rb": 9,
+  "thr": 4,
+  "dl": -1,
+  "tag": "x",
+  "old": {
+   "main": "a_road_rural",
+   "minor": "b_road_rural",
+   "rf": 8.5,
+   "rb": 8.5
+  }
+ },
+ "79": {
+  "photo": "aerial/79_oxon_ortho_tjunction_triangle_t36_12cm.png",
+  "axis": [
+   89.1,
+   507.6,
+   49.83
+  ],
+  "node": [
+   285,
+   262
+  ],
+  "minor_h": 137,
+  "kap": 0,
+  "main": "rural_b_main_noedge",
+  "minor": "rural_apron_9m",
+  "rf": null,
+  "rb": null,
+  "thr": 4,
+  "dl": -1,
+  "tag": "x",
+  "old": {
+   "main": "a_road_rural",
+   "minor": "b_road_rural",
+   "rf": 11,
+   "rb": 16
+  }
+ },
+ "80": {
+  "photo": "aerial/80_oxon_ortho_tjunction_rural_hatched_edge_t8_12cm.png",
+  "axis": [
+   31.1,
+   83.7,
+   -41.74
+  ],
+  "node": [
+   239,
+   307
+  ],
+  "minor_h": -125,
+  "kap": 0,
+  "main": "a_road_rural_hatched",
+  "minor": "rural_minor_5m5",
+  "rf": null,
+  "rb": null,
+  "thr": 4,
+  "dl": 1,
+  "tag": "x",
+  "old": {
+   "main": "a_road_rural_hatched",
+   "minor": "b_road_rural",
+   "rf": 7.5,
+   "rb": 9
+  }
+ },
+ "81": {
+  "photo": "aerial/81_oxon_ortho_tjunction_rural_t7_12cm.png",
+  "axis": [
+   255.5,
+   298.6,
+   49.5
+  ],
+  "node": [
+   285,
+   218
+  ],
+  "minor_h": 178,
+  "kap": 0,
+  "main": "a_road_rural_pocket",
+  "minor": "rural_wide_minor_9m",
+  "rf": null,
+  "rb": null,
+  "thr": 6,
+  "tag": "x",
+  "half": 170,
+  "dl": -0.2,
+  "old": {
+   "main": "a_road_rural",
+   "minor": "b_road_rural",
+   "rf": 10,
+   "rb": 3
+  }
+ },
+ "89": {
+  "photo": "aerial/89_oxon_ortho_lane_tjunction_single_track_c3_12cm.png",
+  "axis": [
+   450,
+   288.4,
+   -0.38
+  ],
+  "node": [
+   301,
+   288
+  ],
+  "minor_h": 84,
+  "kap": -5,
+  "main": "rural_b_main_noedge",
+  "minor": "rural_lane_5m_unmarked",
+  "rf": 6,
+  "rb": 7,
+  "thr": 6,
+  "dl": 0,
+  "tag": "x",
+  "old": {
+   "main": "b_road_rural",
+   "minor": "country_lane",
+   "rf": 7,
+   "rb": 7
+  }
+ },
+ "90": {
+  "photo": "aerial/90_oxon_ortho_lane_tjunction_single_track_c11_12cm.png",
+  "axis": [
+   174,
+   147.6,
+   -58.55
+  ],
+  "node": [
+   310,
+   300
+  ],
+  "minor_h": -12,
+  "kap": 0,
+  "main": "a_road_rural_wide",
+  "minor": "rural_track_5m",
+  "rf": 8,
+  "rb": 36,
+  "thr": 6,
+  "tag": "x",
+  "half": 170,
+  "old": {
+   "main": "a_road_rural",
+   "minor": "country_lane",
+   "rf": 14,
+   "rb": 10
+  }
+ },
+ "91": {
+  "photo": "aerial/91_oxon_ortho_lane_tjunction_single_track_c9_12cm.png",
+  "axis": [
+   270,
+   481.3,
+   83.98
+  ],
+  "node": [
+   258,
+   262
+  ],
+  "minor_h": 165,
+  "kap": -3,
+  "main": "rural_lane_5m",
+  "minor": "rural_track_5m",
+  "rf": 4,
+  "rb": 20,
+  "thr": 6,
+  "tag": "x",
+  "half": 170,
+  "dl": -2,
+  "dh": 3,
+  "old": {
+   "main": "b_road_rural",
+   "minor": "country_lane",
+   "rf": 9,
+   "rb": 9
+  }
+ },
+ "94": {
+  "photo": "aerial/94_oxon_ortho_tjunction_wide_mouth_a41_12cm.png",
+  "axis": [
+   151.9,
+   516.3,
+   64.04
+  ],
+  "node": [
+   222,
+   262
+  ],
+  "minor_h": 180,
+  "kap": 0,
+  "main": "a_road_rural_hatched",
+  "minor": "rural_apron_concrete_6m",
+  "rf": 4,
+  "rb": 20,
+  "thr": 4,
+  "half": 170,
+  "ds": 6,
+  "tag": "x",
+  "old": {
+   "main": "a_road_rural_hatched",
+   "minor": "b_road_rural",
+   "rf": 4,
+   "rb": 20
+  }
+ }
+}
