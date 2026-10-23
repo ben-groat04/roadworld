@@ -161,6 +161,8 @@ struct Built {
 
 // Smooth roll-over half-height (vertical): the slope's top / toe is rounded over round_daylight metres of its run.
 double roll_k(const GradingParams& p) { return p.round_daylight / (2 * p.batter); }
+// the same horizontal roll-over on the steep rock face: its crest is rounded over round_daylight metres too, not over a quarter of that
+double roll_k_rock(const GradingParams& p) { return p.round_daylight / (2 * p.rock_cut_batter); }
 
 // Soil section: verge + batter (h == 0), or one wall of height h at the footprint edge with the batter above (cut) / below (fill)
 // it; nat: the wall reaches the natural ground (nothing is regraded beyond it).
@@ -253,7 +255,7 @@ Built build_soil(const Probe& P, const GradingParams& p, double h, bool nat) { r
 Built build_rock(const Probe& P, const GradingParams& p) {
     Built b;
     if (!P.cut) return b;
-    const double zf = P.zf, verge = p.verge, dw = p.toe_ditch_width, rb = p.rock_cut_batter, rk = roll_k(p), Em = P.emax();
+    const double zf = P.zf, verge = p.verge, dw = p.toe_ditch_width, rb = p.rock_cut_batter, rk = roll_k_rock(p), Em = P.emax();
     auto make = [&](double wc, bool fill_sp, Built& out) {
         SidePlan& sp = out.sp;
         sp = SidePlan{};
@@ -1087,7 +1089,7 @@ void grade_tile_into(const std::vector<GradingRoad>& roads, const GradingParams&
     if (N == 0) return;
     const int nx = t.nx, ny = t.ny;
     const double res = t.res, x0 = t.x0, y0 = t.y0;
-    const double rk = roll_k(p);
+    const double rk = roll_k(p), rk_rock = roll_k_rock(p);
     ws.fp_z.assign(N, 1e9f);
     ws.cut_d.assign(N, 0.0f);
     ws.fill_d.assign(N, 0.0f);
@@ -1135,7 +1137,7 @@ void grade_tile_into(const std::vector<GradingRoad>& roads, const GradingParams&
             const double ex = rx - tl * dx, ey = ry - tl * dy, dd = std::sqrt(ex * ex + ey * ey);
             const double b = base[o];
             const double hw = A.hw + tt * (B.hw - A.hw), zf = A.zf + tt * (B.zf - A.zf);  // past a free end the formation level stays that of the end station (the sections carry on at their design levels)
-            const double kk = rk;
+            const double kk = rk, kk_rock = rk_rock;
             if (dd <= hw) {  // the formation: carriageway (road), the floor under a bridge deck, or past a free end the pad that eases into the ground
                 if (ext) {
                     {  // exact inside; at the edge it takes the rounding of the first section of its side (cut: always lowered, fill: always raised), so the pad meets it without a ridge
@@ -1179,7 +1181,7 @@ void grade_tile_into(const std::vector<GradingRoad>& roads, const GradingParams&
                     return;
                 }
                 if (c == 4 || !s.cut) fill_d += w * smax(v - b, kk);
-                else cut_d += w * smax(b - v, kk);
+                else cut_d += w * smax(b - v, c == 2 ? kk_rock : kk);
                 if (nearer && c == 2) rock = true;
             };
             if (pa && sb.n < 2 && (B.br || B.tu)) one(sa, 1.0, true);  // graded up to the abutment / portal: the station beside a structure decides the whole strip
