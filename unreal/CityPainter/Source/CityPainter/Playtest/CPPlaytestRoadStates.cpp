@@ -257,6 +257,8 @@ void ScenarioStates(FBuilder& B)
 	B.CheckRoadMesh(TEXT("n3: road surface and markings exist on the slope"), true);
 	B.AssertRoadsOnGround(TEXT("n3: all three roads, one of them down the scarp"));
 	B.Pointer(-150, 40);
+	B.DumpGroundDiffMap(TEXT("diffmap_n3_scarp_mid"), -150, 0, 40);
+	B.DumpGroundDiffMap(TEXT("diffmap_n3_scarp_end_west"), -300, 0, 30);
 	StateHere(B, TEXT("n3_road_on_scarp"), {Resi});
 	B.View(150.0, 0.7, 1.3, -150.0, 0.0);
 	StateHere(B, TEXT("n3b_road_on_scarp_low"), {Resi});
@@ -432,6 +434,7 @@ void ScenarioRelief(FBuilder& B)
 	B.LowSun(true);
 	B.Pointer(300, 700);
 	B.AssertPickOnRenderedGround(TEXT("relief: pointer beside the road"), 300, 700);
+	B.DumpGroundDiffMap(TEXT("diffmap_s31_relief_west_end"), -140, 650, 30);
 	StateHere(B, TEXT("s31_relief_topdown"), {TEXT("DRAW")});
 	B.View(110.0, 1.5708, 1.36, -120.0, 650.0);
 	B.Pointer(-100, 700);

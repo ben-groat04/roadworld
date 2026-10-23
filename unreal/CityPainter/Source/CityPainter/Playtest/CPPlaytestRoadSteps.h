@@ -22,6 +22,8 @@
 
 #include "Engine/DirectionalLight.h"
 #include "Engine/World.h"
+#include "HAL/FileManager.h"
+#include "Misc/FileHelper.h"
 #include "EngineUtils.h"
 
 namespace CPPlaytestRoadSteps
@@ -509,6 +511,59 @@ struct FBuilder
 			const bool bOk = H.Num() > 0 && MaxEdit <= EditLimitMs && MaxReady <= ReadyLimitMs && MaxSlice <= SliceLimitMs && C.Sim->TickApplyOver33() == 0;
 			C.Results->AddCheck(TEXT("Every regrade of the run: ") + What, FString::Printf(TEXT("each edit call <= %.0f ms, ground ready <= %.0f ms, worst frame of applying tiles <= %.0f ms (no frame over 33 ms)"), EditLimitMs, ReadyLimitMs, SliceLimitMs),
 				FString::Printf(TEXT("%d edits: worst edit call %.1f ms, worst ready %.1f ms, worst apply frame %.1f ms (Tick worst %.1f ms, %d over 33 ms)"), H.Num(), MaxEdit, MaxReady, MaxSlice, C.Sim->MaxTickApplyMs(), C.Sim->TickApplyOver33()), bOk);
+		});
+	}
+	/**
+	 * Picture of what the ground does around a point: rendered ground minus natural terrain (the graded and imprinted ground against the original), top-down, north up,
+	 * written as <Name>.ppm in the output dir (P6, Scale pixels per sample). Colours: white = within 1 cm of natural, red = ground raised (fill, imprint lift), blue = lowered (cut, kerb drop);
+	 * full colour at +-1.5 m; a dark line marks every whole 0.5 m of difference so the edge where the imprint ends can be seen as a contour.
+	 */
+	void DumpGroundDiffMap(const FString& Name, double East, double North, double HalfM = 40.0, double StepM = 0.25, int32 Scale = 2)
+	{
+		WaitGroundIdle(Name);
+		Do(TEXT("ground difference map"), [=](FC& C)
+		{
+			const FCPSimWorld* Sim = C.Sim->GetSim();
+			const int32 N = FMath::RoundToInt(2.0 * HalfM / StepM);
+			TArray<uint8> Rgb;
+			Rgb.SetNumUninitialized(N * N * Scale * Scale * 3);
+			double MaxUp = 0, MaxDown = 0;
+			for (int32 Row = 0; Row < N; ++Row)
+			{
+				for (int32 Col = 0; Col < N; ++Col)
+				{
+					const double X = East - HalfM + (Col + 0.5) * StepM, Y = North + HalfM - (Row + 0.5) * StepM;
+					const double Diff = Sim->RenderedGroundHeightM(X, Y) - Sim->NaturalMeshHeightM(X, Y);
+					MaxUp = FMath::Max(MaxUp, Diff);
+					MaxDown = FMath::Min(MaxDown, Diff);
+					double R = 255, G = 255, B = 255;
+					if (FMath::Abs(Diff) >= 0.01)
+					{
+						const double T = FMath::Clamp(FMath::Abs(Diff) / 1.5, 0.0, 1.0);
+						if (Diff > 0) { G = B = 255.0 * (1.0 - 0.85 * T); }
+						else { R = G = 255.0 * (1.0 - 0.85 * T); }
+					}
+					const double Contour = FMath::Frac(FMath::Abs(Diff) / 0.5);
+					if (FMath::Abs(Diff) >= 0.01 && (Contour < 0.04 || Contour > 0.96)) { R *= 0.35; G *= 0.35; B *= 0.35; }
+					for (int32 Sy = 0; Sy < Scale; ++Sy)
+					{
+						for (int32 Sx = 0; Sx < Scale; ++Sx)
+						{
+							const int32 Px = ((Row * Scale + Sy) * N * Scale + (Col * Scale + Sx)) * 3;
+							Rgb[Px] = uint8(R); Rgb[Px + 1] = uint8(G); Rgb[Px + 2] = uint8(B);
+						}
+					}
+				}
+			}
+			const FString Header = FString::Printf(TEXT("P6\n%d %d\n255\n"), N * Scale, N * Scale);
+			TArray<uint8> File;
+			FTCHARToUTF8 Hdr(*Header);
+			File.Append(reinterpret_cast<const uint8*>(Hdr.Get()), Hdr.Length());
+			File.Append(Rgb);
+			FFileHelper::SaveArrayToFile(File, *FPaths::Combine(C.Results->GetOutputDir(), Name + TEXT(".ppm")));
+			C.Results->SetMetric(TEXT("ground diff map: ") + Name + TEXT(": max raised m"), MaxUp);
+			C.Results->SetMetric(TEXT("ground diff map: ") + Name + TEXT(": max lowered m"), MaxDown);
+			UE_LOG(LogCPGame, Display, TEXT("CPPlaytest DIFFMAP [%s]: centre (%.0f, %.0f), half %.0f m, rendered minus natural from %.3f m to +%.3f m"), *Name, East, North, HalfM, MaxDown, MaxUp);
 		});
 	}
 	/** After an undo that removed every road: the rendered ground is exactly the natural terrain mesh again, at the probe points and as a tile count. */

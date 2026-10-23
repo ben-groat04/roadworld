@@ -6,9 +6,11 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 
 FCPGradedGround::FCPGradedGround(const cp::Heightfield& Terrain, const cp::RoadGraph& Graph, int TileCells)
-	: Hf(Terrain), Core(Terrain, Graph, [TileCells] { cp::GradedGroundParams P; P.tile_cells = TileCells; return P; }())
+	: Hf(Terrain), Core(Terrain, Graph, [TileCells] { cp::GradedGroundParams P; P.tile_cells = TileCells; P.imprint = !FParse::Param(FCommandLine::Get(), TEXT("CPNoImprint")); /* -CPNoImprint: the pure graded ground, the "before" of the imprint pictures */ return P; }())
 {
 }
 
