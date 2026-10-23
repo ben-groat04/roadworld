@@ -140,10 +140,19 @@ struct Strand {
     double mark = 1;
     double gap = 0;
 };
+// Slanted cross bars repeated along every mark of a style's first strand (the ladder / hatched centre of aerial/80: two long lines with
+// diagonal bars between them). pitch: along the line from the mark's start; half_span: lateral reach of a bar each side of the line.
+struct Rungs {
+    double pitch = 0;  // m; 0 = none
+    double angle_deg = 35;
+    double width = 0.12;
+    double half_span = 0.95;
+};
 struct LineStyle {
     std::string id;
     std::string colour;
     std::vector<Strand> strands;  // 1 = single line, 2 = double, ...
+    Rungs rungs;                  // optional cross bars (see Rungs)
     double min_mark = 0;          // 0 = MarkingRules::min_mark_m
     bool fill = false;            // polygon style (stripes, arrows, triangle): colour only, no strands
     std::string source;

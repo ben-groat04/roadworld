@@ -31,7 +31,7 @@ TEST_CASE("UK region pack loads from the repo data dir") {
     CHECK(pack->driving_side == DrivingSide::Left);
     CHECK(pack->headroom_m == doctest::Approx(5.3));
     CHECK(pack->lane_types.size() == 7);
-    CHECK(pack->road_types.size() == 9);
+    CHECK(pack->road_types.size() == 10);
 
     const RoadType* res = pack->road_type("residential");
     REQUIRE(res);
@@ -277,7 +277,7 @@ TEST_CASE("UK rural and urban main road types") {
     // Every non-empty marking set named by a road type is one of the sets in marking_rules.json.
     for (const auto& [id, t] : pack->road_types)
         if (!t.markings.empty())
-            CHECK_MESSAGE((t.markings == "urban_single" || t.markings == "rural_single" || t.markings == "rural_minor" || t.markings == "dual" ||
+            CHECK_MESSAGE((t.markings == "urban_single" || t.markings == "rural_single" || t.markings == "rural_minor" || t.markings == "rural_hatched" || t.markings == "dual" ||
                            t.markings == "motorway"),
                           id);
 }

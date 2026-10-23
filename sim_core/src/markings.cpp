@@ -455,7 +455,7 @@ void parse_styles(const json& root, MarkingRules& r, Err& err) {
         if (!it.key().empty() && it.key()[0] == '_') continue;
         const std::string ctx = "style \"" + it.key() + "\"";
         const json& e = it.value();
-        check_keys(e, {"colour", "fill", "strands", "min_mark_m", "source"}, ctx, err);
+        check_keys(e, {"colour", "fill", "strands", "rungs", "min_mark_m", "source"}, ctx, err);
         if (err.failed()) return;
         LineStyle ls;
         ls.id = it.key();
@@ -483,6 +483,15 @@ void parse_styles(const json& root, MarkingRules& r, Err& err) {
                 }
         } else if (!ls.fill) {
             err.set(ctx + ": needs \"strands\" (or \"fill\": true)");
+        }
+        if (const json* rg = member(e, "rungs")) {
+            check_keys(*rg, {"pitch_m", "angle_deg", "width_m", "half_span_m"}, ctx + " rungs", err);
+            if (err.failed()) return;
+            ls.rungs.pitch = num(*rg, "pitch_m", 0, ctx, err);
+            ls.rungs.angle_deg = num(*rg, "angle_deg", 35, ctx, err);
+            ls.rungs.width = num(*rg, "width_m", 0.12, ctx, err);
+            ls.rungs.half_span = num(*rg, "half_span_m", 0.95, ctx, err);
+            if (!(ls.rungs.pitch > 0) || !(ls.rungs.width > 0) || !(ls.rungs.half_span > 0)) err.set(ctx + ": rungs pitch_m, width_m and half_span_m must be > 0");
         }
         if (err.failed()) return;
         r.styles.emplace(ls.id, std::move(ls));
@@ -1805,6 +1814,31 @@ struct EdgeGen {
         return 0;
     }
 
+    // Cross bars of a ladder style (LineStyle::rungs) along one mark, from length l0 to l1 of its first strand's polyline lp.
+    void emit_rungs(const LineStyle& st, const std::string& style_id, const BoundaryRule& br, const BoundaryLine& bl, const ChainEl& me, double l0,
+                    double l1, const LinePoly& lp) {
+        const Rungs& rg = st.rungs;
+        const LinePoly& cpoly = poly(*me.e, (me.flip ? -1.0 : 1.0) * bl.lateral);
+        if (!cpoly.valid()) return;
+        const double skew = rg.half_span * std::tan(rg.angle_deg * kPi / 180);
+        for (double lr = l0; lr <= l1 + 1e-6; lr += rg.pitch) {
+            const double sr = lp.s_of_len(lr);
+            const double cl = cpoly.len_of_s(sr);
+            const Vec2 p = cpoly.xy_at_len(cl);
+            Vec2 t = cpoly.xy_at_len(cl + 0.2) - cpoly.xy_at_len(std::max(0.0, cl - 0.2));
+            if (t.length() < 1e-9) continue;
+            t = t * (1.0 / t.length());
+            const Vec2 n{-t.y, t.x};
+            const Vec2 a = p - n * rg.half_span - t * skew, z = p + n * rg.half_span + t * skew;
+            const double sgn = me.flip ? -1.0 : 1.0;
+            std::vector<Vec3> pl{{a.x, a.y, edge_surface_z(params, *me.e, sr, sgn * bl.lateral - rg.half_span)},
+                                 {p.x, p.y, edge_surface_z(params, *me.e, sr, sgn * bl.lateral)},  // the crown: a bar is not buried by the camber
+                                 {z.x, z.y, edge_surface_z(params, *me.e, sr, sgn * bl.lateral + rg.half_span)}};
+            std::vector<Vec3> ring;
+            if (stroke_ring(pl, rg.width, ring)) b.add(br.category, style_id, ring, true, bl.k);
+        }
+    }
+
     void emit_line(const BoundaryLine& bl) {
         const BoundaryRule& br = *bl.rule;
         const std::vector<StyleSeg> segs = segments(br);
@@ -1873,6 +1907,7 @@ struct EdgeGen {
                     };
                     std::vector<Vec3> ring;
                     if (stroke_ring(c, sd.width, ring, &zf)) b.add(br.category, *sg.style, ring, true, bl.k);
+                    if (&sd == &st->strands[0] && st->rungs.pitch > 0) emit_rungs(*st, *sg.style, br, bl, me, l0, l1, lp);
                 }
             }
         }

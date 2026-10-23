@@ -129,6 +129,35 @@
       "street_lights": { "lit": false }
     },
     {
+      "id": "a_road_rural_hatched",
+      "name": "A road / rural single carriageway, hatched centre (aerial 80)",
+      "crossfall": 0.025,
+      "verge_crossfall": 0.05,
+      "two_way": true,
+      "speed_limit": 60,
+      "design_speed_kph": 100,
+      "road_class": 90,
+      "corner_radius_m": 15,
+      "half": [
+        { "lane": "driving",    "width_m": 3.65 },
+        { "lane": "hard_strip", "width_m": 0.125, "new_build_width_m": 1.0 },
+        { "lane": "verge",      "width_m": 2.5 }
+      ],
+      "one_way_variant": [
+        { "lane": "verge",      "width_m": 2.5 },
+        { "lane": "hard_strip", "width_m": 0.125, "new_build_width_m": 1.0 },
+        { "lane": "driving",    "width_m": 3.65, "dir": "forward" },
+        { "lane": "driving",    "width_m": 3.65, "dir": "forward" },
+        { "lane": "hard_strip", "width_m": 0.125, "new_build_width_m": 1.0 },
+        { "lane": "verge",      "width_m": 2.5 }
+      ],
+      "vertical_k": { "crest": 55, "sag": 26 },
+      "min_radius_m": 720,
+      "advisory_max_grade_pct": 7,
+      "markings": "rural_hatched",
+      "street_lights": { "lit": false }
+    },
+    {
       "id": "b_road_rural",
       "name": "B road / rural minor road",
       "crossfall": 0.025,
