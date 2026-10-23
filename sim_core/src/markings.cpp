@@ -1252,14 +1252,14 @@ double trim_of(const Junction& j, int arm) {
     return j.trims.size() == j.arms.size() ? j.trims[static_cast<std::size_t>(arm)] : 0.0;
 }
 
-// Where the drawn kerb of the corner between arm 'arm' and arm 'other' leaves arm 'arm' (m from the node): the true tangent point
-// of the kerb, inside the trim line (CornerCurve::s_right / s_left). Falls back to the trim when no such corner is drawn.
+// Where the painted marks of the corner between arm 'arm' and arm 'other' begin on arm 'arm' (m from the node): CornerCurve::paint_right / paint_left
+// (corner_leave from the kerb-line vertex), else the kerb's tangent point (s_right / s_left), inside the trim line. Falls back to the trim when no such corner is drawn.
 double kerb_leave_of(const Junction& j, int arm, int other) {
     const double trim = trim_of(j, arm);
     for (const CornerCurve& c : j.corners) {
         if (c.kerb.empty()) continue;
-        if (c.arm_right == arm && c.arm_left == other && c.s_right > 0) return std::min(trim, c.s_right);
-        if (c.arm_left == arm && c.arm_right == other && c.s_left > 0) return std::min(trim, c.s_left);
+        if (c.arm_right == arm && c.arm_left == other && c.s_right > 0) return std::min(trim, c.paint_right > 0 ? c.paint_right : c.s_right);
+        if (c.arm_left == arm && c.arm_right == other && c.s_left > 0) return std::min(trim, c.paint_left > 0 ? c.paint_left : c.s_left);
     }
     return trim;
 }

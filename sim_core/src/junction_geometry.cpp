@@ -68,7 +68,8 @@ struct Corner {
     double angle = 0, radius = 0;
     double sp = 0, sq = 0;     // s of the tangent points on arm k (left kerb) and arm j (right kerb)
     Vec3 p, q;                 // those points (the points where the drawn kerb leaves the kerb lines: after a conic is cut, see JunctionRules::corner_leave)
-    Vec3 full_p, full_q;       // the conic's own tangent points before any cut
+    Vec3 full_p, full_q;       // the corner's own tangent points (= p, q: the kerb is no longer cut, tjunction7)
+    double paint_p = 0, paint_q = 0;  // arm parameters where the painted marks begin on arm k / arm j (0 = at the tangent point)
     Vec2 centre;
     double a0 = 0, sweep = 0;  // arc start angle and signed sweep about `centre`
     std::vector<Vec3> kerb;    // fillet polyline P..Q (empty when sharp or no corner)
@@ -368,115 +369,20 @@ void generate_geometry(Junction& junction, const RoadGraph&, const RegionPack& r
         c.p = arm_point(ak, c.sp, a).pos;
         c.q = arm_point(aj, c.sq, -b).pos;
         c.full_p = c.p, c.full_q = c.q;
-        // Cuts the corner kerb c.kerb (a rational quadratic of weight w, turn angle phi, from c.p over c.vertex to c.q) short of its virtual tangent points.
-        const auto clip_corner = [&](double w, double phi) {
+        // Where the PAINTED marks and the visible kerb return begin (tjunction7). The corner kerb c.kerb (a rational quadratic from c.p over c.vertex
+        // to c.q) is drawn WHOLE and tangent to both kerb lines, so it is one smooth convex curve (tjunction6 cut it short and joined it to the kerb
+        // line by a blend; where the wanted leave lay nearer the vertex than the curve's shoulder tangent allows, that blend doubled back on itself:
+        // the nub beside the minor road). The marks start 'leave' m from the kerb-line vertex along the kerb line of arm k (arm j's: in proportion to
+        // the two tangent lengths); where the curve is within centimetres of the kerb line the paint and the kerb coincide.
+        const auto clip_corner = [&](double /*w*/, double /*phi*/) {
             const double leave = junction.corner_leave.size() == n && junction.corner_leave[k] > 0 ? junction.corner_leave[k] : (c.conic ? region.junction.corner_leave : 0.0);
-            if (leave > 0) {
-                // The painted marks and the visible kerb return start where the kerb leaves the main road's edge, not at the conic's virtual
-                // tangent point (its tails lie within centimetres of the edge for metres). Cut the conic by a straight taper tangent to it:
-                // the drawn kerb leaves arm k's kerb line 'leave' m from the kerb-line vertex (arm j's: in proportion to the two tangent lengths).
-                const auto B = [&](double s) {
-                    const double b0 = (1 - s) * (1 - s), b1 = 2 * w * s * (1 - s), b2 = s * s;
-                    return (c.p.xy() * b0 + c.vertex * b1 + c.q.xy() * b2) * (1.0 / (b0 + b1 + b2));
-                };
-                double s_vk = 0, s_vj = 0;
-                kerb_line_distance(ak, a, c.vertex, std::max(trims[k], c.sp) + 1.0, s_vk);
-                kerb_line_distance(aj, -b, c.vertex, std::max(trims[j], c.sq) + 1.0, s_vj);
-                const double run_k = c.sp - s_vk, run_j = c.sq - s_vj;
-                const double leave_k = leave, leave_j = leave * run_j / std::max(run_k, 1e-6);
-                if (run_k > leave_k + 0.5 && run_j > leave_j + 0.5) {
-                    // arm parameter where the tangent of the curve at parameter s meets the kerb line of arm 'arm' (lateral lat)
-                    const auto leave_s = [&](double s, const JunctionArm& arm, double lat, double smax, bool toward_p) {
-                        const double h = 1e-4;
-                        const Vec2 pt = B(s);
-                        Vec2 T = B(std::min(1.0, s + h)) - B(std::max(0.0, s - h));
-                        T = T * (1.0 / T.length());
-                        double sa = 0;
-                        const double d = kerb_line_distance(arm, lat, pt, smax, sa);
-                        const double hh = arm_point(arm, sa, lat).heading_out;
-                        const Vec2 e{std::cos(hh), std::sin(hh)};
-                        const double ang = std::fabs(T.cross(e)) / std::max(1e-6, std::fabs(T.dot(e)));
-                        (void)toward_p;
-                        return sa + d / std::max(ang, 1e-3);
-                    };
-                    const double smax_k = std::max(trims[k], c.sp) + 1.0, smax_j = std::max(trims[j], c.sq) + 1.0;
-                    // Where the cut leaves the kerb line and which curve point it joins. When a taper tangent to the curve reaches the wanted leave
-                    // distance, it is that taper (no kink). A leave nearer the vertex than the shoulder's tangent allows (an apron or lane row with a
-                    // short painted mouth) joins the curve point whose direction best matches the chord from the leave point (a kink of a few degrees).
-                    const auto cut_end = [&](const JunctionArm& arm, double lat, double smax, double s_v, double ell, bool first, double& t_out, double& s_out) {
-                        const double tgt = s_v + ell;
-                        const double t_end = 0.5;
-                        if (leave_s(t_end, arm, lat, smax, first) <= tgt) {  // reachable by a tangent taper
-                            double lo = first ? 1e-4 : 0.5, hi = first ? t_end : 1.0 - 1e-4;
-                            for (int i = 0; i < 28; ++i) {
-                                const double m = 0.5 * (lo + hi);
-                                const bool far = leave_s(m, arm, lat, smax, first) > tgt;
-                                (first ? (far ? lo : hi) : (far ? hi : lo)) = m;
-                            }
-                            t_out = first ? lo : hi;
-                            s_out = std::min(first ? c.sp : c.sq, leave_s(t_out, arm, lat, smax, first));
-                            return;
-                        }
-                        const Vec2 e = arm_point(arm, tgt, lat).pos.xy();
-                        double best = 1e9;
-                        for (int i = 1; i <= 48; ++i) {
-                            const double tt = first ? 0.5 * i / 48.0 : 1.0 - 0.5 * i / 48.0, h = 1e-4;
-                            Vec2 T = B(std::min(1.0, tt + h)) - B(std::max(0.0, tt - h));
-                            Vec2 ch = first ? B(tt) - e : e - B(tt);  // along the kerb's direction of travel from P to Q
-                            const double ang = std::fabs(std::atan2(T.cross(ch), T.dot(ch)));
-                            if (ang < best) best = ang, t_out = tt;
-                        }
-                        s_out = tgt;
-                    };
-                    double t0 = 0, t1 = 1, s_ek = c.sp, s_ej = c.sq;
-                    cut_end(ak, a, smax_k, s_vk, leave_k, true, t0, s_ek);
-                    cut_end(aj, -b, smax_j, s_vj, leave_j, false, t1, s_ej);
-                    if (t1 < t0) return;
-                    const Vec3 Ek = arm_point(ak, s_ek, a).pos, Ej = arm_point(aj, s_ej, -b).pos;
-                    std::vector<Vec3> cut;
-                    const int n_seg = std::max(4, static_cast<int>(std::ceil(phi * (t1 - t0) / kFilletStep)));
-                    cut.push_back(Ek);
-                    // The leave point is joined to the curve by a cubic that leaves the kerb line along it and arrives along the conic's own tangent, so a
-                    // leave nearer the vertex than a tangent taper allows still reads as one smooth kerb (no straight chord, no corner).
-                    const auto tangent_at = [&](double s) {
-                        Vec2 T = B(std::min(1.0, s + 1e-4)) - B(std::max(0.0, s - 1e-4));
-                        return T * (1.0 / T.length());
-                    };
-                    const auto blend = [&](Vec2 p0, Vec2 d0, Vec2 p1, Vec2 d1, double z0, double z1, bool skip_last) {
-                        const double h = (p1 - p0).length() / 3.0;
-                        const Vec2 c1 = p0 + d0 * h, c2 = p1 - d1 * h;
-                        const double turn = std::fabs(std::atan2(d0.cross(d1), d0.dot(d1)));
-                        const int kN = std::clamp(static_cast<int>(std::ceil(turn / (1.5 * kPi / 180))), 12, 48);
-                        for (int i = 1; i < kN + (skip_last ? 0 : 1); ++i) {
-                            const double u = static_cast<double>(i) / kN, v = 1 - u;
-                            const Vec2 pt = p0 * (v * v * v) + c1 * (3 * v * v * u) + c2 * (3 * v * u * u) + p1 * (u * u * u);
-                            cut.push_back({pt.x, pt.y, z0 + (z1 - z0) * u});
-                        }
-                    };
-                    {
-                        const double hk = arm_point(ak, s_ek, a).heading_out;
-                        Vec2 dE{-std::cos(hk), -std::sin(hk)};  // along the kerb line toward the vertex
-                        const Vec2 pb = B(t0);
-                        if ((pb - Ek.xy()).dot(dE) < 0) dE = dE * -1.0;
-                        blend(Ek.xy(), dE, pb, tangent_at(t0), Ek.z, c.p.z + (c.q.z - c.p.z) * t0, true);
-                    }
-                    for (int i = 0; i <= n_seg; ++i) {
-                        if (i > 0 && t1 - t0 < 1e-9) break;  // a kinked cut through the shoulder alone
-                        const double s = t0 + (t1 - t0) * i / n_seg;
-                        const Vec2 pt = B(s);
-                        cut.push_back({pt.x, pt.y, c.p.z + (c.q.z - c.p.z) * s});
-                    }
-                    {
-                        const double hj = arm_point(aj, s_ej, -b).heading_out;
-                        Vec2 dJ{std::cos(hj), std::sin(hj)};  // out along arm j's kerb line
-                        const Vec2 pb = B(t1);
-                        if ((Ej.xy() - pb).dot(dJ) < 0) dJ = dJ * -1.0;
-                        blend(pb, tangent_at(t1), Ej.xy(), dJ, c.p.z + (c.q.z - c.p.z) * t1, Ej.z, false);
-                    }
-                    c.kerb = std::move(cut);
-                    c.p = Ek, c.q = Ej, c.sp = s_ek, c.sq = s_ej;
-                }
-            }
+            if (leave <= 0) return;
+            double s_vk = 0, s_vj = 0;
+            kerb_line_distance(ak, a, c.vertex, std::max(trims[k], c.sp) + 1.0, s_vk);
+            kerb_line_distance(aj, -b, c.vertex, std::max(trims[j], c.sq) + 1.0, s_vj);
+            const double run_k = c.sp - s_vk, run_j = c.sq - s_vj;
+            const double leave_k = leave, leave_j = leave * run_j / std::max(run_k, 1e-6);
+            if (run_k > leave_k + 0.5 && run_j > leave_j + 0.5) c.paint_p = s_vk + leave_k, c.paint_q = s_vj + leave_j;
         };
         if (c.fillet && c.conic) {
             const double hp = arm_point(ak, c.sp, a).heading_out, hq = arm_point(aj, c.sq, -b).heading_out;
@@ -520,7 +426,6 @@ void generate_geometry(Junction& junction, const RoadGraph&, const RegionPack& r
                     c.vertex = c.p.xy() + dpv * ((c.q.xy() - c.p.xy()).cross(dvq) / den);
                     const double phi = std::acos(std::clamp(dpv.dot(dvq), -1.0, 1.0));
                     clip_corner(std::cos(phi / 2), phi);
-                    if (std::fabs(c.p.x - c.full_p.x) + std::fabs(c.p.y - c.full_p.y) > 1e-9) c.conic = true;  // cut: offset the pavement from the polyline like a conic
                 }
             }
         }
@@ -538,6 +443,8 @@ void generate_geometry(Junction& junction, const RoadGraph&, const RegionPack& r
         cc.conic_q = c.full_q;
         cc.s_right = c.sp;
         cc.s_left = c.sq;
+        cc.paint_right = c.paint_p;
+        cc.paint_left = c.paint_q;
         junction.corners.push_back(std::move(cc));
     }
 

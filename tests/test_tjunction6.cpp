@@ -306,3 +306,30 @@ TEST_CASE("tjunction6: rung boxes continue opposite the mouth of aerial 80") {
     }
     CHECK(inside >= 2);
 }
+
+TEST_CASE("tjunction7 probe: corner kerb points of a skew tee" * doctest::skip(true)) {
+    const char* d = std::getenv("CP_PROBE_DEG");
+    Tee6 t("b_road_rural_main", "rural_minor_5m5", d ? std::atof(d) : 60.0);
+    for (std::size_t k = 0; k < t.j->corners.size(); ++k) {
+        const CornerCurve& c = t.j->corners[k];
+        std::cout << "CORNER " << k << " angle " << c.angle / kDeg6 << " radius " << c.radius << " s_right " << c.s_right << " s_left " << c.s_left << " n " << c.kerb.size() << std::endl;
+        for (const Vec3& p : c.kerb) std::cout << "  " << p.x << " " << p.y << std::endl;
+        std::cout << " conic_p " << c.conic_p.x << " " << c.conic_p.y << " conic_q " << c.conic_q.x << " " << c.conic_q.y << std::endl;
+    }
+    for (const JunctionArm& a : t.j->arms) std::cout << "ARM heading " << a.heading_out / kDeg6 << " paved " << a.paved_left() << " " << a.paved_right() << " kerb " << a.kerb_left << " " << a.kerb_right << " trim " << std::endl;
+}
+
+TEST_CASE("tjunction7 probe: corner kerb points of a photo case" * doctest::skip(true)) {
+    const char* nm = std::getenv("CP_PROBE_CASE");
+    for (const auto& c : kCases) {
+        if (!nm || std::string(nm) != c.n) continue;
+        PhotoCase p(c.n, c.minor);
+        for (std::size_t k = 0; k < p.j->corners.size(); ++k) {
+            const CornerCurve& cc = p.j->corners[k];
+            std::cout << "CORNER " << k << " angle " << cc.angle / kDeg6 << " radius " << cc.radius << " s_right " << cc.s_right << " s_left " << cc.s_left << " n " << cc.kerb.size() << std::endl;
+            for (const Vec3& q : cc.kerb) std::cout << "  " << q.x << " " << q.y << std::endl;
+            std::cout << " conic_p " << cc.conic_p.x << " " << cc.conic_p.y << " conic_q " << cc.conic_q.x << " " << cc.conic_q.y << std::endl;
+        }
+        for (const JunctionArm& a : p.j->arms) std::cout << "ARM heading " << a.heading_out / kDeg6 << " paved " << a.paved_left() << " " << a.paved_right() << std::endl;
+    }
+}

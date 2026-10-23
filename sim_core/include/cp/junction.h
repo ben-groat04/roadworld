@@ -170,11 +170,13 @@ struct CornerCurve {
                                        // (edge length / 40 m cap) left no room: an ordinary clamp, NOT degraded
     bool overridden = false;
     std::vector<Vec3> kerb;            // empty if there is no corner (angle >= pi: straight kerb)
-    // Arm parameters (m from the node) where the drawn kerb leaves arm_right's and arm_left's kerb lines, i.e. kerb.front() / kerb.back().
-    // A conic bellmouth (rural T rows) is cut where it first lies JunctionRules::corner_leave_m off the kerb line, so these are the true tangent
-    // points of the drawn kerb (tjunction6), not the conic's virtual ones. 0 = not set (no corner).
+    // Arm parameters (m from the node) of the tangent points of the drawn kerb on arm_right's and arm_left's kerb lines (= kerb.front() / back()).
+    // 0 = not set (no corner). tjunction7: the kerb is drawn whole, tangent to both kerb lines, never cut.
     double s_right = 0, s_left = 0;
-    Vec3 conic_p, conic_q;             // the conic corner's own tangent points on arm_right's and arm_left's kerb lines before the cut (= kerb.front() / back() when not cut)
+    // Arm parameters where the PAINTED marks (give way row, broken edge dashes, ladder boxes) begin on arm_right / arm_left: JunctionRules::corner_leave
+    // metres from the kerb-line vertex along the kerb line (a conic bellmouth is within centimetres of the line for metres beyond that); 0 = the tangent point.
+    double paint_right = 0, paint_left = 0;
+    Vec3 conic_p, conic_q;             // the corner's tangent points on arm_right's and arm_left's kerb lines (= kerb.front() / back())
 };
 
 // Where a pedestrian crossing sits on an arm (v0: positions only, no signals/priority).

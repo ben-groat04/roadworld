@@ -121,10 +121,16 @@ struct Mouth {
         REQUIRE(cnt > 0);
         edge = sum / cnt;
         std::vector<double> xs;
+        // where the painted marks of each corner begin on the major road's near edge (CornerCurve::paint_right / paint_left; the kerb itself is
+        // drawn whole and tangent, tjunction7)
         for (const CornerCurve& cc : j->corners)
-            if (cc.kerb.size() >= 2)
-                for (const Vec3& p : {cc.kerb.front(), cc.kerb.back()})
+            if (cc.kerb.size() >= 2) {
+                const JunctionArm &ar = j->arms[static_cast<std::size_t>(cc.arm_right)], &al = j->arms[static_cast<std::size_t>(cc.arm_left)];
+                const Vec3 pr = arm_point(ar, cc.paint_right > 0 ? cc.paint_right : cc.s_right, ar.paved_left()).pos;
+                const Vec3 pl = arm_point(al, cc.paint_left > 0 ? cc.paint_left : cc.s_left, -al.paved_right()).pos;
+                for (const Vec3& p : {pr, pl})
                     if (std::fabs(p.y * side - paved) < 0.02) xs.push_back(p.x);
+            }
         REQUIRE(xs.size() == 2);
         xa = std::min(xs[0], xs[1]);
         xb = std::max(xs[0], xs[1]);
