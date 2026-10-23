@@ -379,19 +379,19 @@ void generate_geometry(Junction& junction, const RoadGraph&, const RegionPack&, 
     for (std::size_t k = 0; k < n; ++k) {
         const std::size_t j = (k + 1) % n;
         const JunctionArm &ak = arms[k], &aj = arms[j];
-        const double wk = ak.half_width_left - ak.kerb_left, wj = aj.half_width_right - aj.kerb_right;
+        const double wk = ak.half_width_left - ak.kerb_left, wj = aj.half_width_right - aj.kerb_right;  // footway width beyond a kerb (0 on a kerbless side)
         const double w = std::max(wk, wj);
         if (w < 1e-3) continue;
         const Corner& c = corners[k];
         std::vector<Vec3> band;
         const double s_end_k = std::min(c.sp, trims[k]), s_end_j = std::min(c.sq, trims[j]);
-        run(ak, trims[k], s_end_k, ak.kerb_left, band);
+        run(ak, trims[k], s_end_k, ak.paved_left(), band);
         if (c.fillet && !c.kerb.empty()) band.insert(band.end(), c.kerb.begin(), c.kerb.end());
         else {
             band.push_back(c.p);
             band.push_back(c.q);
         }
-        run(aj, s_end_j, trims[j], -aj.kerb_right, band);
+        run(aj, s_end_j, trims[j], -aj.paved_right(), band);
         // Outer edge, back from arm j to arm k. The pavement lies on the fillet centre's side of
         // the kerb arc, so its outer arc has radius r - w; when that vanishes the offset lines meet
         // in a mitre.
@@ -401,7 +401,7 @@ void generate_geometry(Junction& junction, const RoadGraph&, const RegionPack&, 
             const int segs = arc_segments(c.sweep);
             for (int i = segs; i >= 0; --i) mid.push_back(arc_point(c, c.radius - w, i, segs));
         } else if (c.fillet) {
-            const ArmPoint o1 = arm_point(ak, c.sp, flared_lateral(ak, c.sp, ak.kerb_left + w)), o2 = arm_point(aj, c.sq, flared_lateral(aj, c.sq, -(aj.kerb_right + w)));
+            const ArmPoint o1 = arm_point(ak, c.sp, flared_lateral(ak, c.sp, ak.paved_left() + w)), o2 = arm_point(aj, c.sq, flared_lateral(aj, c.sq, -(aj.paved_right() + w)));
             const Vec2 hk{std::cos(o1.heading_out), std::sin(o1.heading_out)};
             const Vec2 hj{std::cos(o2.heading_out), std::sin(o2.heading_out)};
             const double den = hk.cross(hj);
@@ -413,12 +413,12 @@ void generate_geometry(Junction& junction, const RoadGraph&, const RegionPack&, 
                 mid.push_back({o1.pos.x + hk.x * t, o1.pos.y + hk.y * t, o1.pos.z});
             }
         } else {
-            mid.push_back(arm_point(aj, 0, flared_lateral(aj, 0, -(aj.kerb_right + w))).pos);
-            mid.push_back(arm_point(ak, 0, flared_lateral(ak, 0, ak.kerb_left + w)).pos);
+            mid.push_back(arm_point(aj, 0, flared_lateral(aj, 0, -(aj.paved_right() + w))).pos);
+            mid.push_back(arm_point(ak, 0, flared_lateral(ak, 0, ak.paved_left() + w)).pos);
         }
-        run(aj, trims[j], sj_out, -(aj.kerb_right + w), band);
+        run(aj, trims[j], sj_out, -(aj.paved_right() + w), band);
         band.insert(band.end(), mid.begin(), mid.end());
-        run(ak, sk_out, trims[k], ak.kerb_left + w, band);
+        run(ak, sk_out, trims[k], ak.paved_left() + w, band);
         // Straight bands are kept as drawn; one that crosses itself (curved arms, tight fillets)
         // goes through a Clipper union to normalise it.
         std::vector<Vec2> raw;
