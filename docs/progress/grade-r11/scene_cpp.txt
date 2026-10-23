@@ -1,0 +1,24 @@
+== C:/Users/bgbg0/Documents/Programming/roadworld-scratch/grade-r11/export/dump/s4_retaining_wall_run
+PASS plan_types_valid     151 checked
+PASS wall_height_cap      20 checked
+PASS wall_end_rate        36 checked
+PASS ribbon_closed        151 checked
+PASS ground_under_road    72 checked
+PASS no_bare_steps        296779 checked
+PASS crease_info          783/135126 texels above 0.35 (informational: the toe ditch is a designed feature counted here; the authoritative check is the C++ test 'no crease', which regrades without the ditch)
+== C:/Users/bgbg0/Documents/Programming/roadworld-scratch/grade-r11/export/dump/s4b_side_hill_realistic
+PASS plan_types_valid     262 checked
+PASS wall_height_cap      262 checked
+PASS wall_end_rate        260 checked
+PASS ribbon_closed        262 checked
+PASS ground_under_road    520 checked
+PASS no_bare_steps        324332 checked
+PASS crease_info          0/152904 texels above 0.35 (informational: the toe ditch is a designed feature counted here; the authoritative check is the C++ test 'no crease', which regrades without the ditch)
+== C:/Users/bgbg0/Documents/Programming/roadworld-scratch/grade-r11/export/dump/s7_adjacent_levels
+PASS plan_types_valid     604 checked
+PASS wall_height_cap      302 checked
+PASS wall_end_rate        600 checked
+PASS ribbon_closed        302 checked
+PASS ground_under_road    1200 checked
+PASS no_bare_steps        358588 checked
+PASS crease_info          1374/164199 texels above 0.35 (informational: the toe ditch is a designed feature counted here; the authoritative check is the C++ test 'no crease', which regrades without the ditch)
