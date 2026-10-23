@@ -642,7 +642,7 @@ TEST_CASE("grading invariants: wall height cap, ground hidden by walls, no bare 
                     const int dj = 1 - di;
                     if (i + di >= nx || j + dj >= ny) continue;
                     const double st = std::abs(g.h[static_cast<std::size_t>((j + dj) * nx + i + di)] - h0);
-                    if (st <= 1.001) continue;  // a rock-cut face at 0.5:1 steps exactly 1.0 per 0.5 m texel
+                    if (st <= 1.01) continue;  // a rock-cut face at 0.5:1 steps 1.0 per 0.5 m texel (plus a centimetre of rounding)
                     ++bare.total;
                     const double x = g.t.x0 + (i + di / 2.0) * 0.5, y = g.t.y0 + (j + dj / 2.0) * 0.5;
                     if (in_wall(x, y) || in_structure_end(x, y)) continue;

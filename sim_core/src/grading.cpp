@@ -1275,7 +1275,7 @@ void grade_tile_into(const std::vector<GradingRoad>& roads, const GradingParams&
                     if (c == 1) lvl = s.wall_top;
                     if (c == 1 && s.shared) {  // the shared wall's wing: the wall carries on past the plane while the platform's end slope is higher than the ground the lower road's end slope makes
                         const double hv = hinge(std::max(0.0, a - p.verge), p.round_hinge) / p.batter;
-                        const double top = std::max(b, lvl - hv), foot = b >= zf ? std::min(b, zf + hv) : std::max(b, zf - hv);
+                        const double top = b + smax(lvl - hv - b, kk + (kfront - kk) * mixa), foot = b >= zf ? std::min(b, zf + hv) : std::max(b, zf - hv);
                         if (top - foot >= kWallVisible) {
                             if (top < ws.fp_z[o]) ws.fp_z[o] = static_cast<float>(top);
                             return;
@@ -1594,6 +1594,9 @@ std::vector<WallRun> wall_runs(const SampledRoad& road, const GroundFn& ground, 
             const SidePlan& s = E.pl[sd];
             if (!s.shared || s.type != SectionType::WallSlope || s.n < 2) continue;
             const double sg = sd == 0 ? 1.0 : -1.0, lvl = s.wall_top;
+            const double ngx = (ground(E.x + 1.0, E.y) - ground(E.x - 1.0, E.y)) / 2.0, ngy = (ground(E.x, E.y + 1.0) - ground(E.x, E.y - 1.0)) / 2.0;
+            const double dn_a = ngx * ox + ngy * oy, gdd = ngx * ngx + ngy * ngy + 2.0 * std::abs(dn_a) / p.batter + 1.0 / (p.batter * p.batter);
+            const double kfront = std::max(p.round_daylight / (2 * p.batter), kCreaseK * gdd);
             WallRun run;
             run.side = sd == 0 ? 'L' : 'R';
             run.cut = true;
@@ -1604,15 +1607,17 @@ std::vector<WallRun> wall_runs(const SampledRoad& road, const GroundFn& ground, 
                 const double hv = hinge(std::max(0.0, a - p.verge), p.round_hinge) / p.batter;
                 const double px = E.x + ox * a + nxr * sg * hw, py = E.y + oy * a + nyr * sg * hw;
                 const double nat = ground(px - nyr * sg * 0 + nxr * sg * T * 0.5, py + nyr * sg * T * 0.5);
-                const double top = std::max(nat, lvl - hv), foot = nat >= zf ? std::min(nat, zf + hv) : std::max(nat, zf - hv), h = top - foot;
+                const double kk = roll_k(p), kmix = kk + (kfront - kk) * std::clamp(a / (2.0 * p.round_daylight), 0.0, 1.0);  // the same roll-over the raster rounds the platform's toe with
+                const double top = nat + smax(lvl - hv - nat, kmix), foot = nat >= zf ? std::min(nat, zf + hv) : std::max(nat, zf - hv), h = top - foot;
                 WallPoint wp;
                 wp.x = px;
                 wp.y = py;
                 wp.h = E.h;
                 wp.nat = true;
-                if (h < kWallVisible) {
-                    wp.zTop = wp.zBot = foot;
-                    wp.top = foot;
+                if (h < kWallVisible) {  // the wing's last point: the low remains of the wall (below the visible height), the ground there is the platform's slope
+                    wp.zTop = top;
+                    wp.zBot = foot;
+                    wp.top = top + 0.4 + std::max(0.0, 0.5 - h);
                     run.pts.push_back(wp);
                     break;
                 }
