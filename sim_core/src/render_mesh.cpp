@@ -1174,8 +1174,25 @@ WorldMeshSet build_junction_mesh(const RoadGraph& graph, const RegionPack& regio
         // above the smooth surface on the interchange's ramps, over the 2 cm tolerance). The interpolation error falls with the square
         // of the edge length, so merge and diverge junctions are meshed at 60 % of the usual edge length (1.3 cm); the markings there
         // sit a centimetre above the smooth surface (markings.cpp, JGen::surface_z).
-        refine(pts, tris, (j.cls == NodeClass::Merge || j.cls == NodeClass::Diverge) ? 0.6 * maxlen : maxlen);
-        flip_delaunay(pts, tris);
+        // Edge length falls until the triangles sit within 4 mm of the blended surface (centroid and edge midpoints sampled): a mark lies
+        // a few millimetres above the surface function (the renderer lifts marks 3 mm) and must never end up below the mesh.
+        double len = (j.cls == NodeClass::Merge || j.cls == NodeClass::Diverge) ? 0.6 * maxlen : 0.75 * maxlen;
+        for (int pass = 0; pass < 5; ++pass) {
+            refine(pts, tris, len);
+            flip_delaunay(pts, tris);
+            double worst = 0;
+            const auto dev = [&](Vec2 q, double zl) { worst = std::max(worst, std::fabs(blend(arms, q, cw, P.lowfreq_period).z - zl)); };
+            for (const Tri& t : tris) {
+                const Vec2 a = pts[t[0]], b = pts[t[1]], c = pts[t[2]];
+                const double za = blend(arms, a, cw, P.lowfreq_period).z, zb = blend(arms, b, cw, P.lowfreq_period).z, zc = blend(arms, c, cw, P.lowfreq_period).z;
+                dev((a + b + c) * (1.0 / 3), (za + zb + zc) / 3);
+                dev((a + b) * 0.5, 0.5 * (za + zb));
+                dev((b + c) * 0.5, 0.5 * (zb + zc));
+                dev((c + a) * 0.5, 0.5 * (zc + za));
+            }
+            if (worst <= 0.004) break;
+            len *= 0.7;
+        }
         std::vector<u32> vmap(pts.size(), 0xFFFFFFFFu);
         const auto vert = [&](u32 i) {
             if (vmap[i] == 0xFFFFFFFFu) {

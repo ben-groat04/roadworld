@@ -44,10 +44,26 @@ Vec2 left_normal(double h) { return {-std::sin(h), std::cos(h)}; }
 
 // Points of the arm at lateral offset `lat` from s0 to s1 (either direction), following the
 // stored centreline so curved arms are traced, not chorded.
-void run(const JunctionArm& arm, double s0, double s1, double lat, std::vector<Vec3>& out) {
+// `w_out` > 0 (pavement outer edges): the line is the kerb `lat` pushed out by w_out along the KERB's own normal. On a flared roundabout approach the
+// kerb is inclined to the arm axis (30 degrees), and a lateral offset along the arm would end 1 m off the fillet's outer arc: a tooth in the outer edge.
+struct OuterPt {
+    Vec3 p;
+    double h;  // heading of the line in the direction of increasing s
+};
+OuterPt outer_point(const JunctionArm& arm, double s, double lat, double w_out) {
+    const bool normal_offset = w_out > 0 && arm.flare.kerb_independent();
+    const double lat_line = (w_out > 0 && !normal_offset) ? lat + (lat > 0 ? w_out : -w_out) : lat;
+    const auto kerb_at = [&](double q) { return arm_point(arm, q, flared_kerb(arm, q, lat_line)).pos; };
+    const Vec3 p = kerb_at(s), a = kerb_at(s - 0.05), b = kerb_at(s + 0.05);  // s may be negative: a roundabout kerb is solved up to 4 m behind the node plane
+    const double h = std::atan2(b.y - a.y, b.x - a.x), side = lat > 0 ? 1.0 : -1.0;
+    if (!normal_offset) return {p, h};
+    return {Vec3{p.x - std::sin(h) * w_out * side, p.y + std::cos(h) * w_out * side, p.z}, h};
+}
+
+void run(const JunctionArm& arm, double s0, double s1, double lat, std::vector<Vec3>& out, double w_out = 0) {
     // `lat` is the unflared lateral of a kerb line (+ left); a flared arm moves it out by the spread at each
     // station, so extra stations are added along the taper to keep it smooth.
-    const auto at = [&](double s) { return arm_point(arm, s, flared_kerb(arm, s, lat)).pos; };
+    const auto at = [&](double s) { return outer_point(arm, s, lat, w_out).p; };
     out.push_back(at(s0));
     const double lo = std::min(s0, s1), hi = std::max(s0, s1);
     std::vector<double> mid;
@@ -415,7 +431,7 @@ void generate_geometry(Junction& junction, const RoadGraph&, const RegionPack&, 
         const std::size_t j = (k + 1) % n;
         const JunctionArm &ak = arms[k], &aj = arms[j];
         const double wk = ak.half_width_left - ak.kerb_left, wj = aj.half_width_right - aj.kerb_right;
-        const double w = std::max(wk, wj);
+        const double w = std::max(wk, wj);  // the band at the fillet; each arm run keeps that arm's own footway width (wk, wj) so the outer edge meets the edge mesh
         if (w < 1e-3) continue;
         const Corner& c = corners[k];
         std::vector<Vec3> band;
@@ -434,26 +450,25 @@ void generate_geometry(Junction& junction, const RoadGraph&, const RegionPack&, 
         std::vector<Vec3> mid;
         if (c.fillet && c.radius > w + 1e-6) {
             const int segs = arc_segments(c.sweep);
-            for (int i = segs; i >= 0; --i) mid.push_back(arc_point(c, c.radius - w, i, segs));
+            // the footway width eases from arm j's to arm k's along the arc (no step where the two arms' widths differ)
+            for (int i = segs; i >= 0; --i) mid.push_back(arc_point(c, c.radius - (wk + (wj - wk) * i / segs), i, segs));
         } else if (c.fillet) {
-            const ArmPoint o1 = arm_point(ak, c.sp, flared_kerb(ak, c.sp, ak.kerb_left + w)), o2 = arm_point(aj, c.sq, flared_kerb(aj, c.sq, -(aj.kerb_right + w)));
-            const Vec2 hk{std::cos(o1.heading_out), std::sin(o1.heading_out)};
-            const Vec2 hj{std::cos(o2.heading_out), std::sin(o2.heading_out)};
+            // the outer lines of the two kerbs meet in a mitre; both runs end at their own tangent points
+            const OuterPt o1 = outer_point(ak, c.sp, ak.kerb_left, wk), o2 = outer_point(aj, c.sq, -aj.kerb_right, wj);
+            const Vec2 hk{std::cos(o1.h), std::sin(o1.h)};
+            const Vec2 hj{std::cos(o2.h), std::sin(o2.h)};
             const double den = hk.cross(hj);
-            if (std::fabs(den) > 1e-9) {
-                const Vec2 d = o2.pos.xy() - o1.pos.xy();
-                const double t = d.cross(hj) / den, u = d.cross(hk) / den;
-                sk_out = std::min(c.sp + t, trims[k]);
-                sj_out = std::min(c.sq + u, trims[j]);
-                mid.push_back({o1.pos.x + hk.x * t, o1.pos.y + hk.y * t, o1.pos.z});
-            }
+            const Vec2 d = o2.p.xy() - o1.p.xy();
+            const double t = std::fabs(den) > 1e-9 ? d.cross(hj) / den : 1e9;
+            if (std::fabs(t) < 12.0) mid.push_back({o1.p.x + hk.x * t, o1.p.y + hk.y * t, o1.p.z});
+            else mid.push_back({0.5 * (o1.p.x + o2.p.x), 0.5 * (o1.p.y + o2.p.y), o1.p.z});
         } else {
-            mid.push_back(arm_point(aj, 0, flared_kerb(aj, 0, -(aj.kerb_right + w))).pos);
-            mid.push_back(arm_point(ak, 0, flared_kerb(ak, 0, ak.kerb_left + w)).pos);
+            mid.push_back(outer_point(aj, 0, -aj.kerb_right, wj).p);
+            mid.push_back(outer_point(ak, 0, ak.kerb_left, wk).p);
         }
-        run(aj, trims[j], sj_out, -(aj.kerb_right + w), band);
+        run(aj, trims[j], sj_out, -aj.kerb_right, band, wj);
         band.insert(band.end(), mid.begin(), mid.end());
-        run(ak, sk_out, trims[k], ak.kerb_left + w, band);
+        run(ak, sk_out, trims[k], ak.kerb_left, band, wk);
         // Straight bands are kept as drawn; one that crosses itself (curved arms, tight fillets)
         // goes through a Clipper union to normalise it.
         std::vector<Vec2> raw;
