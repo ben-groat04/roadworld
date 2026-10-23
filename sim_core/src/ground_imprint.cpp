@@ -170,24 +170,30 @@ void imprint_road_surfaces(HeightGrid& grid, const std::vector<ImprintSurface>& 
     }
 }
 
-void imprint_road_surfaces(HeightGrid& grid, const WorldCache& cache, const ImprintParams& p) {
-    if (grid.nx < 1 || grid.ny < 1) return;
+ImprintSources collect_imprint_surfaces(const HeightGrid& grid, const WorldCache& cache, const ImprintParams& p) {
+    ImprintSources out;
+    if (grid.nx < 1 || grid.ny < 1) return out;
     const double tile = cache.params().tile_size;
     const double ceiling_reach = p.rise_slope > 0 ? p.ceiling_slack + p.max_ceiling_correction / p.rise_slope : p.ceiling_slack;
     const double margin = std::max(p.blend, ceiling_reach);
     const TileKey k0 = tile_of({grid.x0 - margin, grid.y0 - margin}, tile);
     const TileKey k1 = tile_of({grid.x(grid.nx - 1) + margin, grid.y(grid.ny - 1) + margin}, tile);
-    std::vector<std::shared_ptr<const MeshChunk>> held;
-    std::vector<ImprintSurface> surfaces;
     for (std::int64_t j = k0.j; j <= k1.j; ++j) {
         for (std::int64_t i = k0.i; i <= k1.i; ++i) {
             std::shared_ptr<const MeshChunk> chunk = cache.road_mesh({i, j});
             if (!chunk) continue;
-            held.push_back(chunk);
-            for (const auto& [cls, buf] : chunk->surfaces) surfaces.push_back({chunk->origin, &buf, cls == "asphalt"});
+            out.held.push_back(chunk);
+            for (const auto& [cls, buf] : chunk->surfaces) out.surfaces.push_back({chunk->origin, &buf, cls == "asphalt"});
         }
     }
-    imprint_road_surfaces(grid, surfaces, p);
+    return out;
+}
+
+void imprint_road_surfaces(HeightGrid& grid, const ImprintSources& sources, const ImprintParams& p) { imprint_road_surfaces(grid, sources.surfaces, p); }
+
+void imprint_road_surfaces(HeightGrid& grid, const WorldCache& cache, const ImprintParams& p) {
+    const ImprintSources sources = collect_imprint_surfaces(grid, cache, p);
+    imprint_road_surfaces(grid, sources.surfaces, p);
 }
 
 }  // namespace cp

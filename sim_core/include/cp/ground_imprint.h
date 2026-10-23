@@ -25,6 +25,7 @@
 // The terrain mesh the renderer draws splits each cell A(i,j) B(i+1,j) C(i+1,j+1) / A C D(i,j+1) (triangulated_height below is
 // that surface): the one definition shared by the engine side's terrain mesher, picking and the playtest's ground queries.
 #include <cstddef>
+#include <memory>
 #include <vector>
 
 #include "cp/heightfield.h"
@@ -93,5 +94,14 @@ void imprint_road_surfaces(HeightGrid& grid, const std::vector<ImprintSurface>& 
 // The road surfaces of the cache that can reach the grid (asphalt = surface class "asphalt"), imprinted. The chunks are held
 // by the caller's shared_ptrs for the duration of the call only.
 void imprint_road_surfaces(HeightGrid& grid, const WorldCache& cache, const ImprintParams& p = {});
+
+// The same in two steps, so the second can run on another thread: ImprintSources holds the cache's immutable chunks the grid can reach
+// (shared_ptrs keep them alive however the cache moves on), imprint_road_surfaces(grid, sources) reads nothing else.
+struct ImprintSources {
+    std::vector<std::shared_ptr<const MeshChunk>> held;
+    std::vector<ImprintSurface> surfaces;   // point into `held`
+};
+ImprintSources collect_imprint_surfaces(const HeightGrid& grid, const WorldCache& cache, const ImprintParams& p = {});
+void imprint_road_surfaces(HeightGrid& grid, const ImprintSources& sources, const ImprintParams& p = {});
 
 }  // namespace cp

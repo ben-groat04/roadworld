@@ -329,8 +329,7 @@ void GradedGround::prepare_batch(const std::vector<EdgeId>& members, GradedGroun
     stat.ms_prepare += ms_since(t0);
 }
 
-void GradedGround::make_job(const TileKey& key, GradedGroundUpdate& stat, Job& job) {
-    (void)stat;
+void GradedGround::make_job(const TileKey& key, const WorldCache& cache, Job& job) {
     double x0 = 0, y0 = 0;
     int nx = 0, ny = 0;
     tile_extent(static_cast<int>(key.i), static_cast<int>(key.j), x0, y0, nx, ny);
@@ -350,6 +349,7 @@ void GradedGround::make_job(const TileKey& key, GradedGroundUpdate& stat, Job& j
     job.tile.nx = nx;
     job.tile.ny = ny;
     job.tile.grid = HeightGrid(x0 - res, y0 - res, res, nx + 3, ny + 3, 0.0f);
+    if (params_.imprint) job.sources = collect_imprint_surfaces(job.tile.grid, cache, params_.imprint_params);
     const int V = nx + 3, W = ny + 3;
     const int bv = std::max(8, params_.block_verts);
     for (int b0 = 0; b0 < W; b0 += bv)
@@ -379,9 +379,9 @@ std::size_t GradedGround::thread_count() const {
     return std::max<std::size_t>(1, std::min<std::size_t>(12, std::thread::hardware_concurrency()));
 }
 
-void GradedGround::run_parallel(std::size_t n, const std::function<void(std::size_t, std::size_t)>& fn) const {
+void GradedGround::run_parallel(std::size_t max_threads, std::size_t n, const std::function<void(std::size_t, std::size_t)>& fn) {
     if (n == 0) return;
-    const std::size_t threads = std::min(thread_count(), n);
+    const std::size_t threads = std::min(max_threads, n);
     if (threads <= 1) {
         for (std::size_t i = 0; i < n; ++i) fn(i, 0);
         return;
@@ -397,10 +397,26 @@ void GradedGround::run_parallel(std::size_t n, const std::function<void(std::siz
 }
 
 GradedGroundUpdate GradedGround::update(const WorldCache& cache, const ChangeList& changes) {
-    GradedGroundUpdate stat;
-    if (!enabled_) return stat;
+    GradedGroundUpdate out;
+    if (!enabled_) return out;
+    const auto t_all = Clock::now();
+    const std::shared_ptr<GradingPlan> plan = plan_update(cache, changes);
+    execute(*plan);
+    out = plan->stat;
+    for (std::size_t k = 0; k < plan->jobs.size(); ++k) apply_job(*plan, k, out);
+    for (std::size_t k = 0; k < plan->restores.size(); ++k) apply_restore(*plan, k, out);
+    out.ms_total = ms_since(t_all);
+    return out;
+}
+
+std::shared_ptr<GradingPlan> GradedGround::plan_update(const WorldCache& cache, const ChangeList& changes) {
+    auto plan = std::make_shared<GradingPlan>();
+    GradedGroundUpdate& stat = plan->stat;
+    if (!enabled_) return plan;
     const auto t_all = Clock::now();
     ++update_no_;
+    plan->seq = ++plan_seq_;
+    plan->threads = static_cast<int>(thread_count());
     std::set<EdgeId> dirty;
     bool all = !initialised_;
     for (const LayerChanges& l : changes.layers) {
@@ -478,44 +494,62 @@ GradedGroundUpdate GradedGround::update(const WorldCache& cache, const ChangeLis
         for (const auto& [cell, members] : batches) prepare_batch(members, stat, dirty_tiles);
     }
 
-    // Phase 1 (serial): which dirty tiles to grade, with their roads. Phase 2 (parallel): grade every block of every tile. Phase 3
-    // (parallel): imprint the road surfaces. Phase 4 (serial): keep what changed.
-    std::vector<Job> jobs;
+    // The dirty tiles a road still reaches are graded (with the roads that reach them); the others go back to the natural terrain.
     for (const TileKey& k : dirty_tiles) {
+        tile_seq_[k] = plan->seq;
         if (refs_.count(k)) {
-            jobs.emplace_back();
-            make_job(k, stat, jobs.back());
-        } else if (tiles_.erase(k)) {
-            stat.restored.push_back(k);
+            plan->jobs.emplace_back();
+            make_job(k, cache, plan->jobs.back());
+        } else {
+            plan->restores.push_back(k);
         }
     }
+    stat.ms_total = ms_since(t_all);
+    return plan;
+}
+
+void GradedGround::execute(GradingPlan& plan) {
+    if (!enabled_) return;
+    std::vector<Job>& jobs = plan.jobs;
+    GradedGroundUpdate& stat = plan.stat;
+    const std::size_t nthreads = static_cast<std::size_t>(std::max(1, plan.threads));
     {
         const auto t0 = Clock::now();
         std::vector<std::pair<std::size_t, std::size_t>> blocks;   // (job, block)
         for (std::size_t j = 0; j < jobs.size(); ++j)
             for (std::size_t b = 0; b < jobs[j].blocks.size(); ++b) blocks.emplace_back(j, b);
-        const std::size_t nthreads = thread_count();
         if (ws_pool_.size() < nthreads) ws_pool_.resize(nthreads);
         std::vector<std::vector<float>> scratch(nthreads);
-        run_parallel(blocks.size(), [&](std::size_t i, std::size_t t) { grade_block(jobs[blocks[i].first], jobs[blocks[i].first].blocks[blocks[i].second], ws_pool_[t], scratch[t]); });
+        run_parallel(nthreads, blocks.size(), [&](std::size_t i, std::size_t t) { grade_block(jobs[blocks[i].first], jobs[blocks[i].first].blocks[blocks[i].second], ws_pool_[t], scratch[t]); });
         stat.ms_grade += ms_since(t0);
     }
     if (params_.imprint) {
         const auto t0 = Clock::now();
-        run_parallel(jobs.size(), [&](std::size_t i, std::size_t) { imprint_road_surfaces(jobs[i].tile.grid, cache, params_.imprint_params); });
+        run_parallel(nthreads, jobs.size(), [&](std::size_t i, std::size_t) { imprint_road_surfaces(jobs[i].tile.grid, jobs[i].sources, params_.imprint_params); });
         stat.ms_imprint += ms_since(t0);
     }
-    for (Job& job : jobs) {
-        ++stat.tiles_graded;
-        const TileKey key = job.tile.key;
-        const auto old = tiles_.find(key);
-        if (old == tiles_.end() || old->second.grid.h != job.tile.grid.h) {
-            tiles_[key] = std::move(job.tile);
-            stat.rebuilt.push_back(key);
-        }
-    }
-    stat.ms_total = ms_since(t_all);
-    return stat;
+    stat.tiles_graded = static_cast<int>(jobs.size());
+}
+
+bool GradedGround::apply_job(GradingPlan& plan, std::size_t k, GradedGroundUpdate& out) {
+    Job& job = plan.jobs.at(k);
+    const TileKey key = job.tile.key;
+    const auto seq = tile_seq_.find(key);
+    if (seq == tile_seq_.end() || seq->second != plan.seq) return false;   // a later plan regrades or restores this tile
+    const auto old = tiles_.find(key);
+    if (old != tiles_.end() && old->second.grid.h == job.tile.grid.h) return false;
+    tiles_[key] = std::move(job.tile);
+    out.rebuilt.push_back(key);
+    return true;
+}
+
+bool GradedGround::apply_restore(GradingPlan& plan, std::size_t k, GradedGroundUpdate& out) {
+    const TileKey key = plan.restores.at(k);
+    const auto seq = tile_seq_.find(key);
+    if (seq == tile_seq_.end() || seq->second != plan.seq) return false;
+    if (tiles_.erase(key) == 0) return false;
+    out.restored.push_back(key);
+    return true;
 }
 
 }  // namespace cp

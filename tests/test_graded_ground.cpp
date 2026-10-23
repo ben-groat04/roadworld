@@ -456,3 +456,59 @@ TEST_CASE("graded ground: tile heights on a wall network equal the public pipeli
     CHECK(bad == 0);
     CHECK(checked > 50000);
 }
+
+// ---- planned (off-thread) regrades: the plans of several edits, executed later and applied in order, give the same ground ----
+namespace {
+void draw(World& w, double x0, double y0, double x1, double y1, const char* type = "residential") {
+    DrawRoadSpec s;
+    s.road_type = type;
+    s.start.pos = w.on(x0, y0);
+    s.end.pos = w.on(x1, y1);
+    s.start.existing_node = w.node_at(x0, y0);
+    s.end.existing_node = w.node_at(x1, y1);
+    REQUIRE(w.st.execute(make_draw_road(std::move(s))));
+}
+}  // namespace
+
+TEST_CASE("graded ground: plans made before any is executed, applied in order, equal the synchronous result") {
+    World w;
+    GradedGroundUpdate applied;
+    std::vector<std::shared_ptr<GradingPlan>> plans;
+    auto plan = [&] { plans.push_back(w.gg->plan_update(*w.cache, w.cache->update())); };
+    draw(w, -300, -200, 100, -150);
+    plan();
+    draw(w, -50, -400, -60, 300);   // crosses the first road: shares tiles with plan 1
+    plan();
+    REQUIRE(w.st.undo());           // removes it again: plan 3 restores or regrades what plan 2 touched
+    plan();
+    draw(w, 250, 250, 450, 300, "b_road");
+    plan();
+    // nothing is applied yet: the ground still reports the natural terrain
+    CHECK(w.gg->num_tiles() == 0);
+    // the worker executes them later, one at a time, in plan order
+    for (auto& p : plans) w.gg->execute(*p);
+    // apply in plan order; a tile a later plan also touches is taken from the later plan only
+    int skipped = 0, taken = 0;
+    for (auto& p : plans) {
+        for (std::size_t k = 0; k < p->jobs.size(); ++k) (w.gg->apply_job(*p, k, applied) ? taken : skipped) += 1;
+        for (std::size_t k = 0; k < p->restores.size(); ++k) w.gg->apply_restore(*p, k, applied);
+    }
+    std::printf("[graded ground] 4 plans: %d tiles taken, %d superseded\n", taken, skipped);
+    CHECK(skipped > 0);   // plans 1 and 2 touch the same tiles as the plans after them
+    CHECK(same_tiles(*w.gg, w.fresh()));
+}
+
+TEST_CASE("graded ground: a plan whose road was undone before it is applied leaves no graded tile behind") {
+    World w;
+    GradedGroundUpdate applied;
+    draw(w, -200, -100, 200, 100);
+    auto p1 = w.gg->plan_update(*w.cache, w.cache->update());
+    REQUIRE(w.st.undo());
+    auto p2 = w.gg->plan_update(*w.cache, w.cache->update());
+    w.gg->execute(*p1);
+    w.gg->execute(*p2);
+    for (std::size_t k = 0; k < p1->jobs.size(); ++k) w.gg->apply_job(*p1, k, applied);   // superseded by the restore of plan 2
+    for (std::size_t k = 0; k < p2->restores.size(); ++k) w.gg->apply_restore(*p2, k, applied);
+    CHECK(w.gg->num_tiles() == 0);
+    CHECK_FALSE(w.gg->graded(0, 0));
+}

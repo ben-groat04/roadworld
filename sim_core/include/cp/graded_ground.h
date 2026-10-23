@@ -27,6 +27,7 @@
 #include <cstdint>
 #include <functional>
 #include <map>
+#include <memory>
 #include <set>
 #include <utility>
 #include <vector>
@@ -69,6 +70,24 @@ struct GradedGroundUpdate {
     double ms_total = 0, ms_sample = 0, ms_prepare = 0, ms_grade = 0, ms_imprint = 0;
 };
 
+// One planned regrade: the tiles to grade, each with the prepared roads and road surfaces it needs, COPIED out of the live state, so
+// execute() can run on a worker thread while the game thread keeps editing and querying the ground.
+struct GradingPlan {
+    struct Block { int a0, a1, b0, b1; };
+    struct Job {
+        GroundTile tile;                      // the grid is filled by execute()
+        std::vector<GradingRoad> roads;
+        std::vector<Block> blocks;
+        ImprintSources sources;               // the road surfaces the imprint reads
+    };
+    std::uint64_t seq = 0;                    // plans are applied in seq order; a tile a later plan also touches is taken from that plan
+    std::vector<Job> jobs;
+    std::vector<TileKey> restores;            // tiles no road reaches any more: back to the natural terrain when applied
+    GradedGroundUpdate stat;                  // planning numbers (resampled, prepared, ms_sample, ms_prepare); execute() adds ms_grade, ms_imprint
+    int threads = 1;
+    bool empty() const { return jobs.empty() && restores.empty(); }
+};
+
 class GradedGround {
 public:
     GradedGround(const Heightfield& terrain, const RoadGraph& graph, GradedGroundParams params = {});
@@ -77,8 +96,20 @@ public:
     bool enabled() const { return enabled_; }
 
     // Brings the ground up to date after WorldCache::update() returned `changes` (the cache is already updated). The first call
-    // grades everything the graph reaches.
+    // grades everything the graph reaches. Synchronous: plan_update + execute + apply of everything.
     GradedGroundUpdate update(const WorldCache& cache, const ChangeList& changes);
+
+    // The same in three steps, so the heavy middle can run off the game thread:
+    //  1. plan_update (the thread that owns the graph and the cache): resamples the changed roads, re-prepares their neighbourhood,
+    //     decides the tiles to regrade and copies what each needs. Cheap: no grading.
+    //  2. execute (any thread; one plan at a time; may run while the owner calls plan_update, height() and the other queries): grades and
+    //     imprints the plan's tiles (cp::GradedGround never reads the graph or the cache here).
+    //  3. apply_job / apply_restore (the owner): puts a finished tile in place, in plan order (height(), pick and the renderer see it from
+    //     then on). Returns false for a tile a later plan has taken over (nothing is changed) or whose heights did not change.
+    std::shared_ptr<GradingPlan> plan_update(const WorldCache& cache, const ChangeList& changes);
+    void execute(GradingPlan& plan);
+    bool apply_job(GradingPlan& plan, std::size_t job, GradedGroundUpdate& out);
+    bool apply_restore(GradingPlan& plan, std::size_t restore, GradedGroundUpdate& out);
 
     const std::map<TileKey, GroundTile>& tiles() const { return tiles_; }
     const GroundTile* tile(TileKey key) const;
@@ -113,16 +144,12 @@ private:
 
     bool resample(const Edge& e, Rec& out);
     void footprint_of(Rec& r, std::vector<TileKey>& out) const;
-    struct Block { int a0, a1, b0, b1; };
-    struct Job {
-        GroundTile tile;
-        std::vector<GradingRoad> roads;
-        std::vector<Block> blocks;
-    };
-    void make_job(const TileKey& key, GradedGroundUpdate& stat, Job& job);
+    using Block = GradingPlan::Block;
+    using Job = GradingPlan::Job;
+    void make_job(const TileKey& key, const WorldCache& cache, Job& job);
     void grade_block(Job& job, const Block& blk, GradeWorkspace& ws, std::vector<float>& scratch) const;
     std::size_t thread_count() const;
-    void run_parallel(std::size_t n, const std::function<void(std::size_t, std::size_t)>& fn) const;
+    static void run_parallel(std::size_t threads, std::size_t n, const std::function<void(std::size_t, std::size_t)>& fn);
     // Spatial index: grid cells of kIndexCellM to the roads whose box reaches them.
     void index_add(EdgeId id, const Box2& box);
     void index_remove(EdgeId id, const Box2& box);
@@ -141,10 +168,11 @@ private:
     GroundFn natural_;
     bool enabled_ = false;
     bool initialised_ = false;
-    std::uint64_t update_no_ = 0;
+    std::uint64_t update_no_ = 0, plan_seq_ = 0;
     std::map<EdgeId, Rec> recs_;
     std::map<TileKey, int> refs_;               // tile -> number of road footprints reaching it
     std::map<TileKey, GroundTile> tiles_;
+    std::map<TileKey, std::uint64_t> tile_seq_;   // tile -> the latest plan that regrades or restores it
     std::map<TileKey, std::vector<EdgeId>> index_;
     std::vector<GradeWorkspace> ws_pool_;
 };
