@@ -226,9 +226,6 @@ struct GradingRules {
     double toe_ditch_depth = 0.4;      // m, shallow ditch between verge and slope at the toe of a cutting (0 disables)
     double toe_ditch_width = 1.5;      // m
     double end_taper_batter = 4.0;     // horizontal : vertical of the run-out beyond a free road end
-    double wing_max = 10.0;            // m, longest wing wall beside a portal / abutment
-    double wing_ratio = 1.0;           // m of wing wall per m of retained height at the structure
-    double wing_min_height = 0.3;      // m, no wing wall where the ground beside the structure is within this of formation
     double round_daylight = 2.0;       // m (horizontal), roll-over of slope tops / toes into natural ground
     double round_hinge = 1.0;          // m (horizontal), parabolic verge -> slope hinge
     double slope_max_ratio = 3.0;      // a slope daylights only if its run <= ratio * flat-ground run for the height it makes up + slope_run_slack, else the wall takes the height (no chasing a steep hillside)

@@ -309,7 +309,7 @@ TEST_CASE("grading plan: a wall retains ground at its back face, ends buried or 
                     if (i > 0) {
                         const double dsx = std::hypot(w.x - run.pts[i - 1].x, w.y - run.pts[i - 1].y);
                         const double dh = std::abs(h - (run.pts[i - 1].zTop - run.pts[i - 1].zBot));
-                        if (!w.nat && dsx > 0.1 && dsx < 6 && dh / dsx > std::max({p.wall_end_rate, p.wing_ratio, p.wall_cap / p.wing_max}) + 0.15 && !run.shared) { ++rate_bad; where = std::string(name) + " wall height changes " + std::to_string(dh) + " m over " + std::to_string(dsx) + " m at x=" + std::to_string(w.x); }
+                        if (!w.nat && dsx > 0.1 && dsx < 6 && dh / dsx > p.wall_end_rate * 1.5 + 0.15 && !run.shared) { ++rate_bad; where = std::string(name) + " wall height changes " + std::to_string(dh) + " m over " + std::to_string(dsx) + " m at x=" + std::to_string(w.x); }
                     }
                 }
                 if (!run.shared && peak < p.wall_min_height - 1e-6 && run.pts.size() > 2) ++short_runs;  // no run lower than wall_min_height: a run of low points is a slope
@@ -527,13 +527,13 @@ TEST_CASE("grading invariants: wall height cap, ground hidden by walls, no bare 
                 for (std::size_t pi = 0; pi < run.pts.size(); ++pi) {
                     const WallPoint& p = run.pts[pi];
                     ++wall_pts;
-                    // wall_height_cap: a retaining wall is at most wall_max_height tall; only a wing beside an abutment / portal (within wing_max + 6 m of a bridge /
+                    // wall_height_cap: a retaining wall is at most wall_max_height tall; only a wing beside an abutment / portal (within end_len_max + 6 m of a bridge /
                     // tunnel station) or the ONE shared wall between two roads (photo 50: 6 to 8 m) may be taller, up to wall_cap
                     {
                         bool near_struct = false;
                         for (const SampledRoad& rr : c->roads)
                             for (const RoadSample& q : rr.samples)
-                                if ((q.br || q.tu) && std::hypot(q.x - p.x, q.y - p.y) < c->params.wing_max + rr.half_width + 6) { near_struct = true; break; }
+                                if ((q.br || q.tu) && std::hypot(q.x - p.x, q.y - p.y) < c->params.end_len_max + rr.half_width + 6) { near_struct = true; break; }
                         // a wall taller than wall_max_height stands only beside a structure, as the one shared wall, or where a wall up to wall_cap replaces a viaduct on a stretch shorter than viaduct_min_len (plus the decay of its ends)
                         const bool short_tall = run.over && cum.back() <= c->params.viaduct_min_len + 2 * c->params.end_len_max;
                         const double lim = near_struct || run.shared || short_tall ? c->params.wall_cap + 0.5 : c->params.wall_max_height + 1e-6;
@@ -647,6 +647,19 @@ TEST_CASE("grading invariants: no crease (slope change between adjacent free tex
                 if (g.fp[o] || std::abs(g.h[o] - hn[o]) > 1e-3) mark[o] = 1;  // footprint, and the toe ditch (a designed feature)
                 if (i + 1 < nx && std::abs(g.h[o] - g.h[o + 1]) > 1.2) mark[o] = mark[o + 1] = 1;
                 if (j + 1 < ny && std::abs(g.h[o] - g.h[o + nx]) > 1.2) mark[o] = mark[o + nx] = 1;
+            }
+        // the ground under a bridge deck is hidden by the deck: the shelf cut there (zf - under_deck) is not a surface anyone sees
+        for (const SampledRoad& r : c->roads)
+            for (const RoadSample& s : r.samples) {
+                if (!s.br) continue;
+                const int i0 = static_cast<int>(std::floor((s.x - r.half_width - 2 - g.t.x0) / res)), i1 = static_cast<int>(std::ceil((s.x + r.half_width + 2 - g.t.x0) / res));
+                const int j0 = static_cast<int>(std::floor((s.y - r.half_width - 2 - g.t.y0) / res)), j1 = static_cast<int>(std::ceil((s.y + r.half_width + 2 - g.t.y0) / res));
+                for (int j = std::max(0, j0); j <= std::min(ny - 1, j1); ++j)
+                    for (int i = std::max(0, i0); i <= std::min(nx - 1, i1); ++i) {
+                        const double dx = g.t.x0 + i * res - s.x, dy = g.t.y0 + j * res - s.y;
+                        const double lat = -dx * std::sin(s.h) + dy * std::cos(s.h), al = dx * std::cos(s.h) + dy * std::sin(s.h);
+                        if (std::abs(lat) <= r.half_width && std::abs(al) <= 1.0) mark[static_cast<std::size_t>(j) * nx + i] = 1;
+                    }
             }
         double worst = 0;
         std::string where;
@@ -869,7 +882,7 @@ TEST_CASE("grading: portal approaches are slopes with a short wing wall, not 24 
         len += std::hypot(r.samples[static_cast<std::size_t>(i)].x - r.samples[static_cast<std::size_t>(i + 1)].x, r.samples[static_cast<std::size_t>(i)].y - r.samples[static_cast<std::size_t>(i + 1)].y);
     }
     CHECK(wall_before >= 2);
-    CHECK(len <= c->params.wing_max + 4);  // wing length plus a sample or two
+    CHECK(len <= 2 * c->params.wall_cap / c->params.wall_end_rate + 4);  // the wing's own taper (2 H / wall_end_rate) plus a sample or two
     CHECK(r.samples[static_cast<std::size_t>(first - 1)].pl[0].wall_h > 1.0);  // a real wall at the headwall
     CHECK(r.samples[static_cast<std::size_t>(first - wall_before - 3)].pl[0].type != SectionType::WallSlope);  // slope beyond the wing
 }
@@ -1228,7 +1241,6 @@ TEST_CASE("grading: region pack carries and validates the round 10 grading rules
     CHECK(g.rock_catch_ratio == doctest::Approx(0.5));
     CHECK(g.toe_ditch_depth == doctest::Approx(0.4));
     CHECK(g.end_taper_batter == doctest::Approx(2.0));
-    CHECK(g.wing_max == doctest::Approx(10.0));
     const GradingParams p = GradingParams::from_rules(g);
     CHECK(p.wall_max_height == doctest::Approx(5.5));
     CHECK(p.tunnel.clear_height == doctest::Approx(5.5));

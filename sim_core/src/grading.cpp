@@ -51,9 +51,6 @@ GradingParams GradingParams::from_rules(const GradingRules& r) {
     p.rock_catch_ratio = r.rock_catch_ratio;
     p.rock_catch_max = r.rock_catch_max;
     p.end_taper_batter = r.end_taper_batter;
-    p.wing_max = r.wing_max;
-    p.wing_ratio = r.wing_ratio;
-    p.wing_min_h = r.wing_min_height;
     p.corridor_max = r.corridor_max;
     p.tunnel.clear_height = r.tunnel_clear_height;
     return p;
@@ -602,7 +599,7 @@ void plan_sides(RoadPlan& rp, const GradingParams& p, const GroundFn& ground) {
         };
         for (int i = 0; i < n; ++i)
             if (hreq[static_cast<std::size_t>(i)] > 0) spread(henv, i, hreq[static_cast<std::size_t>(i)], 2.0 * hreq[static_cast<std::size_t>(i)] / rate, true);
-        // wing walls beside a bridge / tunnel station: the full retained height at the structure, easing off over about wing_max
+        // wing walls beside a bridge / tunnel station: the full retained height at the structure, easing off along the road like any wall (2 H / wall_end_rate)
         for (int i = 0; i < n; ++i) {
             if (!(S[static_cast<std::size_t>(i)].br || S[static_cast<std::size_t>(i)].tu)) continue;
             for (const int dir : {-1, 1}) {
@@ -611,9 +608,8 @@ void plan_sides(RoadPlan& rp, const GradingParams& p, const GroundFn& ground) {
                 const Stn& a = S[static_cast<std::size_t>(q0)];
                 if (a.pick[side] == PRock || a.pick[side] == PStruct) continue;
                 const double H = std::min(p.wall_cap, a.C[side].HT);
-                if (H < p.wing_min_h) continue;
-                const double len = std::max(1.0, std::min(p.wing_max, p.wing_ratio * H));
-                const double D = 1.5 * len;
+                if (H < kWallVisible) continue;
+                const double D = 2.0 * H / rate;
                 for (int q = q0; q >= 0 && q < n; q += dir) {
                     const Stn& b = S[static_cast<std::size_t>(q)];
                     if (b.br || b.tu || skip[static_cast<std::size_t>(q)] || b.C[side].cut != a.C[side].cut) break;

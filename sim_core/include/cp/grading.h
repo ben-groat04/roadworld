@@ -73,9 +73,6 @@ struct GradingParams {
     // ---- ends, structures ----
     double end_taper_batter = 4.0; // horizontal : vertical run-out beyond a free road end
     double end_len_max = 36.0;     // m, longest decay window past a free end (a tall rock face or cut dies out over at most this)
-    double wing_max = 10.0;        // m, longest wing wall beside a portal / abutment
-    double wing_ratio = 1.0;       // m of wing wall per m of retained height at the structure
-    double wing_min_h = 0.3;       // m, no wing wall where the ground beside the structure is this close to formation
     double under_deck = 1.0;       // m, ground is cleared this far below the formation under a bridge deck
     double corridor_max = 60.0;    // m beyond the footprint edge: the plan never looks (or builds) farther
     // ---- sampling, structures (sample counts) ----

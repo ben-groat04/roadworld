@@ -548,9 +548,6 @@ RegionPack do_parse_region(const LaneTypeTable& lane_types, const std::string& r
         g.toe_ditch_depth = opt_number(*gr, "toe_ditch_depth_m", g.toe_ditch_depth, c, err);
         g.toe_ditch_width = opt_number(*gr, "toe_ditch_width_m", g.toe_ditch_width, c, err);
         g.end_taper_batter = opt_number(*gr, "end_taper_batter", g.end_taper_batter, c, err);
-        g.wing_max = opt_number(*gr, "wing_max_m", g.wing_max, c, err);
-        g.wing_ratio = opt_number(*gr, "wing_ratio", g.wing_ratio, c, err);
-        g.wing_min_height = opt_number(*gr, "wing_min_height_m", g.wing_min_height, c, err);
         g.round_daylight = opt_number(*gr, "round_daylight_m", g.round_daylight, c, err);
         g.round_hinge = opt_number(*gr, "round_hinge_m", g.round_hinge, c, err);
         g.slope_max_ratio = opt_number(*gr, "slope_max_ratio", g.slope_max_ratio, c, err);
@@ -564,8 +561,8 @@ RegionPack do_parse_region(const LaneTypeTable& lane_types, const std::string& r
                               !(g.corridor_max > 10) || !(g.wall_end_rate > 0) || g.wall_min_height < 0 || !(g.wall_max_height >= g.wall_min_height)))
             err.set(c + ": a steep-ground value is out of range");
         if (!err.failed() && (g.wall_parapet < 0.3 || g.drop_barrier_h < 0 || g.wall_max_height < 0.3 || g.toe_ditch_depth < 0 ||
-                              g.toe_ditch_width < 0 || g.end_taper_batter < 0.1 || g.wing_max < 0 || g.wing_ratio < 0 ||
-                              g.wing_min_height < 0 || g.round_daylight < 0 || g.round_hinge < 0))
+                              g.toe_ditch_width < 0 || g.end_taper_batter < 0.1 ||
+                              g.round_daylight < 0 || g.round_hinge < 0))
             err.set(c + ": a value is out of range");
         if (!err.failed() && (!(g.batter > 0.1) || g.formation_drop < 0 || g.verge < 0 || !(g.wall_thickness > 0) ||
                               !(g.wall_start > 0) || !(g.wall_cap > 0) || !(g.tunnel_clear_height > 0)))

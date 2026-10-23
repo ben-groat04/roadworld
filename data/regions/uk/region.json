@@ -57,9 +57,6 @@
     "rock_catch_ratio": 0.5,
     "rock_catch_max_m": 11.0,
     "end_taper_batter": 2.0,
-    "wing_max_m": 10,
-    "wing_ratio": 1.0,
-    "wing_min_height_m": 0.3,
     "corridor_max_m": 60,
     "tunnel_clear_height_m": 5.5
   },
