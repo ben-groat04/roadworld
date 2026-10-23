@@ -27,3 +27,4 @@ Audited commit: ca0b996 (delta d86694f..ca0b996: STATUS.md, suite_msvc.txt, prev
 - Reduce worker latency by re-preparing only samples near the edit; make single edits stay under 100 ms and assert max or a high percentile, not only the median; run the cost-growth test under MSVC too.
 - Resolve or own the 2 known pier assertions.
 - The 9 M2 UI items and the harness strengthening are not part of this round (m2fix4b/4c and the M2 UI rounds).
+Re-checked 23:09: no builder change after ca0b996; verdict unchanged.
