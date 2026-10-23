@@ -2,7 +2,7 @@ import sys, json, subprocess, math, os
 # go.py case [overrides key=val ...]  : project node onto photo axis, run gen/export/render, run ov.py
 name = sys.argv[1]; spec = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'spec.json')))[name]
 for kv in sys.argv[2:]:
-    k, v = kv.split('='); spec[k] = json.loads(v) if v[0] in '[{-0123456789' else v
+    k, v = kv.split('='); spec[k] = json.loads(v) if (v[0] in '[{-0123456789' or v in ('null','true','false')) else v
 px, py, h = spec['axis']; hr = math.radians(h); d = (math.cos(hr), -math.sin(hr))
 nx, ny = spec['node']; s = (nx-px)*d[0]+(ny-py)*d[1]
 s += spec.get('ds', 0)*8

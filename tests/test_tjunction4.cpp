@@ -191,6 +191,22 @@ TEST_CASE("tjunction4: plain lane arrows on the main road of the aerial 81 type,
     CHECK(std::fabs((hi - lo) - 1.7) < 0.15);
 }
 
+TEST_CASE("tjunction4: the 12 m road of aerial 90 has a solid (double white) centre line, dashed in the last 40 m before the mouth") {
+    Built b("a_road_rural_wide", "rural_track_5m");
+    int solid_far = 0, solid_near = 0, dashed_near = 0;
+    for (const Marking& m : b.s.marks) {
+        if (m.category != MarkingCategory::CentreLine || m.edge != b.t.major_e) continue;
+        const std::string& style = b.s.styles[m.style];
+        double xmin = 1e9;
+        for (const Vec3& q : b.s.points(m)) xmin = std::min(xmin, q.x);
+        if (style == "double_white") (xmin > 35 ? solid_far : solid_near)++;
+        else if (xmin < 40) ++dashed_near;
+    }
+    CHECK(solid_far > 0);   // aerial/90: solid line along the road
+    CHECK(solid_near == 0); // ... and none within about 40 m of the mouth
+    CHECK(dashed_near > 0); // the warning pattern there
+}
+
 TEST_CASE("tjunction4: the urban default has no parking bay lines or dividers (no photo shows them: aerial 86, 87)") {
     Built b("residential", "residential");
     CHECK(b.count(MarkingCategory::ParkingBay) == 0);
