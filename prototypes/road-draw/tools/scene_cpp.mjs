@@ -17,7 +17,7 @@ for (const dir of process.argv.slice(2)) {
     return a[o] * (1 - u) * (1 - v) + a[o + 1] * u * (1 - v) + a[o + nx] * (1 - u) * v + a[o + nx + 1] * u * v; };
   // plan_types_valid: no station is left unresolved (type None) or refused unless the road carries a refusal
   { let n = 0, tot = 0, worst = '';
-    for (const r of J.roads) for (const s of r.samples) { if (s[7] || s[5] || s[6]) continue; for (const k of [9, 10]) { tot++; const t = s[k].type; if (t === 0 || (DEBUG_TYPES.has(t) && !r.refused)) { n++; worst = `road type ${r.type} s=${s[0].toFixed(1)} side ${k - 9} type ${t}`; } } }
+    for (const r of J.roads) for (const s of r.samples) { if (s[7] || s[6]) continue; for (const k of [9, 10]) { const t = s[k].type; if (t === 4) continue; tot++; if (t === 0 || (DEBUG_TYPES.has(t) && !r.refused)) { n++; worst = `road type ${r.type} s=${s[0].toFixed(1)} side ${k - 9} type ${t}`; } } }
     rep('plan_types_valid', n, tot, worst); }
   // wall_height_cap: one wall per side at most wall_max_height (shared walls and wings up to wall_cap)
   { let n = 0, tot = 0, worst = '';
@@ -30,8 +30,8 @@ for (const dir of process.argv.slice(2)) {
     rep('wall_end_rate', n, tot, worst); }
   // ribbon_closed: every section polyline ends on or beyond natural ground (never dug below it in a cut, never standing proud in a fill, within 0.35 m)
   { let n = 0, tot = 0, worst = '';
-    for (const r of J.roads) for (const s of r.samples) { if (s[7] || s[5] || s[6]) continue; const hd = s[4], nxv = -Math.sin(hd), nyv = Math.cos(hd);
-      for (const k of [9, 10]) { const p = s[k]; if (p.pts.length < 2 || p.shared) continue; let li = p.pts.length - 1; if (p.nat) { li = -1; for (let q = 0; q < p.pts.length; q++) if (p.pts[q][2] === 1) li = q; if (li < 0) continue; }   // a wall into natural ground: its back face (end of the wall segment) is on the ground; the point after it is the design extension
+    for (const r of J.roads) for (const s of r.samples) { if (s[7] || s[6]) continue; const hd = s[4], nxv = -Math.sin(hd), nyv = Math.cos(hd);
+      for (const k of [9, 10]) { const p = s[k]; if (p.pts.length < 2 || p.shared || p.type === 4) continue; let li = p.pts.length - 1; if (p.nat) { li = -1; for (let q = 0; q < p.pts.length; q++) if (p.pts[q][2] === 1) li = q; if (li < 0) continue; }   // a wall into natural ground: its back face (end of the wall segment) is on the ground; the point after it is the design extension
         const last = p.pts[li], sg = k === 9 ? 1 : -1, hw = s[8];
         const x = s[1] + sg * nxv * (hw + last[0]), y = s[2] + sg * nyv * (hw + last[0]), nz = at(nat, x, y); if (Number.isNaN(nz)) continue; tot++;
         if (p.cut ? nz - last[1] > 0.35 : last[1] - nz > 0.35)   // a section may overshoot into the air beyond its daylight (the roll-over, no displacement there); it must never dig below natural (cut) or stand proud of it (fill)
@@ -46,6 +46,9 @@ for (const dir of process.argv.slice(2)) {
   { const mark = new Uint8Array(NT);
     for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const o = j * nx + i; if (fp[o]) mark[o] = 1; }
     for (const w of J.walls) for (const q of w.pts) { const ci = Math.round((q[0] - x0) / res), cj = Math.round((q[1] - y0) / res); for (let dj = -4; dj <= 4; dj++) for (let di = -4; di <= 4; di++) { const i = ci + di, j = cj + dj; if (i >= 0 && j >= 0 && i < nx && j < ny) mark[j * nx + i] = 1; } }
+    // the ground under a bridge deck is hidden by the deck (its floor is formation - under_deck): mark a disc of half width + 1 m around every bridge station
+    for (const r of J.roads) for (const s of r.samples) { if (!s[5]) continue; const R = s[8] + 1, ci = Math.round((s[1] - x0) / res), cj = Math.round((s[2] - y0) / res), n = Math.ceil(R / res);
+      for (let dj = -n; dj <= n; dj++) for (let di = -n; di <= n; di++) { const i = ci + di, j = cj + dj; if (i >= 0 && j >= 0 && i < nx && j < ny && Math.hypot(di, dj) * res <= R) mark[j * nx + i] = 1; } }
     let steps = 0, tot = 0, ws = 0; const m2 = mark.slice();
     for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const o = j * nx + i; for (const [di, dj] of [[1, 0], [0, 1]]) { const i2 = i + di, j2 = j + dj; if (i2 >= nx || j2 >= ny) continue; const o2 = j2 * nx + i2; if (mark[o] || mark[o2]) continue; tot++; const d = Math.abs(g[o] - g[o2]); if (d > 1.2) { steps++; ws = Math.max(ws, d); } } }
     rep('no_bare_steps', steps, tot, `worst ${ws.toFixed(2)} m`);
