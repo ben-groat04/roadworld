@@ -215,7 +215,7 @@ void classify_structures(SampledRoad& road, const GroundFn& ground, const Gradin
 // is now). prepare_grading_roads passes boxes taken BEFORE any road is classified with neighbours, so a road's walls do not depend on
 // whether a lower-numbered neighbour was classified before it.
 void classify_walls(SampledRoad& road, const GroundFn& ground, const GradingParams& p,
-                    const std::vector<const SampledRoad*>& near, const std::vector<Box2>* near_boxes = nullptr);
+                    const std::vector<const SampledRoad*>& near, const std::vector<Box2>* near_boxes = nullptr, int threads = 1);
 
 // classify_structures + classify_walls without neighbours (prepare_grading_roads redoes the
 // walls with the neighbours in place).

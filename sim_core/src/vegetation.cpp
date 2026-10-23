@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <cstring>
 #include <fstream>
@@ -2942,8 +2943,10 @@ public:
         objs_.clear();
         by_tile_.clear();
         std::set<TileKey> cand;
-        for (EdgeId id : cm.edge_ids()) regen({0, id.value}, ctx, cm, js, cand);
-        for (NodeId n : cm.island_ids()) regen({1, n.value}, ctx, cm, js, cand);
+        std::vector<ObjKey> all;
+        for (EdgeId id : cm.edge_ids()) all.push_back({0, id.value});
+        for (NodeId n : cm.island_ids()) all.push_back({1, n.value});
+        regen_many(all, ctx, cm, js, cand);
         std::map<TileKey, VegetationTile> next;
         compose(ctx, cand, next);
         store_.commit_all(next, ctx.world_version(), out, [](const VegetationTile& a, const VegetationTile& b) { return same_content(a, b); });
@@ -2994,7 +2997,7 @@ public:
             drop(it->first, cand);
             it = objs_.erase(it);
         }
-        for (const ObjKey& k : todo) regen(k, ctx, cm, js, cand);
+        regen_many(std::vector<ObjKey>(todo.begin(), todo.end()), ctx, cm, js, cand);
         std::map<TileKey, VegetationTile> next;
         compose(ctx, cand, next);
         store_.commit(cand, next, ctx.world_version(), out, [](const VegetationTile& a, const VegetationTile& b) { return same_content(a, b); });
@@ -3010,22 +3013,43 @@ private:
             if (by_tile_[t].empty()) by_tile_.erase(t);
         }
     }
-    void regen(const ObjKey& k, const LayerContext& ctx, const CorridorModel& cm, const JunctionState& js, std::set<TileKey>& cand) {
-        drop(k, cand);
+    // Generates the pieces of every key (pure functions of the graph, corridor model and junctions: on as many threads as there are hardware
+    // threads, in no particular order) and then files them, in key order, on the calling thread.
+    void regen_many(const std::vector<ObjKey>& keys, const LayerContext& ctx, const CorridorModel& cm, const JunctionState& js, std::set<TileKey>& cand) {
+        for (const ObjKey& k : keys) drop(k, cand);
         const GenEnv env{ctx.graph(), ctx.region(), *sh_->rules, cm, js.junctions, js.roundabouts.layouts, ctx.params().street_lights, sh_->params,
                          ctx.params().tile_size};
-        PieceMap pm;
-        if (k.first == 0) {
-            gen_edge(env, EdgeId{k.second}, pm);
+        std::vector<PieceMap> made(keys.size());
+        const auto gen_one = [&](std::size_t i) {
+            const ObjKey& k = keys[i];
+            if (k.first == 0) {
+                gen_edge(env, EdgeId{k.second}, made[i]);
+            } else {
+                for (const RoundaboutLayout& l : js.roundabouts.layouts)
+                    if (l.ok && !l.group.nodes.empty() && l.group.nodes.front().value == k.second) gen_island(env, l, made[i], sh_->params.leaf_state);
+            }
+        };
+        const std::size_t hw = std::max<std::size_t>(1, std::thread::hardware_concurrency());
+        const std::size_t nth = std::min<std::size_t>(std::min<std::size_t>(hw, 8), keys.size());
+        if (nth <= 1) {
+            for (std::size_t i = 0; i < keys.size(); ++i) gen_one(i);
         } else {
-            for (const RoundaboutLayout& l : js.roundabouts.layouts)
-                if (l.ok && !l.group.nodes.empty() && l.group.nodes.front().value == k.second) gen_island(env, l, pm, sh_->params.leaf_state);
+            std::atomic<std::size_t> next{0};
+            const auto work = [&] {
+                for (std::size_t i = next.fetch_add(1); i < keys.size(); i = next.fetch_add(1)) gen_one(i);
+            };
+            std::vector<std::thread> pool;
+            for (std::size_t t = 1; t < nth; ++t) pool.emplace_back(work);
+            work();
+            for (std::thread& th : pool) th.join();
         }
-        for (auto& [t, p] : pm) {
-            cand.insert(t);
-            by_tile_[t].insert(k);
+        for (std::size_t i = 0; i < keys.size(); ++i) {
+            for (auto& [t, p] : made[i]) {
+                cand.insert(t);
+                by_tile_[t].insert(keys[i]);
+            }
+            objs_[keys[i]] = std::move(made[i]);
         }
-        objs_[k] = std::move(pm);
     }
     void compose(const LayerContext& ctx, const std::set<TileKey>& cand, std::map<TileKey, VegetationTile>& next) const {
         const double ts = ctx.params().tile_size;

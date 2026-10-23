@@ -38,21 +38,8 @@ double now_wall_ms() {
     return duration<double, std::milli>(steady_clock::now().time_since_epoch()).count();
 }
 
-// CPU time of the process (the timed phases run on the calling thread, so this is the game-thread cost without the load other programs put on the machine).
-#ifdef _WIN32
-double now_ms() {
-    FILETIME c, e, k, u;
-    GetThreadTimes(GetCurrentThread(), &c, &e, &k, &u);
-    const auto t = [](const FILETIME& f) { return static_cast<double>((static_cast<unsigned long long>(f.dwHighDateTime) << 32) | f.dwLowDateTime) / 1e4; };
-    return t(k) + t(u);
-}
-#else
-double now_ms() {
-    timespec ts;
-    clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts);
-    return ts.tv_sec * 1e3 + ts.tv_nsec / 1e6;
-}
-#endif
+// Wall clock: the player waits on wall time, and the mesh and cover work uses worker threads that thread-CPU time would not see.
+double now_ms() { return now_wall_ms(); }
 
 struct EditCost {
     double cache_ms = 0, plan_ms = 0, apply_ms = 0, exec_ms = 0, cover_ms = 0;
@@ -197,31 +184,84 @@ void print_cost(const char* what, std::size_t roads, const EditCost& c) {
 
 }  // namespace
 
-TEST_CASE("edit scaling profile" * doctest::skip(false)) {
-    std::vector<int> ks{4, 11, 22};
-    if (const char* e = std::getenv("EDIT_SCALING_K")) ks = {std::atoi(e)};
-    for (int k : ks) {
-        Scale w(k, true, std::getenv("EDIT_SCALING_SYNC") == nullptr);
-        std::printf("[edit scaling] lattice %d: %zu roads (%zu long), %zu nodes, first build %.0f ms\n", k, w.roads, w.long_roads, w.g.nodes().size(), w.build_ms);
-        const NodeId centre = w.node_at(w.lat(k / 2, k / 2));
-        const NodeId corner = w.node_at(w.lat(0, 0));
-        REQUIRE(centre.value != 0);
-        REQUIRE(corner.value != 0);
-        for (int rep = 0; rep < 2; ++rep) {
-            const Vec3 q = w.g.node(centre)->pos;
-            REQUIRE(w.st.execute(make_move_node(centre, w.on(q.x + 4, q.y + 3))));
-            print_cost("centre node moved", w.roads, w.sync());
-            w.cache->poll(true);
-            REQUIRE(w.st.undo());
-            print_cost("  undone", w.roads, w.sync());
-            w.cache->poll(true);
-            const Vec3 q2 = w.g.node(corner)->pos;
-            REQUIRE(w.st.execute(make_move_node(corner, w.on(q2.x - 4, q2.y - 3))));
-            print_cost("corner node moved", w.roads, w.sync());
-            w.cache->poll(true);
-            REQUIRE(w.st.undo());
-            print_cost("  undone", w.roads, w.sync());
-            w.cache->poll(true);
+namespace {
+
+struct Series {
+    std::vector<double> game, worker;
+    int reprepared = 0, cover_tiles = 0;
+    static double median(std::vector<double> v) {
+        std::sort(v.begin(), v.end());
+        return v.empty() ? 0.0 : v[v.size() / 2];
+    }
+    double game_median() const { return median(game); }
+    double worker_median() const { return median(worker); }
+};
+
+enum class Edit { Centre, FarCorner, JoinRoad };
+
+// One edit and its undo, `reps` times; the game-thread cost of each (cache + plan + apply, wall clock) goes into the series.
+Series run_edit(Scale& w, Edit what, int reps) {
+    Series s;
+    const NodeId centre = w.node_at(w.lat(w.k / 2, w.k / 2));
+    const NodeId corner = w.node_at(w.lat(0, 0));
+    REQUIRE(centre.value != 0);
+    REQUIRE(corner.value != 0);
+    for (int rep = 0; rep < reps; ++rep) {
+        if (what == Edit::JoinRoad) {
+            REQUIRE(w.road(w.lat(0, 0), w.lat(1, 1)));
+        } else {
+            const NodeId n = what == Edit::Centre ? centre : corner;
+            const Vec3 q = w.g.node(n)->pos;
+            REQUIRE(w.st.execute(make_move_node(n, w.on(q.x + 4, q.y + 3))));
         }
+        const EditCost c = w.sync();
+        const ChangeList late = w.cache->poll(true);
+        if (std::getenv("EDIT_SCALING_VERBOSE")) std::printf("      worker: sample %.0f prepare %.0f plan(total in executor) %.0f grade %.0f imprint %.0f ms, %d tiles graded\n", c.stat.ms_sample, c.stat.ms_prepare, c.stat.ms_plan, c.stat.ms_grade, c.stat.ms_imprint, c.stat.tiles_graded);
+        s.game.push_back(c.game_ms());
+        s.worker.push_back(c.exec_ms);
+        s.reprepared = std::max(s.reprepared, c.stat.roads_reprepared);
+        if (const LayerChanges* lc = late.find("world_cover")) s.cover_tiles = std::max(s.cover_tiles, static_cast<int>(lc->added.size() + lc->changed.size() + lc->removed.size()));
+        REQUIRE(w.st.undo());
+        const EditCost u = w.sync();
+        w.cache->poll(true);
+        s.game.push_back(u.game_ms());
+        s.worker.push_back(u.exec_ms);
+    }
+    return s;
+}
+
+}  // namespace
+
+// m2fix5b D1/D2: every edit costs the game thread (world cache with world_cover included + ground plan + apply) at most 100 ms, on connected
+// networks of about 20, 228 and 932 roads (shared nodes, long walled roads), and the cost does not grow with the network (<= 1.5x from the
+// smallest to the largest). Wall clock, median of 5 edits and 5 undos.
+TEST_CASE("edit scaling: the game-thread cost of an edit is bounded and does not grow with the network") {
+    const int ks[] = {3, 11, 22};
+    const char* names[] = {"centre node move", "far-corner node move", "road joining two nodes"};
+    const Edit kinds[] = {Edit::Centre, Edit::FarCorner, Edit::JoinRoad};
+    double game[3][3] = {};
+    int reprepared[3][3] = {}, cover[3][3] = {};
+    std::size_t roads[3] = {};
+    for (int ki = 0; ki < 3; ++ki) {
+        Scale w(ks[ki], true, true);
+        roads[ki] = w.roads;
+        for (int e = 0; e < 3; ++e) {
+            const Series s = run_edit(w, kinds[e], 5);
+            game[ki][e] = s.game_median();
+            reprepared[ki][e] = s.reprepared;
+            cover[ki][e] = s.cover_tiles;
+            std::printf("[edit scaling] %zu roads, %s: game thread median %.1f ms (max %.1f), worker median %.0f ms, re-prepared %d roads, cover tiles %d\n", w.roads, names[e],
+                        s.game_median(), *std::max_element(s.game.begin(), s.game.end()), s.worker_median(), s.reprepared, s.cover_tiles);
+            CHECK_MESSAGE(s.game_median() <= 100.0, roads[ki], " roads, ", names[e], ": median game-thread cost ", s.game_median(), " ms");
+        }
+    }
+    for (int e = 0; e < 3; ++e) {
+        CHECK_MESSAGE(game[2][e] <= 1.5 * game[0][e], names[e], ": ", game[0][e], " ms at ", roads[0], " roads -> ", game[2][e], " ms at ", roads[2]);
+        // the edit re-prepares the roads around it, not the network: the count may not follow the network size (hop1 / the index replaced by "all roads" fails here)
+        CHECK_MESSAGE(reprepared[2][e] <= 1.5 * reprepared[1][e] + 4, names[e], ": ", reprepared[1][e], " roads re-prepared at ", roads[1], " roads -> ", reprepared[2][e], " at ", roads[2]);
+        CHECK_MESSAGE(reprepared[2][e] * 4 < static_cast<int>(roads[2]), names[e], ": re-prepared ", reprepared[2][e], " of ", roads[2], " roads");
+        // a far edit touches a bounded number of world_cover cells, whatever the network
+        CHECK_MESSAGE(cover[2][e] <= 40, names[e], ": ", cover[2][e], " cover tiles changed");
+        CHECK_MESSAGE(cover[2][e] <= cover[1][e] + 8, names[e], ": cover tiles ", cover[1][e], " -> ", cover[2][e]);
     }
 }

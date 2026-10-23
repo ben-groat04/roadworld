@@ -694,7 +694,7 @@ void classify_structures(SampledRoad& road, const GroundFn& ground, const Gradin
 }
 
 void classify_walls(SampledRoad& road, const GroundFn& ground, const GradingParams& p,
-                    const std::vector<const SampledRoad*>& near_roads, const std::vector<Box2>* near_boxes) {
+                    const std::vector<const SampledRoad*>& near_roads, const std::vector<Box2>* near_boxes, int threads) {
     std::vector<RoadSample>& S = road.samples;
     const std::size_t n = S.size();
     if (n == 0) return;
@@ -718,17 +718,34 @@ void classify_walls(SampledRoad& road, const GroundFn& ground, const GradingPara
         std::vector<int>& t = typ[k];
         std::vector<WallPlan>& pl = plans[k];
         Flags w(n, 0), wing(n, 0), need_raw(n, 0);
-        for (std::size_t i = 0; i < n; ++i)
-            if (!lock[i]) {
-                WallPlan wp;
-                if (plan_side(S[i], hw, sg, ground, &ng, -1, 0, p, wp)) {
-                    if (wp.sup) sup[k][i] = 1;
-                    else pl[i] = wp;
-                }
-                t[i] = pl[i].present ? (pl[i].cut ? 1 : 2) : 0;
-                w[i] = t[i] > 0;
-                need_raw[i] = w[i];
+        // Each sample's plan reads the road's samples, the neighbours and the ground, and writes only its own entries: a long road is split over threads.
+        const auto plan_one = [&](std::size_t i) {
+            if (lock[i]) return;
+            WallPlan wp;
+            if (plan_side(S[i], hw, sg, ground, &ng, -1, 0, p, wp)) {
+                if (wp.sup) sup[k][i] = 1;
+                else pl[i] = wp;
             }
+            t[i] = pl[i].present ? (pl[i].cut ? 1 : 2) : 0;
+            w[i] = t[i] > 0;
+            need_raw[i] = w[i];
+        };
+        constexpr std::size_t kBlock = 32;
+        const std::size_t blocks = (n + kBlock - 1) / kBlock;
+        const std::size_t nth = std::min<std::size_t>(static_cast<std::size_t>(std::max(1, threads)), blocks);
+        if (nth <= 1 || n < 128) {
+            for (std::size_t i = 0; i < n; ++i) plan_one(i);
+        } else {
+            std::atomic<std::size_t> next{0};
+            const auto work = [&] {
+                for (std::size_t b = next.fetch_add(1); b < blocks; b = next.fetch_add(1))
+                    for (std::size_t i = b * kBlock; i < std::min(n, (b + 1) * kBlock); ++i) plan_one(i);
+            };
+            std::vector<std::thread> pool;
+            for (std::size_t q = 1; q < nth; ++q) pool.emplace_back(work);
+            work();
+            for (std::thread& th : pool) th.join();
+        }
         close_gaps(w, p.wall_gap);
         for (std::size_t i = 0; i < n; ++i)
             if (lock[i]) w[i] = 0;
@@ -1214,7 +1231,7 @@ std::vector<GradingRoad> prepare_grading_roads(std::vector<SampledRoad>& roads, 
                 near_roads.push_back(rs[b]);
                 near_boxes.push_back(shared_box(orig[a], orig[b]));
             }
-            classify_walls(*rs[a], ground, p, near_roads, &near_boxes);
+            classify_walls(*rs[a], ground, p, near_roads, &near_boxes, rs[a]->samples.size() >= 256 ? threads : 1);
         };
         const std::size_t nth = std::min<std::size_t>(static_cast<std::size_t>(std::max(1, threads)), todo.size());
         if (nth <= 1) {
