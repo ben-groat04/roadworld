@@ -419,7 +419,11 @@ TEST_CASE("grading: the ground is identical for any tile or block size (bit for 
         classify_road(again[0], c->ground, c->params, c->g["authored"].is_array() ? StructureMode::Authored : StructureMode::Auto);
         const std::vector<GradingRoad> p2 = prepare_grading_roads(again, c->ground, c->params);
         const auto w1 = wall_runs(c->roads[0], c->ground, c->params), w2 = wall_runs(again[0], c->ground, c->params);
-        CHECK(w1.size() == w2.size());
+        REQUIRE(w1.size() == w2.size());
+        for (std::size_t k = 0; k < w1.size(); ++k) {
+            REQUIRE(w1[k].pts.size() == w2[k].pts.size());
+            for (std::size_t q = 0; q < w1[k].pts.size(); ++q) CHECK((w1[k].pts[q].x == w2[k].pts[q].x && w1[k].pts[q].zTop == w2[k].pts[q].zTop && w1[k].pts[q].zBot == w2[k].pts[q].zBot));
+        }
     }
 }
 
@@ -1370,6 +1374,90 @@ TEST_CASE("grading gate: the ground is identical for any tile or block size on t
     // the dual carriageway end and a free road end on a slope are the golden cases dual_pair / embankment_end / side_hill_realistic (see the tile test above): same gate
 }
 
+// A plan is made per road cluster by whoever asks (the WorldCache prepares the roads near a block, not the whole world): the plan, the ground and the wall geometry of a block
+// must not depend on which other roads were handed in beyond the block's neighbourhood. The roads near each block (their ribbon within 60 m of it) are classified and
+// prepared on their own, with no shared prepared plan, and compared with the one-call build.
+TEST_CASE("grading gate: a plan made only from the roads near a block gives the same ground and the same wall geometry as the plan of the whole world") {
+    std::string err;
+    const GroundFn ground = hills;
+    struct Item { std::string name; std::unique_ptr<tools::Scene> sc; std::unique_ptr<LoadedLayout> lay; };
+    std::vector<Item> items;
+    {
+        Item it;
+        it.name = "interchange";
+        it.sc = tools::build_scene("interchange", CP_DATA_DIR, err);
+        REQUIRE_MESSAGE(it.sc, err);
+        items.push_back(std::move(it));
+    }
+    {
+        Item it;
+        it.name = "watton_thetford_road_roundabout";
+        it.lay = load_layout_file(std::string(CP_DATA_DIR) + "/layouts/ref/watton_thetford_road_roundabout.json", CP_DATA_DIR, err);
+        REQUIRE_MESSAGE(it.lay, err);
+        items.push_back(std::move(it));
+    }
+    for (Item& it : items) {
+        const RoadGraph& g = it.sc ? it.sc->graph : it.lay->graph;
+        const GraphGrade r = grade_graph(g, ground);
+        REQUIRE(r.prepared.size() == r.roads.size());
+        std::vector<std::vector<WallRun>> full;
+        for (const SampledRoad& s : r.roads) full.push_back(wall_runs(s, ground, r.p));
+        const int cells = 128;  // 64 m blocks
+        long long diff = 0, wall_diff = 0, blocks = 0, wall_pts = 0;
+        double worst = 0;
+        for (int j0 = 0; j0 < r.whole.ny; j0 += cells)
+            for (int i0 = 0; i0 < r.whole.nx; i0 += cells) {
+                TileSpec ts = r.whole;
+                ts.x0 = r.whole.x0 + i0 * r.whole.res;
+                ts.y0 = r.whole.y0 + j0 * r.whole.res;
+                ts.nx = std::min(cells, r.whole.nx - i0);
+                ts.ny = std::min(cells, r.whole.ny - j0);
+                const double bx0 = ts.x0 - 60, by0 = ts.y0 - 60, bx1 = ts.x0 + ts.nx * ts.res + 60, by1 = ts.y0 + ts.ny * ts.res + 60;
+                std::vector<std::size_t> pick;
+                for (std::size_t ri = 0; ri < r.roads.size(); ++ri) {
+                    const Box2& b = r.prepared[ri].bbox;
+                    if (!(b.x1 < bx0 || b.x0 > bx1 || b.y1 < by0 || b.y0 > by1)) pick.push_back(ri);
+                }
+                if (pick.empty()) continue;
+                ++blocks;
+                std::vector<SampledRoad> sub;
+                for (const std::size_t ri : pick) sub.push_back(r.roads[ri]);
+                for (SampledRoad& s : sub) classify_road(s, ground, r.p, StructureMode::Authored);
+                const std::vector<GradingRoad> prep = prepare_grading_roads(sub, ground, r.p);
+                const std::vector<float> nat = sample_natural_tile(ground, ts);
+                std::vector<float> out(nat.size());
+                std::vector<std::uint8_t> fp(nat.size());
+                GradeWorkspace ws;
+                grade_tile_into(prep, r.p, ts, nat.data(), out.data(), fp.data(), ws);
+                for (int j = 0; j < ts.ny; ++j)
+                    for (int i = 0; i < ts.nx; ++i) {
+                        const std::size_t o = static_cast<std::size_t>(j) * static_cast<std::size_t>(ts.nx) + static_cast<std::size_t>(i);
+                        const std::size_t w = static_cast<std::size_t>(j0 + j) * static_cast<std::size_t>(r.whole.nx) + static_cast<std::size_t>(i0 + i);
+                        const double d = std::abs(static_cast<double>(out[o]) - r.h[w]);
+                        diff += d != 0.0 || fp[o] != r.fp[w];
+                        worst = std::max(worst, d);
+                    }
+                // wall geometry: every point of the block's own wall runs (with a 5 m margin) matches the whole-world plan's point at the same place
+                for (std::size_t k = 0; k < pick.size(); ++k) {
+                    const std::vector<WallRun> runs = wall_runs(sub[k], ground, r.p);
+                    for (const WallRun& a : runs)
+                        for (const WallPoint& pa : a.pts) {
+                            if (pa.x < ts.x0 - 5 || pa.x > ts.x0 + ts.nx * ts.res + 5 || pa.y < ts.y0 - 5 || pa.y > ts.y0 + ts.ny * ts.res + 5) continue;
+                            ++wall_pts;
+                            bool found = false;
+                            for (const WallRun& f : full[pick[k]])
+                                for (const WallPoint& pf : f.pts)
+                                    if (pf.x == pa.x && pf.y == pa.y && pf.zTop == pa.zTop && pf.zBot == pa.zBot && pf.top == pa.top) found = true;
+                            if (!found) ++wall_diff;
+                        }
+                }
+            }
+        CHECK_MESSAGE(blocks > 3, it.name << ": " << blocks << " blocks");
+        CHECK_MESSAGE(diff == 0, it.name << ": " << diff << " texels differ between the plan made for a block and the plan of the whole world, worst " << worst << " m");
+        CHECK_MESSAGE(wall_diff == 0, it.name << ": " << wall_diff << " of " << wall_pts << " wall points differ");
+    }
+}
+
 TEST_CASE("grading gate: one rule across roads: the plan, the ground and the walls do not depend on the order of the road list") {
     for (const char* name : {"adjacent_levels", "dual_pair", "steep_pair", "crossing_and_ends"}) {
         auto c = make_case(name);
@@ -1388,8 +1476,16 @@ TEST_CASE("grading gate: one rule across roads: the plan, the ground and the wal
             const auto wa = wall_runs(c->roads[ri], c->ground, c->params), wb = wall_runs(d->roads[n - 1 - ri], d->ground, d->params);
             REQUIRE(wa.size() == wb.size());
             for (std::size_t k = 0; k < wa.size(); ++k) {
-                CHECK(wa[k].pts.size() == wb[k].pts.size());
                 CHECK(wa[k].shared == wb[k].shared);
+                REQUIRE(wa[k].pts.size() == wb[k].pts.size());
+                for (std::size_t q = 0; q < wa[k].pts.size(); ++q) {  // every wall point: position and heights, not only the count
+                    const WallPoint &pa = wa[k].pts[q], &pb = wb[k].pts[q];
+                    CHECK(pa.x == pb.x);
+                    CHECK(pa.y == pb.y);
+                    CHECK(pa.zTop == pb.zTop);
+                    CHECK(pa.zBot == pb.zBot);
+                    CHECK(pa.top == pb.top);
+                }
             }
         }
     }
