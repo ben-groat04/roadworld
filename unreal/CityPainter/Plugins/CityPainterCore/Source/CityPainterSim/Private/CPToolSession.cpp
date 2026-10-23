@@ -3,6 +3,7 @@
 
 #include "CPCommandImpl.h"
 #include "CPToolSessionImpl.h"
+#include "CPToolUiImpl.h"
 
 #include <cmath>
 #include <utility>
@@ -73,6 +74,11 @@ cp::PointerInput ToPointer(const FCPPointerInput& P)
 	In.ray.origin = {P.OriginSim.X, P.OriginSim.Y, P.OriginSim.Z};
 	In.ray.dir = {P.DirSim.X, P.DirSim.Y, P.DirSim.Z};
 	In.metres_per_pixel_per_metre = P.MetresPerPixelPerMetre;
+	In.metres_per_pixel = P.MetresPerPixel;
+	if (P.bHasSurfaceHit)
+	{
+		In.surface_hit = cp::Vec3{P.SurfaceHitSim.X, P.SurfaceHitSim.Y, P.SurfaceHitSim.Z};
+	}
 	return In;
 }
 
@@ -119,18 +125,21 @@ FCPToolPreview FCPToolSession::Hover(const FCPPointerInput& Pointer, const FCPTo
 	Out.HeightOffsetM = Impl->Session.height_offset();
 	Out.bOneWay = Impl->Session.one_way();
 	Out.RoadTypeId = Impl->Session.road_type();
-	if (Impl->Region)
+	Out.RoadTypeName = Pv.road_type_name;
+	Out.bRoadTypeDual = Pv.dual_type;
+	Out.bRefusalActive = Pv.refusal_active;
 	{
-		if (const cp::RoadType* Type = Impl->Region->road_type(Out.RoadTypeId))
-		{
-			Out.RoadTypeName = Type->name;
-			Out.bRoadTypeDual = Type->dual;
-		}
+		cp::HudContext Ctx;
+		Ctx.colour = CPToolUiImpl::ToCp(Impl->Colour);
+		Ctx.snap_off = Modifiers.bSnapOff;
+		Ctx.height_offset = Impl->Session.height_offset();
+		Out.HudLines = CPToolUiImpl::ToHud(cp::draw_hud(Pv, Ctx));
 	}
 	if (!Pv.has_pick)
 	{
 		return Out;
 	}
+	Out.Profile = CPToolUiImpl::ToProfile(Pv.profile);
 	Out.Cursor = ToD3(Pv.cursor);
 	Out.Snap = ToSnap(Pv.snap);
 	Out.Guide.Kind = Pv.guide.type == cp::SnapGuide::Type::Line ? ECPGuideKind::Line : (Pv.guide.type == cp::SnapGuide::Type::Offset ? ECPGuideKind::Offset : ECPGuideKind::None);
@@ -143,31 +152,14 @@ FCPToolPreview FCPToolSession::Hover(const FCPPointerInput& Pointer, const FCPTo
 	}
 	Out.Errors = ToIssues(Pv.errors);
 	Out.Advisories = ToIssues(Pv.advisories);
-	Out.bWouldFinish = Pv.would_finish;
 	const cp::Readouts& R = Pv.readouts;
-	Out.Readouts = {R.length, R.span_length, R.min_radius, R.end_radius, R.max_grade_pct, R.grade_pct, R.height, R.heading_deg};
-
-	// While the cursor sits on the last placed point the sim returns no ribbon at all (GAP-4 in docs/unreal-ui-parity.md):
-	// keep showing the previous one so the ghost does not vanish under the cursor.
-	if (!Out.Ribbons.empty())
-	{
-		Impl->LastRibbons = Out.Ribbons;
-	}
-	else if (Pv.would_finish && !Impl->LastRibbons.empty())
-	{
-		Out.Ribbons = Impl->LastRibbons;
-		Out.bRibbonsHeld = true;
-	}
+	Out.Readouts = {R.length, R.span_length, R.min_radius, R.end_radius, R.max_grade_pct, R.grade_pct, R.height, R.heading_deg, R.g2};
 	return Out;
 }
 
 FCPToolClickResult FCPToolSession::Click(const FCPPointerInput& Pointer, const FCPToolModifiers& Modifiers)
 {
 	cp::ClickResult R = Impl->Session.click(ToPointer(Pointer), ToMods(Modifiers));
-	if (!R.added || R.finished)
-	{
-		Impl->LastRibbons.clear();   // an added point keeps the ribbons of the hover that led to it: the cursor now sits on it and the sim returns none
-	}
 	FCPToolClickResult Out;
 	Out.bAdded = R.added;
 	Out.bFinished = R.finished;
@@ -179,19 +171,16 @@ FCPToolClickResult FCPToolSession::Click(const FCPPointerInput& Pointer, const F
 
 FCPToolFinishResult FCPToolSession::Finish()
 {
-	Impl->LastRibbons.clear();
 	return ToFinish(Impl->Session.finish());
 }
 
 void FCPToolSession::Cancel()
 {
-	Impl->LastRibbons.clear();
 	Impl->Session.cancel();
 }
 
 bool FCPToolSession::UndoPoint()
 {
-	Impl->LastRibbons.clear();
 	return Impl->Session.undo_point();
 }
 
@@ -204,3 +193,41 @@ bool FCPToolSession::OneWay() const { return Impl->Session.one_way(); }
 void FCPToolSession::AdjustHeight(double DeltaM) { Impl->Session.adjust_height(DeltaM); }
 double FCPToolSession::HeightOffsetM() const { return Impl->Session.height_offset(); }
 void FCPToolSession::Invalidate() { Impl->Session.invalidate(); }
+
+ECPColourMode FCPToolSession::ColourMode() const { return Impl->Colour; }
+void FCPToolSession::SetColourMode(ECPColourMode Mode) { Impl->Colour = Mode; }
+ECPColourMode FCPToolSession::CycleColourMode()
+{
+	Impl->Colour = CPToolUi::NextColourMode(Impl->Colour);
+	return Impl->Colour;
+}
+
+std::vector<FCPTuningField> FCPToolSession::TuningFields() const
+{
+	std::vector<FCPTuningField> Out;
+	for (const cp::TuningField& F : cp::tuning_fields())
+	{
+		Out.push_back(CPToolUiImpl::ToField(F, Impl->Tuning));
+	}
+	return Out;
+}
+
+bool FCPToolSession::SetTuningValue(int Index, double Value)
+{
+	const auto& Fields = cp::tuning_fields();
+	if (Index < 0 || Index >= static_cast<int>(Fields.size()))
+	{
+		return false;
+	}
+	cp::ToolTuning Next = Impl->Tuning;
+	Next.*(Fields[Index].member) = Value;
+	Next = cp::clamped(Next);
+	if (Next == Impl->Tuning)
+	{
+		return false;
+	}
+	Impl->Tuning = Next;
+	cp::apply_tuning(Impl->Tuning, Impl->Session.params());
+	Impl->Session.invalidate();
+	return true;
+}

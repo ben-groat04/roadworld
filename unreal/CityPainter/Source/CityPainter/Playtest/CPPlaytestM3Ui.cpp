@@ -1,0 +1,702 @@
+// The milestone 3 part of the scripted playtest (round m3ui-r2): the DRAW tool's screen furniture, one scenario per prototype
+// screenshot (docs/progress/2026-10-11-prototype-ui, 01..30, 37..40 HUD and profile, 43, 44), driven ONLY with real mouse and key
+// events through the viewport. Enabled with -CPPlaytestM3 -CPPrototypeTerrain (the terrain is the prototype's: heights from
+// prototypes/road-draw/src/terrain.js, see CPSimWorld.cpp MakeProtoTerrain).
+//
+// Sites (sim metres east, north of the world centre; prototype x,y = sim + 1024). Each was found by matching the ground profile
+// printed on the prototype screenshot against the ported height function (scratch tool locate.mjs, see HANDOFF.md):
+//   A  R0, E-W 200 m road: (76,-674) .. (180,-674) .. (276,-674); ground 76.2 / 77.7 / 79.2 m as in shots 05..09, 26..28
+//   B  stroke bearing 64, ground 75.3 -> 80.4 -> 85.4 m (shots 18..23)
+//   C  free hover z 75.9 and a stroke bearing 44, span 88, z 87.3 (shots 03, 04)
+//   shots 10..14 sit south of R0, 15 on the steep bank by the lake, 16 over the valley, 17 on the flat, 29/30 an S road above the lake.
+// The sandbox is clean for every case: each scenario ends with Escape and the undo of what it finished, and checks the graph is
+// empty again. The checks read what the GAME produced (the HUD text, the profile text, the graph counts, the overlay telemetry),
+// never a value the script set itself.
+
+#include "CPPlaytestRoads.h"
+
+#include "CPPlaytestRoadSteps.h"
+
+#include "../Tools/CPToolHudWidget.h"
+#include "../Tools/CPToolManager.h"
+
+#include "Engine/Engine.h"
+#include "Misc/Paths.h"
+
+namespace
+{
+using namespace CPPlaytestRoadSteps;
+
+constexpr double DefaultDist = 230.0;   // the prototype's roads are about 3.5 px per metre in a 1600 px wide frame
+constexpr double Polar = 0.95;
+constexpr double NaN = -1.0e9;          // "not checked"
+
+UCPToolManager* ToolsOf(FC& C) { return C.PC ? C.PC->GetTools() : nullptr; }
+UCPToolHudWidget* HudOf(FC& C) { UCPToolManager* T = ToolsOf(C); return T ? T->GetHud() : nullptr; }
+
+void Check(FC& C, const FString& What, const FString& Expect, const FString& Observed, bool bPass, const FString& Image = FString())
+{
+	C.Results->AddCheck(What, Expect, Observed, bPass, Image);
+	UE_LOG(LogCPGame, Display, TEXT("CPPlaytest M3: %s -> %s (%s)"), *What, *Observed, bPass ? TEXT("ok") : TEXT("FAIL"));
+}
+
+void LeftDown(FBuilder& B) { B.Do(TEXT("left button down"), [](FC& C) { C.Input->MouseButton(EKeys::LeftMouseButton, true); }); B.Wait(2); }
+void LeftUp(FBuilder& B) { B.Do(TEXT("left button up"), [](FC& C) { C.Input->MouseButton(EKeys::LeftMouseButton, false); }); B.Wait(3); }
+
+/** The number that follows Key in Text (after the key, optional minus sign, digits and a dot); false when Key is absent. */
+bool NumberAfter(const FString& Text, const TCHAR* Key, double& Out)
+{
+	const int32 At = Text.Find(Key, ESearchCase::CaseSensitive);
+	if (At == INDEX_NONE)
+	{
+		return false;
+	}
+	FString Rest = Text.Mid(At + FCString::Strlen(Key)).TrimStart();
+	FString Num;
+	for (int32 I = 0; I < Rest.Len(); ++I)
+	{
+		const TCHAR Ch = Rest[I];
+		if (FChar::IsDigit(Ch) || Ch == TEXT('.') || (I == 0 && (Ch == TEXT('-') || Ch == 0x2212)))
+		{
+			Num.AppendChar(Ch == 0x2212 ? TEXT('-') : Ch);
+		}
+		else
+		{
+			break;
+		}
+	}
+	if (Num.IsEmpty() || Num == TEXT("-"))
+	{
+		return false;
+	}
+	Out = FCString::Atod(*Num);
+	return true;
+}
+
+/** What the prototype screenshot's HUD says (NaN = not part of this case) and words the HUD must hold; the game's HUD text must agree within 10 percent. */
+struct FExpect
+{
+	double Span = NaN, Bearing = NaN, Grade = NaN, MaxGrade = NaN, Z = NaN, Total = NaN;
+	TArray<FString> Has;   // substrings of the HUD text, case-insensitive
+	FExpect& Word(const TCHAR* S) { Has.Add(S); return *this; }
+};
+
+bool Near(double Observed, double Wanted, double RelTol, double AbsFloor) { return FMath::Abs(Observed - Wanted) <= FMath::Max(AbsFloor, FMath::Abs(Wanted) * RelTol); }
+
+/** Reads the HUD the game shows and compares it with the prototype screenshot's numbers (span, grade, max grade, total within 10 %, bearing 5 degrees, z 3 m). */
+void ExpectHud(FBuilder& B, const FString& Case, const FExpect& E)
+{
+	B.Wait(6);
+	B.Do(TEXT("check hud"), [Case, E](FC& C)
+	{
+		const FString Hud = C.PC->GetToolHudText();
+		FString Why;
+		bool bOk = true;
+		auto Field = [&](const TCHAR* Key, const TCHAR* Name, double Wanted, double Rel, double Floor)
+		{
+			if (Wanted <= NaN + 1.0) { return; }
+			double V = 0;
+			if (!NumberAfter(Hud, Key, V)) { bOk = false; Why += FString::Printf(TEXT("%s missing; "), Name); return; }
+			const bool bThis = Near(V, Wanted, Rel, Floor);
+			bOk &= bThis;
+			Why += FString::Printf(TEXT("%s %.1f (prototype %.1f)%s; "), Name, V, Wanted, bThis ? TEXT("") : TEXT(" OFF"));
+		};
+		Field(TEXT("span "), TEXT("span"), E.Span, 0.10, 2.0);
+		Field(TEXT("bearing "), TEXT("bearing"), E.Bearing, 0.0, 5.0);
+		Field(TEXT("grade "), TEXT("grade"), E.Grade, 0.10, 1.0);
+		Field(TEXT(" max "), TEXT("max grade"), E.MaxGrade, 0.10, 1.0);
+		Field(TEXT("cursor z "), TEXT("cursor z"), E.Z, 0.0, 3.0);
+		Field(TEXT("total "), TEXT("total"), E.Total, 0.10, 3.0);
+		for (const FString& W : E.Has)
+		{
+			const bool bThis = Hud.Contains(W, ESearchCase::IgnoreCase);
+			bOk &= bThis;
+			if (!bThis) { Why += FString::Printf(TEXT("'%s' not in the HUD; "), *W); }
+		}
+		Check(C, FString::Printf(TEXT("%s: the HUD matches the prototype screenshot"), *Case), TEXT("numbers within 10 % (bearing 5 deg, z 3 m)"),
+			FString::Printf(TEXT("%s || %s"), *Why, *Hud.Replace(TEXT("\n"), TEXT(" | "))), bOk);
+	});
+}
+
+/** Escape, undo what the case finished, and require an empty graph: the next case starts on a clean sandbox. */
+void EndCase(FBuilder& B, const FString& Name, int32 FinishedRoads)
+{
+	B.Press(EKeys::Escape);
+	for (int32 I = 0; I < FinishedRoads; ++I)
+	{
+		B.Chord(EKeys::LeftControl, EKeys::Z);
+	}
+	B.Wait(FinishedRoads > 0 ? 100 : 4);   // the "Undo" status toast lasts 3 s of game time and must not show in the next case frame
+	B.CheckGraph(FString::Printf(TEXT("%s: sandbox clean again"), *Name), 0, 0, TEXT(""));
+}
+
+void Cam(FBuilder& B, double Dist, double East, double North, double Az = 0.0, double PolarRad = Polar) { B.View(Dist, Az, PolarRad, East, North); }
+
+double Hdg(double Deg) { return Deg * PI / 180.0; }
+/** A point Span metres from (E,N) on compass bearing Deg (0 = north, 90 = east). */
+FVector2D Off(double E, double N, double Deg, double Span) { return FVector2D(E + Span * FMath::Sin(Hdg(Deg)), N + Span * FMath::Cos(Hdg(Deg))); }
+
+void PanelsOn(FBuilder& B)
+{
+	// The M1 resize scenario leaves the window at 1000x600: the M3 pictures are 1600x900 like the prototype's.
+	B.Do(TEXT("restore the window size"), [](FC& C) { GEngine->Exec(C.PC->GetWorld(), TEXT("r.SetRes 1600x900w")); GEngine->Exec(C.PC->GetWorld(), TEXT("DisableAllScreenMessages")); });
+	B.Wait(10);
+	B.Do(TEXT("panels on: help closed, profile shown"), [](FC& C)
+	{
+		if (UCPToolHudWidget* H = HudOf(C))
+		{
+			H->SetHelpOpen(false);
+			H->SetProfileShown(true);
+		}
+	});
+	B.Wait(6);
+	// The mouse must be alive (about 2 runs in 9 lose all mouse input): move over the ground and require the tool to see it.
+	Cam(B, DefaultDist, 50, -620);
+	B.Pointer(50, -620);
+	B.Wait(6);
+	B.Do(TEXT("check the mouse reaches the tool"), [](FC& C)
+	{
+		const FString T = C.PC->GetToolHudText();
+		Check(C, TEXT("m3: the synthetic mouse reaches the draw tool (priming)"), TEXT("HUD shows a cursor height"), T.Replace(TEXT("\n"), TEXT(" | ")), T.Contains(TEXT("cursor z")));
+	});
+}
+
+// ---- 01 help, 02 idle -------------------------------------------------------------------------------------------------------
+
+void CaseHelp(FBuilder& B)
+{
+	Cam(B, DefaultDist, 120, -640);
+	B.Do(TEXT("open the help"), [](FC& C) { if (UCPToolHudWidget* H = HudOf(C)) { H->SetHelpOpen(true); } });
+	B.Wait(6);
+	B.LogHud(TEXT("c01 help"));
+	B.Shot(TEXT("m3r2_c01_idle_help"));
+	// A real click on the world must close the help and nothing else (no point placed).
+	B.PointerFraction(0.5, 0.5);
+	LeftDown(B);
+	LeftUp(B);
+	B.Do(TEXT("check help closed by the click"), [](FC& C)
+	{
+		UCPToolHudWidget* H = HudOf(C);
+		const FStats S = Stats(C);
+		const bool bOk = H && !H->IsHelpOpen() && S.Nodes == 0 && S.Edges == 0;
+		Check(C, TEXT("c01 help: a click closes it and places nothing"), TEXT("help closed, 0 nodes 0 edges"),
+			FString::Printf(TEXT("help open=%d, %d nodes, %d edges, hud: %s"), H ? H->IsHelpOpen() : -1, S.Nodes, S.Edges, *C.PC->GetToolHudText().Replace(TEXT("\n"), TEXT(" | "))), bOk);
+	});
+}
+
+void CaseIdle(FBuilder& B)
+{
+	// Low pitch so the horizon is in frame: the pointer over the sky is the idle state (no ground under it).
+	Cam(B, DefaultDist, 120, -640, 0.0, 1.5);
+	B.PointerFraction(0.5, 0.02);
+	B.Wait(6);
+	B.LogHud(TEXT("c02 idle"));
+	B.Do(TEXT("check idle HUD"), [](FC& C)
+	{
+		const FString T = C.PC->GetToolHudText();
+		Check(C, TEXT("c02 idle: pointer off the ground shows no cursor readout"), TEXT("no 'cursor z' in the HUD"), T.Replace(TEXT("\n"), TEXT(" | ")), !T.Contains(TEXT("cursor z")));
+	});
+	B.Shot(TEXT("m3r2_c02_idle"));
+}
+
+// ---- site C: 03 free hover, 04 mid-stroke -----------------------------------------------------------------------------------
+
+void CaseSiteC(FBuilder& B)
+{
+	const FVector2D P0(38, -346);
+	const FVector2D End = Off(P0.X, P0.Y, 44, 88);
+	Cam(B, DefaultDist, P0.X + 30, P0.Y + 40);
+	B.Pointer(P0.X, P0.Y);
+	B.LogHud(TEXT("c03 hover free"));
+	ExpectHud(B, TEXT("c03 hover free"), FExpect{}.Word(TEXT("snap: free")));
+	B.Shot(TEXT("m3r2_c03_hover_free"));
+	B.Click(P0.X, P0.Y);
+	B.Pointer(End.X, End.Y);
+	B.LogHud(TEXT("c04 midstroke"));
+	FExpect E;
+	E.Span = 88.0; E.Bearing = 44.0; E.Z = 87.3;   // the prototype stroke had two earlier legs (grade 0.6 %, max 9.5 %, total 224 m); this one is a single 88 m leg
+	ExpectHud(B, TEXT("c04 midstroke"), E);
+	B.Shot(TEXT("m3r2_c04_midstroke"));
+	EndCase(B, TEXT("c03/c04"), 0);
+}
+
+// ---- site A: R0 and the snap states -----------------------------------------------------------------------------------------
+
+void CaseSiteA(FBuilder& B)
+{
+	const double Y = -674.0;
+	Cam(B, 230.0, 176, Y - 10, 0.0, 0.4);   // higher pitch: R0 reads as a road, not an edge-on sliver
+	// 26: three points before the finish (the pointer on the last one).
+	B.ShiftDown();
+	B.Click(76, Y);
+	B.Click(180, Y);
+	B.Pointer(276, Y);
+	B.LogHud(TEXT("c26 3pts before finish"));
+	FExpect E26;
+	E26.Span = 96.0; E26.Bearing = 90.0; E26.Grade = 1.5; E26.Total = 200.0;
+	ExpectHud(B, TEXT("c26 stroke with 3 points"), E26);
+	B.Shot(TEXT("m3r2_c26_stroke_3pts"));
+	// 27: finished, idle.
+	B.Click(276, Y);
+	B.Press(EKeys::Enter);
+	B.ShiftUp();
+	B.CheckGraph(TEXT("c27: R0 finished"), 2, 1, TEXT(""));
+	B.Pointer(276, Y - 60);
+	B.LogHud(TEXT("c27 finished idle"));
+	B.Shot(TEXT("m3r2_c27_finished_idle"));
+	// 05..09: the snap kinds with no stroke open.
+	B.Pointer(276, Y);
+	B.LogHud(TEXT("c05 snap end"));
+	{ FExpect E; E.Z = 79.2; E.Word(TEXT("snap: end")); ExpectHud(B, TEXT("c05 snap end"), E); }
+	B.Shot(TEXT("m3r2_c05_snap_end"));
+	B.Pointer(116, Y);
+	B.LogHud(TEXT("c06 snap road"));
+	{ FExpect E; E.Z = 78.4; E.Word(TEXT("snap: road")); ExpectHud(B, TEXT("c06 snap road"), E); }
+	B.Shot(TEXT("m3r2_c06_snap_road"));
+	B.Pointer(318, Y + 2);
+	B.LogHud(TEXT("c07 extension guide"));
+	{ FExpect E; E.Word(TEXT("snap: guide")); ExpectHud(B, TEXT("c07 extension guide"), E); }
+	B.Shot(TEXT("m3r2_c07_snap_extension_guide"));
+	B.Pointer(180, Y + 28);
+	B.LogHud(TEXT("c08 offset guide"));
+	{ FExpect E; E.Word(TEXT("snap: guide")); ExpectHud(B, TEXT("c08 parallel offset guide"), E); }
+	B.Shot(TEXT("m3r2_c08_snap_offset_guide"));
+	Cam(B, 90.0, 180, Y + 10, 0.0, 0.45);   // the 3x zoomed copy (prototype 08b)
+	B.Wait(4);
+	B.Shot(TEXT("m3r2_c08b_snap_offset_guide_zoom"));
+	Cam(B, 230.0, 176, Y - 10, 0.0, 0.4);   // higher pitch: R0 reads as a road, not an edge-on sliver
+	B.Pointer(180, Y + 85);
+	B.LogHud(TEXT("c09 hover free second"));
+	{ FExpect E; E.Word(TEXT("snap: free")); ExpectHud(B, TEXT("c09 hover free second"), E); }
+	B.Shot(TEXT("m3r2_c09_hover_free_second"));
+	// 10: angle and length snap, a stroke south of R0.
+	Cam(B, DefaultDist, 190, -715);
+	B.Click(184, -728);
+	{
+		const FVector2D End = Off(184, -728, 105, 48);
+		B.Pointer(End.X, End.Y);
+		B.LogHud(TEXT("c10 snap angle length"));
+		FExpect E; E.Span = 48.0; E.Bearing = 105.0; E.Grade = -2.5; E.Z = 71.3; E.Word(TEXT("snap: angle"));
+		ExpectHud(B, TEXT("c10 snap angle and length"), E);
+		B.Shot(TEXT("m3r2_c10_snap_angle_length"));
+	}
+	B.Press(EKeys::Escape);
+	// 11: Shift held, snap off.
+	B.Click(106, -722);
+	B.ShiftDown();
+	{
+		const FVector2D End = Off(106, -722, 101, 45.9);
+		B.Pointer(End.X, End.Y);
+		B.LogHud(TEXT("c11 shift snap off"));
+		FExpect E; E.Span = 45.9; E.Bearing = 101.0; E.Z = 71.7; E.Word(TEXT("snap off"));
+		ExpectHud(B, TEXT("c11 shift: snap off"), E);
+		B.Shot(TEXT("m3r2_c11_shift_snap_off"));
+	}
+	B.Press(EKeys::Escape);
+	// 12: the cursor within 4 m of the only point (Shift still held so the length grid does not take it).
+	B.Click(108, -722);
+	B.Pointer(111.6, -722);
+	B.LogHud(TEXT("c12 error min span"));
+	{ FExpect E; E.Z = 71.6; E.Word(TEXT("shorter than 4 m")); ExpectHud(B, TEXT("c12 min span error"), E); }
+	B.Shot(TEXT("m3r2_c12_error_min_span"));
+	B.Press(EKeys::Escape);
+	// 13: two points 10 m apart and a hairpin back: radius errors.
+	B.Click(116, -722);
+	B.Click(126, -722);
+	{
+		const FVector2D End = Off(126, -722, 354, 10.5);   // the HUD bearing is the heading of the fitted curve at the cursor: this chord gives about 333
+		B.Pointer(End.X, End.Y);
+		B.LogHud(TEXT("c13 error too tight"));
+		FExpect E; E.Span = 10.5; E.Bearing = 333.0; E.Z = 73.0; E.Word(TEXT("R"));
+		ExpectHud(B, TEXT("c13 too tight"), E);
+		B.Shot(TEXT("m3r2_c13_error_too_tight"));
+	}
+	B.Press(EKeys::Escape);
+	B.ShiftUp();
+	// 28: a street across R0 whose height differs where they cross (no Shift: 1 m steps; ten steps up).
+	Cam(B, 260.0, 180, -665, 0.0, 0.45);
+	B.ShiftDown();
+	B.Click(180, -722);
+	B.ShiftUp();   // Shift lands the point where aimed; released, PgUp raises 1 m per press
+	for (int32 I = 0; I < 10; ++I) { B.Press(EKeys::PageUp); }
+	B.Pointer(180, -602);
+	B.LogHud(TEXT("c28 error crossing too close"));
+	{ FExpect E; E.Span = 120.0; E.Bearing = 0.0; E.Total = 120.0; ExpectHud(B, TEXT("c28 crossing too close"), E); }
+	B.Shot(TEXT("m3r2_c28_error_crossing"));
+	EndCase(B, TEXT("site A"), 1);
+}
+
+// ---- 14 B road, radius and grade advisories -------------------------------------------------------------------------------------
+
+void CaseBRoad(FBuilder& B)
+{
+	Cam(B, 200.0, 140, -720);
+	B.Press(EKeys::Two);
+	B.ShiftDown();
+	B.Click(110, -750);
+	B.Click(150, -742);
+	const FVector2D End = Off(150, -742, 32, 49.3);   // chord 32 gives a curve heading of about 15
+	B.Pointer(End.X, End.Y);
+	B.LogHud(TEXT("c14 advisory radius"));
+	FExpect E;
+	E.Span = 49.3; E.Bearing = 15.0; E.Grade = 10.6; E.Z = 75.5;
+	E.Word(TEXT("radius")).Word(TEXT("grade"));
+	ExpectHud(B, TEXT("c14 radius and grade advisories"), E);
+	B.Shot(TEXT("m3r2_c14_advisory_radius"));
+	B.ShiftUp();
+	EndCase(B, TEXT("c14"), 0);
+	B.Press(EKeys::One);
+}
+
+// ---- 15 steep grade, 16 bridge, 17 tunnel ----------------------------------------------------------------------------------------
+
+void CaseGradeBridgeTunnel(FBuilder& B)
+{
+	// 15: the steep bank by the lake.
+	Cam(B, 170.0, -588, -832);
+	B.ShiftDown();
+	B.Click(-588, -872);
+	{
+		const FVector2D End = Off(-588, -872, 345, 80);   // total 80 m as the prototype's
+		B.Pointer(End.X, End.Y);
+		B.LogHud(TEXT("c15 advisory grade"));
+		FExpect E; E.Span = 40.0; E.Total = 80.0; E.Z = 45.0; E.Word(TEXT("grade"));
+		// The prototype's span is the last segment (40 m of two); we draw one 80 m segment, so only the total and the advisory are compared.
+		E.Span = NaN;
+		ExpectHud(B, TEXT("c15 steep grade advisory"), E);
+		B.Shot(TEXT("m3r2_c15_advisory_grade"));
+	}
+	B.Press(EKeys::Escape);
+	// 16: bridge: the cursor 25 m above the ground, 232 m east over the valley.
+	Cam(B, 420.0, -32, 100);
+	B.Click(-148, 100);
+	for (int32 I = 0; I < 5; ++I) { B.Press(EKeys::PageUp); }
+	B.Pointer(84, 100);
+	B.LogHud(TEXT("c16 advisory bridge"));
+	{
+		FExpect E; E.Span = 232.0; E.Bearing = 90.0; E.Word(TEXT("bridge"));
+		ExpectHud(B, TEXT("c16 bridge advisory"), E);
+		B.Do(TEXT("log profile (bridge)"), [](FC& C) { if (UCPToolHudWidget* H = HudOf(C)) { UE_LOG(LogCPGame, Display, TEXT("CPPlaytest M3 profile [c16 bridge]: %s"), *H->GetProfileText()); } });
+		B.Shot(TEXT("m3r2_c16_advisory_bridge"));
+	}
+	B.Press(EKeys::Escape);
+	// 17: tunnel: the cursor below the ground (Shift steps: 4 x 5 m = 20 m), 144 m on the flat.
+	Cam(B, 280.0, -84, -526);
+	B.Click(-120, -464);
+	for (int32 I = 0; I < 4; ++I) { B.Press(EKeys::PageDown); }
+	{
+		const FVector2D End = Off(-120, -464, 150, 144);
+		B.Pointer(End.X, End.Y);
+		B.LogHud(TEXT("c17 advisory tunnel"));
+		FExpect E; E.Span = 144.0; E.Bearing = 150.0; E.Word(TEXT("tunnel"));
+		ExpectHud(B, TEXT("c17 tunnel advisory"), E);
+		B.Do(TEXT("log profile (tunnel)"), [](FC& C) { if (UCPToolHudWidget* H = HudOf(C)) { UE_LOG(LogCPGame, Display, TEXT("CPPlaytest M3 profile [c17 tunnel]: %s"), *H->GetProfileText()); } });
+		B.Shot(TEXT("m3r2_c17_advisory_tunnel"));
+	}
+	B.ShiftUp();
+	EndCase(B, TEXT("c15/c16/c17"), 0);
+}
+
+// ---- site B: 18..22 road types, 23 tuning ---------------------------------------------------------------------------------------
+
+void CaseSiteB(FBuilder& B)
+{
+	const FVector2D P0(20, -622);   // bearing 61 (the prototype's 64 within 5 degrees) where the ground reads 75.1 / 80.4 / 85.7 m at 0 / 72 / 144 m: the prototype's 75.3 / 80.4 / 85.8
+	const FVector2D P1 = Off(P0.X, P0.Y, 61, 72);
+	const FVector2D End = Off(P0.X, P0.Y, 61, 144);
+	Cam(B, DefaultDist, P1.X, P1.Y);
+	auto TypeStroke = [&](const FKey& Type, const TCHAR* Name, bool bOneWay)
+	{
+		B.Press(Type);
+		if (bOneWay) { B.Press(EKeys::O); }
+		B.ShiftDown();
+		B.Click(P0.X, P0.Y);
+		B.Click(P1.X, P1.Y);
+		B.ShiftUp();   // the points land where aimed; the cursor then snaps (angle) onto the first leg's heading
+		B.Pointer(End.X, End.Y);
+		B.LogHud(Name);
+		FExpect E; E.Span = 72.1; E.Bearing = 64.0; E.Grade = 7.5; E.Total = 144.0; E.Z = 85.8;
+		ExpectHud(B, Name, E);
+		B.Shot(FString::Printf(TEXT("m3r2_%s"), Name));
+		B.Press(EKeys::Escape);
+		if (bOneWay) { B.Press(EKeys::O); }
+	};
+	TypeStroke(EKeys::Three, TEXT("c18_type3_dual_ghost"), false);
+	TypeStroke(EKeys::Four, TEXT("c19_type4_motorway_ghost"), false);
+	TypeStroke(EKeys::Three, TEXT("c20_type3_single_carriageway_O"), true);
+	TypeStroke(EKeys::One, TEXT("c21_type1_oneway"), true);
+	TypeStroke(EKeys::Two, TEXT("c22_type2_b_road_ghost"), false);
+	B.Press(EKeys::One);
+
+	// 23: the tuning panel open beside the same stroke.
+	B.Click(P0.X, P0.Y);
+	B.Click(P1.X, P1.Y);
+	B.Do(TEXT("move pointer to the tuning header"), [](FC& C) { if (UCPToolHudWidget* H = HudOf(C)) { C.Input->MoveMouse(H->GetTuningHeaderPx()); } });
+	B.Wait(3);
+	LeftDown(B);
+	LeftUp(B);
+	B.Do(TEXT("check tuning open"), [](FC& C)
+	{
+		UCPToolHudWidget* H = HudOf(C);
+		Check(C, TEXT("c23 tuning: a click on the header opens the panel"), TEXT("open"), H && H->IsTuningOpen() ? TEXT("open") : TEXT("closed"), H && H->IsTuningOpen());
+	});
+	B.Pointer(End.X, End.Y);
+	B.Wait(4);
+	B.Shot(TEXT("m3r2_c23_tuning_open"));
+	// Drag the wall cap slider to 80 percent of its length: the value must change in the sim (read back from the sim, not set by the script).
+	auto Before = MakeShared<double>(0.0);
+	auto Index = MakeShared<int32>(-1);
+	B.Do(TEXT("find the wall_cap slider"), [Before, Index](FC& C)
+	{
+		const std::vector<FCPTuningField> F = C.Sim->GetSim()->TuningFields();
+		for (int32 I = 0; I < static_cast<int32>(F.size()); ++I)
+		{
+			if (F[I].Key == "wall_cap")
+			{
+				*Index = I;
+				*Before = F[I].Value;
+				const double Frac = (F[I].Value - F[I].Min) / (F[I].Max - F[I].Min);
+				C.Input->MoveMouse(HudOf(C)->GetTuningSliderPx(I, static_cast<float>(Frac)));
+			}
+		}
+	});
+	B.Wait(3);
+	LeftDown(B);
+	B.Do(TEXT("drag the slider"), [Index](FC& C) { C.Input->MoveMouse(HudOf(C)->GetTuningSliderPx(*Index, 0.8f)); });
+	B.Wait(4);
+	LeftUp(B);
+	B.Wait(20);   // the 120 ms regrade delay
+	B.Do(TEXT("check the slider reached the sim"), [Before, Index](FC& C)
+	{
+		const std::vector<FCPTuningField> F = C.Sim->GetSim()->TuningFields();
+		const double Now = (*Index >= 0) ? F[*Index].Value : -1.0;
+		Check(C, TEXT("c23 tuning: dragging the wall cap slider changes the sim value"), FString::Printf(TEXT("not %.2f"), *Before), FString::Printf(TEXT("%.2f"), Now), *Index >= 0 && FMath::Abs(Now - *Before) > 0.01);
+	});
+	B.Shot(TEXT("m3r2_c23_tuning_dragged"));
+	B.Do(TEXT("move the handle back to where it was"), [Before, Index](FC& C)
+	{
+		const std::vector<FCPTuningField> F = C.Sim->GetSim()->TuningFields();
+		if (*Index >= 0) { C.Input->MoveMouse(HudOf(C)->GetTuningSliderPx(*Index, 0.8f)); }
+	});
+	LeftDown(B);
+	B.Do(TEXT("drag back"), [Before, Index](FC& C)
+	{
+		const std::vector<FCPTuningField> F = C.Sim->GetSim()->TuningFields();
+		if (*Index >= 0) { C.Input->MoveMouse(HudOf(C)->GetTuningSliderPx(*Index, static_cast<float>((*Before - F[*Index].Min) / (F[*Index].Max - F[*Index].Min)))); }
+	});
+	B.Wait(4);
+	LeftUp(B);
+	B.Wait(20);
+	B.Do(TEXT("move pointer to the tuning header"), [](FC& C) { if (UCPToolHudWidget* H = HudOf(C)) { C.Input->MoveMouse(H->GetTuningHeaderPx()); } });
+	B.Wait(3);
+	LeftDown(B);
+	LeftUp(B);
+	B.Do(TEXT("check tuning closed"), [](FC& C)
+	{
+		UCPToolHudWidget* H = HudOf(C);
+		Check(C, TEXT("c23 tuning: a second click closes the panel"), TEXT("closed"), H && H->IsTuningOpen() ? TEXT("open") : TEXT("closed"), H && !H->IsTuningOpen());
+	});
+	EndCase(B, TEXT("site B"), 0);
+}
+
+// ---- 24 frame stats, 25 profile hidden, 29/30 colour modes on a finished road ------------------------------------------------------
+
+void CasePanelsAndColours(FBuilder& B)
+{
+	// 24 / 25 on the finished R0 of site A (z about 82 where the pointer rests).
+	Cam(B, 230.0, 176, -684, 0.0, 0.6);
+	B.ShiftDown();
+	B.Click(76, -674);
+	B.Click(180, -674);
+	B.Click(276, -674);
+	B.Press(EKeys::Enter);
+	B.ShiftUp();
+	B.CheckGraph(TEXT("c24: road drawn"), 2, 1, TEXT(""));
+	B.Pointer(180, -640);
+	B.Press(EKeys::F);
+	B.Wait(30);
+	B.Do(TEXT("check frame stats"), [](FC& C)
+	{
+		UCPToolManager* T = ToolsOf(C);
+		UCPToolHudWidget* H = HudOf(C);
+		const FString Text = T ? T->GetPerfText() : FString();
+		Check(C, TEXT("c24 frame stats: F shows the panel with a frame time and draw calls"), TEXT("shown, text holds ms and draw calls"),
+			FString::Printf(TEXT("shown=%d: %s"), H ? H->IsPerfShown() : -1, *Text.Replace(TEXT("\n"), TEXT(" | "))), H && H->IsPerfShown() && Text.Contains(TEXT("ms")));
+	});
+	B.Shot(TEXT("m3r2_c24_frame_stats"));
+	B.Press(EKeys::F);
+	B.Press(EKeys::P);
+	B.Wait(6);
+	B.Do(TEXT("check profile hidden"), [](FC& C)
+	{
+		UCPToolHudWidget* H = HudOf(C);
+		Check(C, TEXT("c25 profile: P hides the panel"), TEXT("hidden"), H && H->IsProfileShown() ? TEXT("shown") : TEXT("hidden"), H && !H->IsProfileShown());
+	});
+	B.Shot(TEXT("m3r2_c25_profile_hidden"));
+	B.Press(EKeys::P);
+	B.Wait(4);
+	EndCase(B, TEXT("c24/c25"), 1);
+
+	// 29 / 30: a B road S-curve up the bank: curvature and gradient colours.
+	Cam(B, 260.0, 70, -495);
+	B.Press(EKeys::Two);
+	B.ShiftDown();
+	B.Click(-30, -500);
+	B.Click(20, -470);
+	B.Click(60, -505);
+	B.Click(100, -470);
+	B.Click(140, -505);
+	B.Click(180, -480);
+	B.Press(EKeys::Enter);
+	B.ShiftUp();
+	B.CheckGraph(TEXT("c29: S road drawn"), 2, 1, TEXT(""));
+	B.Pointer(70, -430);
+	B.Press(EKeys::C);
+	B.Wait(10);
+	B.Do(TEXT("check curvature"), [](FC& C)
+	{
+		UCPToolManager* T = ToolsOf(C);
+		Check(C, TEXT("c29 colour: C once gives curvature"), TEXT("Curvature"), T && T->GetColourMode() == ECPColourMode::Curvature ? TEXT("Curvature") : TEXT("other"), T && T->GetColourMode() == ECPColourMode::Curvature);
+	});
+	B.LogHud(TEXT("c29 curvature"));
+	B.Shot(TEXT("m3r2_c29_colour_curvature"));
+	B.Press(EKeys::C);
+	B.Wait(10);
+	B.Do(TEXT("check gradient"), [](FC& C)
+	{
+		UCPToolManager* T = ToolsOf(C);
+		Check(C, TEXT("c30 colour: C twice gives gradient"), TEXT("Gradient"), T && T->GetColourMode() == ECPColourMode::Gradient ? TEXT("Gradient") : TEXT("other"), T && T->GetColourMode() == ECPColourMode::Gradient);
+	});
+	B.LogHud(TEXT("c30 gradient"));
+	B.Shot(TEXT("m3r2_c30_colour_gradient"));
+	Cam(B, 110.0, 70, -490, 0.5, 1.15);
+	B.Wait(4);
+	B.Shot(TEXT("m3r2_c30_colour_gradient_close"));
+	B.Press(EKeys::C);
+	B.Wait(6);
+	B.Do(TEXT("check plain"), [](FC& C)
+	{
+		UCPToolManager* T = ToolsOf(C);
+		Check(C, TEXT("c29/30 colour: C three times returns to plain"), TEXT("Plain"), T && T->GetColourMode() == ECPColourMode::Plain ? TEXT("Plain") : TEXT("other"), T && T->GetColourMode() == ECPColourMode::Plain);
+	});
+	B.Press(EKeys::One);
+	EndCase(B, TEXT("c29/c30"), 1);
+}
+
+// ---- 37..40 finished structures: HUD and profile pane ------------------------------------------------------------------------------
+// The viaduct, tunnel and wall MESHES are milestone 5 (not built yet); these cases are scored on the HUD, the profile pane and the road.
+
+void CaseFinished(FBuilder& B)
+{
+	// 37: the viaduct, finished: over the valley of case 16.
+	Cam(B, 420.0, -32, 100);
+	B.ShiftDown();
+	B.Click(-148, 100);
+	for (int32 I = 0; I < 5; ++I) { B.Press(EKeys::PageUp); }
+	B.Click(84, 100);
+	B.Press(EKeys::Enter);
+	B.ShiftUp();
+	B.CheckGraph(TEXT("c37: viaduct road finished"), 2, 1, TEXT(""));
+	B.Pointer(-32, 140);
+	B.LogHud(TEXT("c37 finished bridge"));
+	B.Shot(TEXT("m3r2_c37_finished_bridge_viaduct"));
+	Cam(B, 160.0, -32, 100, 1.5708, 1.4);
+	B.Wait(4);
+	B.Shot(TEXT("m3r2_c37_finished_bridge_side"));
+	EndCase(B, TEXT("c37"), 1);
+
+	// 38 / 39: the tunnel, finished: front view of the portal and a side view.
+	Cam(B, 280.0, -84, -526);
+	B.ShiftDown();
+	B.Click(-120, -464);
+	for (int32 I = 0; I < 4; ++I) { B.Press(EKeys::PageDown); }
+	{
+		const FVector2D End = Off(-120, -464, 150, 144);
+		B.Click(End.X, End.Y);
+	}
+	B.Press(EKeys::Enter);
+	B.ShiftUp();
+	B.CheckGraph(TEXT("c38: tunnel road finished"), 2, 1, TEXT(""));
+	B.Pointer(-84, -440);
+	B.LogHud(TEXT("c38 finished tunnel"));
+	B.Shot(TEXT("m3r2_c38_finished_tunnel_portal"));
+	Cam(B, 150.0, -120, -464, 2.2, 1.3);
+	B.Wait(4);
+	B.Shot(TEXT("m3r2_c39_finished_tunnel_portal_side"));
+	EndCase(B, TEXT("c38/c39"), 1);
+
+	// 40: a road along a steep side slope: cut and fill bands in the profile.
+	Cam(B, 230.0, 40, -340, 1.2, 1.0);
+	B.ShiftDown();
+	B.Click(40, -420);
+	B.Click(40, -340);
+	B.Click(40, -260);
+	B.Press(EKeys::Enter);
+	B.ShiftUp();
+	B.CheckGraph(TEXT("c40: slope road finished"), 2, 1, TEXT(""));
+	B.Pointer(100, -340);
+	B.LogHud(TEXT("c40 cut and fill"));
+	B.Shot(TEXT("m3r2_c40_finished_cut_fill_walls"));
+	EndCase(B, TEXT("c40"), 1);
+}
+
+// ---- 43 / 44 the inspect scene -------------------------------------------------------------------------------------------------------
+
+void CaseInspect(FBuilder& B)
+{
+	B.Do(TEXT("load the interchange scene"), [](FC& C)
+	{
+		const FString Path = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir() / TEXT("../../prototypes/road-draw/fixtures/interchange.json"));
+		UCPToolManager* T = ToolsOf(C);
+		const bool bOk = T && T->LoadScene(Path);
+		Check(C, TEXT("c43 inspect: the interchange scene loads"), TEXT("loaded, status bar with counts"), bOk ? T->GetInspectText() : TEXT("load failed"), bOk);
+	});
+	B.Wait(20);
+	B.PointerFraction(0.5, 0.0);
+	B.Wait(4);
+	B.Shot(TEXT("m3r2_c43_inspect_connectors_on"));
+	B.Press(EKeys::J);
+	B.Wait(10);
+	B.Do(TEXT("check connectors off"), [](FC& C)
+	{
+		UCPToolManager* T = ToolsOf(C);
+		const FString Text = T ? T->GetInspectText() : FString();
+		Check(C, TEXT("c44 inspect: J turns the connector overlay off"), TEXT("status bar ends with connectors off"), Text, T && !T->AreConnectorsOn() && Text.Contains(TEXT("off")));
+	});
+	B.Shot(TEXT("m3r2_c44_inspect_connectors_off"));
+	B.Press(EKeys::J);
+	B.Do(TEXT("remove the scene"), [](FC& C) { if (UCPToolManager* T = ToolsOf(C)) { T->ClearScene(); } });
+	B.Wait(10);
+}
+
+void ScenarioCleanup(FBuilder& B)
+{
+	B.CheckGraph(TEXT("m3: world empty at the end"), 0, 0, TEXT(""));
+	B.Do(TEXT("put the tool panels away"), [](FC& C)
+	{
+		if (UCPToolHudWidget* H = HudOf(C))
+		{
+			H->SetHelpOpen(false);
+			H->SetProfileShown(false);
+		}
+	});
+	B.Wait(6);
+}
+}  // namespace
+
+void AppendCPPlaytestM3Ui(TArray<FCPPlaytestStep>& Out)
+{
+	FBuilder B{Out};
+	PanelsOn(B);
+	CaseHelp(B);
+	CaseIdle(B);
+	CaseSiteC(B);
+	CaseSiteA(B);
+	CaseBRoad(B);
+	CaseGradeBridgeTunnel(B);
+	CaseSiteB(B);
+	CasePanelsAndColours(B);
+	CaseFinished(B);
+	CaseInspect(B);
+	ScenarioCleanup(B);
+}

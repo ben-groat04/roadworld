@@ -68,6 +68,14 @@ public:
 	/** Fired after every edit that changed exported tiles; the change set is valid during the call. */
 	FCPOnTilesChanged& OnTilesChanged() { return TilesChanged; }
 
+	// ---- tool screen furniture (M3) ----
+	/** Nearest hit of a ray (Unreal frame) with a road surface that stands more than 1 m above the ground (a bridge deck); false when none. */
+	bool PickRoadSurfaceUE(const FVector& OriginCm, const FVector& DirectionUE, double MaxDistanceM, FVector& OutCm) const;
+	/** Applies the tuning panel's region-side values to the graph (every edge refits) and broadcasts the changed tiles. */
+	FCPEditResult ApplyRegionTuning();
+	/** Colour-mode strips (curvature / gradient) in Unreal's frame; empty for plain. */
+	TArray<FCPUEHeatStrip> HeatStripsUE(ECPColourMode Mode) const;
+
 	/** Terrain extent in Unreal centimetres (X north, Y east); an invalid box without a sim. */
 	FBox2D WorldBoundsCm() const;
 

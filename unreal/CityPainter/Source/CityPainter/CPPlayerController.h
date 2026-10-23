@@ -34,8 +34,17 @@ public:
 	/** The text the HUD shows right now (for the playtest and logs). */
 	FString GetHudText() const { return Hud ? Hud->GetShownText() : FString(); }
 
+	UCPToolManager* GetTools() const { return Tools; }
+
+	/** Shows or hides the M1 cursor readout (bottom left); it stays updated either way, the playtest reads its text. */
+	void SetReadoutVisible(bool bVisible);
+
 	/** The road tool HUD text shown right now (for the playtest and logs). */
 	FString GetToolHudText() const;
+
+	/** Console: loads a sim_core scene JSON into inspect mode. */
+	UFUNCTION(Exec)
+	void CPLoadScene(const FString& Path);
 
 	/** Console: logs the ground pick at a screen point given as fractions of the viewport (0.5 0.5 = centre). */
 	UFUNCTION(Exec)

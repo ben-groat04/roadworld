@@ -21,7 +21,8 @@ void UCPToolActions::Build()
 
 	// Keys the manager forwards to the active tool (or handles itself: Z and Y are undo and redo with Ctrl).
 	Keys = {EKeys::Enter, EKeys::Escape, EKeys::BackSpace, EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::O,
-		EKeys::PageUp, EKeys::PageDown, EKeys::LeftBracket, EKeys::RightBracket, EKeys::Z, EKeys::Y};
+		EKeys::PageUp, EKeys::PageDown, EKeys::LeftBracket, EKeys::RightBracket, EKeys::Z, EKeys::Y,
+		EKeys::C, EKeys::P, EKeys::H, EKeys::F, EKeys::J};
 	for (const FKey& Key : Keys)
 	{
 		UInputAction* Action = MakeAction(FString::Printf(TEXT("IA_ToolKey_%s"), *Key.GetFName().ToString()));

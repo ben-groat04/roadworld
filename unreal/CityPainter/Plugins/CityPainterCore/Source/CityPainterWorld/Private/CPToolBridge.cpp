@@ -44,6 +44,35 @@ FCPPointerInput PointerFromUE(const FVector& OriginCm, const FVector& DirectionU
 	return P;
 }
 
+FCPPointerInput PointerFromUE(const FVector& OriginCm, const FVector& DirectionUE, double MetresPerPixelPerMetre, double MetresPerPixel, const FVector* SurfaceHitCm)
+{
+	FCPPointerInput P = PointerFromUE(OriginCm, DirectionUE, MetresPerPixelPerMetre);
+	P.MetresPerPixel = MetresPerPixel;
+	if (SurfaceHitCm)
+	{
+		P.bHasSurfaceHit = true;
+		P.SurfaceHitSim = CPFrame::UEToSim({SurfaceHitCm->X, SurfaceHitCm->Y, SurfaceHitCm->Z});
+	}
+	return P;
+}
+
+TArray<FCPUEHeatStrip> HeatToUE(const std::vector<FCPHeatStrip>& Strips)
+{
+	TArray<FCPUEHeatStrip> Out;
+	Out.Reserve(static_cast<int32>(Strips.size()));
+	for (const FCPHeatStrip& S : Strips)
+	{
+		FCPUEHeatStrip& U = Out.AddDefaulted_GetRef();
+		U.WidthM = S.WidthM;
+		U.CentrelineCm = ToUE(S.Centreline);
+		for (const std::array<float, 3>& C : S.Rgb)
+		{
+			U.Colours.Add(FLinearColor::FromSRGBColor(FColor(static_cast<uint8>(FMath::Clamp(C[0], 0.f, 1.f) * 255.f + 0.5f), static_cast<uint8>(FMath::Clamp(C[1], 0.f, 1.f) * 255.f + 0.5f), static_cast<uint8>(FMath::Clamp(C[2], 0.f, 1.f) * 255.f + 0.5f))));
+		}
+	}
+	return Out;
+}
+
 TArray<FCPUEIssue> IssuesToUE(const std::vector<FCPPreviewIssue>& Issues)
 {
 	TArray<FCPUEIssue> Out;
@@ -63,6 +92,8 @@ FCPUEToolPreview PreviewToUE(const FCPToolPreview& In)
 	Out.HeightOffsetM = In.HeightOffsetM;
 	Out.RoadTypeName = ToFString(In.RoadTypeName);
 	Out.bRoadTypeDual = In.bRoadTypeDual;
+	Out.bRefusalActive = In.bRefusalActive;
+	Out.HudLines = In.HudLines;
 	if (!In.bHasPick)
 	{
 		return Out;
@@ -83,7 +114,7 @@ FCPUEToolPreview PreviewToUE(const FCPToolPreview& In)
 	Out.Errors = IssuesToUE(In.Errors);
 	Out.Advisories = IssuesToUE(In.Advisories);
 	Out.Readouts = In.Readouts;
-	Out.bWouldFinish = In.bWouldFinish;
+	Out.Profile = In.Profile;
 	return Out;
 }
 }  // namespace CPToolBridge

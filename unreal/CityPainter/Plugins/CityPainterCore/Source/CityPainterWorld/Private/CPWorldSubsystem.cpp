@@ -6,7 +6,9 @@
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "HAL/PlatformTime.h"
+#include "Misc/CommandLine.h"
 #include "Misc/PackageName.h"
+#include "Misc/Parse.h"
 
 namespace
 {
@@ -52,6 +54,7 @@ void UCPWorldSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	Config.SizeM = Settings->WorldSizeM;
 	Config.CellM = Settings->CellSizeM;
 	Config.bVegetationLayers = Settings->bRegisterVegetationLayers;
+	Config.bPrototypeTerrain = Settings->bPrototypeTerrain || FParse::Param(FCommandLine::Get(), TEXT("CPPrototypeTerrain"));
 
 	const double T0 = FPlatformTime::Seconds();
 	std::string Error, Warning;
@@ -160,6 +163,28 @@ bool UCPWorldSubsystem::PickGroundUE(const FVector& OriginCm, const FVector& Dir
 	Out.HeightM = Pick.HeightM;
 	Out.SlopeRiseRun = Pick.SlopeRiseRun;
 	return true;
+}
+
+bool UCPWorldSubsystem::PickRoadSurfaceUE(const FVector& OriginCm, const FVector& DirectionUE, double MaxDistanceM, FVector& OutCm) const
+{
+	CPFrame::FD3 Hit;
+	if (!Sim || !Sim->PickRoadSurface(CPFrame::UEToSim({OriginCm.X, OriginCm.Y, OriginCm.Z}), CPFrame::UEDirToSim({DirectionUE.X, DirectionUE.Y, DirectionUE.Z}), MaxDistanceM, Hit))
+	{
+		return false;
+	}
+	const CPFrame::FD3 U = CPFrame::SimToUE(Hit);
+	OutCm = FVector(U.X, U.Y, U.Z);
+	return true;
+}
+
+FCPEditResult UCPWorldSubsystem::ApplyRegionTuning()
+{
+	return Publish(TEXT("tuning"), Sim ? Sim->ApplyRegionTuning() : FCPEditResult{false, "no sim world", {}, {}, 0.0});
+}
+
+TArray<FCPUEHeatStrip> UCPWorldSubsystem::HeatStripsUE(ECPColourMode Mode) const
+{
+	return Sim ? CPToolBridge::HeatToUE(Sim->HeatStrips(Mode)) : TArray<FCPUEHeatStrip>();
 }
 
 double UCPWorldSubsystem::GroundZCm(double XCm, double YCm) const

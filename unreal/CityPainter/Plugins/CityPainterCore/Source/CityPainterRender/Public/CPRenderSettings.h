@@ -21,6 +21,10 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Ground")
 	TSoftObjectPtr<UMaterialInterface> GroundMaterial = TSoftObjectPtr<UMaterialInterface>(FSoftObjectPath(TEXT("/Game/CityPainter/Materials/MI_Ground_Floor.MI_Ground_Floor")));
 
+	/** Opaque unlit material of the colour-mode road strips (vertex colour = emissive; created by unreal/tools/py/make_heat_material.py). */
+	UPROPERTY(Config, EditAnywhere, Category = "Tools")
+	TSoftObjectPtr<UMaterialInterface> HeatMaterial = TSoftObjectPtr<UMaterialInterface>(FSoftObjectPath(TEXT("/Game/CityPainter/Materials/M_Heat.M_Heat")));
+
 	/** Translucent unlit material of the road tool's ghost ribbon; it needs a vector parameter named Color whose alpha is the opacity (the engine's M_SimpleUnlitTranslucent has a Color parameter; check the alpha wiring on first run). */
 	UPROPERTY(Config, EditAnywhere, Category = "Tools")
 	TSoftObjectPtr<UMaterialInterface> GhostMaterial = TSoftObjectPtr<UMaterialInterface>(FSoftObjectPath(TEXT("/Game/CityPainter/Materials/M_Ghost.M_Ghost")));

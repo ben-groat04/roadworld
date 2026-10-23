@@ -7,7 +7,9 @@
 #include "CPCommand.h"
 #include "CPFrame.h"
 #include "CPSimApi.h"
+#include "CPToolUi.h"
 
+#include <array>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -17,6 +19,9 @@ struct FCPPointerInput
 	CPFrame::FD3 OriginSim;                 // pointer ray origin
 	CPFrame::FD3 DirSim;                    // pointer ray direction (need not be unit length)
 	double MetresPerPixelPerMetre = 0;      // 2 tan(fov/2) / viewport height: ground metres per screen pixel per metre of distance
+	double MetresPerPixel = 0;              // ground metres per screen pixel at the cursor, when the host knows it (it wins over the per-metre value)
+	bool bHasSurfaceHit = false;            // the host hit a road surface (a bridge deck) nearer than the ground
+	CPFrame::FD3 SurfaceHitSim;             // ... here
 };
 
 struct FCPToolModifiers
@@ -49,7 +54,7 @@ struct FCPPreviewRibbon
 {
 	std::vector<CPFrame::FD3> Committed;    // fitted centreline up to the last clicked point
 	std::vector<CPFrame::FD3> Hover;        // last clicked point to the cursor
-	double WidthM = 0;                      // full width of the carriageway the ribbon stands for (sim_core Ribbon::width)
+	double WidthM = 0;                      // TOTAL width one edge of the type represents: lanes, kerbs, footways, verges (sim_core Ribbon::width)
 };
 
 struct FCPPreviewReadouts
@@ -59,6 +64,7 @@ struct FCPPreviewReadouts
 	double MaxGradePct = 0, GradePct = 0;
 	double HeightM = 0;                     // cursor height
 	double HeadingDeg = 0;                  // compass degrees (0 north, clockwise) at the cursor
+	bool bG2 = true;                        // the curvature-continuous solve succeeded (false: G1 fallback)
 };
 
 struct FCPToolPreview
@@ -69,16 +75,17 @@ struct FCPToolPreview
 	FCPPreviewGuide Guide;
 	std::vector<CPFrame::FD3> Clicked;      // points placed so far
 	std::vector<FCPPreviewRibbon> Ribbons;  // one per carriageway; empty before the first click
-	bool bRibbonsHeld = false;              // the ribbons are the previous hover's (the sim returns none when the cursor is on the last point)
 	std::vector<FCPPreviewIssue> Errors;    // hard: a click is refused
 	std::vector<FCPPreviewIssue> Advisories;
 	FCPPreviewReadouts Readouts;
-	bool bWouldFinish = false;              // the cursor is on the last placed point: a click finishes the stroke
 	bool bStrokeActive = false;
 	double HeightOffsetM = 0;               // PgUp / PgDn offset of the next point
 	bool bOneWay = false;
 	std::string RoadTypeId, RoadTypeName;
 	bool bRoadTypeDual = false;             // a dual type draws two carriageways unless one-way is on
+	bool bRefusalActive = false;            // a refused finish / click is still in force (also listed in Errors)
+	std::vector<FCPHudLine> HudLines;       // the HUD, from cp::draw_hud (set even without a pick)
+	FCPProfileData Profile;                 // the profile panel's series for the stroke including the hover segment
 
 	bool Ok() const { return bHasPick && Errors.empty(); }
 };
@@ -105,4 +112,12 @@ struct FCPRoadTypeInfo
 	bool bDual = false;
 	bool bTwoWay = false;
 	bool bRoundaboutRing = false;           // not a type the player draws
+};
+
+/** A road coloured per centreline vertex for the colour modes (C key): one strip along one edge. Sim frame. */
+struct FCPHeatStrip
+{
+	std::vector<CPFrame::FD3> Centreline;   // one vertex per centreline sample (both ends included)
+	std::vector<std::array<float, 3>> Rgb;  // sRGB 0..1 per vertex, as written in the region data
+	double WidthM = 0;                      // total width of what one edge of the road type represents
 };

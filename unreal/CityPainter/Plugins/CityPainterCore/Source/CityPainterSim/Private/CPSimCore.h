@@ -16,8 +16,12 @@
 #include "cp/render_mesh.h"
 #include "cp/road_commands.h"
 #include "cp/road_graph.h"
+#include "cp/edge_sampling.h"
+#include "cp/road_heat.h"
 #include "cp/road_tool.h"
 #include "cp/test_world.h"
+#include "cp/tool_hud.h"
+#include "cp/tool_tuning.h"
 #include "cp/vegetation.h"
 #include "cp/world_cache.h"
 #if defined(_MSC_VER)

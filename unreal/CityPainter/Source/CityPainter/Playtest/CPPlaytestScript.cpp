@@ -9,6 +9,8 @@
 
 #include "../CPCameraPawn.h"
 #include "../CPPlayerController.h"
+#include "../Tools/CPToolHudWidget.h"
+#include "../Tools/CPToolManager.h"
 #include "CPWorldSubsystem.h"
 
 #include "AssetCompilingManager.h"
@@ -157,6 +159,20 @@ void ScenarioStartup(FBuilder& B)
 		return C.FrameIndex > 120 && bIdle;
 	});
 	B.Wait(30);
+	// The M1 and M2 scenarios measure the camera, the pick and the road tool, not the M3 screen furniture: the help (open at start) and the
+	// profile panel (it blocks clicks over its area) are put away here. The M3 states (CPPlaytestM3Ui.cpp) turn them on as each picture needs.
+	B.Do(TEXT("put the tool panels away"), [](FC& C)
+	{
+		if (UCPToolManager* Tools = C.PC->GetTools())
+		{
+			if (UCPToolHudWidget* Hud = Tools->GetHud())
+			{
+				Hud->SetHelpOpen(false);
+				Hud->SetProfileShown(false);
+			}
+		}
+	});
+	B.Wait(3);
 	B.View(0, 0, 600, 0.6, 1.0);
 	B.Do(TEXT("check cursor"), [](FC& C)
 	{
@@ -535,7 +551,11 @@ void BuildCPPlaytestScript(TArray<FCPPlaytestStep>& Out)
 		ScenarioHudClickThrough(B);
 		ScenarioResize(B);
 	}
-	if (FParse::Param(FCommandLine::Get(), TEXT("CPPlaytestStates")))
+	if (FParse::Param(FCommandLine::Get(), TEXT("CPPlaytestM3")))
+	{
+		AppendCPPlaytestM3Ui(Out);   // M3: the DRAW tool UI with the panels on (Playtest/CPPlaytestM3Ui.cpp); it runs the road states itself and puts the panels away again
+	}
+	else if (FParse::Param(FCommandLine::Get(), TEXT("CPPlaytestStates")))
 	{
 		AppendCPPlaytestRoadStates(Out);   // every road tool state, one picture each (Playtest/CPPlaytestRoadStates.cpp)
 	}

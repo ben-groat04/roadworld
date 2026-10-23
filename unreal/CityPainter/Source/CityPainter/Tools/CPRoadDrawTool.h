@@ -22,6 +22,7 @@ public:
 	virtual void OnDeactivated(const FCPToolContext& Context) override;
 	virtual void OnHover(const FCPToolContext& Context) override;
 	virtual void OnClick(const FCPToolContext& Context) override;
+	virtual void OnDoubleClick(const FCPToolContext& Context) override;
 	virtual void OnSecondaryClick(const FCPToolContext& Context) override;
 	virtual void OnCancel(const FCPToolContext& Context) override;
 	virtual void OnKey(const FKey& Key, const FCPToolContext& Context) override;
@@ -34,6 +35,8 @@ private:
 	void Refuse(const FString& Text, const FCPToolContext& Context);
 	void ClearRefusalOnAction();
 	void Touch() { ++Revision; }
+	/** The sim's pointer for this call: the ray, the pixel scale at the ground hit, and the road-surface hit when there is one. */
+	FCPPointerInput MakePointer(const FCPToolContext& Context) const;
 
 	double RefusalExpires = 0.0;   // world time at which the refusal text goes away
 };

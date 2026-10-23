@@ -186,6 +186,14 @@ void ACPPlayerController::PlayerTick(float DeltaTime)
 	}
 }
 
+void ACPPlayerController::SetReadoutVisible(bool bVisible)
+{
+	if (Hud)
+	{
+		Hud->SetVisibility(bVisible ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+	}
+}
+
 FString ACPPlayerController::GetToolHudText() const
 {
 	return Tools ? Tools->GetHudText() : FString();
@@ -215,5 +223,13 @@ void ACPPlayerController::CPPick(float FractionX, float FractionY)
 	else
 	{
 		UE_LOG(LogCPGame, Display, TEXT("CPPick %.2f %.2f (viewport %dx%d): no ground hit"), FractionX, FractionY, Sx, Sy);
+	}
+}
+
+void ACPPlayerController::CPLoadScene(const FString& Path)
+{
+	if (Tools)
+	{
+		Tools->LoadScene(Path);
 	}
 }
