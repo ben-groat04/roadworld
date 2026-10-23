@@ -75,6 +75,8 @@ if ($r.notes.mouse_input_lost -eq "1" -and -not $NoRerun) {
     # The machine lost all synthetic mouse input (the playtest probe stopped the run with one check). Run once more.
     Write-Host "MOUSE INPUT LOST: rerun (first run: $($r.checks[0].observed))"
     $bound = @{} + $PSBoundParameters; $bound.Remove("NoRerun") | Out-Null
+    # The test hook -CPForceMouseLoss=probe|drags forces ONE loss (so the one-line message and this rerun can be tested): the rerun is clean.
+    if ($bound.ContainsKey("ExtraArgs")) { $bound["ExtraArgs"] = @($bound["ExtraArgs"] | Where-Object { $_ -notlike "-CPForceMouseLoss*" }) }
     & $PSCommandPath @bound -NoRerun
     exit $LASTEXITCODE
 }

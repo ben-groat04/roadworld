@@ -319,7 +319,7 @@ struct FBuilder
 		{
 			const FCPSimWorld* Sim = C.Sim->GetSim();
 			const FCPChangeSet Snap = Sim->SnapshotAll();
-			int32 N = 0, Missing = 0, Below = 0, Above = 0;
+			int32 N = 0, Missing = 0, Below = 0, Above = 0, Logged = 0;
 			double MinGap = 1e9, MaxGap = -1e9, MaxProfileErr = 0, WorstE = 0, WorstN = 0;
 			for (const FCPEdgeSummary& E : Sim->EdgeSummaries())
 			{
@@ -334,6 +334,10 @@ struct FBuilder
 					MaxGap = FMath::Max(MaxGap, Gap);
 					Below += Gap < -0.001 ? 1 : 0;
 					Above += Gap > 0.05 ? 1 : 0;
+					if ((Gap < -0.001 || Gap > 0.05) && ++Logged <= 14)
+					{
+						UE_LOG(LogCPGame, Display, TEXT("CPPlaytest ROADGAP out of band [%s]: edge %llu at (%.1f, %.1f) profile z %.3f asphalt z %.3f ground z %.3f gap %.3f"), *What, E.Id, P.X, P.Y, P.Z, AsphaltZ, Sim->RenderedGroundHeightM(P.X, P.Y), Gap);
+					}
 				}
 			}
 			const bool bOk = N >= MinSamples && Missing == 0 && Below == 0 && Above == 0;

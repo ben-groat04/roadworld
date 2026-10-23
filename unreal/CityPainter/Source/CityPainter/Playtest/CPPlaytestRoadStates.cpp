@@ -22,7 +22,7 @@ using namespace CPPlaytestRoadSteps;
 
 constexpr double Dist = 340.0;      // metres, the prototype's mid-stroke screenshots are about this wide
 constexpr double Polar = 0.95;      // radians from straight down (the prototype's start view)
-const TCHAR CrossCh = 0x2715, WarnCh = 0x25B2;   // the prototype's error and advisory glyphs
+const TCHAR CrossCh = 0x2715, WarnCh = 0x26A0;   // the prototype's error and advisory glyphs
 const FString Cross = FString(1, &CrossCh) + TEXT(" ");
 const FString Warn = FString(1, &WarnCh) + TEXT(" ");
 constexpr double Ox = 380.0, Oy = -170.0;   // origin of the flat-valley layout, sim metres from the world centre

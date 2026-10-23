@@ -209,7 +209,10 @@ void ScenarioMouseProbe(FBuilder& B)
 		double X = -1, Y = -1;
 		const bool bGot = C.PC->GetMousePosition(X, Y);
 		const FVector2D Want = Px(C, 0.3, 0.6);
-		const bool bOk = bGot && FMath::Abs(X - Want.X) < 2.0 && FMath::Abs(Y - Want.Y) < 2.0;
+		// Test hook: -CPForceMouseLoss=probe reports a mismatch here (the probe path); =drags is handled in FCPPlaytestInput (the verdict path).
+		FString Force;
+		const bool bForced = FParse::Value(FCommandLine::Get(), TEXT("CPForceMouseLoss="), Force) && Force.Equals(TEXT("probe"), ESearchCase::IgnoreCase);
+		const bool bOk = !bForced && bGot && FMath::Abs(X - Want.X) < 2.0 && FMath::Abs(Y - Want.Y) < 2.0;
 		UE_LOG(LogCPGame, Display, TEXT("CPPlaytest mouse probe: pointer sent (%.0f,%.0f), controller reads (%.0f,%.0f) %s; %s"), Want.X, Want.Y, X, Y, bOk ? TEXT("OK") : TEXT("MISMATCH"), *FocusReport(C));
 		if (!bOk)
 		{

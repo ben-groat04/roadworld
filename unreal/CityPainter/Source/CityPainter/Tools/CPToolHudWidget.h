@@ -14,6 +14,7 @@
 class UBorder;
 class UTextBlock;
 class UVerticalBox;
+class UFont;
 
 UCLASS()
 class UCPToolHudWidget : public UUserWidget
@@ -34,6 +35,7 @@ protected:
 private:
 	UPROPERTY(Transient) TObjectPtr<UVerticalBox> LineBox;
 	UPROPERTY(Transient) TArray<TObjectPtr<UTextBlock>> LineBlocks;
+	UPROPERTY(Transient) TObjectPtr<UFont> HudFont;   // DejaVu Sans: has the warning sign (U+26A0) and cross (U+2715) the prototype prints
 	UPROPERTY(Transient) TObjectPtr<UBorder> CueBar;
 	UPROPERTY(Transient) TObjectPtr<UTextBlock> CueText;
 	TArray<FCPHudLine> Shown;

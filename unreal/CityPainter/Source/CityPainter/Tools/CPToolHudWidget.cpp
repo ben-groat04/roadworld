@@ -7,6 +7,8 @@
 #include "Components/TextBlock.h"
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
+#include "Engine/Font.h"
+#include "CityPainterLog.h"
 
 namespace
 {
@@ -19,6 +21,11 @@ void UCPToolHudWidget::NativeOnInitialized()
 	if (!WidgetTree || WidgetTree->RootWidget)
 	{
 		return;
+	}
+	HudFont = LoadObject<UFont>(nullptr, TEXT("/Game/CityPainter/Fonts/DejaVuSans_Font.DejaVuSans_Font"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	if (!HudFont)
+	{
+		UE_LOG(LogCPGame, Warning, TEXT("HUD font /Game/CityPainter/Fonts/DejaVuSans_Font not found (run unreal/tools/py/import_hud_font.py): the engine font has no warning sign"));
 	}
 	UCanvasPanel* Canvas = WidgetTree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass(), TEXT("ToolCanvas"));
 	WidgetTree->RootWidget = Canvas;
@@ -47,6 +54,7 @@ void UCPToolHudWidget::NativeOnInitialized()
 	CueText->SetColorAndOpacity(FSlateColor(FLinearColor(1.0f, 0.85f, 0.4f, 1.f)));   // accent #ffd866
 	{
 		FSlateFontInfo Font = CueText->GetFont();
+		if (HudFont) { Font.FontObject = HudFont; }
 		Font.Size = 13;
 		CueText->SetFont(Font);
 	}
@@ -82,6 +90,7 @@ void UCPToolHudWidget::SetLines(const TArray<FCPHudLine>& Lines)
 			Block->SetText(FText::FromString(Lines[I].Text));
 			Block->SetColorAndOpacity(FSlateColor(Lines[I].Colour));
 			FSlateFontInfo Font = Block->GetFont();
+			if (HudFont) { Font.FontObject = HudFont; }
 			Font.Size = 14;   // the prototype HUD is 13 px on a 900 px tall window
 			Block->SetFont(Font);
 		}

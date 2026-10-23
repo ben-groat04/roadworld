@@ -77,7 +77,7 @@ void FCPGroundLayer::OnTilesChanged(const FCPChangeSet& Changes)
 			continue;
 		}
 		// The replacement exists before the old mesh goes.
-		TUniquePtr<ICPTileMesh> Fresh = ICPTileMesh::Create(*Owner, FName(*FString::Printf(TEXT("Ground_%d_%d_%s"), G.I, G.J, G.bGraded ? TEXT("graded") : TEXT("natural"))));
+		TUniquePtr<ICPTileMesh> Fresh = ICPTileMesh::Create(*Owner, FName(*FString::Printf(TEXT("Ground_%d_%d_%s_%u"), G.I, G.J, G.bGraded ? TEXT("graded") : TEXT("natural"), ++Serial)));
 		Fresh->SetSection(0, G.Mesh, Material.Get());
 		if (TUniquePtr<ICPTileMesh>* Old = Tiles.Find(Key))
 		{

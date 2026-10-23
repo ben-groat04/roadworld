@@ -28,10 +28,11 @@ const TCHAR* SnapWord(ECPSnapKind Kind)
 
 const TCHAR* Dot() { return TEXT(" · "); }
 
-// The prototype prints a cross and a warning sign before errors and advisories (ui.js renderHud). The engine font (Roboto,
-// fallback DroidSansFallback) has the cross (U+2715) but NOT the warning sign (U+26A0, drawn as an empty box in the 22 Oct picture), so the amber lines use the black up-pointing triangle (U+25B2, in DroidSansFallback) instead: see STATUS m2fix.
+// The prototype prints a cross (U+2715) and a warning sign (U+26A0) before errors and advisories (ui.js renderHud). The engine fonts
+// (Roboto, DroidSansFallback) have no U+26A0 (an empty box), so the tool HUD is drawn in DejaVu Sans (free, /Game/CityPainter/Fonts, see
+// unreal/CityPainter/SourceArt/Fonts/README.md), which has both.
 FString ErrorPrefix() { const TCHAR G[2] = {static_cast<TCHAR>(0x2715), 0}; return FString(G) + TEXT(" "); }
-FString AdvisoryPrefix() { const TCHAR G[2] = {static_cast<TCHAR>(0x25B2), 0}; return FString(G) + TEXT(" "); }
+FString AdvisoryPrefix() { const TCHAR G[2] = {static_cast<TCHAR>(0x26A0), 0}; return FString(G) + TEXT(" "); }
 }  // namespace
 
 namespace CPToolHudFormat

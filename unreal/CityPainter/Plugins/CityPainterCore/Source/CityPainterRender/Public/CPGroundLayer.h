@@ -31,6 +31,7 @@ private:
 	TSet<FIntPoint> Graded;
 	TMap<FIntPoint, int32> TileVertices;
 	int64 Vertices = 0;
+	uint32 Serial = 0;   // component names stay unique: a new component must never reuse the name of the one it replaces
 	TWeakObjectPtr<AActor> Root;
 	TStrongObjectPtr<UMaterialInterface> Material;
 };

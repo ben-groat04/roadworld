@@ -1,6 +1,8 @@
 #include "CPPlaytestInput.h"
 
 #include "Engine/GameViewportClient.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Input/Events.h"
 #include "Widgets/SViewport.h"
@@ -33,6 +35,13 @@ void FCPPlaytestInput::MoveMouse(const FVector2D& ViewportPixels)
 
 void FCPPlaytestInput::MouseButton(const FKey& Button, bool bDown)
 {
+	// Test hook for the lost-mouse path: -CPForceMouseLoss=drags makes every synthetic mouse button do nothing, as on a machine that lost its input
+	// (the camera checks then fail together and the verdict step must report one "MOUSE INPUT LOST: rerun" line and abort). Run-Playtest.ps1 drops the flag on the rerun.
+	FString Force;
+	if (FParse::Value(FCommandLine::Get(), TEXT("CPForceMouseLoss="), Force) && Force.Equals(TEXT("drags"), ESearchCase::IgnoreCase))
+	{
+		return;
+	}
 	const FVector2D P = ToAbsolute(PointerPx);
 	if (bDown)
 	{
