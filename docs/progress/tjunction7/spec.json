@@ -10,12 +10,12 @@
    295,
    267
   ],
-  "minor_h": 50.75,
+  "minor_h": 51.35,
   "kap": 0,
   "main": "b_road_rural_main",
   "minor": "rural_minor_5m5",
-  "rf": null,
-  "rb": null,
+  "rf": 10,
+  "rb": 14.4,
   "thr": 3,
   "tag": "x",
   "old": {
@@ -34,6 +34,12 @@
    "minor_h": 50.75,
    "rms_m": 0.29,
    "note": "per-corner fit to the hand-read kerb traces (fit2.mjs, old penalty); rf = corner between the minor and the +main direction, rb = with the -main direction; r*r = reach ratio (tangent length along the main edge / along the minor edge)"
+  },
+  "rfr": 1.46,
+  "rbr": 1.95,
+  "dl": 0,
+  "style_minor": {
+   "lane_width_m": 2.45
   }
  },
  "78": {
@@ -47,14 +53,14 @@
    270,
    272
   ],
-  "minor_h": 143,
+  "minor_h": 142.7,
   "kap": 0,
   "main": "b_road_rural_main",
   "minor": "rural_access_9m",
-  "rf": 9,
-  "rb": 9.28,
+  "rf": 11,
+  "rb": 11.28,
   "thr": 4,
-  "dl": -0.25,
+  "dl": -0.45,
   "tag": "x",
   "old": {
    "main": "a_road_rural",
@@ -62,7 +68,7 @@
    "rf": 8.5,
    "rb": 8.5
   },
-  "dh": 0.7,
+  "dh": 1,
   "ds": -1.31,
   "fit": {
    "rf": 8.89,
@@ -75,9 +81,15 @@
    "note": "per-corner fit to the hand-read kerb traces (fit2.mjs, old penalty); rf = corner between the minor and the +main direction, rb = with the -main direction; r*r = reach ratio (tangent length along the main edge / along the minor edge)"
   },
   "rfr": 0.71,
-  "rbr": 1.71,
+  "rbr": 1.31,
   "rfl": 4.67,
-  "rbl": 4.67
+  "rbl": 4.67,
+  "style_minor": {
+   "lane_width_m": 3.05
+  },
+  "style_main": {
+   "lane_width_m": 3.45
+  }
  },
  "79": {
   "photo": "aerial/79_oxon_ortho_tjunction_triangle_t36_12cm.png",
@@ -90,14 +102,14 @@
    285,
    262
   ],
-  "minor_h": 143.75,
+  "minor_h": 143.45,
   "kap": 0,
   "main": "b_road_rural_main",
   "minor": "rural_apron_9m",
-  "rf": null,
-  "rb": null,
+  "rf": 17,
+  "rb": 13.35,
   "thr": 4,
-  "dl": 0.15,
+  "dl": 0.35,
   "tag": "x",
   "old": {
    "main": "a_road_rural",
@@ -105,7 +117,7 @@
    "rf": 11,
    "rb": 16
   },
-  "dh": -0.4,
+  "dh": -0.7,
   "fit": {
    "rf": 16,
    "rb": 10.35,
@@ -116,14 +128,19 @@
    "rms_m": 0.59,
    "note": "per-corner fit to the hand-read kerb traces (fit2.mjs, old penalty); rf = corner between the minor and the +main direction, rb = with the -main direction; r*r = reach ratio (tangent length along the main edge / along the minor edge)"
   },
-  "ds": -1.94,
+  "ds": -1.84,
   "style_main": {
    "markings": "rural_minor",
    "lane_width_m": 3.5,
    "margin_left_m": 0,
    "margin_right_m": 0
   },
-  "wear": 2.5
+  "wear": 2.5,
+  "rfr": 1.1,
+  "rbr": 0.79,
+  "style_minor": {
+   "lane_width_m": 2.95
+  }
  },
  "80": {
   "photo": "aerial/80_oxon_ortho_tjunction_rural_hatched_edge_t8_12cm.png",
@@ -181,33 +198,33 @@
    285,
    218
   ],
-  "minor_h": 172,
+  "minor_h": 170.8,
   "kap": 0,
   "main": "a_road_rural",
   "minor": "rural_minor_5m5",
-  "rf": 30.38,
+  "rf": 23,
   "rb": 4,
   "thr": 6,
   "tag": "x",
   "half": 170,
-  "dl": 0.05,
+  "dl": 0.35,
   "old": {
    "main": "a_road_rural",
    "minor": "b_road_rural",
    "rf": 10,
    "rb": 3
   },
-  "dh": -0.5,
+  "dh": -1.2,
   "rfr": 0.21,
-  "rbr": 0.71,
-  "ds": 0,
+  "rbr": 0.41,
+  "ds": 0.4,
   "note": "lower corner: kerb trace doubtful (shadow); mask IoU (gamma 0.45) 0.848 default vs 0.641 with the traced tight corners, so the default sweep stays",
   "style_main": {
    "markings": "rural_plain_centre",
    "lane_width_m": 4.55
   },
   "style_minor": {
-   "lane_width_m": 4.7
+   "lane_width_m": 4.9
   },
   "rfl": 3.25,
   "rbl": 3.25
@@ -282,10 +299,10 @@
    "rf": 14,
    "rb": 10
   },
-  "dl": 1.5,
-  "dh": -5.1,
+  "dl": 1.3,
+  "dh": -4.6,
   "main2": "a_road_rural",
-  "ds": -5.13,
+  "ds": -4.83,
   "fit": {
    "ds": -5.13,
    "minor_h": -11.63,
@@ -294,13 +311,15 @@
   },
   "style_main": {
    "markings": "rural_solid_centre",
-   "margin_left_m": 2.4,
-   "margin_right_m": 0
+   "margin_left_m": 2.6,
+   "margin_right_m": 0,
+   "lane_width_m": 3.15
   },
   "style_main2": {
    "markings": "rural_warning_centre",
-   "margin_left_m": 2.4,
-   "margin_right_m": 0
+   "margin_left_m": 2.6,
+   "margin_right_m": 0,
+   "lane_width_m": 3.15
   },
   "style_minor": {
    "markings": "rural_lane_dashed"
@@ -326,21 +345,21 @@
   "main": "rural_lane_5m",
   "minor": "rural_track_5m",
   "rf": 8.81,
-  "rb": 24,
+  "rb": 22,
   "thr": 6,
   "tag": "x",
   "half": 170,
-  "dl": -1.85,
-  "dh": -0.2,
+  "dl": -2.05,
+  "dh": 0.1,
   "old": {
    "main": "b_road_rural",
    "minor": "country_lane",
    "rf": 9,
    "rb": 9
   },
-  "ds": -0.88,
-  "rfr": 0.79,
-  "rbr": 0.84,
+  "ds": -0.78,
+  "rfr": 0.99,
+  "rbr": 1.04,
   "rfl": 7.5,
   "rbl": 10.8,
   "style_main": {
@@ -382,7 +401,7 @@
    "margin_right_m": 0.15
   },
   "rfr": 0.2,
-  "rbr": 1.56,
+  "rbr": 2.2,
   "rfl": 4.57,
   "rbl": 11.13
  }
