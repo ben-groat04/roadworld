@@ -74,6 +74,7 @@ private:
 	FSlateFontInfo MakeFont(bool bBold, int32 Size, bool bGlyphs) const;
 	void BuildHudWidgets();
 	void BuildTuningBody();
+	float TuningFraction(int32 Index, bool bRest) const;   // filled / unfilled share of a slider track (0.0001 minimum: FillWidth must stay positive)
 	void BuildHelpBody();
 
 	UPROPERTY(Transient) TObjectPtr<UFont> GlyphFont;

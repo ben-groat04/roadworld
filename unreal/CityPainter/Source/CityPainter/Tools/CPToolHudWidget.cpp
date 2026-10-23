@@ -11,6 +11,7 @@
 #include "Widgets/Input/SSlider.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
+#include "Widgets/Layout/SSpacer.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/SOverlay.h"
 #include "Widgets/Text/STextBlock.h"
@@ -302,19 +303,50 @@ void UCPToolHudWidget::BuildTuningBody()
 				+ SHorizontalBox::Slot().FillWidth(1.f)[SNew(STextBlock).Text(FText::FromString(Utf8(F.Label))).Font(FCoreStyle::GetDefaultFontStyle("Regular", 12)).ColorAndOpacity(Hex(T.Muted))]
 				+ SHorizontalBox::Slot().AutoWidth()[SNew(STextBlock).Text_Lambda([this, I] { return FText::FromString(Fields.size() > static_cast<size_t>(I) ? Utf8(Fields[I].ValueText) : FString()); }).Font(FCoreStyle::GetDefaultFontStyle("Regular", 12)).ColorAndOpacity(Hex(T.Text))]
 			]
-			+ SVerticalBox::Slot().AutoHeight()
-			[
-				SAssignNew(Slider, SSlider).MinValue(static_cast<float>(F.Min)).MaxValue(static_cast<float>(F.Max)).StepSize(static_cast<float>(F.Step)).MouseUsesStep(true)
-				.Value_Lambda([this, I] { return Fields.size() > static_cast<size_t>(I) ? static_cast<float>(Fields[I].Value) : 0.f; })
-				.SliderBarColor(Hex(0x484f58)).SliderHandleColor(Hex(T.Accent))
-				.OnValueChanged(FOnFloatValueChanged::CreateLambda([this, I](float V)
-				{
-					if (OnTuningChanged)
-					{
-						OnTuningChanged(I, V);
-					}
-				}))
-			]
+				+ SVerticalBox::Slot().AutoHeight()
+				[
+					// The track and its filled part are drawn here (the stock slider bar is not visible on the dark panel); the slider on top has a clear
+					// bar and supplies only the handle and the input, so the handle sits on the track in the same row.
+					SNew(SBox).HeightOverride(18.f)
+					[
+						SNew(SOverlay)
+						+ SOverlay::Slot().VAlign(VAlign_Center).Padding(FMargin(5.f, 0.f))
+						[
+							SNew(SBox).HeightOverride(4.f)
+							[
+								SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(Hex(0x484f58)).Padding(0.f)
+							]
+						]
+						+ SOverlay::Slot().VAlign(VAlign_Center).Padding(FMargin(5.f, 0.f))
+						[
+							SNew(SBox).HeightOverride(4.f)
+							[
+								SNew(SHorizontalBox)
+								+ SHorizontalBox::Slot().FillWidth(TAttribute<float>::CreateLambda([this, I] { return TuningFraction(I, false); }))
+								[
+									SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(Hex(T.Accent)).Padding(0.f)
+								]
+								+ SHorizontalBox::Slot().FillWidth(TAttribute<float>::CreateLambda([this, I] { return TuningFraction(I, true); }))
+								[
+									SNew(SSpacer)
+								]
+							]
+						]
+						+ SOverlay::Slot()
+						[
+							SAssignNew(Slider, SSlider).MinValue(static_cast<float>(F.Min)).MaxValue(static_cast<float>(F.Max)).StepSize(static_cast<float>(F.Step)).MouseUsesStep(true)
+							.Value_Lambda([this, I] { return Fields.size() > static_cast<size_t>(I) ? static_cast<float>(Fields[I].Value) : 0.f; })
+							.SliderBarColor(FLinearColor::Transparent).SliderHandleColor(Hex(T.Accent))
+							.OnValueChanged(FOnFloatValueChanged::CreateLambda([this, I](float V)
+							{
+								if (OnTuningChanged)
+								{
+									OnTuningChanged(I, V);
+								}
+							}))
+						]
+					]
+				]
 		];
 		Sliders.Add(Slider);
 	}
@@ -357,6 +389,18 @@ void UCPToolHudWidget::SetPerfText(const FString& Text) { PerfText = Text; }
 void UCPToolHudWidget::SetHelpOpen(bool bOpen) { bHelpOpen = bOpen; }
 void UCPToolHudWidget::SetProfileShown(bool bShown) { bProfileShown = bShown; }
 void UCPToolHudWidget::SetPerfShown(bool bShown) { bPerfShown = bShown; }
+float UCPToolHudWidget::TuningFraction(int32 Index, bool bRest) const
+{
+	if (Fields.size() <= static_cast<size_t>(Index))
+	{
+		return bRest ? 1.f : 0.0001f;
+	}
+	const FCPTuningField& G = Fields[Index];
+	const double Span = G.Max - G.Min;
+	const double F = Span > 0 ? FMath::Clamp((G.Value - G.Min) / Span, 0.0, 1.0) : 0.0;
+	return static_cast<float>(FMath::Max(0.0001, bRest ? 1.0 - F : F));
+}
+
 void UCPToolHudWidget::SetTuningOpen(bool bOpen) { bTuningOpen = bOpen; }
 void UCPToolHudWidget::SetInspectShown(bool bShown)
 {
