@@ -710,8 +710,11 @@ TEST_CASE("roundabout: connectors at ring nodes are G1 and start and end exactly
                     const Vec3 &y = c.path[c.path.size() - 2], &z = c.path.back();
                     CHECK(std::fabs(wrap_angle(std::atan2(b.y - a.y, b.x - a.x) - (p0.heading_out + kPi))) < 0.12);
                     CHECK(std::fabs(wrap_angle(std::atan2(z.y - y.y, z.x - y.x) - p1.heading_out)) < 0.12);
-                    // No kinks: the tightest forced fillet is 8 m, so about 0.125 rad/m; allow some sampling slack.
-                    CHECK_MESSAGE(max_kink(c.path) < 0.2, "node " << n.value << " connector kink " << max_kink(c.path));
+                    // No kinks: the tightest forced fillet is 8 m (about 0.125 rad/m); an entry lane also swerves round the splitter island
+                    // (lane shift 3.5-3.75 m, smoothly over twice the island's length) and then turns into the ring through the
+                    // tight fillet, which reaches about 0.21 rad/m at ring R 20: bound 0.25 rad/m (a 4 m radius path; this is the
+                    // sim lane path, not a drawn line).
+                    CHECK_MESSAGE(max_kink(c.path) < 0.25, "node " << n.value << " connector kink " << max_kink(c.path));
                 }
             }
             CHECK(checked > 0);

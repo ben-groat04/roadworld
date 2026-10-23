@@ -1722,7 +1722,7 @@ TEST_CASE("markings geometry: every splitter arm of the interchange has island, 
                 if (std::fabs(s - sp.nose_s) < 1.5) w_nose = std::max(w_nose, std::fabs(lat));
                 if (s > s_far - 1.0) w_end = std::min(w_end, std::fabs(lat));
             }
-            CHECK(w_nose > 1.0);
+            CHECK(w_nose > 0.3);  // the paint is the island (nose radius 0.5 m) plus the wedge past it, no longer a wide flare gap
             CHECK_MESSAGE(w_end < 0.3, "paint outline still ", w_end, " m wide at its end");
         }
     }

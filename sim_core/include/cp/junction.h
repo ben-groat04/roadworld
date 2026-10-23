@@ -76,10 +76,11 @@ struct ArmFlare {
     // Roundabout approaches: the kerbs follow their own profile (flare_kerb_spread): the lane shift falling LINEARLY (a
     // straight island edge; the lanes themselves still follow the smooth profile) plus a further widening of the kerb side only
     // (`kerb_extra_*`: the entry or exit is wider than one lane beside the island, as in the photos), which then tapers
-    // linearly to 0 at `kerb_length`. The sum is a convex piecewise-linear curve: one sign of curvature from the approach
+    // linearly to 0 at `kerb_length`. The lane shift itself (the connectors' paths) is longer than the island and smooth. The sum is a convex piecewise-linear curve: one sign of curvature from the approach
     // into the ring, no bell. kerb_length == 0: the kerbs follow the lane shift (turn pockets).
     double kerb_extra_left = 0, kerb_extra_right = 0;  // m, extra kerb widening beyond the lane shift, held up to `length`
     double kerb_length = 0;                            // m from the node: the kerb widening is 0 here and beyond (the trim)
+    double kerb_knee = 0;                              // m from the node: where the island's straight side ends (the island's nose)
     bool active() const { return length > 0 && (spread_left > 0 || spread_right > 0); }
     bool kerb_independent() const { return kerb_length > 0; }
 };
@@ -319,6 +320,7 @@ struct ArmShape {
     // than the (straight-edged) shift up to its end and tapers to 0 at `kerb_length`.
     double kerb_extra_left = 0, kerb_extra_right = 0;  // m
     double kerb_length = 0;                            // m from the node (0 = the kerb follows the lane shift)
+    double kerb_knee = 0;                              // m from the node: the island's nose; the kerb's lane-shift part is gone here
     std::string what = "approach shape";       // names the shape in the degraded reason
 };
 

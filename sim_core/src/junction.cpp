@@ -215,16 +215,16 @@ double flare_spread(const JunctionArm& arm, double s, bool left) {
 double flare_kerb_spread(const JunctionArm& arm, double s, bool left) {
     const ArmFlare& f = arm.flare;
     if (!f.kerb_independent()) return flare_spread(arm, s, left);
-    // straight-edged shift (the island's side), not the smooth profile the lane paths follow
+    // straight-edged shift along the island's side (gone at the island's nose), not the smooth profile the lane paths follow
     double lane = 0;
     {
         const double w = left ? f.spread_left : f.spread_right;
-        if (w > 0 && f.length > 0 && s < f.length) lane = s <= f.full ? w : w * (1 - (s - f.full) / std::max(f.length - f.full, 1e-9));
+        if (w > 0 && f.kerb_knee > f.full && s < f.kerb_knee) lane = s <= f.full ? w : w * (1 - (s - f.full) / (f.kerb_knee - f.full));
     }
     const double extra = left ? f.kerb_extra_left : f.kerb_extra_right;
     if (extra <= 0 || s >= f.kerb_length) return lane;
-    if (s <= f.length) return lane + extra;
-    const double span = f.kerb_length - f.length;
+    if (s <= f.kerb_knee) return lane + extra;
+    const double span = f.kerb_length - f.kerb_knee;
     if (span < 1e-9) return lane;
     return lane + extra * (1 - (s - f.length) / span);
 }
@@ -415,8 +415,10 @@ JunctionSet build_plain_junctions(const RoadGraph& graph, const RegionPack& regi
                     if (kerb_mode) {
                         arm.flare.kerb_extra_left = sh.kerb_extra_left;
                         arm.flare.kerb_extra_right = sh.kerb_extra_right;
+                        arm.flare.kerb_knee = std::min(sh.kerb_knee, arm.flare.length);
                         // the kerb widening ends where the arm's own road starts: no further than the cap, past the lane shift
                         arm.flare.kerb_length = std::max(std::min(sh.kerb_length, cap), arm.flare.length + 1.0);
+                        if (arm.flare.kerb_knee < arm.flare.full + 1.0) arm.flare.kerb_knee = arm.flare.full + 1.0;
                     }
                 }
             }

@@ -25,8 +25,10 @@ namespace cp {
 // The region-pack tunables (RegionPack::roundabout; fallbacks live in RoundaboutRules).
 const RoundaboutRules& roundabout_params(const RegionPack& region);
 
-// First (smallest id) road type flagged roundabout_ring, or "" if the pack has none.
-std::string default_ring_road_type(const RegionPack& region);
+// The ring road type to use by default. With a radius (> 0) and a pack that names ring types
+// (roundabout.ring_type_one_lane / ring_type_two_lane, two_lane_min_radius_m): the two-lane type from that radius up, the one-lane
+// type below it. Otherwise the first (smallest id) road type flagged roundabout_ring, or "" if the pack has none.
+std::string default_ring_road_type(const RegionPack& region, double radius = 0.0);
 
 struct RoundaboutArm {
     int ring_index = 0;   // index into JunctionGroup::nodes

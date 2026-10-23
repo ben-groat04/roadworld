@@ -57,9 +57,9 @@ void run(const JunctionArm& arm, double s0, double s1, double lat, std::vector<V
             if (s > lo + 1e-6 && s < hi - 1e-6) mid.push_back(s);
         if (arm.flare.kerb_independent()) {
             // the widening kerb is piecewise linear with knots at the start and end of the lane shift and at kerb_length
-            for (double s : {arm.flare.full, arm.flare.length})
+            for (double s : {arm.flare.full, arm.flare.kerb_knee, arm.flare.length})
                 if (s > lo + 1e-6 && s < hi - 1e-6) mid.push_back(s);
-            for (double s = std::ceil(arm.flare.length); s < arm.flare.kerb_length; s += 1.0)
+            for (double s = std::ceil(arm.flare.full); s < arm.flare.kerb_length; s += 1.0)
                 if (s > lo + 1e-6 && s < hi - 1e-6) mid.push_back(s);
         }
     }

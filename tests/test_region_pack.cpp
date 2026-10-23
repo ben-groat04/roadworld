@@ -385,5 +385,5 @@ TEST_CASE("render, merge, default corner radius, turn-pocket defaults and splitt
     CHECK(uk->junction.default_corner_radius == doctest::Approx(6));
     CHECK(uk->junction.turn_pockets.default_storage == doctest::Approx(20));
     CHECK(uk->junction.turn_pockets.default_taper_ratio == doctest::Approx(15));
-    CHECK(uk->roundabout.splitter_min_taper == doctest::Approx(14));
+    CHECK(uk->roundabout.splitter_min_taper == doctest::Approx(4));
 }

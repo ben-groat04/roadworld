@@ -10,7 +10,7 @@ bool place_interchange_roundabout(Scene& sc, NodeId node, double radius, std::st
         error = "roundabout node missing";
         return false;
     }
-    const std::string ring = ring_type.empty() ? default_ring_road_type(*sc.region) : ring_type;
+    const std::string ring = ring_type.empty() ? default_ring_road_type(*sc.region, radius) : ring_type;
     if (!sc.stack.execute(make_place_roundabout(n->pos, radius, ring, *sc.region))) {
         error = "place_roundabout failed: " + check_place_roundabout(sc.graph, n->pos, radius, ring, *sc.region);
         return false;

@@ -402,7 +402,7 @@ TEST_CASE("round3: the kerbed splitter is a short teardrop, widest at the ring; 
             const auto sl = [&](Vec2 p) { return std::pair<double, double>{(p - o).dot(dir), dir.x * (p - o).y - dir.y * (p - o).x}; };
             INFO("R=" << R << " length " << sp.length << " width " << sp.width << " flare " << arm->flare.length);
             // Length : width of a photographed island (3:1 to 5:1), and no longer than the data asks for.
-            CHECK(sp.length / sp.width > 1.5);  // aerial 64/68 Bloxham: about 14 x 8 m (1.75:1); aerial 63 and street 28 are longer
+            CHECK(sp.length / sp.width > 1.5);  // aerial 64 north arm (re-measured 23 Oct on a 24 px/m crop): 15 m tip to ring edge by 7.7 m base (2:1); aerial 63 and street 28 are longer
             CHECK(sp.length / sp.width < 9.0);
             CHECK(sp.length <= arm->flare.length);
             // Widest at the ring end, then narrowing monotonically (a triangle, not a constant-width strip).
@@ -443,13 +443,13 @@ TEST_CASE("round3: splitter lengths follow the approach speed bands (15-20 m at 
         const std::string& type = net.g.edge(rr.layouts[0].group.arms[static_cast<std::size_t>(sp.arm)].edge)->road_type;
         INFO(type << " length " << sp.length);
         if (type == "residential") {
-            CHECK(sp.length >= 10.0);  // photos (aerial 63/64/66, street 28): islands 4-6 lane widths long on 30-40 mph arms
+            CHECK(sp.length >= 8.0);  // 30 mph arm: the 15 m island of aerial 64 north (a 40-60 mph A361 arm) scaled by the speed factor 0.65
             CHECK(sp.length <= 20.0);
         } else if (type == "b_road") {
-            CHECK(sp.length >= 15.0);  // 5.5 lane widths of a 3.25 m b_road lane
+            CHECK(sp.length >= 12.0);  // 40 mph arm: aerial 64 north island 15 m tip to ring edge, 11 m of it triangle
             CHECK(sp.length <= 24.0);
         } else if (type == "a_road_rural") {
-            CHECK(sp.length >= 24.0);  // rural 60 mph arm (aerial 09): about 7.5 lane widths, the speed factor lengthens it
+            CHECK(sp.length >= 20.0);  // rural 60 mph arm (aerial 09, 64 north): the speed factor lengthens the 15 m island
             CHECK(sp.length <= 45.0);
         }
     }

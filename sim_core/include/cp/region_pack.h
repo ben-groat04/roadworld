@@ -148,6 +148,9 @@ struct RoundaboutRules {
     std::vector<SpeedFactor> splitter_speed_factors;  // empty = factor 1
     double splitter_min_taper = 8.0;                  // m, shortest taper a splitter island may be squeezed to when space is short
     double splitter_flank = 1.0;                      // m, painted strip between a lane's inner edge line and the island's kerb at the ring end
+    std::string ring_type_one_lane, ring_type_two_lane;  // road type ids the default ring choice picks by radius (empty = not named)
+    double two_lane_min_radius = 0;                   // m; the two-lane ring from this centreline radius up (0 = never by default)
+    double lane_shift_factor = 2.0;                   // lane paths swerve round the island over this multiple of its length (sim value: keeps path curvature under about 0.1 rad/m)
     double splitter_wedge = 9.0;                      // m, painted (hatched) wedge between the island's nose and the point the lines meet
     double apron_island_radius_max = 0;               // m; the apron is added when the island radius is below this
     std::string apron_surface = "paving";             // render surface of the over-run apron

@@ -1376,6 +1376,43 @@ void add_raised_polygon(WorldMeshSet& out, const PolygonSet& poly, const std::st
     };
     for (const Tri& t : tris) add_tri(top, vert(t[0]), vert(t[1]), vert(t[2]), true);
     WorldMesh& kerb = out[P.island_kerb_surface];
+    // The kerb stone's top: a narrow strip along the island's edge, a few mm above the island top, in the kerb surface (aerial 64,
+    // 65, 66: the island reads from above by its pale kerb line; the vertical face alone is a hairline in a top-down view).
+    if (P.island_kerb_top > 0)
+        for (const auto& r : rings) {
+            const std::size_t n = r.size();
+            if (n < 3) continue;
+            std::vector<u32> outer(n), inner(n);
+            for (std::size_t i = 0; i < n; ++i) {
+                const Vec2 p = r[i], d0 = (p - r[(i + n - 1) % n]), d1 = (r[(i + 1) % n] - p);
+                const double l0 = d0.length(), l1 = d1.length();
+                if (l0 < 1e-9 || l1 < 1e-9) {
+                    outer[i] = inner[i] = 0;
+                    continue;
+                }
+                const Vec2 n0{-d0.y / l0, d0.x / l0}, n1{-d1.y / l1, d1.x / l1};  // left normals: into the island for a CCW ring
+                Vec2 m = n0 + n1;
+                const double ml = m.length();
+                m = ml > 1e-9 ? m * (1.0 / ml) : n1;
+                const double scale = std::min(1.0 / std::max(m.dot(n1), 0.5), 2.0);
+                const double w = std::min(P.island_kerb_top, 0.4 * std::min(l0, l1));
+                for (int side = 0; side < 2; ++side) {
+                    const Vec2 q = side == 0 ? p : p + m * (w * scale);
+                    Attr a;
+                    a.p = {q.x, q.y, base_z(p) + H + 0.003};
+                    a.uv = q;
+                    a.col = colour(0, 0, 0.5);
+                    a.tan = {1, 0, 0};
+                    a.bit = {0, 1, 0};
+                    (side == 0 ? outer : inner)[i] = add_vertex(kerb, a);
+                }
+            }
+            for (std::size_t i = 0; i < n; ++i) {
+                const std::size_t j = (i + 1) % n;
+                add_tri(kerb, outer[i], outer[j], inner[j], true);
+                add_tri(kerb, outer[i], inner[j], inner[i], true);
+            }
+        }
     for (const auto& r : rings) {
         double run = 0;
         for (std::size_t i = 0; i < r.size(); ++i) {

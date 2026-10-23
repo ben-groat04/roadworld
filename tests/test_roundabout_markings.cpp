@@ -96,14 +96,15 @@ TEST_CASE("roundabout photos: every arm of a four-arm ring has a kerbed splitter
 }
 
 TEST_CASE("roundabout photos: island is a stub 1.8-2.6 lane widths wide at the ring, 3-4.5 long, nose away from the ring (aerial 64, 68, street 28)") {
-    // aerial 64 north island 7.7 x 14 m (3.25 m lane: 2.4 x 4.3 lane widths); aerial 68 base 7.5 m, tip rounded. Round 1 made it
-    // 4.8 m wide (1.5 lane widths: the flank was taken off both sides): that fails the lower bound here.
+    // aerial 64 north island, 3x crop at 24 px/m (23 Oct): base 7.7 m, 15 m from tip to ring edge (11 m of triangle before the
+    // 2.4 m pedestrian refuge strip): 2.4 x 3.4-4.6 lane widths of 3.25 m; tip rounded. Round 1 made it 4.8 m wide (1.5 lane
+    // widths: the flank was taken off both sides): that fails the lower bound here.
     RbFixture f;
     const double lw = lane_w(f);
     for (const SplitterIsland& sp : f.lay().splitters) {
         const double w = 2 * sp.base_half;
         CHECK_MESSAGE((w / lw >= 1.8 && w / lw <= 2.6), "island ", w / lw, " lane widths wide at the ring");
-        CHECK_MESSAGE((sp.length / lw >= 3.0 && sp.length / lw <= 4.5), "island ", sp.length / lw, " lane widths long");
+        CHECK_MESSAGE((sp.length / lw >= 3.0 && sp.length / lw <= 4.8), "island ", sp.length / lw, " lane widths long");
         CHECK(sp.nose_s > sp.ring_s);
         // straight-sided: half width falls roughly linearly (a needle has already lost half its width after a third of its length)
         const JunctionArm* arm = f.arm_of(f.lay().group.arms[static_cast<std::size_t>(sp.arm)]);
@@ -153,11 +154,12 @@ TEST_CASE("roundabout photos: hatching only in the nose taper past the island ti
                 const auto [bs, lat] = arm_frame(*arm, q.xy());
                 (void)lat;
                 CHECK_MESSAGE(bs >= sp.nose_s - 0.3, "arm ", sp.arm, ": a hatch bar vertex lies beside the island (s=", bs, ", nose at ", sp.nose_s, ")");
-                CHECK_MESSAGE(bs <= arm->flare.length + 0.3, "arm ", sp.arm, ": a hatch bar runs past the end of the flare");
+                CHECK_MESSAGE(bs <= sp.nose_s + sp.wedge + 0.3, "arm ", sp.arm, ": a hatch bar runs past the end of the wedge");
             }
             ++past;
         }
         CHECK_MESSAGE(past >= 2, "arm ", sp.arm, ": ", past, " bars in the nose taper");
+        CHECK_MESSAGE(past <= 3, "arm ", sp.arm, ": ", past, " bars: the photos show two short bars within about 4 m past the tip, not a ladder");
         total_past += past;
     }
     CHECK(total_past >= 8);
@@ -368,7 +370,7 @@ TEST_CASE("roundabout photos: the centre line is a hazard (warning) line on the 
     for (const RoundaboutArm& ra : f.lay().group.arms) {
         const JunctionArm* arm = f.arm_of(ra);
         REQUIRE(arm);
-        // centre-line marks between the end of the flare and 25 m beyond it
+        // centre-line marks between the arm's trim (the end of the widening kerb) and 25 m beyond it
         double longest = 0;
         int n = 0;
         for (const Marking& m : f.all.marks) {
@@ -378,7 +380,8 @@ TEST_CASE("roundabout photos: the centre line is a hazard (warning) line on the 
                 const double s = arm_frame(*arm, q.xy()).first;
                 s0 = std::min(s0, s), s1 = std::max(s1, s);
             }
-            if (s0 < arm->flare.length + 1.0 || s1 > arm->flare.length + 25.0) continue;
+            const double trim = arm->flare.kerb_length > 0 ? arm->flare.kerb_length : arm->flare.length;
+            if (s0 < trim + 1.0 || s1 > trim + 25.0) continue;
             longest = std::max(longest, s1 - s0);
             ++n;
         }

@@ -556,7 +556,7 @@ bool build_layout(const LayoutDoc& doc, std::shared_ptr<const RegionPack> region
     for (std::size_t i = 0; i < doc.roads.size() && !b.err.failed(); ++i) b.draw(doc.roads[i], i);
     for (std::size_t i = 0; i < doc.roundabouts.size() && !b.err.failed(); ++i) {
         const LayoutRoundabout& r = doc.roundabouts[i];
-        const std::string type = r.type.empty() ? default_ring_road_type(*region) : r.type;
+        const std::string type = r.type.empty() ? default_ring_road_type(*region, r.radius) : r.type;
         const std::string why = check_place_roundabout(out.graph, r.centre, r.radius, type, *region);
         if (!why.empty()) b.err.set(idx("roundabouts", i) + ": " + why);
         else if (!out.stack.execute(make_place_roundabout(r.centre, r.radius, type, *region)))

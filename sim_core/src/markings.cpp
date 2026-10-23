@@ -2808,7 +2808,7 @@ void ring_markings(Builder& b, const RoadGraph& graph, const RegionPack& region,
     if (lane_sid && !rules.splitter.ring_lane_style.empty()) lane_sid = &rules.splitter.ring_lane_style;
     const std::string* edge_sid = select_style(rules.splitter.outline_style, ctx);
     const Vec2 c = g.centre;
-    const double R = g.radius, r_in = R - layout.ring_in_ext + 0.3, r_out = R + layout.ring_out_ext - 0.3 - 0.05;
+    const double R = g.radius, r_out = R + layout.ring_out_ext - 0.3 - 0.05;
     const double ring_out_r = R + layout.ring_out_ext;
     b.edge = g.ring_edges.front();
 
@@ -2931,8 +2931,8 @@ void ring_markings(Builder& b, const RoadGraph& graph, const RegionPack& region,
         if (stroke_ring(c3, st->strands[0].width, ring)) b.add(cat, sid, ring, true);
     };
 
-    // Inner edge line: a continuous circle (the island kerb has no mouths).
-    if (edge_sid && r_in > 1.0) emit(arc_points(c, r_in, 0.0, 2 * kPi), *edge_sid, MarkingCategory::EdgeLine);
+    // No line round the central island's kerb: aerial 64 (R 22) and 66 show the pale kerb with nothing painted beside it (the
+    // round-2 audit, item 13). The kerb itself is the edge.
     // Outer edge line: the circle minus the mouths, and the curve of each mouth's fillet.
     if (edge_sid) for (const std::vector<Vec2>& cl : corner_lines) emit(cl, *edge_sid, MarkingCategory::EdgeLine);
     if (edge_sid && r_out > 1.0) {
@@ -3050,6 +3050,32 @@ MarkingSet generate_splitter_markings(const RoadGraph& graph, const RegionPack& 
             }
         }
 
+        // The island's base: a solid white line along its ring-side edge, on the ring's outer circle, joining the lane lines beside
+        // the island to the give-way dashes that continue it (aerial 64 north arm: the line runs along the base and carries on as the
+        // dashed give-way line). Only a two-way splitter (it has paint) gets one.
+        if (!sp.paint.empty() && osid && ost && !ost->strands.empty()) {
+            const Vec2 gc = layout.group.centre;
+            const double r_base = layout.group.radius + layout.ring_out_ext - ost->strands[0].width / 2 - 0.05;
+            std::vector<double> angs;
+            for (const Vec2& q : poly)
+                if (std::fabs((q - gc).length() - (layout.group.radius + layout.ring_out_ext)) < 0.03) angs.push_back(std::atan2(q.y - gc.y, q.x - gc.x));
+            if (angs.size() >= 2) {
+                // the arc between the extreme base points, taken the short way round about the first one
+                double lo = 0, hi = 0;
+                for (double a : angs) {
+                    double d = a - angs.front();
+                    while (d > kPi) d -= 2 * kPi;
+                    while (d < -kPi) d += 2 * kPi;
+                    lo = std::min(lo, d), hi = std::max(hi, d);
+                }
+                const std::vector<Vec2> arc = arc_points(gc, r_base, angs.front() + lo, angs.front() + hi, 0.5);
+                std::vector<Vec3> pts;
+                for (const Vec2& q : arc) pts.push_back({q.x, q.y, z_of(q)});
+                std::vector<Vec3> ring;
+                if (pts.size() >= 2 && stroke_ring(pts, ost->strands[0].width, ring)) b.add(MarkingCategory::EdgeLine, *osid, ring, true);
+            }
+        }
+
         // Two-way approach: the flared gap round the kerbed island is paint. A solid line along the inner edge of each
         // lane, and ladder bars (perpendicular to the road) across the gap, left and right of the island and then
         // across the whole gap beyond its nose.
@@ -3125,10 +3151,57 @@ MarkingSet generate_splitter_markings(const RoadGraph& graph, const RegionPack& 
                         const ArmPoint ap = arm_point(*arm, std::min(sx, s_line_end), lat);
                         const Vec2 q = ap.pos.xy();
                         if ((q - layout.group.centre).length() < layout.group.radius + layout.ring_out_ext) continue;  // on the ring
-                        pts.push_back({q.x, q.y, sx <= s_end ? z_of(q) : arm_surface_z(params, *arm, sx, lat, ap.pos.z)});
+                        // inside the junction (up to the arm's trim) the surface is the junction mesh's blend, beyond it the arm's road
+                        const std::size_t tai = static_cast<std::size_t>(arm - &jn->arms[0]);
+                        const double s_junction = tai < jn->trims.size() ? std::max(jn->trims[tai], s_end) : s_end;
+                        pts.push_back({q.x, q.y, sx <= s_junction ? z_of(q) : arm_surface_z(params, *arm, sx, lat, ap.pos.z)});
                     }
                     std::vector<Vec3> ring;
                     if (pts.size() >= 2 && stroke_ring(pts, w, ring)) b.add(MarkingCategory::EdgeLine, *osid, ring, true);
+                }
+            }
+            // The approach's warning centre line, carried from the end of the wedge to where the arm's own markings start (the
+            // trim, which the widening kerb pushes out to the flare length): photos aerial 64 north, 68 show it right up to the island.
+            {
+                const RuleSet* crs = rules.set(rt->markings);
+                const std::string* csid = nullptr;
+                if (crs)
+                    for (const BoundaryRule& br : crs->boundaries) {
+                        if (br.category != MarkingCategory::CentreLine) continue;
+                        for (const ZoneRule& z : br.zones)
+                            if (z.kind == ZoneRule::Kind::Approach)
+                                if (const std::string* zs = select_style(z.style, ctx)) csid = zs;
+                        if (!csid) csid = select_style(br.style, ctx);
+                        break;
+                    }
+                const std::size_t ai = static_cast<std::size_t>(arm - &jn->arms[0]);
+                const double s_trim = ai < jn->trims.size() ? jn->trims[ai] : 0.0;
+                const LineStyle* cst = csid ? style_of(rules, *csid) : nullptr;
+                if (cst && !cst->strands.empty() && s_trim > s_end + 1.0) {
+                    std::vector<Vec3> pl;
+                    std::vector<double> cum{0.0};
+                    for (double sx = s_end; sx < s_trim + 1e-9; sx += 0.5) {
+                        const Vec2 q = arm_point(*arm, std::min(sx, s_trim), 0).pos.xy();
+                        pl.push_back({q.x, q.y, z_of(q)});
+                        if (pl.size() > 1) cum.push_back(cum.back() + (pl.back().xy() - pl[pl.size() - 2].xy()).length());
+                    }
+                    const Strand& sd = cst->strands[0];
+                    const double min_mark = cst->min_mark > 0 ? cst->min_mark : rules.min_mark_m;
+                    const auto at = [&](double t) {
+                        std::size_t k = 1;
+                        while (k + 1 < pl.size() && cum[k] < t) ++k;
+                        const double fr = std::clamp((t - cum[k - 1]) / std::max(cum[k] - cum[k - 1], 1e-9), 0.0, 1.0);
+                        return Vec3{pl[k - 1].x + (pl[k].x - pl[k - 1].x) * fr, pl[k - 1].y + (pl[k].y - pl[k - 1].y) * fr, pl[k - 1].z + (pl[k].z - pl[k - 1].z) * fr};
+                    };
+                    if (pl.size() >= 2 && cum.back() > 0.5)
+                        for (const DashSpan& d : layout_flush(cum.back(), sd.mark, sd.gap, min_mark)) {
+                            std::vector<Vec3> seg{at(d.s0)};
+                            for (std::size_t k = 0; k < pl.size(); ++k)
+                                if (cum[k] > d.s0 + 1e-6 && cum[k] < d.s1 - 1e-6) seg.push_back(pl[k]);
+                            seg.push_back(at(d.s1));
+                            std::vector<Vec3> ring;
+                            if (stroke_ring(seg, sd.width, ring)) b.add(MarkingCategory::CentreLine, *csid, ring, true);
+                        }
                 }
             }
             if (!sr.hatch_style.empty()) {

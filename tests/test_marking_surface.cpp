@@ -1,10 +1,8 @@
 // Every marking triangle lies on the road surface: sampled against the asphalt / paving meshes of the same scene, no triangle
-// of any mark sinks more than 3 cm below the surface at its centroid or three more interior points. Long strokes and gore
+// of any mark sinks more than 5 mm below the surface at its centroid or three more interior points. Long strokes and gore
 // polygons with sparse vertices cut across a vertical curve or camber and bury themselves (audit of round 1, check 2).
 #include <algorithm>
 #include <cmath>
-#include <cstdio>
-#include <cstdlib>
 #include <map>
 #include <memory>
 #include <string>
@@ -19,7 +17,7 @@ using namespace cp;
 
 namespace {
 
-constexpr double kTolerance = 0.03;  // m: the junction mesh is a coarse chord of the true blended surface (RenderMeshParams chord_tolerance 0.02, junction triangles reach 2.6 cm); the cases this test pins sank 5 cm to 39 cm
+constexpr double kTolerance = 0.005;  // m: 5 mm below the asphalt at the sample points (the audit of round 2 asked for 5 mm: a coarser bound only hid sinking strokes)
 constexpr double kLift = 0.005;  // m: the exporter and the game lift marks this far above the surface (export_mesh.cpp kMarkingLift)
 
 struct SurfaceGrid {
@@ -40,17 +38,6 @@ struct SurfaceGrid {
     }
     // Surface z nearest to `zref` among the triangles covering (x, y); false when none covers it.
     bool z_at(double x, double y, double zref, double& z) const {
-        if (std::getenv("CP_SINK_DEBUG2")) {
-            const auto it = cells.find(key(x, y));
-            if (it != cells.end())
-                for (const Tri& t : it->second) {
-                    const double det = (t.b.y - t.c.y) * (t.a.x - t.c.x) + (t.c.x - t.b.x) * (t.a.y - t.c.y);
-                    if (std::fabs(det) < 1e-12) continue;
-                    const double l1 = ((t.b.y - t.c.y) * (x - t.c.x) + (t.c.x - t.b.x) * (y - t.c.y)) / det;
-                    const double l2 = ((t.c.y - t.a.y) * (x - t.c.x) + (t.a.x - t.c.x) * (y - t.c.y)) / det;
-                    if (l1 >= 0 && l2 >= 0 && l1 + l2 <= 1) std::printf("  cand z %.4f (mark z %.4f) at %.2f %.2f\n", l1 * t.a.z + l2 * t.b.z + (1 - l1 - l2) * t.c.z, zref, x, y);
-                }
-        }
         const auto it = cells.find(key(x, y));
         if (it == cells.end()) return false;
         bool found = false;
@@ -116,9 +103,6 @@ SinkReport sink_report(const std::string& scene) {
             if (lowest < -kTolerance) {
                 const std::string name = marking_category_name(m.category);
                 ++rep.sunk[name];
-                if (std::getenv("CP_SINK_DEBUG") && name == "edge_line")
-                    std::printf("%s edge %llu node %llu at %.2f %.2f dz %.4f verts %u\n", scene.c_str(), static_cast<unsigned long long>(m.edge.value),
-                                static_cast<unsigned long long>(m.node.value), (a.x + b.x + c.x) / 3, (a.y + b.y + c.y) / 3, lowest, m.count);
                 if (lowest < rep.worst[name]) { rep.where[name] = {(a.x + b.x + c.x) / 3, (a.y + b.y + c.y) / 3}; rep.who[name] = "edge " + std::to_string(m.edge.value) + " node " + std::to_string(m.node.value) + " verts " + std::to_string(m.count) + " tri edge " + std::to_string(std::max({(a.xy() - b.xy()).length(), (b.xy() - c.xy()).length(), (c.xy() - a.xy()).length()})); }
                 rep.worst[name] = std::min(rep.worst.count(name) ? rep.worst[name] : 0.0, lowest);
             }
@@ -129,7 +113,7 @@ SinkReport sink_report(const std::string& scene) {
 
 }  // namespace
 
-TEST_CASE("markings sit on the surface: no triangle more than 3 cm below the asphalt (interchange, roundabout)") {
+TEST_CASE("markings sit on the surface: no triangle more than 5 mm below the asphalt (interchange, roundabout)") {
     for (const std::string scene : {"interchange", "roundabout", "roundabout_small", "roundabout3"}) {
         const SinkReport r = sink_report(scene);
         CHECK_MESSAGE(r.checked > 100, scene);
