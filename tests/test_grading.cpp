@@ -1280,8 +1280,7 @@ TEST_CASE("grading: region pack carries and validates the round 10 grading rules
     CHECK(g.wall_max_height == doctest::Approx(3.0));  // photos 46, 05, 03, 53: 2 to 3 m
     CHECK(g.wall_min_height == doctest::Approx(1.0));
     CHECK(g.wall_end_rate == doctest::Approx(0.5));
-    CHECK(g.rock_face_max == doctest::Approx(36.0));
-    CHECK(g.rock_catch_ratio == doctest::Approx(0.5));
+    CHECK(g.rock_face_max == doctest::Approx(36.6));
     CHECK(g.toe_ditch_depth == doctest::Approx(0.4));
     const GradingParams p = GradingParams::from_rules(g);
     CHECK(p.wall_max_height == doctest::Approx(3.0));
@@ -1573,5 +1572,49 @@ TEST_CASE("grading case 3: no wall, headwall or wing runs past a free road end p
         }
         if (std::getenv("CP_DUMP_RUNS")) std::fprintf(stderr, "PAST %s worst %.2f\n", name, worst);
         CHECK_MESSAGE(worst <= 0.0, name << ": " << where);
+    }
+}
+
+TEST_CASE("zz debug: print the end sections of a case (CP_DBG_PL=case)") {
+    const char* nm = std::getenv("CP_DBG_PL");
+    if (!nm) return;
+    auto c = make_case(nm);
+    for (std::size_t ri = 0; ri < c->roads.size(); ++ri) {
+        const SampledRoad& r = c->roads[ri];
+        for (const RoadSample* s : {&r.samples.front(), &r.samples[r.samples.size() / 2], &r.samples.back()})
+            for (int sd = 0; sd < 2; ++sd) {
+                const SidePlan& q = s->pl[sd];
+                std::fprintf(stderr, "PL road %zu s=%.1f x=%.1f y=%.1f side %d type %d cut %d h %.2f dl %.2f eend %.2f :", ri, s->s, s->x, s->y, sd, (int)q.type, (int)q.cut, q.height, q.daylight_e, q.e_end);
+                for (int i = 0; i < q.n; ++i) std::fprintf(stderr, " (%.1f,%.2f,%d)", q.e[i], q.z[i], (int)q.seg[i]);
+                std::fprintf(stderr, "\n");
+            }
+    }
+}
+
+TEST_CASE("zz debug2: max rock heights (CP_DBG_MAXH=case)") {
+    const char* nm = std::getenv("CP_DBG_MAXH");
+    if (!nm) return;
+    auto c = make_case(nm);
+    double mx = 0; int nr = 0, nt = 0;
+    for (const RoadSample& s : c->roads[0].samples) { if (s.tu) ++nt; for (int sd = 0; sd < 2; ++sd) if (s.pl[sd].type == SectionType::RockFace) { ++nr; mx = std::max<double>(mx, s.pl[sd].height); } }
+    std::fprintf(stderr, "MAXH %s rock stations %d tunnel stations %d max height %.2f\n", nm, nr, nt, mx);
+}
+
+TEST_CASE("zz debug3: sections around s (CP_DBG_S=case:s0:s1)") {
+    const char* nm = std::getenv("CP_DBG_S");
+    if (!nm) return;
+    std::string a(nm);
+    const std::string cs = a.substr(0, a.find(':'));
+    double s0 = 0, s1 = 0;
+    std::sscanf(a.c_str() + a.find(':') + 1, "%lf:%lf", &s0, &s1);
+    auto c = make_case(cs.c_str());
+    for (const RoadSample& s : c->roads.back().samples) {
+        if (s.s < s0 || s.s > s1) continue;
+        for (int sd = 0; sd < 2; ++sd) {
+            const SidePlan& q = s.pl[sd];
+            std::fprintf(stderr, "PL s=%.1f side %d type %d tu %d h %.2f dl %.2f eend %.2f :", s.s, sd, (int)q.type, (int)s.tu, q.height, q.daylight_e, q.e_end);
+            for (int i = 0; i < q.n; ++i) std::fprintf(stderr, " (%.1f,%.2f,%d)", q.e[i], q.z[i], (int)q.seg[i]);
+            std::fprintf(stderr, "\n");
+        }
     }
 }

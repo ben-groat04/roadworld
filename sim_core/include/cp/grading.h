@@ -68,9 +68,7 @@ struct GradingParams {
     double slope_max_ratio = 4.0;  // a slope is only used if its run <= ratio * (flat-ground run for the height it starts above / below the ground) + slack (no chasing a hillside)
     double slope_run_slack = 2.0;  // m
     double rock_cut_batter = 0.5;  // h per 1 v of an engineered rock-cut face
-    double rock_face_max = 36.0;   // m, tallest rock face (one continuous face, no ledges: photos 04, 98, 100, 94; TDOT drawing 05: no intermediate benches); a taller cut is a tunnel
-    double rock_catch_ratio = 0.5; // m of catchment (flat-ish strip at the rock toe) per m of face height (TDOT drawing 05: 6.4 m for a cut up to 12 m, 8.5 m at 18 to 21 m, 11 m at 24 to 36 m)
-    double rock_catch_max = 11.0;  // m, widest catchment
+    double rock_face_max = 36.6;   // m, tallest rock face: 120 ft, the last row of TDOT drawing 05 (its table runs to 200 ft); photos 04, 98, 100 show 9 to 12 m; a taller cut is a tunnel
     // ---- ends, structures ----
     double under_deck = 1.0;       // m, ground is cleared this far below the formation under a bridge deck
     double corridor_max = 60.0;    // m beyond the footprint edge: the plan never looks (or builds) farther

@@ -48,8 +48,6 @@ GradingParams GradingParams::from_rules(const GradingRules& r) {
     p.slope_max_ratio = r.slope_max_ratio;
     p.rock_cut_batter = r.rock_cut_batter;
     p.rock_face_max = r.rock_face_max;
-    p.rock_catch_ratio = r.rock_catch_ratio;
-    p.rock_catch_max = r.rock_catch_max;
     p.corridor_max = r.corridor_max;
     p.tunnel.clear_height = r.tunnel_clear_height;
     return p;
@@ -268,61 +266,53 @@ Built build_soil_impl(const Probe& P, const GradingParams& p, double h, bool nat
 // The hinge (1 m) and the toe roll-over (round_daylight) are fixed lengths: a shorter rounding than about 0.85 m puts a crease above 0.3 into 0.5 m texels.
 Built build_soil(const Probe& P, const GradingParams& p, double h, bool nat) { return build_soil_impl(P, p, h, nat, p.round_hinge * p.batter / batter_above_wall(p, h), p.round_daylight / (2 * batter_above_wall(p, h))); }
 
-// Engineered rock-cut face (cut side only): verge, rock-trap ditch, a catchment strip at the foot (it widens with the face: TDOT drawing 05), then ONE
-// continuous face at rock_cut_batter up to the natural ground. No ledges: the photos (04, 98, 100, 94) show single netted faces and the drawing says no
-// intermediate benches; a face of continuous steepness fades into the hillside where the hill gets lower, instead of ending in steps.
+// Engineered rock-cut face (cut side only), built to photos 04, 98, 100 and TDOT drawing 05: verge, rock-trap ditch, then ONE continuous face at rock_cut_batter
+// that springs from the roadside strip (photos 04, 98, 100 show a gravel strip and a ditch, no catchment shelf) up to the ground; its crest is rolled over by the
+// raster. The tallest face is rock_face_max = 120 ft, the last row of drawing 05's table (it runs to 200 ft; photos 04, 98, 100 show faces of 9 to 12 m, none
+// taller); a taller cut is a tunnel. NOT built (see STATUS "Skipped, refused or failed"): the overburden bench and soil slope above the face: with the 0.3
+// crease limit a 2:1 face needs a 4 m rounding window onto a bench, and a section that changes topology (face / face + bench + slope) between two stations
+// 2 m apart cannot be blended without creases of 0.4 to 1.2 (tried: a bench that grows in with the height the hill overtops the face, an overburden slope
+// that steepens with the hill, bisection on the face height; r12 notes in FAULTS.md).
 Built build_rock(const Probe& P, const GradingParams& p) {
     Built b;
     if (!P.cut) return b;
-    const double zf = P.zf, verge = p.verge, dw = p.toe_ditch_width, rb = p.rock_cut_batter, rk = roll_k_rock(p), Em = P.emax();
-    auto make = [&](double wc, bool fill_sp, Built& out) {
-        SidePlan& sp = out.sp;
-        sp = SidePlan{};
-        const double eC = verge + dw, e0 = verge + std::max(dw, wc), fall = 1.0 / 6.0;  // catchment rises 1 : 6 from the ditch to the toe of the face
-        const double z0 = zf + (e0 - eC) * fall;
-        auto des = [&](double e) {
-            if (e <= verge) return zf;
-            if (e < eC) {
-                const double u = std::sin(kPi * (e - verge) / dw);
-                return zf - 1.5 * p.toe_ditch_depth * u * u;
-            }
-            if (e < e0) return zf + (e - eC) * fall;
-            return z0 + (e - e0) / rb;
-        };
-        double e_d = -1;
-        bool landed = false;
-        for (double e = e0; e <= Em + 1e-9; e += kRes) {
-            if (P.ce < kInf && e >= P.ce) {
-                if (des(P.ce) >= P.cz - 0.05) { e_d = P.ce; landed = true; }
-                break;
-            }
-            if (des(e) >= P.at(e)) { e_d = e; break; }
+    const double zf = P.zf, verge = p.verge, dw = p.toe_ditch_width, rb = p.rock_cut_batter, Em = P.emax();
+    const double eC = verge + dw;
+    auto des = [&](double e) {
+        if (e <= verge) return zf;
+        if (e < eC) {
+            const double u = std::sin(kPi * (e - verge) / dw);
+            return zf - 1.5 * p.toe_ditch_depth * u * u;
         }
-        if (e_d < 0) return;
-        double e_end = landed ? P.ce : Em;
-        if (!landed)
-            for (double e = e_d; e <= Em + 1e-9; e += kRes)
-                if (des(e) - P.at(e) >= 1.5 * rk) { e_end = e; break; }
-        out.ok = out.eff = true;
-        sp.type = SectionType::RockFace;
-        sp.cut = true;
-        sp.daylight_e = static_cast<float>(e_d);
-        sp.e_end = static_cast<float>(e_end);
-        sp.height = static_cast<float>(des(e_d) - zf);
-        sp_add(sp, 0, zf, 0);
-        sp_add(sp, verge, zf, 0);
-        for (int k = 1; k <= 4; ++k) sp_add(sp, verge + dw * k / 4, des(verge + dw * k / 4), 0);
-        if (e0 > eC + 1e-6) sp_add(sp, e0, z0, 0);
-        sp_add(sp, std::min(e_end, e0 + 1.0), des(std::min(e_end, e0 + 1.0)), 2);
-        sp_add(sp, e_end, des(e_end), 2);
-        (void)fill_sp;
+        return zf + (e - eC) / rb;
     };
-    Built first;
-    make(dw, false, first);  // the face height with the plain ditch decides the catchment
-    if (!first.ok) return b;
-    const double wc = std::min(p.rock_catch_max, std::max(dw, p.rock_catch_ratio * first.sp.height));
-    make(wc, false, b);
-    if (!b.ok || b.sp.height > p.rock_face_max + 1e-9) return Built{};
+    double e_d = -1;
+    bool landed = false;
+    for (double e = eC; e <= Em + 1e-9; e += kRes) {
+        if (P.ce < kInf && e >= P.ce) {
+            if (des(P.ce) >= P.cz - 0.05) { e_d = P.ce; landed = true; }
+            break;
+        }
+        if (des(e) >= P.at(e)) { e_d = e; break; }
+    }
+    if (e_d < 0) return b;
+    double e_end = landed ? P.ce : Em;
+    if (!landed)
+        for (double e = e_d; e <= Em + 1e-9; e += kRes)
+            if (des(e) - P.at(e) >= 1.5 * roll_k_rock(p)) { e_end = e; break; }
+    SidePlan& sp = b.sp;
+    b.ok = b.eff = true;
+    sp.type = SectionType::RockFace;
+    sp.cut = true;
+    sp.daylight_e = static_cast<float>(e_d);
+    sp.e_end = static_cast<float>(e_end);
+    sp.height = static_cast<float>(des(e_d) - zf);
+    sp_add(sp, 0, zf, 0);
+    sp_add(sp, verge, zf, 0);
+    for (int k = 1; k <= 4; ++k) sp_add(sp, verge + dw * k / 4, des(verge + dw * k / 4), 0);
+    sp_add(sp, std::min(e_end, eC + 1.0), des(std::min(e_end, eC + 1.0)), 2);
+    sp_add(sp, e_end, des(e_end), 2);
+    if (b.sp.height > p.rock_face_max + 1e-9) return Built{};
     return b;
 }
 
