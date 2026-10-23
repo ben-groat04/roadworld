@@ -100,8 +100,8 @@ void imprint_road_surfaces(HeightGrid& grid, const std::vector<ImprintSurface>& 
     const HeightGrid graded = grid;   // sim_core's ground, read at the nearest surface points
     const double gx1 = grid.x0 + (grid.nx - 1) * grid.res, gy1 = grid.y0 + (grid.ny - 1) * grid.res;
     // How far a triangle can matter: the fade ends at blend; the ceiling beside asphalt stops binding where it clears any target that
-    // is within max_step of the graded ground (rise_slope per metre beyond the slack).
-    const double ceiling_reach = p.rise_slope > 0 ? p.ceiling_slack + p.max_step / p.rise_slope : p.ceiling_slack;
+    // is within max_ceiling_correction of the asphalt (rise_slope per metre beyond the slack).
+    const double ceiling_reach = p.rise_slope > 0 ? p.ceiling_slack + p.max_ceiling_correction / p.rise_slope : p.ceiling_slack;
     for (const ImprintSurface& s : surfaces) {
         if (!s.mesh) continue;
         const double reach = s.asphalt ? std::max(p.blend, ceiling_reach) : p.blend;
@@ -167,7 +167,7 @@ void imprint_road_surfaces(HeightGrid& grid, const std::vector<ImprintSurface>& 
 void imprint_road_surfaces(HeightGrid& grid, const WorldCache& cache, const ImprintParams& p) {
     if (grid.nx < 1 || grid.ny < 1) return;
     const double tile = cache.params().tile_size;
-    const double ceiling_reach = p.rise_slope > 0 ? p.ceiling_slack + p.max_step / p.rise_slope : p.ceiling_slack;
+    const double ceiling_reach = p.rise_slope > 0 ? p.ceiling_slack + p.max_ceiling_correction / p.rise_slope : p.ceiling_slack;
     const double margin = std::max(p.blend, ceiling_reach);
     const TileKey k0 = tile_of({grid.x0 - margin, grid.y0 - margin}, tile);
     const TileKey k1 = tile_of({grid.x(grid.nx - 1) + margin, grid.y(grid.ny - 1) + margin}, tile);

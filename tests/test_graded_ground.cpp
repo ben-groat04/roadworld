@@ -1,0 +1,268 @@
+// GradedGround (cp/graded_ground.h): incremental regrade == from-scratch build, footprint tiles (not bounding boxes), only the tiles a
+// changed road reaches are regraded, undo restores the natural terrain, and the cluster logic gives the grading the full network's result.
+// Expected values: equality with a from-scratch build and with the public grading pipeline over ALL roads (no golden numbers).
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <memory>
+#include <set>
+#include <vector>
+
+#include "doctest/doctest.h"
+#include "cp/graded_ground.h"
+#include "cp/road_commands.h"
+#include "cp/world_cache.h"
+
+using namespace cp;
+
+namespace {
+
+Heightfield make_hills() {
+    Heightfield hf({-512, -512}, 4.0, 257, 257);   // 1024 m square, 4 x 4 tiles of 64 cells (256 m)
+    for (int j = 0; j < hf.ny(); ++j)
+        for (int i = 0; i < hf.nx(); ++i) {
+            const double x = hf.origin().x + i * 4.0, y = hf.origin().y + j * 4.0;
+            hf.set(i, j, static_cast<float>(30 + 3.0 * std::sin(x / 70.0) + 2.0 * std::cos(y / 50.0) + 0.04 * x));
+        }
+    return hf;
+}
+
+struct World {
+    std::shared_ptr<const RegionPack> region;
+    Heightfield hf = make_hills();
+    RoadGraph g;
+    CommandStack<RoadGraph> st{g};
+    std::unique_ptr<WorldCache> cache;
+    std::unique_ptr<GradedGround> gg;
+
+    explicit World(GradedGroundParams gp = {}) {
+        auto p = load_region_pack_by_id(CP_DATA_DIR, "uk");
+        REQUIRE_MESSAGE(p, p.error);
+        region = std::make_shared<const RegionPack>(*p);
+        g.set_region(region);
+        WorldCacheParams wp;
+        wp.generate_markings = false;
+        cache = std::make_unique<WorldCache>(g, region, nullptr, wp);
+        gg = std::make_unique<GradedGround>(hf, g, gp);
+        REQUIRE(gg->enabled());
+        sync();
+    }
+    GradedGroundUpdate sync() {
+        const ChangeList ch = cache->update();
+        return gg->update(*cache, ch);
+    }
+    NodeId node_at(double x, double y) const {
+        for (const auto& [id, n] : g.nodes())
+            if (std::abs(n.pos.x - x) < 0.01 && std::abs(n.pos.y - y) < 0.01) return id;
+        return {};
+    }
+    Vec3 on(double x, double y) const { return {x, y, hf.height(x, y)}; }
+    GradedGroundUpdate road(double x0, double y0, double x1, double y1, const char* type = "residential") {
+        DrawRoadSpec s;
+        s.road_type = type;
+        s.start.pos = on(x0, y0);
+        s.end.pos = on(x1, y1);
+        s.start.existing_node = node_at(x0, y0);
+        s.end.existing_node = node_at(x1, y1);
+        REQUIRE(st.execute(make_draw_road(std::move(s))));
+        return sync();
+    }
+    GradedGround fresh(GradedGroundParams gp = {}) const {
+        GradedGround f(hf, g, gp);
+        f.update(*cache, ChangeList{});   // the first call grades everything the graph reaches
+        return f;
+    }
+};
+
+bool same_tiles(const GradedGround& a, const GradedGround& b, std::size_t* diff_tiles = nullptr) {
+    bool ok = a.tiles().size() == b.tiles().size();
+    std::size_t diff = 0;
+    for (const auto& [k, t] : a.tiles()) {
+        const GroundTile* o = b.tile(k);
+        if (!o || o->grid.h != t.grid.h) {
+            ok = false;
+            ++diff;
+        }
+    }
+    if (diff_tiles) *diff_tiles = diff;
+    return ok;
+}
+
+int bbox_tiles(const World& w, double x0, double y0, double x1, double y1, double margin) {
+    const double tm = w.gg->tile_cells() * w.hf.cell();
+    const int i0 = std::max(0, static_cast<int>(std::floor((std::min(x0, x1) - margin - w.hf.origin().x) / tm)));
+    const int i1 = std::min(3, static_cast<int>(std::floor((std::max(x0, x1) + margin - w.hf.origin().x) / tm)));
+    const int j0 = std::max(0, static_cast<int>(std::floor((std::min(y0, y1) - margin - w.hf.origin().y) / tm)));
+    const int j1 = std::min(3, static_cast<int>(std::floor((std::max(y0, y1) + margin - w.hf.origin().y) / tm)));
+    return (i1 - i0 + 1) * (j1 - j0 + 1);
+}
+
+}  // namespace
+
+TEST_CASE("graded ground: a first update grades the tiles roads reach, none for an empty graph") {
+    World w;
+    CHECK(w.gg->num_tiles() == 0);
+    CHECK(w.gg->height(10, 10) == doctest::Approx(w.gg->natural_height(10, 10)));
+    CHECK_FALSE(w.gg->graded(10, 10));
+    const GradedGroundUpdate u = w.road(-100, 0, 100, 0);
+    CHECK(u.roads_resampled == 1);
+    CHECK(w.gg->num_tiles() >= 1);
+    CHECK(w.gg->graded(0, 0));
+    CHECK(w.gg->height(0, 0) != doctest::Approx(w.gg->natural_height(0, 0)).epsilon(1e-9));   // the road is built into the ground
+}
+
+TEST_CASE("graded ground: incremental update equals a from-scratch build after every edit") {
+    World w;
+    w.road(-300, -200, 100, -150);
+    CHECK(same_tiles(*w.gg, w.fresh()));
+    w.road(-50, -400, -60, 300);          // crosses the first road: a junction
+    CHECK(same_tiles(*w.gg, w.fresh()));
+    w.road(250, 250, 450, 300, "b_road");   // far from the others
+    CHECK(same_tiles(*w.gg, w.fresh()));
+    w.road(-60, 300, 200, 320);           // meets the second road's end
+    CHECK(same_tiles(*w.gg, w.fresh()));
+    // undo twice, redo once: every state matches a fresh build
+    REQUIRE(w.st.undo());
+    w.sync();
+    CHECK(same_tiles(*w.gg, w.fresh()));
+    REQUIRE(w.st.undo());
+    w.sync();
+    CHECK(same_tiles(*w.gg, w.fresh()));
+    REQUIRE(w.st.redo());
+    w.sync();
+    CHECK(same_tiles(*w.gg, w.fresh()));
+    // moving a node (an edit that changes geometry without adding objects)
+    const NodeId n = w.node_at(-300, -200);
+    REQUIRE(n.value != 0);
+    REQUIRE(w.st.execute(make_move_node(n, w.on(-320, -230))));
+    w.sync();
+    CHECK(same_tiles(*w.gg, w.fresh()));
+}
+
+TEST_CASE("graded ground: only the tiles a changed road reaches are regraded") {
+    World w;
+    w.road(-450, -450, -300, -400);   // south-west corner
+    const std::set<TileKey> first = [&] {
+        std::set<TileKey> s;
+        for (const auto& [k, t] : w.gg->tiles()) s.insert(k);
+        return s;
+    }();
+    REQUIRE_FALSE(first.empty());
+    const GradedGroundUpdate u = w.road(300, 300, 450, 400);   // far north-east corner: unrelated
+    CHECK(u.roads_resampled == 1);
+    for (const TileKey& k : u.rebuilt) CHECK(first.count(k) == 0);   // none of the first road's tiles was touched
+    CHECK(u.tiles_graded == static_cast<int>(u.rebuilt.size()));
+    // a third road beside the first one regrades the first road's tiles it shares, not the far road's
+    const std::size_t far_tiles = w.gg->num_tiles() - first.size();
+    const GradedGroundUpdate v = w.road(-440, -380, -320, -300);
+    CHECK(v.roads_resampled == 1);
+    CHECK(static_cast<std::size_t>(v.tiles_graded) <= first.size() + 2);
+    CHECK(w.gg->num_tiles() >= first.size() + far_tiles);
+}
+
+TEST_CASE("graded ground: a road's footprint is the tiles its centreline reaches, not its bounding box") {
+    World w;
+    const GradedGroundUpdate u = w.road(-480, -480, 480, 480);   // diagonal across all four tile rows
+    CHECK(u.roads_resampled == 1);
+    const int in_box = bbox_tiles(w, -480, -480, 480, 480, 16.0);   // the whole 4 x 4 grid
+    std::printf("[graded ground] diagonal road: %zu tiles graded, bounding box would be %d\n", w.gg->num_tiles(), in_box);
+    CHECK(in_box == 16);
+    CHECK(w.gg->num_tiles() < 12);
+    CHECK(w.gg->num_tiles() >= 4);
+    CHECK(w.gg->graded(-470, -470));
+    CHECK_FALSE(w.gg->graded(-450, 450));   // the empty corner (north-west) of the box is not graded
+    CHECK_FALSE(w.gg->graded(450, -450));
+}
+
+TEST_CASE("graded ground: undoing the road restores the natural terrain on its tiles") {
+    World w;
+    w.road(-200, -100, 200, 100);
+    REQUIRE(w.gg->num_tiles() > 0);
+    const std::vector<std::pair<double, double>> probes = {{-200, -100}, {0, 0}, {200, 100}, {-100, -50}, {15, 40}, {-195, -90}};
+    bool any_changed = false;
+    for (auto [x, y] : probes) any_changed = any_changed || std::abs(w.gg->height(x, y) - w.gg->natural_height(x, y)) > 0.01;
+    CHECK(any_changed);
+    REQUIRE(w.st.undo());
+    const GradedGroundUpdate u = w.sync();
+    CHECK(w.gg->num_tiles() == 0);
+    CHECK_FALSE(u.restored.empty());
+    for (auto [x, y] : probes) {
+        CHECK(w.gg->height(x, y) == w.gg->natural_height(x, y));
+        CHECK_FALSE(w.gg->graded(x, y));
+    }
+    REQUIRE(w.st.redo());
+    w.sync();
+    CHECK(w.gg->num_tiles() > 0);
+}
+
+TEST_CASE("graded ground: tile heights equal the public grading pipeline run over every road (clusters lose nothing)") {
+    GradedGroundParams gp;
+    gp.imprint = false;
+    World w(gp);
+    w.road(-300, 0, 100, 10);
+    w.road(-100, -300, -90, 300);       // a junction with the first
+    w.road(-95, 120, 60, 200);          // another branch on it
+    w.road(350, -350, 450, -300);       // a separate cluster
+    GradingParams p = GradingParams::from_rules(w.region->grading);
+    p.formation_drop = gp.imprint_params.formation_drop;
+    std::vector<SampledRoad> all = sample_graph_for_grading(w.g, p);
+    const GroundFn natural = ground_fn(w.hf);
+    for (SampledRoad& r : all) classify_road(r, natural, p, StructureMode::Authored);
+    const std::vector<GradingRoad> prepared = prepare_grading_roads(all, natural, p);
+    int checked = 0;
+    for (const auto& [k, t] : w.gg->tiles()) {
+        // the whole tile proper at 1 m: texel res 1.0 would differ from the half-metre texels, so grade at 0.5 and keep every second
+        const int nt = 2 * (t.nx + 1) - 1;
+        std::vector<float> ref(static_cast<std::size_t>(nt) * static_cast<std::size_t>(nt));
+        GradeWorkspace ws;
+        grade_tile_smooth_into(prepared, p, TileSpec{t.x0, t.y0, nt, nt, 0.5}, natural, ref.data(), nullptr, ws);
+        for (int b = 0; b <= t.ny; ++b)
+            for (int a = 0; a <= t.nx; ++a) {
+                const double want = static_cast<double>(ref[static_cast<std::size_t>(2 * b) * static_cast<std::size_t>(nt) + static_cast<std::size_t>(2 * a)]);
+                REQUIRE(t.vertex(a, b) == doctest::Approx(want).epsilon(1e-6));
+                ++checked;
+            }
+    }
+    CHECK(checked > 100000);
+}
+
+TEST_CASE("graded ground: regrade cost per edit (informational, printed)") {
+    World w;
+    w.road(-300, -200, 100, -150);
+    w.road(-50, -400, -60, 300);
+    for (int k = 0; k < 3; ++k) {
+        const auto t0 = std::chrono::steady_clock::now();
+        const GradedGroundUpdate u = w.road(-250 + 60 * k, 100 + 20 * k, -130 + 60 * k, 200 + 20 * k);
+        const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+        std::printf("[graded ground] edit %d: %zu tiles rebuilt, %d graded, %d road(s) resampled, grading %.1f ms (sample %.1f, prepare %.1f, grade %.1f, imprint %.1f), edit incl. cache %.1f ms\n", k,
+                    u.rebuilt.size(), u.tiles_graded, u.roads_resampled, u.ms_total, u.ms_sample, u.ms_prepare, u.ms_grade, u.ms_imprint, ms);
+    }
+}
+
+TEST_CASE("world cache: the road_mesh layer reports the edges and nodes it rebuilt (what the graded ground follows)") {
+    World w;
+    w.road(-300, -200, 100, -150);
+    const EdgeId first = w.g.edges().begin()->first;
+    DrawRoadSpec s;
+    s.road_type = "residential";
+    s.start.pos = w.on(-50, 100);
+    s.end.pos = w.on(-60, 300);
+    REQUIRE(w.st.execute(make_draw_road(std::move(s))));
+    const EdgeId second = w.g.edges().rbegin()->first;
+    REQUIRE(second.value != first.value);
+    const ChangeList cl = w.cache->update();
+    const LayerChanges* lc = cl.find(kLayerRoadMesh);
+    REQUIRE(lc != nullptr);
+    CHECK_FALSE(lc->objects.everything);
+    CHECK(lc->objects.edges.count(second) == 1);
+    CHECK(lc->objects.edges.count(first) == 0);   // an unrelated road was not rebuilt
+    CHECK(lc->objects.nodes.size() == 2);
+    // removing the road reports its (now missing) edge id
+    REQUIRE(w.st.undo());
+    const ChangeList cl2 = w.cache->update();
+    const LayerChanges* lc2 = cl2.find(kLayerRoadMesh);
+    REQUIRE(lc2 != nullptr);
+    CHECK(lc2->objects.edges.count(second) == 1);
+    CHECK(w.g.edge(second) == nullptr);
+}

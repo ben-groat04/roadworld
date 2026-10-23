@@ -295,6 +295,11 @@ public:
             const auto it = by_first.find(n);
             foot_.set({kFootRoundabout, n.value}, it != by_first.end() ? roundabout_foot(*it->second, P.tile_size) : std::set<TileKey>{}, cand);
         }
+        // Report what was rebuilt (a superset of what changed), as ObjectChanges documents: edges (dirty, at dirty or rebuilt nodes,
+        // removed) and the nodes whose joints / junctions / roundabouts were rebuilt. Consumers that follow edges (the graded ground)
+        // read it; the tiles below are what the renderer reads.
+        out.objects.edges = edges;
+        out.objects.nodes = nodes;
         if (cand.empty()) return;
         std::map<TileKey, MeshChunk> chunks =
             build_mesh_chunks(g, ctx.region(), js.junctions, &js.roundabouts.layouts, P.mesh, chunk_params(P), &cand);
