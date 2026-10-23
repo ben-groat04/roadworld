@@ -342,6 +342,14 @@ void parse_roundabout_extras(const json& rb, RoundaboutRules& r, Err& err) {
             k.entry_tip_width = opt_number(row, "entry_tip_width_m", k.entry_tip_width, rctx, err);
             k.exit_tip_width = opt_number(row, "exit_tip_width_m", k.exit_tip_width, rctx, err);
             k.flare_length = opt_number(row, "flare_length_m", k.flare_length, rctx, err);
+            k.wedge_length = opt_number(row, "wedge_length_m", k.wedge_length, rctx, err);
+            k.bar_angle_deg = opt_number(row, "bar_angle_deg", k.bar_angle_deg, rctx, err);
+            k.refuge_length = opt_number(row, "refuge_length_m", k.refuge_length, rctx, err);
+            if (member(row, "entry_arrows")) k.entry_arrows = get_bool(row, "entry_arrows", false, rctx, err);
+            if (!err.failed() && (k.wedge_length < 0 || k.refuge_length < 0 || !(k.bar_angle_deg >= 20 && k.bar_angle_deg <= 90))) {
+                err.set(rctx + ": wedge_length_m and refuge_length_m must not be negative and bar_angle_deg must lie in [20, 90]");
+                return;
+            }
             if (!err.failed() && (k.entry_width < 0 || k.exit_width < 0 || k.flare_length < 0)) {
                 err.set(rctx + ": entry_width_m, exit_width_m and flare_length_m must not be negative");
                 return;

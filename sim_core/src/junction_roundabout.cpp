@@ -914,7 +914,9 @@ RoundaboutLayout build_roundabout(const JunctionGroup& group, const RoadGraph& g
         sp.width = 2 * h0;  // the gap between the flared lanes (the island is 0.75 of it: base_half)
         sp.ring_s = s0;
         sp.nose_s = s_nose;
-        sp.wedge = prm.splitter_wedge;
+        sp.wedge = cls.wedge_length > 0 ? cls.wedge_length : prm.splitter_wedge;
+        sp.bar_angle_deg = cls.bar_angle_deg;
+        sp.entry_arrows = cls.entry_arrows;
         const double flank = std::min(prm.splitter_flank, 0.4 * h0);  // painted ladder strip between each lane line and the kerb
         const double h_edge = h0 - flank;
         sp.base_half = h_edge;
@@ -952,7 +954,7 @@ RoundaboutLayout build_roundabout(const JunctionGroup& group, const RoadGraph& g
             right.push_back(arm_point(*ja, s_c, -hc).pos.xy());
             sp.paint = left;
             // ... and on past the tip along the hatched wedge, where the two lane lines meet the centre line
-            sp.paint.push_back(arm_point(*ja, s_nose + prm.splitter_wedge, 0).pos.xy());
+            sp.paint.push_back(arm_point(*ja, s_nose + sp.wedge, 0).pos.xy());
             for (std::size_t q = right.size(); q-- > 0;) sp.paint.push_back(right[q]);
             ring_end(sp.paint, right.front(), left.front());
             sp.paint.front() = project(sp.paint.front());
@@ -978,6 +980,23 @@ RoundaboutLayout build_roundabout(const JunctionGroup& group, const RoadGraph& g
             ring_end(sp.polygon, right.front(), left.front());
             sp.polygon.front() = project(sp.polygon.front());
             fix_ccw(sp.polygon);
+        }
+        // ---- the refuge crossing: tactile paving across the island at about half its length, two slabs either side of the axis
+        if (cls.refuge_length > 0 && sp.length >= 6.0) {
+            const double s_a = sp.ring_s + 0.5 * sp.length - 0.5 * cls.refuge_length, s_b = s_a + cls.refuge_length;
+            if (s_b < s_c - 0.5) {
+                for (const int side : {1, -1}) {
+                    const double h_a = half(s_a) - 0.3, h_b = half(s_b) - 0.3, gap = 0.3;
+                    if (std::min(h_a, h_b) <= gap + 0.4) continue;
+                    std::vector<Vec2> slab;
+                    slab.push_back(arm_point(*ja, s_a, side * gap).pos.xy());
+                    slab.push_back(arm_point(*ja, s_b, side * gap).pos.xy());
+                    slab.push_back(arm_point(*ja, s_b, side * h_b).pos.xy());
+                    slab.push_back(arm_point(*ja, s_a, side * h_a).pos.xy());
+                    if (signed_area(slab) < 0) std::reverse(slab.begin(), slab.end());
+                    sp.tactile.push_back(std::move(slab));
+                }
+            }
         }
         lay.splitters.push_back(std::move(sp));
     }

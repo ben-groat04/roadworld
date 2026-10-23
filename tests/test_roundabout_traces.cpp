@@ -245,3 +245,67 @@ TEST_CASE("trace report: ring extents") {
         std::printf("EXT %s in %.2f out %.2f\n", t, e.in_ext, e.out_ext);
     }
 }
+
+TEST_CASE("trace report: mesh vs smooth surface on the interchange slip") {
+    std::string err;
+    auto sc = tools::build_scene("interchange", CP_DATA_DIR, err);
+    REQUIRE_MESSAGE(sc, err);
+    JunctionSet js = build_plain_junctions(sc->graph, *sc->region, sc->overrides);
+    const RoundaboutResult rr = apply_roundabouts(js, sc->graph, *sc->region, sc->overrides);
+    const EdgeId eid{24};
+    const WorldMesh mesh = build_edge_mesh(sc->graph, *sc->region, eid, js).at("asphalt");
+    const Edge* e = sc->graph.edge(eid);
+    REQUIRE(e);
+    const double L = e->horizontal.length();
+    double worst = 0, ws = 0, wl = 0;
+    for (double s = 1; s < L - 1; s += 0.25)
+        for (double lat : {-2.0, 0.0, 2.0}) {
+            const ArmPoint dummy{};
+            (void)dummy;
+            const double zs = edge_surface_z(sc->graph, *sc->region, eid, s, lat);
+            // mesh z at the plan position of (s, lat)
+            const Vec3 p0 = edge_point(*e, s);
+            const double h = edge_heading(*e, s);
+            const Vec2 q = p0.xy() + Vec2{-std::sin(h), std::cos(h)} * lat;
+            double zm = 1e9;
+            for (std::size_t i = 0; i + 2 < mesh.indices.size(); i += 3) {
+                const Vec3 a = mesh.positions[mesh.indices[i]], b = mesh.positions[mesh.indices[i + 1]], c = mesh.positions[mesh.indices[i + 2]];
+                const double det = (b.y - c.y) * (a.x - c.x) + (c.x - b.x) * (a.y - c.y);
+                if (std::fabs(det) < 1e-12) continue;
+                const double l1 = ((b.y - c.y) * (q.x - c.x) + (c.x - b.x) * (q.y - c.y)) / det, l2 = ((c.y - a.y) * (q.x - c.x) + (a.x - c.x) * (q.y - c.y)) / det, l3 = 1 - l1 - l2;
+                if (l1 < -1e-9 || l2 < -1e-9 || l3 < -1e-9) continue;
+                zm = l1 * a.z + l2 * b.z + l3 * c.z;
+                break;
+            }
+            if (zm > 1e8) continue;
+            if (std::fabs(zm - zs) > worst) worst = std::fabs(zm - zs), ws = s, wl = lat;
+        }
+    std::printf("MESHDEV edge 24 length %.1f worst %.4f at s=%.2f lat=%.1f\n", L, worst, ws, wl);
+}
+
+TEST_CASE("trace report: junction mesh vs surface function, interchange node 9") {
+    std::string err;
+    auto sc = tools::build_scene("interchange", CP_DATA_DIR, err);
+    REQUIRE_MESSAGE(sc, err);
+    JunctionSet js = build_plain_junctions(sc->graph, *sc->region, sc->overrides);
+    const RoundaboutResult rr = apply_roundabouts(js, sc->graph, *sc->region, sc->overrides);
+    for (const auto& [nid, j] : js.junctions) {
+        if (j.arms.size() < 3) continue;
+        const WorldMeshSet ms = build_junction_mesh(sc->graph, *sc->region, j);
+        if (!ms.count("asphalt")) continue;
+        const WorldMesh& mesh = ms.at("asphalt");
+        const JunctionSurface surf(sc->graph, *sc->region, j);
+        if (!surf.valid()) continue;
+        double worst = 0;
+        Vec2 wp{};
+        for (std::size_t i = 0; i + 2 < mesh.indices.size(); i += 3) {
+            const Vec3 a = mesh.positions[mesh.indices[i]], b = mesh.positions[mesh.indices[i + 1]], c = mesh.positions[mesh.indices[i + 2]];
+            for (const auto& [u, v] : {std::pair{1.0 / 3, 1.0 / 3}, {0.5, 0.5}, {0.5, 0.0}, {0.0, 0.5}}) {
+                const double x = a.x * (1 - u - v) + b.x * u + c.x * v, y = a.y * (1 - u - v) + b.y * u + c.y * v, z = a.z * (1 - u - v) + b.z * u + c.z * v;
+                const double d = z - surf.z({x, y}, true);
+                if (std::fabs(d) > std::fabs(worst)) worst = d, wp = {x, y};
+            }
+        }
+        std::printf("JMESH node %d cls %d arms %d worst %.4f at (%.1f, %.1f)\n", static_cast<int>(nid.value), static_cast<int>(j.cls), static_cast<int>(j.arms.size()), worst, wp.x, wp.y);
+    }
+}

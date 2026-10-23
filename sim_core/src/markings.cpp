@@ -1984,7 +1984,10 @@ struct JGen {
     // Surface height inside the junction: the render mesh's blend of the arms' profiles; the nearest
     // connector / arm point when that is unavailable.
     double surface_z(Vec2 p) const {
-        if (surface && surface->valid()) return surface->z(p);
+        // The junction mesh is triangulated: between its vertices it sits up to the chord tolerance above the smooth surface function
+        // (a slip road climbing away from a dual carriageway: 3 cm on a 2 cm tolerance with 3.7 m triangles), which would bury a mark
+        // that follows the function. Lift by half the tolerance (1 cm at the render default).
+        if (surface && surface->valid()) return surface->z(p) + 0.5 * params.chord_tolerance;
         double best = 1e18, z = j.pos.z;
         auto consider = [&](const Vec3& q) {
             const double d = (q.xy() - p).length();
@@ -3087,7 +3090,7 @@ MarkingSet generate_splitter_markings(const RoadGraph& graph, const RegionPack& 
         // across the whole gap beyond its nose.
         if (!sp.paint.empty() && sp.nose_s > sp.ring_s) {
             // The lane lines meet the centre line `wedge` metres past the nose (the lane shift itself ends at the nose).
-            const double s_end = std::min(sp.nose_s + sp.wedge, arm->edge_length - 1.0);
+            const double s_end = std::min(sp.nose_s + sp.wedge, arm->edge_length - 1.0);  // sp.wedge: the size class's, else the region's
             const double g = sr.outline_gap_m;
             // The island's lateral extent at s on each side, from its own polygon (arm frame). The lane lines beside the island
             // hug its kerb (aerial 64, 68, 72: the entry lane widens toward the ring, the line follows the island side), and beyond
@@ -3254,6 +3257,41 @@ MarkingSet generate_splitter_markings(const RoadGraph& graph, const RegionPack& 
                         }
                 }
             }
+            // Lane arrows on a two-lane entry (aerial 66, 72: a left-and-ahead arrow in the kerb lane, ahead in the lane beside the island).
+            if (sp.entry_arrows && rules.arrows.enabled) {
+                const ArrowRule& ar = rules.arrows;
+                bool el = false, have = false;
+                for (const LaneRef& lr : arm->lanes)
+                    if (lr.inbound) el = lr.lateral > 0, have = true;
+                double alen = 4.0;
+                if (have && select_value(ar.length_m, ctx, alen) && alen > 0) {
+                    const double kerb_side = el ? arm->kerb_left : arm->kerb_right;
+                    const bool mirror = region.driving_side == DrivingSide::Right;  // the base glyph turns to the driver's left
+                    for (const double d : ar.distances_m) {
+                        const double s_tip = sp.ring_s + d, s_tail = s_tip + alen;
+                        if (s_tail > arm->edge_length - 0.5) continue;
+                        const double inner = s_tip <= sp.nose_s ? std::max(island_lat(s_tip, el), 0.0) : 0.0;
+                        const double outer = kerb_side + flare_kerb_spread(*arm, s_tip, el);
+                        const double w = outer - inner;
+                        if (w < 5.0) continue;  // one lane: no arrows
+                        for (int lane = 0; lane < 2; ++lane) {
+                            const double centre = (el ? 1.0 : -1.0) * (inner + w * (lane == 0 ? 0.25 : 0.75));  // 0: beside the island
+                            const auto git = ar.glyphs.find(lane == 0 ? "ahead" : "ahead_turn");
+                            if (git == ar.glyphs.end()) continue;
+                            const double wscale = std::min(ar.width_m, 0.7 * w / 2);
+                            for (const std::vector<Vec2>& poly : git->second.polygons) {
+                                std::vector<Vec3> ring;
+                                for (const Vec2& p : poly) {
+                                    const double y = (lane == 1 && mirror) ? -p.y : p.y;
+                                    const Vec2 q = arm_point(*arm, s_tail - p.x * alen, centre - y * wscale).pos.xy();
+                                    ring.push_back({q.x, q.y, z_of(q)});
+                                }
+                                b.add(MarkingCategory::Arrow, ar.style, ring, false, -1, 1.0);
+                            }
+                        }
+                    }
+                }
+            }
             if (!sr.hatch_style.empty()) {
                 const double bw = sr.stripe_width_m;
                 // Painted taper: bars run past the nose only this far (data, by approach speed; at most a share of the
@@ -3266,7 +3304,11 @@ MarkingSet generate_splitter_markings(const RoadGraph& graph, const RegionPack& 
                 // Lateral of a boundary line's centre (the stroke drawn above) and of the island outline's centre.
                 const auto line_lat = [&](double sx, bool left) { return inner_lat(sx, left); };
                 // Each bar runs from one boundary stroke's centre line to the other's, so its ends lie on the strokes.
-                const auto bar = [&](double s0b, double a0, double b0, double a1, double b1) {
+                // A slanted bar (aerial 70-72: diagonal bars about 45-50 degrees to the arm's axis): its right end lies `slant` further out than its
+                // left end, so the bar has the angle asked for (90 degrees = square across).
+                const double tan_a = std::tan(sp.bar_angle_deg * kPi / 180);
+                const bool slanted = sp.bar_angle_deg < 89.0;
+                const auto bar = [&](double s0b, double a0, double b0, double a1, double b1, double slant = 0.0) {
                     if (std::min(b0 - a0, b1 - a1) < 0.5) return;  // no ticks: a bar is at least half a metre long (aerial 63: 3-5 bars across the wedge)
                     // A bar spans several metres of cambered road: a plain quad is flat between its end points and sinks below
                     // the crown (visible at both ends only), so put a vertex every half metre along both long edges.
@@ -3276,16 +3318,29 @@ MarkingSet generate_splitter_markings(const RoadGraph& graph, const RegionPack& 
                         const Vec2 pq = arm_point(*arm, s, lat).pos.xy();
                         r.push_back({pq.x, pq.y, z_of(pq)});
                     };
-                    for (int k = 0; k <= nseg; ++k) push(s0b + bw, a1 + (b1 - a1) * k / nseg);
-                    for (int k = nseg; k >= 0; --k) push(s0b, a0 + (b0 - a0) * k / nseg);
+                    // k = 0 is the right end (lateral a), k = nseg the left end (lateral b): the right end is `slant` further out
+                    for (int k = 0; k <= nseg; ++k) push(s0b + bw + slant * (1.0 - static_cast<double>(k) / nseg), a1 + (b1 - a1) * k / nseg);
+                    for (int k = nseg; k >= 0; --k) push(s0b + slant * (1.0 - static_cast<double>(k) / nseg), a0 + (b0 - a0) * k / nseg);
                     b.add(MarkingCategory::Hatching, sr.hatch_style, r, true);  // strip: quads between matching laterals, so the bar keeps the road camber
                 };
                 // Hatching only in the nose taper, past the island's tip and between the two boundary lines; nothing beside the
                 // island (photos aerial 64, 68: no ladder; round 1 drew 5-7 bars on every arm).
                 for (double sx = sp.nose_s + 0.5; sx + bw < s_bar_end; sx += sr.ladder_pitch_m) {
                     const double s1 = sx + bw;
-                    const double ll0 = line_lat(sx, true), ll1 = line_lat(s1, true), lr0 = line_lat(sx, false), lr1 = line_lat(s1, false);
-                    bar(sx, -lr0, ll0, -lr1, ll1);
+                    if (!slanted) {
+                        const double ll0 = line_lat(sx, true), ll1 = line_lat(s1, true), lr0 = line_lat(sx, false), lr1 = line_lat(s1, false);
+                        bar(sx, -lr0, ll0, -lr1, ll1);
+                        continue;
+                    }
+                    // the left end stays at sx, the right end is `slant` out where the wedge is narrower: two rounds settle it
+                    double slant = 0;
+                    for (int it = 0; it < 3; ++it) {
+                        const double sr_ = std::min(sx + slant, s_bar_end - bw - 0.05);
+                        slant = (line_lat(sx, true) + line_lat(sr_, false)) / tan_a;
+                    }
+                    if (sx + slant + bw >= s_bar_end) continue;  // the bar would leave the wedge
+                    const double ll0 = line_lat(sx, true), ll1 = line_lat(s1, true), lr0 = line_lat(sx + slant, false), lr1 = line_lat(s1 + slant, false);
+                    bar(sx, -lr0, ll0, -lr1, ll1, slant);
                 }
             }
         } else

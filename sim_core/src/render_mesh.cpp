@@ -479,7 +479,7 @@ std::vector<double> select_stations(const Edge& e, double s0, double s1, const P
             next.push_back(out[i]);
             const double a = out[i], b = out[i + 1], m = 0.5 * (a + b);
             if (b - a > 2 * P.min_station_step &&
-                std::abs(e.vertical.z(m) - 0.5 * (e.vertical.z(a) + e.vertical.z(b))) > tol) {
+                std::abs(e.vertical.z(m) - 0.5 * (e.vertical.z(a) + e.vertical.z(b))) > 0.25 * tol) {  // a quarter of the tolerance: the markings sit 5 mm above the smooth surface
                 next.push_back(m);
                 changed = true;
             }
@@ -1170,7 +1170,11 @@ WorldMeshSet build_junction_mesh(const RoadGraph& graph, const RegionPack& regio
         std::vector<Tri> tris;
         if (!triangulate_polygons(pts, idx, tris)) ok = false;
         flip_delaunay(pts, tris);
-        refine(pts, tris, maxlen);
+        // A slip road leaving a dual carriageway climbs and bends: the blended surface is not planar over a 3.7 m triangle there (3 cm
+        // above the smooth surface on the interchange's ramps, over the 2 cm tolerance). The interpolation error falls with the square
+        // of the edge length, so merge and diverge junctions are meshed at 60 % of the usual edge length (1.3 cm); the markings there
+        // sit a centimetre above the smooth surface (markings.cpp, JGen::surface_z).
+        refine(pts, tris, (j.cls == NodeClass::Merge || j.cls == NodeClass::Diverge) ? 0.6 * maxlen : maxlen);
         flip_delaunay(pts, tris);
         std::vector<u32> vmap(pts.size(), 0xFFFFFFFFu);
         const auto vert = [&](u32 i) {
@@ -1492,6 +1496,34 @@ WorldMeshSet build_roundabout_mesh(const RoadGraph& graph, const RegionPack& reg
             add_raised_polygon(out, PolygonSet{sp.polygon}, top, [&](Vec2 p) { return jsurf.z(p, true); }, H, P);
         else
             add_raised_polygon(out, PolygonSet{sp.polygon}, top, [&](Vec2 p) { return road_height_at(one, p); }, H, P);
+    }
+    // Tactile paving: flat slabs a few mm above each island's top, in the paving surface (aerial 64: pale buff strips across the refuge).
+    for (const SplitterIsland& sp : layout.splitters) {
+        if (sp.tactile.empty() || sp.arm < 0 || static_cast<std::size_t>(sp.arm) >= layout.group.arms.size()) continue;
+        const RoundaboutArm& ra = layout.group.arms[static_cast<std::size_t>(sp.arm)];
+        const Junction* jn = nullptr;
+        if (ra.ring_index >= 0 && static_cast<std::size_t>(ra.ring_index) < layout.group.nodes.size()) {
+            const auto it = layout.ring_junctions.find(layout.group.nodes[static_cast<std::size_t>(ra.ring_index)]);
+            if (it != layout.ring_junctions.end()) jn = &it->second;
+        }
+        if (!jn) continue;
+        const JunctionSurface jsurf(graph, region, *jn, P);
+        if (!jsurf.valid()) continue;
+        WorldMesh& top = out[P.tactile_surface];
+        for (const std::vector<Vec2>& slab : sp.tactile) {
+            if (slab.size() < 3) continue;
+            std::vector<u32> v;
+            for (const Vec2& p : slab) {
+                Attr a;
+                a.p = {p.x, p.y, jsurf.z(p, true) + H + 0.004};
+                a.uv = p;
+                a.col = colour(0, 0, 0.5);
+                a.tan = {1, 0, 0};
+                a.bit = {0, 1, 0};
+                v.push_back(add_vertex(top, a));
+            }
+            for (std::size_t k = 1; k + 1 < v.size(); ++k) add_tri(top, v[0], v[k], v[k + 1], true);
+        }
     }
     finish_normals(out);
     drop_empty(out);

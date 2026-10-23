@@ -442,7 +442,7 @@ std::optional<PhotoRoundabout> load_photo_roundabout(const std::string& data_dir
     return t;
 }
 
-std::vector<std::string> scene_names() { return {"interchange", "roundabout", "roundabout3", "roundabout5", "roundabout_small", "roundabout_large", "roundabout_2lane", "roundabout_r20", "roundabout_verge", "photo_bloxham_a361"}; }
+std::vector<std::string> scene_names() { return {"interchange", "roundabout", "roundabout3", "roundabout5", "roundabout_small", "roundabout_large", "roundabout_2lane", "roundabout_r20", "roundabout_verge", "roundabout_r14", "photo_bloxham_a361"}; }
 
 std::unique_ptr<Scene> build_scene(const std::string& name, const std::string& data_dir, std::string& error) {
     auto sc = std::make_unique<Scene>();
@@ -462,10 +462,10 @@ std::unique_ptr<Scene> build_scene(const std::string& name, const std::string& d
         if (!build_roundabout_fixture(*sc, error)) return nullptr;
         return sc;
     }
-    if (name == "roundabout3" || name == "roundabout5" || name == "roundabout_small" || name == "roundabout_large" || name == "roundabout_2lane" || name == "roundabout_r20" || name == "roundabout_verge") {
+    if (name == "roundabout3" || name == "roundabout5" || name == "roundabout_small" || name == "roundabout_large" || name == "roundabout_2lane" || name == "roundabout_r20" || name == "roundabout_verge" || name == "roundabout_r14") {
         const int arms = name == "roundabout3" ? 3 : name == "roundabout5" ? 5 : 4;
-        const double r = name == "roundabout_small" ? 8.0 : name == "roundabout_large" ? 30.0 : name == "roundabout_r20" || name == "roundabout_verge" ? 20.0 : 18.0;  // r20: outer kerb diameter 44.5 m as aerial 64 (Bloxham A361)
-        if (!build_roundabout_fixture(*sc, error, arms, r, name == "roundabout_2lane" ? "roundabout_ring_2lane" : "",
+        const double r = name == "roundabout_small" ? 8.0 : name == "roundabout_large" ? 30.0 : name == "roundabout_r14" ? 14.5 : name == "roundabout_r20" || name == "roundabout_verge" ? 20.0 : 18.0;  // r20: outer kerb diameter 44.5 m as aerial 64 (Bloxham A361)
+        if (!build_roundabout_fixture(*sc, error, arms, r, name == "roundabout_2lane" || name == "roundabout_r14" ? "roundabout_ring_2lane" : "",
                                      name == "roundabout_verge" ? "b_road_verge" : "b_road"))
             return nullptr;
         return sc;

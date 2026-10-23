@@ -19,11 +19,6 @@ namespace {
 
 // The roundabout fixtures: 5 mm below the asphalt at the sample points (round-2 audit item 6; a coarser bound only hid sinking strokes).
 constexpr double kTolerance = 0.005;
-// The interchange fixture: the steep slip-road ramps near (-161, 17) and the minor-road end near (0, 215) leave the render mesh up to
-// 3.1 cm above the smooth surface the marks follow (measured on the fixture: 8 edge-line triangles; the mesh chord tolerance there is
-// 2 cm, so the ramp's mesh exceeds its own tolerance by 1 cm: a render-mesh question, not a marking one). Pinned at the measured
-// worst case plus a millimetre so the test fails if marks sink further.
-constexpr double kInterchangeTolerance = 0.032;
 constexpr double kLift = 0.005;  // m: the exporter and the game lift marks this far above the surface (export_mesh.cpp kMarkingLift)
 
 struct SurfaceGrid {
@@ -107,7 +102,7 @@ SinkReport sink_report(const std::string& scene) {
             }
             if (!any) continue;
             ++rep.checked;
-            if (lowest < -(scene == "interchange" ? kInterchangeTolerance : kTolerance)) {
+            if (lowest < -kTolerance) {
                 const std::string name = marking_category_name(m.category);
                 ++rep.sunk[name];
                 if (lowest < rep.worst[name]) { rep.where[name] = {(a.x + b.x + c.x) / 3, (a.y + b.y + c.y) / 3}; rep.who[name] = "edge " + std::to_string(m.edge.value) + " node " + std::to_string(m.node.value) + " verts " + std::to_string(m.count) + " tri edge " + std::to_string(std::max({(a.xy() - b.xy()).length(), (b.xy() - c.xy()).length(), (c.xy() - a.xy()).length()})); }

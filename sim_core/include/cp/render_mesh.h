@@ -91,6 +91,7 @@ struct RenderMeshParams {
     // regional values; they stay in code.
     std::string default_surface = "asphalt";   // for lanes whose type has no surface, and junction carriageways
     std::string island_kerb_surface = "kerb";  // faces around islands and junction kerbs without a kerb lane type
+    std::string tactile_surface = "paving";    // the refuge crossing's tactile paving slabs (pale buff in the photos)
     double island_kerb_top = 0.15;             // m, width of the kerb-stone top strip round a raised island (reads as a pale edge from above, as the photos do)
 
     // Vertex mask shaping (see the file header).

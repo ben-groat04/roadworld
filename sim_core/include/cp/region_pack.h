@@ -117,6 +117,15 @@ struct RoundaboutSizeClass {
     double entry_tip_width = 0.0;        // m, the entry's width beside the island's nose (the lane narrows along the island: aerial 64); 0 = as at the ring
     double exit_tip_width = 0.0;         // m, the same on the leaving side
     double flare_length = 0.0;           // m beyond the ring's outer kerb where the kerb widening has gone
+    // Splitter paint (aerial 65, 66, 70-72: the small rings have a longer hatched wedge past the island's tip, with diagonal bars, and
+    // two-lane entries with arrows): wedge_length 0 = RoundaboutRules::splitter_wedge; bar_angle_deg is the bars' angle to the arm's
+    // axis (90 = square across, a ladder); entry_arrows draws a lane arrow in each lane of a two-lane entry.
+    double wedge_length = 0.0;
+    double bar_angle_deg = 90.0;
+    bool entry_arrows = false;
+    // The refuge crossing: a strip of tactile paving across the island (aerial 64: 2-2.4 m long, at about half the island's length).
+    // 0 = none.
+    double refuge_length = 0.0;
     std::string splitter_surface;      // render surface of this class's splitter islands; empty = RoundaboutRules::splitter_surface
 };
 

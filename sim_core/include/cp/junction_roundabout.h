@@ -118,6 +118,10 @@ struct SplitterIsland {
     double flank = 0;            // m: painted strip between a lane's inner line and the island's kerb at the ring end
     double nose_r = 0;           // m: radius of the rounded nose (centre at nose_s - nose_r on the arm centreline)
     double wedge = 0;            // m: painted (hatched) wedge past the nose, where the two lane lines meet the centre line
+    double bar_angle_deg = 90;   // the wedge bars' angle to the arm's axis (90 = square across)
+    bool entry_arrows = false;   // a two-lane entry: lane arrows
+    // Tactile paving: strips across the island (the refuge crossing), CCW polygons on the island's top; empty = none.
+    std::vector<std::vector<Vec2>> tactile;
 };
 
 // Which connectors of a ring node give way, and to what. Priority data only (no lane choice or
