@@ -1,0 +1,21 @@
+[doctest] doctest version is "2.4.11"
+[doctest] run with "--help" for options
+===============================================================================
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/m2fix5b/tests/test_graded_ground.cpp:598:
+TEST CASE:  graded ground: neighbours by chunks of a road re-prepare fewer roads and a long road is felt only beside it
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/m2fix5b/tests/test_graded_ground.cpp:625: ERROR: CHECK( far_diff(*a.gg, *c.gg, -450, -450, 450, -250, 120) < 1e-4 ) is NOT correct!
+  values: CHECK( 2.90784 <  0.0001 )
+
+[graded ground] far from the diagonal: chunked differs from the lattice alone by 2.9078 m, boxed by 2.91 m
+[graded ground] node move beside a long diagonal: re-prepared 25 roads by chunks, 25 by boxes (25 steps compared, 0 with fewer)
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/m2fix5b/tests/test_graded_ground.cpp:648: ERROR: CHECK( far_diff(*a.gg, *c.gg, -450, -450, 450, -250, 120) < 1e-4 ) is NOT correct!
+  values: CHECK( 2.90784 <  0.0001 )
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/m2fix5b/tests/test_graded_ground.cpp:654: ERROR: CHECK( far_diff(*a.gg, *c.gg, -450, -450, 450, -250, 120) < 1e-4 ) is NOT correct!
+  values: CHECK( 2.90784 <  0.0001 )
+
+===============================================================================
+[doctest] test cases:   1 |   0 passed | 1 failed | 462 skipped
+[doctest] assertions: 194 | 191 passed | 3 failed |
+[doctest] Status: FAILURE!

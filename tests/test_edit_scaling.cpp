@@ -246,7 +246,7 @@ TEST_CASE("edit scaling: the game-thread cost of an edit is bounded and does not
         Scale w(ks[ki], true, true);
         roads[ki] = w.roads;
         for (int e = 0; e < 3; ++e) {
-            const Series s = run_edit(w, kinds[e], 5);
+            const Series s = run_edit(w, kinds[e], std::getenv("EDIT_SCALING_REPS") ? std::atoi(std::getenv("EDIT_SCALING_REPS")) : 5);
             game[ki][e] = s.game_median();
             reprepared[ki][e] = s.reprepared;
             cover[ki][e] = s.cover_tiles;

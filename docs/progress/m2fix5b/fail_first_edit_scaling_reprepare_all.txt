@@ -1,0 +1,43 @@
+[doctest] doctest version is "2.4.11"
+[doctest] run with "--help" for options
+[edit scaling] 20 roads, centre node move: game thread median 82.8 ms (max 82.8), worker median 432 ms, re-prepared 20 roads, cover tiles 4
+[edit scaling] 20 roads, far-corner node move: game thread median 56.7 ms (max 56.7), worker median 407 ms, re-prepared 20 roads, cover tiles 2
+[edit scaling] 20 roads, road joining two nodes: game thread median 58.7 ms (max 58.7), worker median 400 ms, re-prepared 21 roads, cover tiles 1
+[edit scaling] 228 roads, centre node move: game thread median 66.2 ms (max 66.2), worker median 2160 ms, re-prepared 228 roads, cover tiles 4
+[edit scaling] 228 roads, far-corner node move: game thread median 106.0 ms (max 106.0), worker median 1451 ms, re-prepared 163 roads, cover tiles 0
+===============================================================================
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/m2fix5b/tests/test_edit_scaling.cpp:238:
+TEST CASE:  edit scaling: the game-thread cost of an edit is bounded and does not grow with the network
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/m2fix5b/tests/test_edit_scaling.cpp:255: ERROR: CHECK( s.game_median() <= 100.0 ) is NOT correct!
+  values: CHECK( 106.003 <= 100 )
+  logged: 228 roads, 0x7ff72b3f3dab: median game-thread cost 106.003 ms
+
+[edit scaling] 228 roads, road joining two nodes: game thread median 89.2 ms (max 89.2), worker median 1533 ms, re-prepared 168 roads, cover tiles 0
+[edit scaling] 932 roads, centre node move: game thread median 102.5 ms (max 102.5), worker median 2526 ms, re-prepared 592 roads, cover tiles 3
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/m2fix5b/tests/test_edit_scaling.cpp:255: ERROR: CHECK( s.game_median() <= 100.0 ) is NOT correct!
+  values: CHECK( 102.504 <= 100 )
+  logged: 932 roads, 0x7ff72b3f3d9a: median game-thread cost 102.504 ms
+
+[edit scaling] 932 roads, far-corner node move: game thread median 103.7 ms (max 103.7), worker median 1550 ms, re-prepared 161 roads, cover tiles 1
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/m2fix5b/tests/test_edit_scaling.cpp:255: ERROR: CHECK( s.game_median() <= 100.0 ) is NOT correct!
+  values: CHECK( 103.709 <= 100 )
+  logged: 932 roads, 0x7ff72b3f3dab: median game-thread cost 103.709 ms
+
+[edit scaling] 932 roads, road joining two nodes: game thread median 60.4 ms (max 60.4), worker median 1525 ms, re-prepared 166 roads, cover tiles 1
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/m2fix5b/tests/test_edit_scaling.cpp:261: ERROR: CHECK( reprepared[2][e] <= 1.5 * reprepared[1][e] + 4 ) is NOT correct!
+  values: CHECK( 592 <= 346 )
+  logged: 0x7ff72b3f3d9a: 228 roads re-prepared at 228 roads -> 592 at 932
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/m2fix5b/tests/test_edit_scaling.cpp:262: ERROR: CHECK( reprepared[2][e] * 4 < static_cast<int>(roads[2]) ) is NOT correct!
+  values: CHECK( 2368 <  932 )
+  logged: 0x7ff72b3f3d9a: re-prepared 592 of 932 roads
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/m2fix5b/tests/test_edit_scaling.cpp:259: ERROR: CHECK( game[2][e] <= 1.5 * game[0][e] ) is NOT correct!
+  values: CHECK( 103.709 <= 85.0804 )
+  logged: 0x7ff72b3f3dab: 56.7203 ms at 20 roads -> 103.709 ms at 932
+
+===============================================================================
+[doctest] test cases:    1 |    0 passed | 1 failed | 462 skipped
+[doctest] assertions: 1255 | 1249 passed | 6 failed |
+[doctest] Status: FAILURE!
