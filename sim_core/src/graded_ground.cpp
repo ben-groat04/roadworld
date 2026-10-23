@@ -229,7 +229,7 @@ void GradedGround::grade_block(Job& job, const Block& blk, GradeWorkspace& ws, s
 
 std::size_t GradedGround::thread_count() const {
     if (params_.threads > 0) return static_cast<std::size_t>(params_.threads);
-    return std::max<std::size_t>(1, std::min<std::size_t>(6, std::thread::hardware_concurrency()));
+    return std::max<std::size_t>(1, std::min<std::size_t>(12, std::thread::hardware_concurrency()));
 }
 
 void GradedGround::run_parallel(std::size_t n, const std::function<void(std::size_t, std::size_t)>& fn) const {
