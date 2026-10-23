@@ -76,7 +76,7 @@ FAULTS.md, 3 passes. Residual: ghost pocket of 81; 94/80 centre pattern in a wid
 
 ## Suite and checks
 
-See the last lines of this file (filled from the final runs).
+Final code and data, one compiler at a time: gcc (MinGW 16, Ninja Release, build dir in the worktree): 452 test cases, 452 passed, 1 skipped; 3,442,719 assertions, 3,442,717 passed, 2 failed (the known should-fail pier case in test_structure_mesh.cpp, as on main). MSVC 19.51 (Visual Studio 18, Release, clean build in roadworld-scratch/tjunction4): identical counts (452 / 452, 3,442,719 assertions, 2 failed, the same pier case). Round 3 baseline was 444 cases; this round adds 8 (tests/test_tjunction4.cpp). The eight new tests fail when their rule is broken (mutation: `give_way_line` true, and the width condition removed from the centre approach zone). prototypes/road-draw: `node build.mjs` then `scene.mjs --check`: 20/21 (FAIL no_bare_steps, the same baseline earthworks failure); index.html reverted, tree clean. `node tools/check_handin.mjs docs/progress/tjunction4`: PASSED.
 
 ## Next step
 
