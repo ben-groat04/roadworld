@@ -1,6 +1,6 @@
 Auditor agent: a41aa07706f536c55
 Verdict: send back
-References opened: 20 of 22 (not opened: gsv/Screenshot 2026-10-10 175143.png and 180326.png as images; reason: time, I relied on MATCHED.md for them)
+References opened: 22 of 22 (the two gsv files and the follow-up items were done on 23 Oct, see the dated section at the end)
 
 ## Skipped, refused or failed (mine)
 - I did NOT run any build or test suite: the worktree has no `build` dir and a clean build is beyond an auditor pass. Tests were judged from code and data (reasoning, not a run). The builder's 464/464 gcc result is unverified by me; the MSVC full suite did not finish for the builder either.
@@ -53,3 +53,20 @@ Images: aerial 64, 65, 66, 68, 69, 70, 71, 72, 73; street 28, 90, 91, 92, 93; ro
 
 ## What I checked and found fine
 Ring and island diameter against aerial 64; the framing of all builder cameras; give-way arc dash style (about 1 m on 1 m, as MATCHED.md says); no kinks in the kerbs of A_N, A_W, A_E.
+
+## Follow-up section, 23 Oct 2026 (items skipped in the first pass, now done)
+
+References opened is now 22 of 22: gsv/Screenshot 2026-10-10 175143.png and 180326.png, the five composites P1 to P5 in `_compare/roundabout5`, `after/A_S.png` and `after/E_S_27m.png` were opened as images.
+
+New faults:
+1. The two gsv "photos" (175143 Watton, 180326 A40) do not show a photograph when opened: both show a synthetic sim render (flat sky gradient, dark olive ground, tiled footway, a kerbed island, ring on the horizon). Either they were overwritten by a render during the 22 Oct restore or a tool wrote over them. MATCHED.md rates them as the best A3 street references (hatching, give-way line, chevron signs); they cannot serve as references as they stand. The main session should check the backup (`C:\Users\bgbg0\roadworld-reference-backup`) and restore the real screenshots. Until then Case 3 has only street 90 to 93 (one roundabout, two approaches) and 28.
+2. P4 and P5 (eye views): the "before" panel is a plain grass field with the ring on the horizon, so the before camera is not the same view as the after (item 19 "before panels same fixture and camera" is not met for the eye views; STATUS claims fixed). The "after" panels have a wavy edge line on the left and a Y-shaped fork of lines at the island nose (E_S_27m, x 740 to 880, y 540 to 650); street 90/91 show a plain nose with a kerb, a bollard and chevron signs, and no fork. E_S_27m also has a stray diagonal stroke crossing the ring (x 530 to 620, y 548 to 565).
+3. A_S: the S island has a jagged notch at its ring-side end (x 315 to 350, y 170 to 190) and short diagonal strokes in the left entry lane (x 195 to 260, y 195 to 280) with no photo counterpart; hairline cracks at the arm trim lines on both kerbs (x 235, y 340; x 480, y 250) which the builder lists as "hairline seams, left".
+4. P2 and P3: after the traced-island change the N island is a long pale wedge; photo 68's island is a short stub with a pale tip (about 7.5 x 12 m) and photo 68 shows the centre line stopping at the island tip. The render still has the stray curved stroke right of the island (P2 x 175 to 190, y 85 to 165), confirming fault 1 of the first pass in the composite the builder wrote. P3 confirms the hook near the give-way arc (x 185 to 200, y 100 to 130).
+5. P1: whole view after/aerial 64 side by side: layout, island sizes and ring match; the render has no house or fence kerb strip, so the E arm reads plainer than the photo (look only, as before).
+
+Check results:
+- `node tools/check_handin.mjs docs/progress/roundabout5` (main checkout copy, run from the builder worktree): HAND-IN CHECK PASSED. (This is before my AUDIT.md was valid; `--accept` not run.)
+- gcc 16 (MinGW), Release, Ninja, fresh build dir `roadworld-scratch/roundabout5-audit/build`, builder's tip (ca71c7f plus my AUDIT commit): configure and build OK, 90 of 90 steps.
+- FINDING: the full `sim_core_tests.exe` run did NOT finish in `timeout 900` (exit 124, 15 min). The log stopped after the test_world messages, but stdout is buffered when redirected, so the last printed line does not name the case. By groups (each under its own timeout): grading 31/31 in 22 s; structures, walls, testland, street, interchange, bridge, layout_io, geometry all pass in under 5 s each; test_world 14 cases (slowest 3.5 s); the roundabout/trace/markings/render-mesh/junction-mesh groups (124 cases, 6,326,571 assertions) pass 124/124 in the filtered run; world_cache and vegetation together exceed 120 s: slowest single cases are `vegetation: incremental update equals a full rebuild after scripted edits` (70 s alone, passes) and two `world_cache` cases at 10 to 12 s each. So no single case hangs, but the world, world_cache and vegetation groups are slow enough that the whole suite exceeds 15 minutes on this loaded machine. Builder's claim "464/464 passed on gcc" is therefore not reproduced by me as a full run; it is also not contradicted: every group I ran passed. Not run to completion: the cases after test_world in file order.
+- Verdict stays: send back.
