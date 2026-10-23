@@ -1429,6 +1429,28 @@ PanelPlan plan_panels(const std::vector<double>& need, const std::vector<double>
     return plan;
 }
 
+// Rail geometry from photos 94 and 50: top beam about 1.1 m, second beam about 0.6 m, posts about every 2.5 m.
+constexpr double kRailTop = 1.1, kRailMid = 0.6, kRailPostGap = 2.5, kRailDrop = 2.0;
+constexpr double kChannelW = 0.5, kChannelOff = 0.1;
+
+// Slanted rectangular bar from a to b (w across, h high), closed.
+void emit_bar(Sink& sink, Vec3 a, Vec3 b, double w, double h) {
+    const Vec3 d{b.x - a.x, b.y - a.y, 0};
+    const double l = std::hypot(d.x, d.y);
+    if (l < 1e-6) return;
+    const Vec3 n{-d.y / l * w * 0.5, d.x / l * w * 0.5, 0};
+    const auto C = [&](Vec3 p, double sn, double sz, double uu, double vv) {
+        return vx(Vec3{p.x + n.x * sn, p.y + n.y * sn, p.z + sz * h * 0.5}, uu, vv);
+    };
+    sink.quad(C(a, -1, 1, 0, 0), C(b, -1, 1, l, 0), C(b, 1, 1, l, w), C(a, 1, 1, 0, w), kUp);
+    sink.quad(C(a, -1, -1, 0, 0), C(b, -1, -1, l, 0), C(b, 1, -1, l, w), C(a, 1, -1, 0, w), kDown);
+    sink.quad(C(a, -1, -1, 0, 0), C(b, -1, -1, l, 0), C(b, -1, 1, l, h), C(a, -1, 1, 0, h), Vec3{-n.x, -n.y, 0});
+    sink.quad(C(a, 1, -1, 0, 0), C(b, 1, -1, l, 0), C(b, 1, 1, l, h), C(a, 1, 1, 0, h), Vec3{n.x, n.y, 0});
+    const Vec3 t{d.x / l, d.y / l, 0};
+    sink.quad(C(a, -1, -1, 0, 0), C(a, 1, -1, w, 0), C(a, 1, 1, w, h), C(a, -1, 1, 0, h), t * -1.0);
+    sink.quad(C(b, -1, -1, 0, 0), C(b, 1, -1, w, 0), C(b, 1, 1, w, h), C(b, -1, 1, 0, h), t);
+}
+
 void build_wall_run(const StructureWallRun& run, const std::vector<WPt>& rs, const GroundSampler& ground, const StructureParams& P,
                     const WallContext& ctx, StructureMeshes& out, Sink& sink, int tag) {
     const std::size_t m = rs.size();
@@ -1590,6 +1612,57 @@ void build_wall_run(const StructureWallRun& run, const std::vector<WPt>& rs, con
     ws.coping_t = P.coping_thickness;
     ws.overhang = P.coping_overhang;
     ws.tag = tag;
+    // ---- rail on the top where the wall holds a drop (fill walls: drop to the ground outside >= kRailDrop) and on shared walls
+    {
+        std::vector<double> ztop(m);
+        for (std::size_t i = 0; i < m; ++i) ztop[i] = P.wall_raked_top ? rake[i] : plan.level[panel_of(i)];
+        const double lat = std::max(T - 0.3, T * 0.5);
+        const auto at = [&](double s, Vec3& pos, bool& need_rail) {
+            std::size_t i = 0;
+            while (i + 2 < m && cum[i + 1] < s) ++i;
+            const double span = std::max(cum[i + 1] - cum[i], 1e-9), f = std::clamp((s - cum[i]) / span, 0.0, 1.0);
+            const Vec2 a{rs[i].x + (rs[i + 1].x - rs[i].x) * f, rs[i].y + (rs[i + 1].y - rs[i].y) * f};
+            const Vec2 un{u[i].x + (u[i + 1].x - u[i].x) * f, u[i].y + (u[i + 1].y - u[i].y) * f};
+            const double z = ztop[i] + (ztop[i + 1] - ztop[i]) * f;
+            pos = {a.x + un.x * lat, a.y + un.y * lat, z};
+            const double gout = ground.height(a.x + un.x * (T + 1.5), a.y + un.y * (T + 1.5));
+            need_rail = run.shared || (!run.cut && z - gout >= kRailDrop);
+        };
+        sink.begin(ElementKind::WallRail, structure_surface::rail, EdgeId{}, StructureKind::Ground, 0, tot, true, tag);
+        bool have_prev = false;
+        Vec3 prev{};
+        const int np = std::max(1, static_cast<int>(std::floor(tot / kRailPostGap)));
+        for (int k = 0; k <= np; ++k) {
+            Vec3 pos;
+            bool need = false;
+            at(tot * k / np, pos, need);
+            if (!need) {
+                have_prev = false;
+                continue;
+            }
+            const BoxFrame bf{{pos.x, pos.y}, {1, 0}, {0, 1}};
+            emit_box(sink, bf, -0.04, 0.04, -0.04, 0.04, pos.z, pos.z + kRailTop);
+            if (have_prev) {
+                emit_bar(sink, {prev.x, prev.y, prev.z + kRailTop - 0.05}, {pos.x, pos.y, pos.z + kRailTop - 0.05}, 0.06, 0.12);
+                emit_bar(sink, {prev.x, prev.y, prev.z + kRailMid}, {pos.x, pos.y, pos.z + kRailMid}, 0.06, 0.12);
+            }
+            prev = pos;
+            have_prev = true;
+        }
+        sink.end();
+    }
+    // ---- foot channel of a shared wall: a strip on the road side at the foot (photo 50)
+    if (run.shared && run.cut) {
+        sink.begin(ElementKind::WallChannel, structure_surface::channel, EdgeId{}, StructureKind::Ground, 0, tot, true, tag);
+        for (std::size_t i = 0; i + 1 < m; ++i) {
+            const auto P3 = [&](std::size_t j, double off) {
+                const double x = rs[j].x - u[j].x * off, y = rs[j].y - u[j].y * off;
+                return vx(Vec3{x, y, ground.height(x, y) + 0.03}, cum[j], off);
+            };
+            sink.quad(P3(i, kChannelOff), P3(i + 1, kChannelOff), P3(i + 1, kChannelOff + kChannelW), P3(i, kChannelOff + kChannelW), kUp);
+        }
+        sink.end();
+    }
     emit_stepped_wall(sink, std::move(st), ws);
 }
 

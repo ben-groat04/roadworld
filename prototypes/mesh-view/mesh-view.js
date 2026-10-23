@@ -8,10 +8,10 @@ const S2T = (x, y, z) => [x, z, -y];
 
 // surface class -> texture slot (see unreal/.../PolyHaven/manifest.json). Unlisted classes get a plain grey.
 const SLOT = { asphalt: 'asphalt_new', paving: 'pavement', kerb: 'kerb_concrete', island: 'pavement', grass: 'grass',
-  structural_concrete: 'structural_concrete', parapet: 'structural_concrete', tunnel_lining: 'structural_concrete', coping: 'structural_concrete', wall_joint: 'structural_concrete', wall_facing: 'rock', rock: 'rock' };
+  structural_concrete: 'structural_concrete', parapet: 'structural_concrete', tunnel_lining: 'structural_concrete', coping: 'structural_concrete', wall_joint: 'structural_concrete', wall_rail: 'structural_concrete', wall_channel: 'structural_concrete', wall_facing: 'rock', rock: 'rock' };
 // Per-surface tint on the shared slot, so that coping and panel joints read as their own materials. ?joints=red paints the joints
 // red to see the panel layout of retaining walls.
-const TINT = { wall_facing: 0xb4b2ac, coping: 0xc4c0b8, wall_joint: new URLSearchParams(location.search).get('joints') === 'red' ? 0xff2020 : 0x8a8478 };
+const TINT = { wall_facing: 0xb4b2ac, coping: 0xc4c0b8, wall_rail: 0x8c9096, wall_channel: 0x3a3a3c, wall_joint: new URLSearchParams(location.search).get('joints') === 'red' ? 0xff2020 : 0x8a8478 };
 const MARK_COLOURS = { white: 0xe8e6de, yellow: 0xe3b81a };
 
 function parseObj(text) {

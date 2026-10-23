@@ -45,6 +45,8 @@ inline constexpr const char* parapet = "parapet";
 inline constexpr const char* lining = "tunnel_lining";
 inline constexpr const char* wall = "wall_facing";
 inline constexpr const char* coping = "coping";          // thin cap of walls and headwalls (own material slot)
+inline constexpr const char* rail = "wall_rail";         // guard rail on a wall top (drawing 03: rail where the drop is over 2 m; photos 94, 50)
+inline constexpr const char* channel = "wall_channel";   // foot channel of a shared wall (photo 50)
 inline constexpr const char* joint = "wall_joint";       // panel-joint pilasters of retaining walls (own slot so a viewer can highlight them)
 }  // namespace structure_surface
 
@@ -86,6 +88,7 @@ struct StructureWallPoint {
 struct StructureWallRun {
     char side = 'L';  // 'L' = left of the road direction
     bool cut = false;
+    bool shared = false;    // the one wall between two roads: rail on top, foot channel on the lower road
     double lo = 0, hi = 0;  // lateral solid range from the wall line (hi - lo = thickness)
     std::vector<StructureWallPoint> pts;
 };
@@ -221,6 +224,8 @@ enum class ElementKind {
     RetainingWall,
     WallCoping,
     WallJoint,      // pilasters at the panel boundaries of a retaining wall (surface "wall_joint")
+    WallRail,       // posts and two beams along a wall top over a drop of 2 m or more, and on a shared wall (surface "wall_rail")
+    WallChannel,    // shallow foot channel along the road side of a shared wall (surface "wall_channel")
 };
 
 struct StructureElement {
