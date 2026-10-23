@@ -1395,6 +1395,42 @@ TEST_CASE("grading gate: the ground is identical for any tile or block size on t
 // A plan is made per road cluster by whoever asks (the WorldCache prepares the roads near a block, not the whole world): the plan, the ground and the wall geometry of a block
 // must not depend on which other roads were handed in beyond the block's neighbourhood. The roads near each block (their ribbon within 60 m of it) are classified and
 // prepared on their own, with no shared prepared plan, and compared with the one-call build.
+namespace {
+struct FnSampler final : GroundSampler {
+    GroundFn fn;
+    explicit FnSampler(GroundFn f) : fn(std::move(f)) {}
+    double height(double x, double y) const override { return fn(x, y); }
+};
+// triangle count and area of the retaining-wall meshes built from one road's wall runs
+void wall_mesh_totals(const std::vector<WallRun>& runs, const GroundFn& ground, std::size_t& tris, double& area) {
+    std::vector<StructureWallRun> in;
+    for (const WallRun& a : runs) {
+        StructureWallRun r;
+        r.side = a.side;
+        r.cut = a.cut;
+        r.shared = a.shared;
+        r.lo = a.lo;
+        r.hi = a.hi;
+        for (const WallPoint& q : a.pts) r.pts.push_back({q.x, q.y, q.zTop, q.zBot, q.top, q.h});
+        in.push_back(std::move(r));
+    }
+    const FnSampler gs(ground);
+    const StructureMeshes m = build_retaining_walls(in, gs);
+    tris = 0;
+    area = 0;
+    for (const auto& kv : m.meshes) {
+        const WorldMesh& w = kv.second;
+        tris += w.indices.size() / 3;
+        for (std::size_t i = 0; i + 2 < w.indices.size(); i += 3) {
+            const Vec3 &a = w.positions[w.indices[i]], &b = w.positions[w.indices[i + 1]], &c = w.positions[w.indices[i + 2]];
+            const double ux = b.x - a.x, uy = b.y - a.y, uz = b.z - a.z, vx = c.x - a.x, vy = c.y - a.y, vz = c.z - a.z;
+            const double cx = uy * vz - uz * vy, cy = uz * vx - ux * vz, cz = ux * vy - uy * vx;
+            area += 0.5 * std::sqrt(cx * cx + cy * cy + cz * cz);
+        }
+    }
+}
+}  // namespace
+
 TEST_CASE("grading gate: a plan made only from the roads near a block gives the same ground and the same wall geometry as the plan of the whole world") {
     std::string err;
     const GroundFn ground = hills;
@@ -1421,7 +1457,7 @@ TEST_CASE("grading gate: a plan made only from the roads near a block gives the 
         std::vector<std::vector<WallRun>> full;
         for (const SampledRoad& s : r.roads) full.push_back(wall_runs(s, ground, r.p));
         const int cells = 128;  // 64 m blocks
-        long long diff = 0, wall_diff = 0, blocks = 0, wall_pts = 0;
+        long long diff = 0, wall_diff = 0, blocks = 0, wall_pts = 0, mesh_diff = 0, mesh_roads = 0;
         double worst = 0;
         for (int j0 = 0; j0 < r.whole.ny; j0 += cells)
             for (int i0 = 0; i0 < r.whole.nx; i0 += cells) {
@@ -1485,11 +1521,20 @@ TEST_CASE("grading gate: a plan made only from the roads near a block gives the 
                                     if (pf.x == pa.x && pf.y == pa.y && pf.zTop == pa.zTop && pf.zBot == pa.zBot && pf.top == pa.top) found = true;
                             if (!found) ++wall_diff;
                         }
+                    // the wall MESH of the road built from the block's plan: the same triangles and the same area as from the whole-world plan (round 14: walls per tile equal the one-call build)
+                    std::size_t t1 = 0, t2 = 0;
+                    double a1 = 0, a2 = 0;
+                    wall_mesh_totals(runs, ground, t1, a1);
+                    wall_mesh_totals(full[pick[k]], ground, t2, a2);
+                    ++mesh_roads;
+                    if (t1 != t2 || std::abs(a1 - a2) > 1e-6) ++mesh_diff;
                 }
             }
         CHECK_MESSAGE(blocks > 3, it.name << ": " << blocks << " blocks");
         CHECK_MESSAGE(diff == 0, it.name << ": " << diff << " texels differ between the plan made for a block and the plan of the whole world, worst " << worst << " m");
         CHECK_MESSAGE(wall_diff == 0, it.name << ": " << wall_diff << " of " << wall_pts << " wall points differ");
+        CHECK(mesh_roads > 3);
+        CHECK_MESSAGE(mesh_diff == 0, it.name << ": " << mesh_diff << " of " << mesh_roads << " road wall meshes differ in triangle count or area");
     }
 }
 
