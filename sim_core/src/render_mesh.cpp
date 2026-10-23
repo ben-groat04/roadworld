@@ -1,6 +1,9 @@
 #include "cp/render_mesh.h"
 
 #include <algorithm>
+#include <atomic>
+#include <functional>
+#include <thread>
 #include <array>
 #include <cmath>
 #include <cstdint>
@@ -1581,6 +1584,42 @@ SurfaceTable make_surface_table(const RegionPack& region, const RenderMeshParams
     return t;
 }
 
+namespace {
+
+void append_buffers(MeshBuffers& d, const MeshBuffers& s) {
+    const u32 vbase = static_cast<u32>(d.positions.size());
+    const u32 ibase = static_cast<u32>(d.indices.size());
+    d.positions.insert(d.positions.end(), s.positions.begin(), s.positions.end());
+    d.normals.insert(d.normals.end(), s.normals.begin(), s.normals.end());
+    d.tangents.insert(d.tangents.end(), s.tangents.begin(), s.tangents.end());
+    d.uv0.insert(d.uv0.end(), s.uv0.begin(), s.uv0.end());
+    d.uv1.insert(d.uv1.end(), s.uv1.begin(), s.uv1.end());
+    d.colours.insert(d.colours.end(), s.colours.begin(), s.colours.end());
+    d.surface_ids.insert(d.surface_ids.end(), s.surface_ids.begin(), s.surface_ids.end());
+    for (u32 i : s.indices) d.indices.push_back(i + vbase);
+    for (SectionRange r : s.sections) {
+        r.first_index += ibase;
+        d.sections.push_back(r);
+    }
+}
+
+// The cached pieces of one object (built on first use), appended to the wanted tiles of `chunks`.
+template <class Key, class Map, class Make>
+void add_cached(std::map<TileKey, MeshChunk>& chunks, Map& cache, const Key& key, Make make, const std::set<TileKey>& only) {
+    auto it = cache.find(key);
+    if (it == cache.end()) it = cache.emplace(key, make()).first;
+    for (const TileKey& tk : only) {
+        const auto pc = it->second.find(tk);
+        if (pc == it->second.end()) continue;
+        MeshChunk& ch = chunks[tk];
+        ch.tile = tk;
+        ch.origin = pc->second.origin;
+        for (const auto& [name, buf] : pc->second.surfaces) append_buffers(ch.surfaces[name], buf);
+    }
+}
+
+}  // namespace
+
 std::map<TileKey, MeshChunk> build_mesh_chunks(const RoadGraph& graph, const RegionPack& region,
                                                const JunctionSet& junctions,
                                                const std::vector<RoundaboutLayout>* roundabouts,
@@ -1591,6 +1630,38 @@ std::map<TileKey, MeshChunk> build_mesh_chunks(const RoadGraph& graph, const Reg
     const SurfaceTable table = make_surface_table(region, params);
     if (table_out) *table_out = table;
     const bool listed = only && subset;  // the caller named the objects: no scan, no box test
+    if (listed && subset->cache) {
+        // The objects that are not cached yet (the ones an edit changed) are meshed in parallel; each is a pure function of the graph.
+        MeshObjectCache& oc = *subset->cache;
+        std::vector<std::function<void()>> jobs;
+        for (EdgeId id : subset->edges)
+            if (graph.edge(id) && !oc.edges.count(id)) {
+                MeshObjectPieces* slot = &oc.edges[id];
+                jobs.push_back([&, id, slot] { distribute(*slot, build_edge_mesh(graph, region, id, junctions, params), chunk, nullptr, table); });
+            }
+        for (NodeId n : subset->junctions)
+            if (const Junction* j = junctions.find(n); j && !oc.junctions.count(n)) {
+                MeshObjectPieces* slot = &oc.junctions[n];
+                jobs.push_back([&, j, slot] { distribute(*slot, build_junction_mesh(graph, region, *j, params), chunk, nullptr, table); });
+            }
+        for (NodeId n : subset->joints)
+            if (graph.node(n) && !oc.joints.count(n)) {
+                MeshObjectPieces* slot = &oc.joints[n];
+                jobs.push_back([&, n, slot] { distribute(*slot, build_joint_mesh(graph, region, n, params), chunk, nullptr, table); });
+            }
+        const std::size_t nt = std::min<std::size_t>({jobs.size(), 8, std::max(1u, std::thread::hardware_concurrency())});
+        if (nt <= 1) {
+            for (auto& f : jobs) f();
+        } else {
+            std::atomic<std::size_t> next{0};
+            std::vector<std::thread> pool;
+            for (std::size_t t = 0; t < nt; ++t)
+                pool.emplace_back([&] {
+                    for (std::size_t i; (i = next.fetch_add(1)) < jobs.size();) jobs[i]();
+                });
+            for (std::thread& t : pool) t.join();
+        }
+    }
     auto edge_one = [&](EdgeId id, const Edge& e) {
         if (only && !listed) {
             Box b;
@@ -1599,9 +1670,11 @@ std::map<TileKey, MeshChunk> build_mesh_chunks(const RoadGraph& graph, const Reg
             if (!touches(b, only, chunk.tile_size)) return;
         }
         if (listed && subset->cache) {
-            auto it = subset->cache->edges.find(id);
-            if (it == subset->cache->edges.end()) it = subset->cache->edges.emplace(id, build_edge_mesh(graph, region, id, junctions, params)).first;
-            distribute(chunks, it->second, chunk, only, table);
+            add_cached(chunks, subset->cache->edges, id, [&] {
+                MeshObjectPieces pcs;
+                distribute(pcs, build_edge_mesh(graph, region, id, junctions, params), chunk, nullptr, table);
+                return pcs;
+            }, *only);
             return;
         }
         distribute(chunks, build_edge_mesh(graph, region, id, junctions, params), chunk, only, table);
@@ -1622,9 +1695,11 @@ std::map<TileKey, MeshChunk> build_mesh_chunks(const RoadGraph& graph, const Reg
             if (!touches(b, only, chunk.tile_size)) return;
         }
         if (listed && subset->cache) {
-            auto it = subset->cache->junctions.find(j.node);
-            if (it == subset->cache->junctions.end()) it = subset->cache->junctions.emplace(j.node, build_junction_mesh(graph, region, j, params)).first;
-            distribute(chunks, it->second, chunk, only, table);
+            add_cached(chunks, subset->cache->junctions, j.node, [&] {
+                MeshObjectPieces pcs;
+                distribute(pcs, build_junction_mesh(graph, region, j, params), chunk, nullptr, table);
+                return pcs;
+            }, *only);
             return;
         }
         distribute(chunks, build_junction_mesh(graph, region, j, params), chunk, only, table);
@@ -1643,9 +1718,11 @@ std::map<TileKey, MeshChunk> build_mesh_chunks(const RoadGraph& graph, const Reg
             if (!touches(b, only, chunk.tile_size)) return;
         }
         if (listed && subset->cache) {
-            auto it = subset->cache->joints.find(nid);
-            if (it == subset->cache->joints.end()) it = subset->cache->joints.emplace(nid, build_joint_mesh(graph, region, nid, params)).first;
-            distribute(chunks, it->second, chunk, only, table);
+            add_cached(chunks, subset->cache->joints, nid, [&] {
+                MeshObjectPieces pcs;
+                distribute(pcs, build_joint_mesh(graph, region, nid, params), chunk, nullptr, table);
+                return pcs;
+            }, *only);
             return;
         }
         distribute(chunks, build_joint_mesh(graph, region, nid, params), chunk, only, table);

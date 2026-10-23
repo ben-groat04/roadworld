@@ -274,6 +274,11 @@ public:
     // Incremental step. `graph` is the dirty set the cache consumed (removed ids included); earlier layers'
     // reports are in ctx.changes_of(). Must leave the layer exactly as rebuild_all() would.
     virtual void update(const LayerContext& ctx, const ObjectChanges& graph, LayerChanges& out) = 0;
+    // Layers that finish work on a background thread (world_cover in async mode) hand late results to the cache thread
+    // here: poll() commits what is done (waiting for all of it when `wait`) at `version` into `out`; busy() says work is
+    // queued or running. After a wait-poll the layer equals what update() alone would have produced in sync mode.
+    virtual void poll(std::uint64_t version, LayerChanges& out, bool wait) { (void)version; (void)out; (void)wait; }
+    virtual bool busy() const { return false; }
 
     // Output access (type-erased). `tiles()` lists tiles that currently have a snapshot; tile_data() is the
     // snapshot as shared_ptr<const T> for the layer's documented T (null if none); tile_version() 0 if none.
@@ -323,6 +328,10 @@ public:
     // From scratch for every layer; the change list is the difference to the previous outputs. Also clears
     // the graph's dirty sets.
     ChangeList rebuild_all();
+    // Late results of layers that work in the background (see WorldLayer::poll). Cheap when nothing is pending; a change list
+    // with a new world_version when a layer committed tiles. `wait` blocks until every background layer is idle.
+    ChangeList poll(bool wait = false);
+    bool busy() const;
 
     std::uint64_t world_version() const { return version_; }
 

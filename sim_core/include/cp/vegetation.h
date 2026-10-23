@@ -488,9 +488,13 @@ public:
     Aabb2 island_box(NodeId first) const;
 
     const Impl& impl() const { return *impl_; }
+    // A read-only view of the state as of now, safe to query from another thread while this model is updated (copy on write).
+    CorridorModel snapshot() const;
 
 private:
-    std::unique_ptr<Impl> impl_;
+    void detach();  // before a mutation: take a private copy if a snapshot shares the data
+    bool detached_ = false;
+    std::shared_ptr<Impl> impl_;
 };
 
 // ------------------------------------------------------------------ layers
@@ -508,6 +512,10 @@ struct VegetationParams {
     std::shared_ptr<const WorldCoverSource> cover;
     bool world_cover = true;  // register the world_cover layer
     bool road_edge = true;    // register the vegetation layer
+    // world_cover is built on a background thread: update() only queues the dirty tiles (with a shared snapshot of the corridor), and
+    // WorldCache::poll() commits finished tiles on the cache thread. Needs ground_height, grading_footprint (if any) and `cover` to be
+    // callable from another thread. Default off: the cache then stays fully synchronous (tests, tools).
+    bool async_cover = false;
     LeafState leaf_state = LeafState::Leaf;  // season, written on every tree instance
 };
 

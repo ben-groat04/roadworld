@@ -795,6 +795,33 @@ ChangeList WorldCache::run(bool force) {
     return cl;
 }
 
+ChangeList WorldCache::poll(bool wait) {
+    ChangeList cl;
+    cl.world_version = version_;
+    const std::uint64_t next = version_ + 1;
+    bool any = false;
+    for (Slot& s : slots_) {
+        LayerChanges lc;
+        lc.layer = std::string(s.layer->name());
+        s.layer->poll(next, lc, wait);
+        if (!lc.tiles_empty() || !lc.objects.empty()) {
+            any = true;
+            cl.layers.push_back(std::move(lc));
+        }
+    }
+    if (any) {
+        version_ = next;
+        cl.world_version = version_;
+    }
+    return cl;
+}
+
+bool WorldCache::busy() const {
+    for (const Slot& s : slots_)
+        if (s.layer->busy()) return true;
+    return false;
+}
+
 std::vector<std::string> WorldCache::layer_names() const {
     std::vector<std::string> out;
     for (const Slot& s : slots_) out.emplace_back(s.layer->name());

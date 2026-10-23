@@ -76,7 +76,7 @@ struct Scale {
     std::size_t roads = 0, long_roads = 0;
     double build_ms = 0;
 
-    explicit Scale(int lattice_k, bool with_cover = true) : k(lattice_k) {
+    explicit Scale(int lattice_k, bool with_cover = true, bool async_cover = false) : k(lattice_k) {
         auto p = load_region_pack_by_id(CP_DATA_DIR, "uk");
         REQUIRE_MESSAGE(p, p.error);
         region = std::make_shared<const RegionPack>(*p);
@@ -105,6 +105,7 @@ struct Scale {
         if (veg) {
             VegetationParams vp;
             apply_to_vegetation_params(bundle, 1, vp);
+            vp.async_cover = async_cover;
             std::string err;
             REQUIRE_MESSAGE(add_vegetation_layers(*cache, veg, vp, &err), err);
         }
@@ -113,6 +114,7 @@ struct Scale {
         const ChangeList ch = cache->update();
         gg->update(*cache, ch);
         build_ms = now_ms() - t0;
+        cache->poll(true);
     }
 
     Vec3 on(double x, double y) const { return {x, y, bundle.terrain->height(x, y)}; }
@@ -199,7 +201,7 @@ TEST_CASE("edit scaling profile" * doctest::skip(false)) {
     std::vector<int> ks{4, 11, 22};
     if (const char* e = std::getenv("EDIT_SCALING_K")) ks = {std::atoi(e)};
     for (int k : ks) {
-        Scale w(k);
+        Scale w(k, true, std::getenv("EDIT_SCALING_SYNC") == nullptr);
         std::printf("[edit scaling] lattice %d: %zu roads (%zu long), %zu nodes, first build %.0f ms\n", k, w.roads, w.long_roads, w.g.nodes().size(), w.build_ms);
         const NodeId centre = w.node_at(w.lat(k / 2, k / 2));
         const NodeId corner = w.node_at(w.lat(0, 0));
@@ -209,13 +211,17 @@ TEST_CASE("edit scaling profile" * doctest::skip(false)) {
             const Vec3 q = w.g.node(centre)->pos;
             REQUIRE(w.st.execute(make_move_node(centre, w.on(q.x + 4, q.y + 3))));
             print_cost("centre node moved", w.roads, w.sync());
+            w.cache->poll(true);
             REQUIRE(w.st.undo());
             print_cost("  undone", w.roads, w.sync());
+            w.cache->poll(true);
             const Vec3 q2 = w.g.node(corner)->pos;
             REQUIRE(w.st.execute(make_move_node(corner, w.on(q2.x - 4, q2.y - 3))));
             print_cost("corner node moved", w.roads, w.sync());
+            w.cache->poll(true);
             REQUIRE(w.st.undo());
             print_cost("  undone", w.roads, w.sync());
+            w.cache->poll(true);
         }
     }
 }

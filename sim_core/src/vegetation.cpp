@@ -16,7 +16,11 @@
 #include <cstring>
 #include <fstream>
 #include <map>
+#include <chrono>
+#include <condition_variable>
+#include <deque>
 #include <mutex>
+#include <thread>
 #include <optional>
 #include <set>
 #include <sstream>
@@ -974,7 +978,25 @@ PolyRec make_island_rec(const RoundaboutLayout& l, const VegetationRules& rules)
 
 }  // namespace
 
-CorridorModel::CorridorModel() : impl_(std::make_unique<Impl>()) {}
+CorridorModel::CorridorModel() : impl_(std::make_shared<Impl>()) {}
+CorridorModel CorridorModel::snapshot() const {
+    CorridorModel c;
+    c.impl_ = impl_;
+    return c;
+}
+void CorridorModel::detach() {
+    if (impl_.use_count() <= 1) return;
+    auto n = std::make_shared<Impl>();  // the grid is not copied: its items point into the old maps; update() re-indexes
+    n->rules = impl_->rules;
+    n->hook = impl_->hook;
+    n->edges = impl_->edges;
+    n->juncs = impl_->juncs;
+    n->islands = impl_->islands;
+    n->dirty = impl_->dirty;
+    n->all_dirty = impl_->all_dirty;
+    detached_ = true;
+    impl_ = std::move(n);
+}
 CorridorModel::~CorridorModel() = default;
 CorridorModel::CorridorModel(CorridorModel&&) noexcept = default;
 CorridorModel& CorridorModel::operator=(CorridorModel&&) noexcept = default;
@@ -1017,6 +1039,7 @@ Aabb2 CorridorModel::island_box(NodeId n) const {
 }
 
 void CorridorModel::rebuild(const Inputs& in, std::function<double(Vec2)> hook) {
+    if (impl_.use_count() > 1) impl_ = std::make_shared<Impl>();  // a snapshot keeps the old data
     Impl& m = *impl_;
     m.rules = *in.rules;
     m.hook = std::move(hook);
@@ -1036,6 +1059,8 @@ void CorridorModel::rebuild(const Inputs& in, std::function<double(Vec2)> hook) 
 }
 
 void CorridorModel::update(const Inputs& in, const std::vector<EdgeId>& candidates) {
+    detached_ = false;
+    detach();
     Impl& m = *impl_;
     m.dirty.clear();
     m.all_dirty = false;
@@ -1095,7 +1120,7 @@ void CorridorModel::update(const Inputs& in, const std::vector<EdgeId>& candidat
         if (l.ok && !l.group.nodes.empty()) ni[l.group.nodes.front()] = make_island_rec(l, m.rules);
     diff(m.juncs, nj);
     diff(m.islands, ni);
-    if (changed) m.index();
+    if (changed || detached_) m.index();
 }
 
 CorridorModel CorridorModel::build(const RoadGraph& graph, const RegionPack& region, const VegetationRules& rules,
@@ -2330,7 +2355,28 @@ private:
 class WorldCoverLayer final : public WorldLayer {
 public:
     explicit WorldCoverLayer(std::shared_ptr<Shared> sh) : sh_(std::move(sh)) {}
+    ~WorldCoverLayer() override {
+        {
+            std::lock_guard<std::mutex> lk(mu_);
+            stop_ = true;
+        }
+        cv_.notify_all();
+        if (worker_.joinable()) worker_.join();
+    }
     std::string_view name() const override { return kLayerWorldCover; }
+    bool busy() const override {
+        std::lock_guard<std::mutex> lk(mu_);
+        return queued_ > 0 || !done_.empty();
+    }
+    void poll(std::uint64_t version, LayerChanges& out, bool wait) override {
+        std::deque<Result> got;
+        {
+            std::unique_lock<std::mutex> lk(mu_);
+            if (wait) idle_cv_.wait(lk, [&] { return queued_ == 0; });
+            got.swap(done_);
+        }
+        commit_results(got, version, out);
+    }
     std::vector<std::string> reads() const override { return {std::string(kLayerJunctions), std::string(kLayerVegCorridor)}; }
     std::vector<TileKey> tiles() const override {
         std::vector<TileKey> t;
@@ -2342,8 +2388,9 @@ public:
 
     void rebuild_all(const LayerContext& ctx, LayerChanges& out) override {
         const CorridorModel& cm = *ctx.state<CorridorModel>(kLayerVegCorridor);
+        if (sh_->params.async_cover) poll(ctx.world_version(), out, true);  // finish queued work first: this rebuild supersedes it
         std::map<TileKey, VegetationTile> next;
-        for (const TileKey& t : world_tiles(ctx.params().tile_size)) build(ctx, cm, t, next);
+        for (const TileKey& t : world_tiles(ctx.params().tile_size)) build(ctx.params().tile_size, cm, t, next);
         store_.commit_all(next, ctx.world_version(), out, [](const VegetationTile& a, const VegetationTile& b) { return same_content(a, b); });
     }
     void update(const LayerContext& ctx, const ObjectChanges& gr, LayerChanges& out) override {
@@ -2363,12 +2410,75 @@ public:
                 for (i64 i = std::max(lo.i, wlo.i); i <= std::min(hi.i, whi.i); ++i) cand.insert({i, j});
         }
         
+        if (sh_->params.async_cover) {  // queue; the worker builds against a snapshot of the corridor as of this edit
+            if (cand.empty()) return;
+            Task task;
+            task.cand = std::move(cand);
+            task.cm = cm.snapshot();
+            task.ts = ts;
+            start_worker();
+            {
+                std::lock_guard<std::mutex> lk(mu_);
+                q_.push_back(std::move(task));
+                ++queued_;
+            }
+            cv_.notify_one();
+            return;
+        }
         std::map<TileKey, VegetationTile> next;
-        for (const TileKey& t : cand) build(ctx, cm, t, next);
+        for (const TileKey& t : cand) build(ts, cm, t, next);
         store_.commit(cand, next, ctx.world_version(), out, [](const VegetationTile& a, const VegetationTile& b) { return same_content(a, b); });
     }
 
 private:
+    struct Task {
+        std::set<TileKey> cand;
+        CorridorModel cm;
+        double ts = 256;
+    };
+    struct Result {
+        std::set<TileKey> cand;
+        std::map<TileKey, VegetationTile> next;
+    };
+    void start_worker() {
+        if (worker_.joinable()) return;
+        worker_ = std::thread([this] {
+            for (;;) {
+                Task t;
+                {
+                    std::unique_lock<std::mutex> lk(mu_);
+                    cv_.wait(lk, [&] { return stop_ || !q_.empty(); });
+                    if (q_.empty()) return;  // stop requested and nothing left
+                    t = std::move(q_.front());
+                    q_.pop_front();
+                }
+                Result r;
+                for (const TileKey& k : t.cand) build(t.ts, t.cm, k, r.next);
+                r.cand = std::move(t.cand);
+                {
+                    std::lock_guard<std::mutex> lk(mu_);
+                    done_.push_back(std::move(r));
+                    --queued_;
+                }
+                idle_cv_.notify_all();
+            }
+        });
+    }
+    // Finished results in queue order: a later result wins for a tile both touched. One commit, one version.
+    void commit_results(std::deque<Result>& got, std::uint64_t version, LayerChanges& out) {
+        if (got.empty()) return;
+        std::set<TileKey> cand;
+        std::map<TileKey, VegetationTile> next;
+        for (Result& r : got) {
+            for (const TileKey& k : r.cand) {
+                cand.insert(k);
+                next.erase(k);
+            }
+            for (auto& [k, v] : r.next) next[k] = std::move(v);
+        }
+        store_.commit(cand, next, version, out, [](const VegetationTile& a, const VegetationTile& b) { return same_content(a, b); });
+    }
+
     std::vector<TileKey> world_tiles(double ts) const {
         std::vector<TileKey> out;
         const TileKey lo = tile_of(sh_->params.world_min, ts);
@@ -2378,8 +2488,7 @@ private:
         return out;
     }
 
-    void build(const LayerContext& ctx, const CorridorModel& cm, TileKey t, std::map<TileKey, VegetationTile>& next) const {
-        const double ts = ctx.params().tile_size;
+    void build(double ts, const CorridorModel& cm, TileKey t, std::map<TileKey, VegetationTile>& next) const {
         const VegetationRules& R = *sh_->rules;
         const WorldCoverSource& src = *sh_->cover;
         const Vec3 org = tile_origin(t, ts);
@@ -2492,6 +2601,14 @@ private:
 
     std::shared_ptr<Shared> sh_;
     TileStore<VegetationTile> store_;
+    // async mode
+    mutable std::mutex mu_;
+    std::condition_variable cv_, idle_cv_;
+    std::deque<Task> q_;
+    std::deque<Result> done_;
+    int queued_ = 0;  // tasks queued or running (not yet in done_)
+    bool stop_ = false;
+    std::thread worker_;
 };
 
 // ---------------------------------------------------------------- vegetation (road edge)
