@@ -30,6 +30,7 @@ struct FCPSimWorldConfig
 	double SizeM = 2048.0;         // square test world centred on the sim origin
 	double CellM = 4.0;            // terrain heightfield cell size
 	bool bVegetationLayers = true; // register the world_cover / vegetation sim layers (not rendered yet)
+	bool bGradeGround = false;     // the DISPLAYED ground is graded round every road (cp::grade_tile_smooth: platform, batters, cuts); picking, heights and the HUD keep the natural ground.
 	bool bPrototypeTerrain = false; // the browser prototype's terrain (prototypes/road-draw/src/terrain.js: seed 1337, 2048 m, 4 m cells) instead of the test world,
 	                                // for the UI parity pictures. The vegetation layers are not registered then (the cover is tied to the test world's valley).
 };

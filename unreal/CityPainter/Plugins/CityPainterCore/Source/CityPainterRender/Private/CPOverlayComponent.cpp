@@ -19,6 +19,7 @@ FLinearColor Srgb(uint32 Rgb, float Alpha = 1.f)
 	return C;
 }
 
+constexpr float GhostBrightness = 9000.f;  // M_Ghost default 20000 (rings); the area film is dimmer so the ground shows through at 55 % opacity
 constexpr float GhostLiftCm = 35.f;     // ribbon 0.35 m above the centreline samples (DrawParams::ghost_lift)
 constexpr float RingLiftCm = 50.f;      // ring 0.5 m above the ground
 constexpr float DotLiftCm = 40.f;
@@ -125,6 +126,9 @@ void UCPOverlayComponent::EnsureObjects()
 	GhostNormal->SetVectorParameterValue(TEXT("Color"), Srgb(Theme.Ghost, static_cast<float>(Theme.GhostOpacity)));
 	GhostError = UMaterialInstanceDynamic::Create(Base, this);
 	GhostError->SetVectorParameterValue(TEXT("Color"), Srgb(Theme.GhostError, static_cast<float>(Theme.GhostOpacity)));
+	// The area ghost is a see-through film (prototype: 0xdde6f0 at 55 %): at the material's sunlit-white brightness it saturated and read as an opaque slab, so the film is dimmer than the rings.
+	GhostNormal->SetScalarParameterValue(TEXT("Brightness"), GhostBrightness);
+	GhostError->SetScalarParameterValue(TEXT("Brightness"), GhostBrightness);
 }
 
 UMaterialInstanceDynamic* UCPOverlayComponent::RingMaterial(uint32 Rgb)

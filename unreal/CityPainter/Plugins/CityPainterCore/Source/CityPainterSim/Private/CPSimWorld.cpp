@@ -90,6 +90,11 @@ struct FCPSimWorld::FImpl
 	std::unique_ptr<cp::WorldCache> Cache;
 	std::unique_ptr<FCPToolSession> Session;
 	std::shared_ptr<const cp::RegionPack> TunedRegion;   // the graph's region while a tuning is applied (Region stays the base pack)
+	// Displayed ground (bGradeGround): the prepared roads and their boxes, redone after every graph change.
+	bool bGradeGround = false;
+	cp::GradingParams GradeParams;
+	std::vector<cp::GradingRoad> Prepared;
+	std::vector<cp::Box2> GradeBoxes;
 };
 
 FCPSimWorld::FCPSimWorld() : Impl(std::make_unique<FImpl>()) {}
@@ -146,6 +151,7 @@ std::unique_ptr<FCPSimWorld> FCPSimWorld::Create(const FCPSimWorldConfig& Config
 		}
 	}
 
+	I.bGradeGround = Config.bGradeGround;
 	cp::TestWorldParams P;
 	P.seed = Config.Seed;
 	P.size_m = Config.SizeM;
@@ -228,7 +234,47 @@ bool FCPSimWorld::PickGround(CPFrame::FD3 OriginSim, CPFrame::FD3 DirSim, FCPGro
 
 void FCPSimWorld::BuildTerrainTile(int CellI0, int CellJ0, int Cells, FCPMeshSection& Out) const
 {
-	CPTerrain::BuildTile(*Impl->Bundle.terrain, CellI0, CellJ0, Cells, Out);
+	const cp::Heightfield& Nat = *Impl->Bundle.terrain;
+	if (Impl->bGradeGround && !Impl->Prepared.empty())
+	{
+		const int I0 = std::clamp(CellI0, 0, Nat.nx() - 1), J0 = std::clamp(CellJ0, 0, Nat.ny() - 1);
+		const int I1 = std::min(I0 + Cells, Nat.nx() - 1), J1 = std::min(J0 + Cells, Nat.ny() - 1);
+		const double X0 = Nat.origin().x + I0 * Nat.cell(), Y0 = Nat.origin().y + J0 * Nat.cell();
+		const double X1 = Nat.origin().x + I1 * Nat.cell(), Y1 = Nat.origin().y + J1 * Nat.cell();
+		bool bHit = false;
+		for (const cp::Box2& B : Impl->GradeBoxes)
+		{
+			bHit = bHit || (B.x1 >= X0 && B.x0 <= X1 && B.y1 >= Y0 && B.y0 <= Y1);
+		}
+		if (bHit && I1 > I0 && J1 > J0)
+		{
+			// Fine display mesh (1 m texels) with a one-texel halo so the normals join the neighbours; the sim grades it tile-independently.
+			constexpr double Res = 1.0;
+			const int Nx = static_cast<int>(std::lround((X1 - X0) / Res)), Ny = static_cast<int>(std::lround((Y1 - Y0) / Res));
+			cp::TileSpec Ts;
+			Ts.x0 = X0 - Res;
+			Ts.y0 = Y0 - Res;
+			Ts.nx = Nx + 3;
+			Ts.ny = Ny + 3;
+			Ts.res = Res;
+			const cp::Heightfield* NatPtr = &Nat;
+			const cp::GroundFn Gf = [NatPtr](double X, double Y) { return NatPtr->height(X, Y); };
+			cp::Heightfield F(cp::Vec2{Ts.x0, Ts.y0}, Res, Ts.nx, Ts.ny, 0.0f);
+			std::vector<float> Graded(static_cast<std::size_t>(Ts.nx) * Ts.ny);
+			cp::GradeWorkspace Ws;
+			cp::grade_tile_smooth_into(Impl->Prepared, Impl->GradeParams, Ts, Gf, Graded.data(), nullptr, Ws);
+			for (int J = 0; J < Ts.ny; ++J)
+			{
+				for (int I = 0; I < Ts.nx; ++I)
+				{
+					F.set(I, J, Graded[static_cast<std::size_t>(J) * Ts.nx + I]);
+				}
+			}
+			CPTerrain::BuildTile(F, 1, 1, std::max(Nx, Ny), Out);
+			return;
+		}
+	}
+	CPTerrain::BuildTile(Nat, CellI0, CellJ0, Cells, Out);
 }
 
 bool FCPSimWorld::HasRoads() const
@@ -497,6 +543,29 @@ FCPEditResult FCPSimWorld::RunCacheUpdate(double ExtraMs)
 	FCPEditResult R;
 	R.bOk = true;
 	R.Changes = CPTile::ConvertChanges(*Impl->Cache, Changes);
+	if (Impl->bGradeGround && Impl->Graph.region())
+	{
+		// The displayed ground follows the roads: the old and the new boxes are dirty.
+		for (const cp::Box2& B : Impl->GradeBoxes)
+		{
+			R.Changes.GroundBoxes.push_back({B.x0, B.y0, B.x1, B.y1});
+		}
+		Impl->GradeParams = cp::GradingParams::from_rules(Impl->Graph.region()->grading);
+		std::vector<cp::SampledRoad> Roads = cp::sample_graph_for_grading(Impl->Graph, Impl->GradeParams);
+		const cp::Heightfield* NatPtr = Impl->Bundle.terrain.get();
+		const cp::GroundFn Gf = [NatPtr](double X, double Y) { return NatPtr->height(X, Y); };
+		Impl->Prepared = cp::prepare_grading_roads(Roads, Gf, Impl->GradeParams);
+		Impl->GradeBoxes.clear();
+		for (const cp::SampledRoad& Road : Roads)
+		{
+			if (Road.samples.size() >= 2)
+			{
+				const cp::Box2 B = cp::road_box(Road, Impl->GradeParams);
+				Impl->GradeBoxes.push_back(B);
+				R.Changes.GroundBoxes.push_back({B.x0, B.y0, B.x1, B.y1});
+			}
+		}
+	}
 	R.Graph = GraphStats();
 	R.UpdateMs = ExtraMs + (NowMs() - T0);
 	Impl->Session->Invalidate();

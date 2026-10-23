@@ -9,6 +9,7 @@
 #pragma warning(disable : 4244 4267 4100 4189 4456 4457 4458 4459 4668 4996 5038 4127 4702 4530 4577)
 #endif
 #include "cp/command.h"
+#include "cp/grading.h"
 #include "cp/ground_pick.h"
 #include "cp/heightfield.h"
 #include "cp/markings.h"

@@ -55,6 +55,7 @@ void UCPWorldSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	Config.CellM = Settings->CellSizeM;
 	Config.bVegetationLayers = Settings->bRegisterVegetationLayers;
 	Config.bPrototypeTerrain = Settings->bPrototypeTerrain || FParse::Param(FCommandLine::Get(), TEXT("CPPrototypeTerrain"));
+	Config.bGradeGround = Config.bPrototypeTerrain || FParse::Param(FCommandLine::Get(), TEXT("CPGradeGround"));  // graded display ground: roads sit in cuts and on fills, as the prototype
 
 	const double T0 = FPlatformTime::Seconds();
 	std::string Error, Warning;

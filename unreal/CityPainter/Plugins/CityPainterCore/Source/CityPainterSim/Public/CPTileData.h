@@ -47,9 +47,10 @@ struct FCPChangeSet
 {
 	std::uint64_t WorldVersion = 0;
 	std::vector<FCPLayerTile> Tiles;
+	std::vector<std::array<double, 4>> GroundBoxes;  // sim metres {minX, minY, maxX, maxY}: where the displayed (graded) ground changed; empty when the ground is not graded
 	std::vector<std::string> Warnings;    // problems met while converting (nothing is dropped silently)
 
-	bool IsEmpty() const { return Tiles.empty(); }
+	bool IsEmpty() const { return Tiles.empty() && GroundBoxes.empty(); }
 	std::size_t Count(const char* Layer, ECPTileChange Change) const
 	{
 		std::size_t N = 0;

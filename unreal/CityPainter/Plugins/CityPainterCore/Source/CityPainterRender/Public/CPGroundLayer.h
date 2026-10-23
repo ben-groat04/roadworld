@@ -7,6 +7,9 @@
 #include "ICPRenderLayer.h"
 #include "ICPTileMesh.h"
 
+#include "Materials/MaterialInterface.h"
+#include "UObject/StrongObjectPtr.h"
+
 class CITYPAINTERRENDER_API FCPGroundLayer : public ICPRenderLayer
 {
 public:
@@ -17,7 +20,14 @@ public:
 	virtual FName LayerName() const override { return Name(); }
 	virtual void Build(const FCPRenderContext& Context) override;
 	virtual void Teardown() override;
+	/** Graded display ground: rebuilds the tiles that touch the changed road boxes (the sim reports them in GroundBoxes). */
+	virtual void OnTilesChanged(const FCPChangeSet& Changes) override;
 
 private:
-	TArray<TUniquePtr<ICPTileMesh>> Tiles;
+	void BuildTile(const FCPRenderContext& Context, int32 I, int32 J);
+
+	TMap<FIntPoint, TUniquePtr<ICPTileMesh>> Tiles;
+	FCPRenderContext Ctx;
+	TStrongObjectPtr<UMaterialInterface> Material;
+	int32 TilesX = 0, TilesY = 0, CellsPerTile = 0;
 };
