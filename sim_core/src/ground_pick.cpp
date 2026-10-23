@@ -6,6 +6,11 @@
 namespace cp {
 
 std::optional<GroundHit> pick_ground(const Heightfield& hf, const Ray& ray, const GroundPickParams& p) {
+    return pick_ground(hf, std::function<double(double, double)>(), ray, p);
+}
+
+std::optional<GroundHit> pick_ground(const Heightfield& hf, const std::function<double(double, double)>& surface, const Ray& ray,
+                                     const GroundPickParams& p) {
     if (hf.empty() || hf.nx() < 2 || hf.ny() < 2) return std::nullopt;
     const double len = std::sqrt(ray.dir.x * ray.dir.x + ray.dir.y * ray.dir.y + ray.dir.z * ray.dir.z);
     if (!(len > 1e-12)) return std::nullopt;
@@ -28,7 +33,7 @@ std::optional<GroundHit> pick_ground(const Heightfield& hf, const Ray& ray, cons
 
     auto f = [&](double t) {  // ray height above the ground at distance t
         const double x = o.x + d.x * t, y = o.y + d.y * t;
-        return o.z + d.z * t - hf.height(x, y);
+        return o.z + d.z * t - (surface ? surface(x, y) : hf.height(x, y));
     };
     auto result = [&](double t) {
         return GroundHit{Vec3{o.x + d.x * t, o.y + d.y * t, o.z + d.z * t}, t};

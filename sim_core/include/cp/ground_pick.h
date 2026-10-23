@@ -3,6 +3,7 @@
 // Port of rayTerrain() in prototypes/road-draw/src/input.js, made robust: the ray is clipped to the heightfield
 // footprint, marched in steps of at most half a cell of horizontal travel (so a grazing ray cannot hop over a
 // ridge), and the bracket is bisected. The number of steps is bounded (GroundPickParams::max_steps).
+#include <functional>
 #include <optional>
 
 #include "cp/heightfield.h"
@@ -30,5 +31,11 @@ struct GroundPickParams {
 // terrain, starts underneath it, or the heightfield is empty. A ray entering the footprint already below the
 // surface (a cliff-like edge seen from outside) hits at the entry point.
 std::optional<GroundHit> pick_ground(const Heightfield& hf, const Ray& ray, const GroundPickParams& p = {});
+
+// Same against the surface the player SEES: `surface(x, y)` is the drawn ground height (e.g. graded ground with roads imprinted),
+// `extent` only supplies the footprint (origin, cell, size) the ray is clipped to and the step size. A null `surface` is the
+// heightfield's own (bilinear) height.
+std::optional<GroundHit> pick_ground(const Heightfield& extent, const std::function<double(double, double)>& surface, const Ray& ray,
+                                     const GroundPickParams& p = {});
 
 }  // namespace cp
