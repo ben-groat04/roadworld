@@ -7,6 +7,13 @@
   "size_class_photo": "ring centreline radius 20.7 m: island 16.4 m, outer edge (give-way line) 25 m",
   "island_radius_m": 16.4,
   "ring_outer_radius_m": 25.0,
+  "ring_centre_m": [0.5, -0.15],
+  "_ring_centre_comment": "The traced outer kerb is a circle of about 25.5 m about (0.62, -0.18), not concentric with the island centre (algebraic fit to the 62 traced kerb points between 24 and 26.3 m from the island centre); the ring is placed half way (0.5, -0.15) with the ring type's own 8.4 m width.",
+  "corner_fit": {
+    "_comment": "Offline fit (fixture run with CP_TRACE_FIT=1, 23 Oct 2026 build): per approach kerb [cut, radius]: the kerb profile traced from the photo stops once the traced kerb is within cut metres of the ring's outer circle, and a fillet of radius metres joins it to the ring. Largest remaining distance of the traced kerb from the generated outline is 0.7 m.",
+    "E.left": [6.0, 34.0], "E.right": [3.0, 24.0], "N.left": [3.0, 40.0], "N.right": [5.0, 18.0],
+    "S.left": [2.0, 28.0], "S.right": [3.0, 12.0], "W.left": [3.0, 16.0], "W.right": [2.0, 16.0]
+  },
   "arms": {
     "N": {
       "centreline": [[-0.3, 25.0], [0.6, 38.0], [1.8, 44.0], [3.6, 50.0], [4.6, 56.0], [5.4, 66.0]],

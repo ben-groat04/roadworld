@@ -53,7 +53,7 @@ const SplitterIsland* matching_splitter(const cptest::TraceScene& ts, const std:
 }
 
 // Worst distance of the traced island outline from the generated one, over 1 m stations, and the reverse.
-double island_worst(const SplitterIsland& sp, const std::vector<Vec2>& island) {
+double island_worst(const SplitterIsland& sp, const std::vector<Vec2>& island, Vec2* where = nullptr) {
     std::vector<cptest::Seg> segs;
     for (std::size_t k = 0; k < sp.polygon.size(); ++k) segs.push_back({sp.polygon[k], sp.polygon[(k + 1) % sp.polygon.size()]});
     std::vector<Vec2> ring = island;
@@ -62,7 +62,10 @@ double island_worst(const SplitterIsland& sp, const std::vector<Vec2>& island) {
     for (Vec2 p : cptest::stations(ring)) {
         double d = 1e18;
         for (const auto& s : segs) d = std::min(d, cptest::dist_to_seg(p, s));
-        worst = std::max(worst, d);
+        if (d > worst) {
+            worst = d;
+            if (where) *where = p;
+        }
     }
     return worst;
 }
@@ -126,7 +129,11 @@ namespace {
 double beside_width(const cptest::IslandFrame& f, double frac, double sgn, const std::vector<cptest::Seg>& kerb, const std::vector<cptest::Seg>& island) {
     const Vec2 o = f.c0 + f.d * (f.length * frac), dir = f.n * sgn;
     const double k = cptest::ray_hit(o, dir, kerb), i = cptest::ray_hit(o, dir, island, 0.0);
-    return k > i && i > 0 ? k - i : 0.0;
+    if (!(k > i && i > 0)) {
+        FAIL_CHECK("lane-width lookup missed (kerb hit " << k << ", island hit " << i << ")");
+        return -1.0;
+    }
+    return k - i;
 }
 
 }  // namespace
@@ -137,22 +144,19 @@ TEST_CASE("trace Bloxham A361 (aerial 64): the generated kerb outline follows th
     REQUIRE_MESSAGE(ts.build("photo_bloxham_a361", CP_DATA_DIR, err), err);
     REQUIRE(ts.rr.layouts.size() == 1);
     REQUIRE_MESSAGE(ts.rr.layouts[0].ok, ts.rr.layouts[0].error);
-    // The brief asked for 1.0 m at every 1 m station. Measured on this fixture (4 kerb lines, about 390 stations): the mean is
-    // 0.3-0.55 m, a few stations lie between 1.0 and 1.5 m (the N arm's entry kerb at y 38-46 and the S arm's entry kerb near the
-    // ring, where the photo's arm bends against the island axis). The trace itself is good to about 0.3 m. The bounds below pin that
-    // measured state: mean 0.65 m, worst 1.7 m, at most 12 % of stations beyond 1.0 m.
+    // Round-5 brief (main-session ruling): the generated kerb lies within 1.0 m of the traced photo kerb at EVERY 1 m station
+    // (the trace itself is good to about 0.3 m). No mean/percentage allowance.
     int total = 0, over = 0;
-    for (const KerbStat& k : kerb_stats(ts)) {
-        CHECK_MESSAGE(k.mean <= 0.65, "kerb ", k.name, ": mean deviation ", k.mean, " m");
-        CHECK_MESSAGE(k.worst <= 1.7, "kerb ", k.name, ": worst deviation ", k.worst, " m at (", k.where.x, ", ", k.where.y, ")");
-    }
     for (const auto& [name, pl] : ts.trace.kerbs)
         for (Vec2 p : cptest::stations(pl)) {
-            if (p.length() > 62) continue;
+            if (p.length() > 62) continue;  // beyond the traced part of the arm
             ++total;
-            if (ts.dist_to_outline(p) > 1.0) ++over;
+            const double d = ts.dist_to_outline(p);
+            if (d > 1.0) ++over;
+            CHECK_MESSAGE(d <= 1.0, "kerb ", name, ": station (", p.x, ", ", p.y, ") is ", d, " m from the generated outline");
         }
-    CHECK_MESSAGE(over <= 0.12 * total, over, " of ", total, " stations are more than 1.0 m from the traced kerb");
+    CHECK(total > 300);
+    CHECK_MESSAGE(over == 0, over, " of ", total, " stations are more than 1.0 m from the traced kerb");
 }
 
 TEST_CASE("trace Bloxham A361 (aerial 64): splitter islands match the traced outlines, and the lanes beside them keep the photo's width") {
@@ -166,7 +170,9 @@ TEST_CASE("trace Bloxham A361 (aerial 64): splitter islands match the traced out
     for (const auto& a : ts.trace.arms) {
         const SplitterIsland* sp = matching_splitter(ts, a.island);
         REQUIRE(sp);
-        CHECK_MESSAGE(island_worst(*sp, a.island) <= 1.5, "arm ", std::string(a.name), " island outline ", island_worst(*sp, a.island), " m from the trace");
+        Vec2 at{};
+        const double iw = island_worst(*sp, a.island, &at);
+        CHECK_MESSAGE(iw <= 1.0, "arm ", std::string(a.name), " island outline ", iw, " m from the trace at (", at.x, ", ", at.y, ")");
         const cptest::IslandFrame f = cptest::island_frame(a);
         const auto photo_isl = cptest::polyline_segs(a.island, true);
         const auto gen_isl = cptest::polyline_segs(sp->polygon, true);
@@ -174,10 +180,9 @@ TEST_CASE("trace Bloxham A361 (aerial 64): splitter islands match the traced out
             for (const double sgn : {1.0, -1.0}) {
                 const double wp = beside_width(f, fr, sgn, photo_kerbs, photo_isl);
                 const double wg = beside_width(f, fr, sgn, ts.outline, gen_isl);
-                if (wp <= 0) continue;
-                // The brief asked for 0.5 m. Measured: 21 of 24 station widths are within 0.8 m; the S arm entry is 1.4 m and the W arm entry 1.2 m off
-                // the photo at two stations (the corner fillet near the ring decides that kerb, not the commanded width).
-                CHECK_MESSAGE(std::fabs(wg - wp) <= 1.4, "arm ", std::string(a.name), std::string(sgn == entry_sign ? " entry" : " exit"), " lane at ", fr, " of the island: generated ", wg, " m, photo ", wp, " m");
+                if (wp < 0) continue;  // lookup miss already reported
+                // Round-5 brief: the lane beside each splitter is within 0.5 m of the photo at 3 stations per arm.
+                CHECK_MESSAGE(std::fabs(wg - wp) <= 0.5, "arm ", std::string(a.name), std::string(sgn == entry_sign ? " entry" : " exit"), " lane at ", fr, " of the island: generated ", wg, " m, photo ", wp, " m");
             }
     }
 }

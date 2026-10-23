@@ -734,6 +734,11 @@ RoundaboutLayout build_roundabout(const JunctionGroup& group, const RoadGraph& g
                     sh.kerb_length = out_ext + cls.flare_length;
                 }
             }
+            if (const auto kp = overrides.kerb_profile.find({nd, arm.edge, e->a == nd}); kp != overrides.kerb_profile.end() && !kp->second.left.empty() && !kp->second.right.empty()) {
+                sh.kerb_lat_left = kp->second.left;
+                sh.kerb_lat_right = kp->second.right;
+                sh.kerb_length = std::max(kp->second.left.back().first, kp->second.right.back().first);
+            }
             ov.arm_shapes[{nd, arm.edge, e->a == nd}] = sh;
         }
     // The wide mouths need room between neighbouring arms: on a small ring with many arms the corner kerbs of two arms
@@ -901,8 +906,20 @@ RoundaboutLayout build_roundabout(const JunctionGroup& group, const RoadGraph& g
         // factor), never from the flare. The flare gap beyond it (corner fillets need it) is paint.
         // The island's tip is where the lane shift is gone (the shape asked for exactly the island length; a short arm
         // shortens it). The lane shift is linear, so the island's sides are straight lines out to the tip.
+        // An authored island outline (traced from a photo or drawn): asymmetric edges, the nose where the outline ends.
+        const SplitterIslandOverride* isl_ov = nullptr;
+        {
+            const Edge* oe = graph.edge(arm.edge);
+            if (oe) {
+                const NodeId ond = group.nodes[static_cast<std::size_t>(arm.ring_index)];
+                const auto it = overrides.splitter_island.find({ond, arm.edge, oe->a == ond});
+                if (it != overrides.splitter_island.end() && it->second.edge_left.size() >= 2 && it->second.edge_right.size() >= 2) isl_ov = &it->second;
+            }
+        }
         double s_nose;
-        if (ja->flare.kerb_independent()) {  // the island ends where its straight side meets the centre line
+        if (isl_ov) {
+            s_nose = std::min(isl_ov->edge_left.back().first, isl_ov->edge_right.back().first);
+        } else if (ja->flare.kerb_independent()) {  // the island ends where its straight side meets the centre line
             s_nose = std::max(std::min(ja->flare.kerb_knee, s1), s0 + 3.0);
         } else {  // older shape: the flare holds its spread up to `full`, so the tip sits at the end of the hold
             const double want = cls.splitter_length * prm.splitter_speed_factor(gt ? gt->speed_limit : 0.0);
@@ -928,30 +945,47 @@ RoundaboutLayout build_roundabout(const JunctionGroup& group, const RoadGraph& g
         const auto fix_ccw = [&](std::vector<Vec2>& poly) {
             if (signed_area(poly) < 0) std::reverse(poly.begin(), poly.end());
         };
-        const double r_nose = std::min(0.5, 0.5 * h0);  // blunt rounded tip, about 0.5 m (aerial 64, 68)
+        // Lateral extent of the island's left / right edge at s (positive magnitudes): the authored outline, else the symmetric teardrop.
+        const auto tab_at = [](const std::vector<std::pair<double, double>>& t, double s) {
+            if (s <= t.front().first) return t.front().second;
+            if (s >= t.back().first) return t.back().second;
+            std::size_t k = 1;
+            while (k + 1 < t.size() && t[k].first < s) ++k;
+            const double u = (s - t[k - 1].first) / std::max(t[k].first - t[k - 1].first, 1e-9);
+            return t[k - 1].second + (t[k].second - t[k - 1].second) * u;
+        };
+        double r_nose = std::min(0.5, 0.5 * h0);  // blunt rounded tip, about 0.5 m (aerial 64, 68)
+        if (isl_ov) {
+            sp.base_half = std::max(tab_at(isl_ov->edge_left, s0), tab_at(isl_ov->edge_right, s0));
+            // the rounded cap fits inside the outline's end: no wider than half the width there, and at most 0.7 m
+            r_nose = std::clamp(0.5 * (tab_at(isl_ov->edge_left, s_nose) + tab_at(isl_ov->edge_right, s_nose)), 0.2, 0.7);
+        }
         sp.nose_r = r_nose;
         const double s_c = s_nose - r_nose;
-        const auto half = [&](double s) {
+        const auto half_l = [&](double s) {
+            if (isl_ov) return std::max(0.05, tab_at(isl_ov->edge_left, s));
             // widest at the ring, straight sides to the rounded nose
-            const double line = r_nose + (h_edge - r_nose) * std::pow(std::max(0.0, (s_c - s) / (s_c - s0)), kIslandShape);
-            return std::max(0.05, line);
+            return std::max(0.05, r_nose + (h_edge - r_nose) * std::pow(std::max(0.0, (s_c - s) / (s_c - s0)), kIslandShape));
         };
+        const auto half_r = [&](double s) {
+            if (isl_ov) return std::max(0.05, tab_at(isl_ov->edge_right, s));
+            return half_l(s);
+        };
+        const auto half = [&](double s) { return 0.5 * (half_l(s) + half_r(s)); };
         // ---- the gap round the island (paint area): ring end to the end of the wedge past the nose; beside the island the
         // straight-edged lane shift, or the island itself where that is wider (its tip is rounded)
         {
-            const auto lane = [&](double s) {
-                const double w = ja->flare.spread_left;
+            const auto lane = [&](double s, bool left) {
+                const double w = left ? ja->flare.spread_left : ja->flare.spread_right;
                 return s <= ja->flare.full ? w : std::max(0.0, w * (1.0 - (s - ja->flare.full) / std::max(s_nose - ja->flare.full, 1e-9)));
             };
             std::vector<Vec2> left, right;
             for (double s = s0; s < s_c - 1e-6; s += 1.0) {
-                const double h = std::max(lane(s), half(s) + 0.02);
-                left.push_back(arm_point(*ja, s, h).pos.xy());
-                right.push_back(arm_point(*ja, s, -h).pos.xy());
+                left.push_back(arm_point(*ja, s, std::max(lane(s, true), half_l(s) + 0.02)).pos.xy());
+                right.push_back(arm_point(*ja, s, -std::max(lane(s, false), half_r(s) + 0.02)).pos.xy());
             }
-            const double hc = std::max(lane(s_c), half(s_c)) + 0.02;
-            left.push_back(arm_point(*ja, s_c, hc).pos.xy());
-            right.push_back(arm_point(*ja, s_c, -hc).pos.xy());
+            left.push_back(arm_point(*ja, s_c, std::max(lane(s_c, true), half_l(s_c)) + 0.02).pos.xy());
+            right.push_back(arm_point(*ja, s_c, -(std::max(lane(s_c, false), half_r(s_c)) + 0.02)).pos.xy());
             sp.paint = left;
             // ... and on past the tip along the hatched wedge, where the two lane lines meet the centre line
             sp.paint.push_back(arm_point(*ja, s_nose + sp.wedge, 0).pos.xy());
@@ -964,17 +998,17 @@ RoundaboutLayout build_roundabout(const JunctionGroup& group, const RoadGraph& g
         {
             std::vector<Vec2> left, right;
             for (double s = s0; s < s_c - 1e-6; s += 1.0) {
-                const double h = half(s);
-                left.push_back(arm_point(*ja, s, h).pos.xy());
-                right.push_back(arm_point(*ja, s, -h).pos.xy());
+                left.push_back(arm_point(*ja, s, half_l(s)).pos.xy());
+                right.push_back(arm_point(*ja, s, -half_r(s)).pos.xy());
             }
-            const double hc = half(s_c);
-            left.push_back(arm_point(*ja, s_c, hc).pos.xy());
-            right.push_back(arm_point(*ja, s_c, -hc).pos.xy());
+            const double hl = half_l(s_c), hr = half_r(s_c);
+            left.push_back(arm_point(*ja, s_c, hl).pos.xy());
+            right.push_back(arm_point(*ja, s_c, -hr).pos.xy());
             sp.polygon = left;
-            for (int q = 1; q < 6; ++q) {  // the rounded nose: half circle of radius hc about (s_c, 0)
+            const double cc = 0.5 * (hl - hr), rc = 0.5 * (hl + hr);  // the rounded nose: half circle about (s_c, cc)
+            for (int q = 1; q < 6; ++q) {
                 const double phi = kPi * q / 6.0;
-                sp.polygon.push_back(arm_point(*ja, s_c + hc * std::sin(phi), hc * std::cos(phi)).pos.xy());
+                sp.polygon.push_back(arm_point(*ja, s_c + rc * std::sin(phi), cc + rc * std::cos(phi)).pos.xy());
             }
             for (std::size_t q = right.size(); q-- > 0;) sp.polygon.push_back(right[q]);
             ring_end(sp.polygon, right.front(), left.front());
@@ -985,14 +1019,16 @@ RoundaboutLayout build_roundabout(const JunctionGroup& group, const RoadGraph& g
         if (cls.refuge_length > 0 && sp.length >= 6.0) {
             const double s_a = sp.ring_s + 0.5 * sp.length - 0.5 * cls.refuge_length, s_b = s_a + cls.refuge_length;
             if (s_b < s_c - 0.5) {
+                // slabs about the island's own axis (the middle of its two edges), not the arm's centre line
+                const auto mid = [&](double s) { return 0.5 * (half_l(s) - half_r(s)); };
                 for (const int side : {1, -1}) {
                     const double h_a = half(s_a) - 0.3, h_b = half(s_b) - 0.3, gap = 0.3;
                     if (std::min(h_a, h_b) <= gap + 0.4) continue;
                     std::vector<Vec2> slab;
-                    slab.push_back(arm_point(*ja, s_a, side * gap).pos.xy());
-                    slab.push_back(arm_point(*ja, s_b, side * gap).pos.xy());
-                    slab.push_back(arm_point(*ja, s_b, side * h_b).pos.xy());
-                    slab.push_back(arm_point(*ja, s_a, side * h_a).pos.xy());
+                    slab.push_back(arm_point(*ja, s_a, mid(s_a) + side * gap).pos.xy());
+                    slab.push_back(arm_point(*ja, s_b, mid(s_b) + side * gap).pos.xy());
+                    slab.push_back(arm_point(*ja, s_b, mid(s_b) + side * h_b).pos.xy());
+                    slab.push_back(arm_point(*ja, s_a, mid(s_a) + side * h_a).pos.xy());
                     if (signed_area(slab) < 0) std::reverse(slab.begin(), slab.end());
                     sp.tactile.push_back(std::move(slab));
                 }

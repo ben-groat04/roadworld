@@ -220,9 +220,34 @@ double flare_spread(const JunctionArm& arm, double s, bool left) {
     return w * (1 - t * t * (3 - 2 * t));
 }
 
+namespace {
+// Cubic Hermite through (s, v) pairs (Catmull-Rom tangents on the uneven spacing, one-sided at the ends): smooth, passes through every pair.
+// Continued straight (the end slope) at s nearer the node than the first pair, 0 past the last s.
+double tab_value(const std::vector<std::pair<double, double>>& t, double s) {
+    if (t.empty() || s >= t.back().first) return 0.0;
+    const auto slope = [&](std::size_t i) {
+        if (t.size() < 2) return 0.0;
+        if (i == 0) return (t[1].second - t[0].second) / std::max(t[1].first - t[0].first, 1e-9);
+        if (i + 1 >= t.size()) return (t[i].second - t[i - 1].second) / std::max(t[i].first - t[i - 1].first, 1e-9);
+        return (t[i + 1].second - t[i - 1].second) / std::max(t[i + 1].first - t[i - 1].first, 1e-9);
+    };
+    if (s <= t.front().first) return t.front().second + slope(0) * (s - t.front().first);
+    std::size_t k = 1;
+    while (k + 1 < t.size() && t[k].first < s) ++k;
+    const double h = t[k].first - t[k - 1].first, u = (s - t[k - 1].first) / std::max(h, 1e-9);
+    const double m0 = slope(k - 1) * h, m1 = slope(k) * h;
+    const double u2 = u * u, u3 = u2 * u;
+    return (2 * u3 - 3 * u2 + 1) * t[k - 1].second + (u3 - 2 * u2 + u) * m0 + (-2 * u3 + 3 * u2) * t[k].second + (u3 - u2) * m1;
+}
+}  // namespace
+
 double flare_kerb_spread(const JunctionArm& arm, double s, bool left) {
     const ArmFlare& f = arm.flare;
     if (!f.kerb_independent()) return flare_spread(arm, s, left);
+    {
+        const auto& tab = left ? f.kerb_tab_left : f.kerb_tab_right;
+        if (!tab.empty()) return tab_value(tab, s);
+    }
     // straight-edged shift along the island's side (gone at the island's nose), not the smooth profile the lane paths follow
     double lane = 0;
     {
@@ -443,6 +468,14 @@ JunctionSet build_plain_junctions(const RoadGraph& graph, const RegionPack& regi
                         // the kerb widening ends where the arm's own road starts: no further than the cap, past the lane shift
                         arm.flare.kerb_length = std::max(std::min(sh.kerb_length, cap), arm.flare.length + 1.0);
                         if (arm.flare.kerb_knee < arm.flare.full + 1.0) arm.flare.kerb_knee = arm.flare.full + 1.0;
+                        for (const bool left : {true, false}) {
+                            const auto& lat = left ? sh.kerb_lat_left : sh.kerb_lat_right;
+                            auto& tab = left ? arm.flare.kerb_tab_left : arm.flare.kerb_tab_right;
+                            const double base = left ? arm.kerb_left : arm.kerb_right;
+                            tab.clear();
+                            for (const auto& [ts, tl] : lat) tab.push_back({ts, tl - base});
+                            if (!tab.empty()) arm.flare.kerb_length = std::max(arm.flare.kerb_length, std::min(tab.back().first, cap));
+                        }
                     }
                 }
             }

@@ -3,6 +3,7 @@
 // the road-draw prototype reads. Tooling only: not part of the sim_core library.
 #include <memory>
 #include <optional>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -46,8 +47,12 @@ struct PhotoArm {
 struct PhotoRoundabout {
     std::string id, photo;
     double island_radius = 0, ring_outer_radius = 0, px_per_m = 0;
+    Vec2 ring_centre{0, 0};  // the ring's centre in trace metres (the outer kerb circle is not always concentric with the traced island centre)
     std::vector<PhotoArm> arms;
     std::vector<std::pair<std::string, std::vector<Vec2>>> kerbs;
+    // Offline fit of each approach corner (key "<arm>.<left|right>"): the profile stops where the traced kerb is within `first` m of the
+    // ring's outer circle, then a fillet of `second` m radius joins it to the ring. Written by the fixture's CP_TRACE_FIT run.
+    std::map<std::string, std::pair<double, double>> corner_fit;
 };
 std::optional<PhotoRoundabout> load_photo_roundabout(const std::string& data_dir, const std::string& id, std::string& error);
 

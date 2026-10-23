@@ -84,6 +84,10 @@ struct ArmFlare {
     double kerb_extra_knee_left = 0, kerb_extra_knee_right = 0;
     double kerb_length = 0;                            // m from the node: the kerb widening is 0 here and beyond (the trim)
     double kerb_knee = 0;                              // m from the node: where the island's straight side ends (the island's nose)
+    // An explicit kerb profile (a player-drawn or photo-traced kerb): (s, spread) pairs, s increasing, the outward shift of the
+    // kerb line beyond kerb_left / kerb_right. When a side has one, flare_kerb_spread follows it (smooth cubic through the pairs,
+    // held at the first value nearer the node, 0 past the last pair) instead of the lane-shift + widening formula.
+    std::vector<std::pair<double, double>> kerb_tab_left, kerb_tab_right;
     bool active() const { return length > 0 && (spread_left > 0 || spread_right > 0); }
     bool kerb_independent() const { return kerb_length > 0; }
 };
@@ -326,6 +330,9 @@ struct ArmShape {
     double kerb_extra_knee_left = -1, kerb_extra_knee_right = -1;  // m at the island's nose; negative = same as at the ring end
     double kerb_length = 0;                            // m from the node (0 = the kerb follows the lane shift)
     double kerb_knee = 0;                              // m from the node: the island's nose; the kerb's lane-shift part is gone here
+    // Explicit kerb lateral (m from the arm centreline, positive magnitude) against s, per side, from a traced or drawn kerb; see
+    // KerbProfileOverride. Converted to ArmFlare::kerb_tab_* (spread beyond the arm's own kerb) when the junction is built.
+    std::vector<std::pair<double, double>> kerb_lat_left, kerb_lat_right;
     std::string what = "approach shape";       // names the shape in the degraded reason
 };
 
@@ -341,11 +348,22 @@ struct PocketKey {
 struct SplitterIslandOverride {
     double length = 0, width = 0, entry_width = 0, exit_width = 0;
     double entry_tip_width = 0, exit_tip_width = 0;  // the entry / exit width at the island's nose (0 = same as at the ring end)
+    // An explicit island outline (a photo-traced or drawn island, not necessarily symmetric about the arm): (s, lateral) pairs, s from
+    // the node increasing from the ring to the nose, the lateral extent (positive magnitude) of the island's left and right edge there.
+    // Both non-empty: the island follows them (rounded nose cap after the last pair); length / width are then only used for the flare.
+    std::vector<std::pair<double, double>> edge_left, edge_right;
+};
+
+// An authored kerb for one roundabout approach (a kerb drawn or traced from a photo): for each side the kerb's lateral distance
+// from the arm centreline (positive magnitude) at stations s from the node, increasing in s, running out to the arm's own kerb.
+struct KerbProfileOverride {
+    std::vector<std::pair<double, double>> left, right;
 };
 
 struct JunctionOverrides {
     std::map<ConnectorKey, ConnectorOverride> connectors;
     std::map<ArmKey, SplitterIslandOverride> splitter_island;
+    std::map<ArmKey, KerbProfileOverride> kerb_profile;  // authored approach kerbs (see KerbProfileOverride); a roundabout approach follows it
     // Derived, not authored: a roundabout ring edge has a junction at each end whose corner fillets both need ring kerb; instead of
     // half the edge each, the ring layout splits the edge between them in proportion to what they ask for (JunctionArm::trim_cap).
     std::map<ArmKey, double> ring_trim_cap;
