@@ -34,9 +34,8 @@ const char* const kCases[] = {"straight_crossfall", "cutting",     "embankment",
                               "short_run_between_bridges",
                               "side_hill_realistic", "stress_gradient_085"};
 
-// Largest slope change per 0.5 m texel between free texels: 0.3 for every case (restored; round 11 had raised it to 0.35 for all). ONE case has its own limit: tight_curve_high_fill, a 50 m radius bend
-// where the strips of the inside of the bend overlap and the ground is the nearest-strip distance field, whose medial ridge measures 0.33 on 3 texels (x=84, y=96.5). A smooth union of the strips
-// (tried: polynomial k = 0.3 m) moved the ridge to the seams of every other case (0.30 to 0.34 there), so it was dropped. 0.33 per 0.5 m is a 9 degree change over a metre: invisible (docs/progress/grade-r12/COMPARE.md).
+// Largest slope change per 0.5 m texel between free texels: 0.3 for every case, no exceptions (the r12 comment that tight_curve_high_fill had its own 0.33 was stale: the code never used it).
+// The test masks only the road footprint (the carriageway rectangle of every station) and the one texel ring a second difference needs; nothing else is excluded (round 13).
 constexpr double kCreaseMax = 0.3;
 
 bool verbose() {
@@ -701,8 +700,8 @@ TEST_CASE("grading invariants: no crease (slope change between adjacent free tex
         for (int j = 3; j + 3 < ny; ++j)
             for (int i = 3; i + 3 < nx; ++i) {
                 bool near = false;
-                for (int dj = -3; dj <= 3 && !near; ++dj)
-                    for (int di = -3; di <= 3; ++di)
+                for (int dj = -1; dj <= 1 && !near; ++dj)
+                    for (int di = -1; di <= 1; ++di)
                         if (mark[static_cast<std::size_t>(j + dj) * nx + i + di]) { near = true; break; }
                 if (near) continue;
                 const double x = g.t.x0 + i * res, y = g.t.y0 + j * res;
@@ -1541,7 +1540,7 @@ TEST_CASE("grading gate: one rule across roads: the plan, the ground and the wal
     }
 }
 
-TEST_CASE("grading case 3: no wall, headwall or wing runs past a free road end plane beyond a headwall thickness (a shared platform wing is measured and bounded)") {
+TEST_CASE("grading case 3: no wall, headwall or wing runs past a free road end plane (strict, round 13: the end is a 1:2 batter, nothing stands past the plane)") {
     for (const char* name : kCases) {
         auto c = make_case(name);
         INFO("case " << std::string(name));
@@ -1554,20 +1553,14 @@ TEST_CASE("grading case 3: no wall, headwall or wing runs past a free road end p
                 const RoadSample& E = back ? r.samples.back() : r.samples.front();
                 if (E.br || E.tu) continue;
                 const double dx = std::cos(E.h) * (back ? 1 : -1), dy = std::sin(E.h) * (back ? 1 : -1);  // outward, past the end plane
-                for (const WallRun& wr : wall_runs(r, c->ground, p))
-                {   double peak = 0; for (const WallPoint& q : wr.pts) peak = std::max(peak, q.zTop - q.zBot);
-                    const double allowed = p.wall_thickness + 0.5 + (wr.shared ? peak / 0.5 : 0.0);  // headwall; a shared wing dies at 0.5 m of height per m (photo 03 about 0.7, photo 46 about 0.1)
+                for (const WallRun& wr : wall_runs(r, c->ground, p)) {
                     for (const WallPoint& q : wr.pts) {
                         const double lat = -(q.x - E.x) * dy + (q.y - E.y) * dx;
                         if (std::abs(lat) > r.half_width + 25) continue;
-                        bool retains_other = false;  // a shared wall past this end holds the neighbouring road's platform: it belongs to that road, not to this end
-                        for (std::size_t rj = 0; rj < c->roads.size() && !retains_other; ++rj)
-                            if (rj != ri) for (const RoadSample& s : c->roads[rj].samples) if (std::hypot(s.x - q.x, s.y - q.y) < c->roads[rj].half_width + 6.0) { retains_other = true; break; }
-                        if (retains_other) continue;
                         const double past = (q.x - E.x) * dx + (q.y - E.y) * dy;
-                        if (past - allowed > worst) { worst = past - allowed; where = std::string(name) + " road " + std::to_string(ri) + " wall point " + std::to_string(past) + " m past the end plane at " + std::to_string(q.x) + "," + std::to_string(q.y); }
+                        if (past > worst) { worst = past; where = std::string(name) + " road " + std::to_string(ri) + " wall point " + std::to_string(past) + " m past the end plane at " + std::to_string(q.x) + "," + std::to_string(q.y); }
                     }
-                    }
+                }
             }
         }
         if (std::getenv("CP_DUMP_RUNS")) std::fprintf(stderr, "PAST %s worst %.2f\n", name, worst);
