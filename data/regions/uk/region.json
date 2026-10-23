@@ -15,6 +15,24 @@
     "footway_crossfall": 0.02,
     "verge_crossfall": 0.05
   },
+  "road_tool": {
+    "_comment": "Road tool defaults from the road-draw prototype (its T table and heat-map thresholds): the tuning panel's starting values, the edit tool's road-chain rule, and the curvature / gradient heat-map classes (factors of each road type's comfortable radius and advisory maximum grade).",
+    "snap_angle_deg": 15,
+    "snap_length_m": 8,
+    "min_span_m": 4,
+    "water_level_m": 14,
+    "vertical_k_multiplier": 1,
+    "chain_max_turn_deg": 25,
+    "heat_map": {
+      "colours": { "ok": "#3fb950", "caution": "#e8d44d", "amber": "#f5a623", "red": "#e5484d" },
+      "curvature_red_below": 0.5,
+      "curvature_amber_below": 1.0,
+      "curvature_caution_below": 2.0,
+      "gradient_red_above": 1.5,
+      "gradient_amber_above": 1.0,
+      "gradient_caution_above": 0.5
+    }
+  },
   "grading": {
     "_comment": "Ground grading and earthwork limits (cp::GradingRules), round 10 plan-first grading. Numbers are judgement checked against the reference photos (docs/progress/grade-r10/COMPARE.md), not a UK standard: wall_max_height 5.5 (photos 03, 46, 53, 55 show 2 to 4 m; photo 50 shows 6 to 8 m between two carriageways, built here as the shared wall up to wall_cap), wall_end_rate 0.3 (the largest rate whose corner keeps the crease at or below 0.3 on 2 m stations; photo 03 steps its end about 0.7 m per m, photo 46 one course in about 10 m; each wall run closes with a zero-height point one station on), rock_bench_height 9, rock_max_ledges 3 and rock_cut_batter 0.5 (photo 04 about 70 degrees). wall_cap_m is also the depth above which a road is a bridge or tunnel.",
     "formation_drop_m": 0.15,
