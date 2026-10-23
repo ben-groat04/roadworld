@@ -101,6 +101,11 @@ struct FCPEditResult
 	FCPGraphStats Graph;
 	double UpdateMs = 0;       // wall time of the command and the cache update (includes GradingMs)
 	double GradingMs = 0;      // the graded ground's share of UpdateMs
+	double CommandMs = 0;      // the command itself (graph edit)
+	double CacheMs = 0;        // cp cache update (road tiles, markings, snapshots)
+	double CoverMs = 0;        // the world_cover layer's share of CacheMs (trees, hedges, ground patches: its own system, not the ground)
+	std::string LayerMs;       // per cp layer wall time of the cache update ("name ms, ...")
+	double ConvertMs = 0;      // converting the change list for the render layers
 };
 
 class CITYPAINTERSIM_API FCPSimWorld

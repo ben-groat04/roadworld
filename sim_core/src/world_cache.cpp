@@ -19,6 +19,7 @@
 #include "cp/world_cache.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstring>
 #include <utility>
@@ -733,6 +734,7 @@ ChangeList WorldCache::run(bool force) {
         LayerChanges lc;
         lc.layer = std::string(s.layer->name());
         const LayerContext ctx(*this);
+        const auto layer_t0 = std::chrono::steady_clock::now();
         if (force || !s.initialised) {
             s.layer->rebuild_all(ctx, lc);
             lc.objects = ObjectChanges{};
@@ -743,6 +745,7 @@ ChangeList WorldCache::run(bool force) {
         }
         s.last = lc.objects;
         s.ran_version = running_version_;
+        cl.layer_ms.emplace_back(lc.layer, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - layer_t0).count());
         if (!lc.tiles_empty() || !lc.objects.empty()) cl.layers.push_back(std::move(lc));
     }
     return cl;

@@ -57,6 +57,7 @@
 #include <set>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "cp/junction.h"
@@ -105,6 +106,8 @@ struct ChangeList {
     std::uint64_t world_version = 0;  // increases by one per update() / rebuild_all() that did any work
     std::vector<LayerChanges> layers;  // in layer (dependency) order; only layers that changed something
     const LayerChanges* find(std::string_view layer) const;
+    // Wall time each layer spent in this update (every layer, changed or not), in layer order: where the cost went.
+    std::vector<std::pair<std::string, double>> layer_ms;
     // True when no layer reports a tile added / changed / removed.
     bool tiles_empty() const;
 };

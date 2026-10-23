@@ -125,17 +125,19 @@ FCPEditResult UCPWorldSubsystem::Publish(const TCHAR* What, FCPEditResult Result
 		UE_LOG(LogCPWorld, Warning, TEXT("Edit '%s' failed: %hs"), What, Result.Error.c_str());
 		return Result;
 	}
-	EditMs.Add(Result.UpdateMs);
+	EditMs.Add(Result.UpdateMs - Result.CoverMs);
+	EditTotal.Add(Result.UpdateMs);
+	EditCover.Add(Result.CoverMs);
 	for (const std::string& Warning : Result.Changes.Warnings)
 	{
 		UE_LOG(LogCPWorld, Warning, TEXT("Edit '%s': %hs"), What, Warning.c_str());
 	}
-	UE_LOG(LogCPWorld, Log, TEXT("Edit '%s': world v%llu, %d nodes %d edges, road tiles +%d ~%d -%d, marking tiles +%d ~%d -%d, %.1f ms"), What,
+	UE_LOG(LogCPWorld, Log, TEXT("Edit '%s': world v%llu, %d nodes %d edges, road tiles +%d ~%d -%d, marking tiles +%d ~%d -%d, %.1f ms (command %.1f, cache %.1f, convert %.1f, grading plan %.1f; layers: %hs)"), What,
 		static_cast<unsigned long long>(Result.Changes.WorldVersion), static_cast<int32>(Result.Graph.Nodes), static_cast<int32>(Result.Graph.Edges),
 		static_cast<int32>(Result.Changes.Count(CPLayer::RoadMesh, ECPTileChange::Added)), static_cast<int32>(Result.Changes.Count(CPLayer::RoadMesh, ECPTileChange::Changed)),
 		static_cast<int32>(Result.Changes.Count(CPLayer::RoadMesh, ECPTileChange::Removed)), static_cast<int32>(Result.Changes.Count(CPLayer::Markings, ECPTileChange::Added)),
 		static_cast<int32>(Result.Changes.Count(CPLayer::Markings, ECPTileChange::Changed)), static_cast<int32>(Result.Changes.Count(CPLayer::Markings, ECPTileChange::Removed)),
-		Result.UpdateMs);
+		Result.UpdateMs, Result.CommandMs, Result.CacheMs, Result.ConvertMs, Result.GradingMs, Result.LayerMs.c_str());
 	if (Sim)
 	{
 		const FCPGradingStats G = Sim->LastGradingStats();

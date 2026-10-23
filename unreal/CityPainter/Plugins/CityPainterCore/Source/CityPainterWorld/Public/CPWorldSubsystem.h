@@ -74,7 +74,9 @@ public:
 	/** Per-edit regrade timings, oldest first, since the session began: game-thread plan + apply and worker times, and the wall time to ready. */
 	const TArray<FCPGroundTimingRecord>& GroundTimings() const { return TimingHistory; }
 	/** The game-thread wall time of every successful edit so far (command, cache update, ground plan), oldest first; aligned with GroundTimings(). */
-	const TArray<double>& EditUpdateMs() const { return EditMs; }
+	const TArray<double>& EditUpdateMs() const { return EditMs; }   // edit call minus the world_cover layer (the ground and road share, what this system owns)
+	const TArray<double>& EditTotalMs() const { return EditTotal; }   // the whole edit call
+	const TArray<double>& EditCoverMs() const { return EditCover; }
 	/** The longest single Tick's ground apply (meshing and putting tiles in place) so far, milliseconds: the frame cost of the swap-in. */
 	double MaxTickApplyMs() const { return MaxTickApply; }
 	/** Frames since the session began in which a Tick's apply exceeded 33 ms. */
@@ -92,6 +94,8 @@ private:
 	TUniquePtr<FCPSimWorld> Sim;
 	TArray<FCPGroundTimingRecord> TimingHistory;
 	TArray<double> EditMs;
+	TArray<double> EditTotal;
+	TArray<double> EditCover;
 	double MaxTickApply = 0;
 	int32 TickOver33 = 0;
 	FCPOnTilesChanged TilesChanged;

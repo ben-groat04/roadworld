@@ -430,9 +430,20 @@ FCPEditResult FCPSimWorld::RunCacheUpdate(double ExtraMs)
 	// The graph changed: consume its dirty sets, rebuild what depends on them and publish immutable snapshots.
 	const double T0 = NowMs();
 	const cp::ChangeList Changes = Impl->Cache->update();
+	const double T1 = NowMs();
 	FCPEditResult R;
 	R.bOk = true;
+	R.CommandMs = ExtraMs;
+	R.CacheMs = T1 - T0;
+	for (const auto& L : Changes.layer_ms)
+	{
+		char Buf[96];
+		snprintf(Buf, sizeof Buf, "%s %.1f", L.first.c_str(), L.second);
+		if (L.first == "world_cover") R.CoverMs = L.second;
+		R.LayerMs += (R.LayerMs.empty() ? "" : ", ") + std::string(Buf);
+	}
 	R.Changes = CPTile::ConvertChanges(*Impl->Cache, Changes);
+	R.ConvertMs = NowMs() - T1;
 	if (Impl->Ground)
 	{
 		Impl->Ground->Update(*Impl->Cache, Changes, R.Changes.Ground);   // the terrain meets the new road: graded ground around it (only the tiles the changed roads reach)
