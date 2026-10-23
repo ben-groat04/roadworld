@@ -142,6 +142,11 @@ From `docs/repo-health-review.md`: split `markings.cpp` (2645 lines), `structure
 
 Owner decisions 22 Oct 2026 (in chat): strict audits, every audit item fixed (contract 17); audits start with a first look and an outline overlay (contract 18), with Opus first looks ONLY for headline images of look rounds (owner: "Opus for only the important image checks, please not all"); BLOCKED wording approved for contract item 6a at the gates merge ("Yes"); "Stop asking me for things, think for yourself" (decide reversible choices; ask only for product direction, purchases, irreversible actions).
 
+## Owed from earthworks round 12 (grade-r12, 23 Oct)
+- world_cover plane (r11 audit 20): the hillside and road surface are one untextured olive/grey plane in every earthworks render; grading is not where it is fixed. World-cover round owes it.
+- Unreal wall_facing / wall_rail / wall_channel / rock mapping: the viewer draws procedural coursed stone and jointed rock; Unreal has no mapping for the new surface names (no Unreal build in grade-r12).
+- Free road ends (square stop, flat pad) and overburden bench: see docs/progress/grade-r12/STATUS.md BLOCKED lines.
+
 ## Needs the owner (open)
 - Account-gated free assets: fallback only, after the pvetrees verdict (lists are in the two free-asset reports).
 - Starting world: should it contain anything man-made (lanes, farm tracks, farmsteads) before the player draws? Recommendation: no, not now (Round 50 dropped it).

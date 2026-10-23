@@ -861,6 +861,48 @@ void emit_pier(Env& v, double s, BridgeInfo& info, int tag) {
     for (double d : {cl0, cl1, 0.0}) soffit = std::max(soffit, f.z + v.pr.z_at(d) - P.deck_top_gap - deck_depth(v, d));
     const double cap_top = soffit, cap_bot = cap_top - P.pier_cap_depth;
     const double ha = P.pier_shaft_along / 2, fm = P.pier_footing_margin;
+    // A road carried along a hillside (the ground falls across the deck by more than a pier is tall): the bent stands on two columns under the fascias, each on the ground
+    // below it, instead of one wall pier on the shelf; a column whose ground is at the soffit is left out (the deck bears on the ground / the cut there).
+    {
+        double wmin = 0, wmax = 0;
+        bool w0 = false;
+        ground_range(v.ground, bf, -ha, ha, cl0, cl1, 2, 8, wmin, wmax, w0);
+        if (wmax - wmin > 2.5) {
+            const double colw = 0.7, lat[2] = {cl0 + 1.2, cl1 - 1.2};
+            int built = 0;
+            struct Col { double foot, plinth; double d; };
+            std::vector<Col> cols;
+            bool in_water = false;
+            for (const double d : lat) {
+                double cmin = 0, cmax = 0;
+                bool cw = false;
+                ground_range(v.ground, bf, -ha - fm, ha + fm, d - colw - fm, d + colw + fm, 3, 3, cmin, cmax, cw);
+                if (cw) in_water = true;
+                const double plinth = cmax + P.pier_footing_above;
+                if (cap_bot - plinth < P.pier_min_height) continue;
+                cols.push_back({cmin - P.pier_footing_bury, plinth, d});
+                ++built;
+            }
+            if (built == 0) {
+                info.pier_skipped = true;
+                return;
+            }
+            const double s0c = f.s, s1c = f.s;
+            v.sink.begin(ElementKind::PierFooting, structure_surface::concrete, v.id, StructureKind::Bridge, s0c, s1c, true, tag);
+            for (const Col& cl : cols) emit_box(v.sink, bf, -ha - fm, ha + fm, cl.d - colw - fm, cl.d + colw + fm, cl.foot, cl.plinth);
+            v.sink.end();
+            v.sink.begin(ElementKind::Pier, structure_surface::concrete, v.id, StructureKind::Bridge, s0c, s1c, true, tag);
+            for (const Col& cl : cols) emit_box(v.sink, bf, -ha, ha, cl.d - colw, cl.d + colw, cl.plinth, cap_bot);
+            v.sink.end();
+            v.sink.begin(ElementKind::PierCap, structure_surface::concrete, v.id, StructureKind::Bridge, s0c, s1c, true, tag);
+            emit_box(v.sink, bf, -P.pier_cap_along / 2, P.pier_cap_along / 2, cl0, cl1, cap_bot, cap_top);
+            v.sink.end();
+            info.pier_s.push_back(s);
+            if (v.placed_piers) v.placed_piers->push_back(f.p);
+            if (in_water) info.pier_in_water = true;
+            return;
+        }
+    }
     double gmin = 0, gmax = 0;
     bool water = false;
     ground_range(v.ground, bf, -ha - fm, ha + fm, -pw - fm, pw + fm, 3, 6, gmin, gmax, water);
@@ -1387,6 +1429,28 @@ PanelPlan plan_panels(const std::vector<double>& need, const std::vector<double>
     return plan;
 }
 
+// Rail geometry from photos 94 and 50: top beam about 1.1 m, second beam about 0.6 m, posts about every 2.5 m.
+constexpr double kRailTop = 1.1, kRailPostGap = 2.5, kRailDrop = 2.0;  // the second beam sits at half the post height
+constexpr double kChannelW = 0.5;  // the channel strip starts at the wall face
+
+// Slanted rectangular bar from a to b (w across, h high), closed.
+void emit_bar(Sink& sink, Vec3 a, Vec3 b, double w, double h) {
+    const Vec3 d{b.x - a.x, b.y - a.y, 0};
+    const double l = std::hypot(d.x, d.y);
+    if (l < 1e-6) return;
+    const Vec3 n{-d.y / l * w * 0.5, d.x / l * w * 0.5, 0};
+    const auto C = [&](Vec3 p, double sn, double sz, double uu, double vv) {
+        return vx(Vec3{p.x + n.x * sn, p.y + n.y * sn, p.z + sz * h * 0.5}, uu, vv);
+    };
+    sink.quad(C(a, -1, 1, 0, 0), C(b, -1, 1, l, 0), C(b, 1, 1, l, w), C(a, 1, 1, 0, w), kUp);
+    sink.quad(C(a, -1, -1, 0, 0), C(b, -1, -1, l, 0), C(b, 1, -1, l, w), C(a, 1, -1, 0, w), kDown);
+    sink.quad(C(a, -1, -1, 0, 0), C(b, -1, -1, l, 0), C(b, -1, 1, l, h), C(a, -1, 1, 0, h), Vec3{-n.x, -n.y, 0});
+    sink.quad(C(a, 1, -1, 0, 0), C(b, 1, -1, l, 0), C(b, 1, 1, l, h), C(a, 1, 1, 0, h), Vec3{n.x, n.y, 0});
+    const Vec3 t{d.x / l, d.y / l, 0};
+    sink.quad(C(a, -1, -1, 0, 0), C(a, 1, -1, w, 0), C(a, 1, 1, w, h), C(a, -1, 1, 0, h), t * -1.0);
+    sink.quad(C(b, -1, -1, 0, 0), C(b, 1, -1, w, 0), C(b, 1, 1, w, h), C(b, -1, 1, 0, h), t);
+}
+
 void build_wall_run(const StructureWallRun& run, const std::vector<WPt>& rs, const GroundSampler& ground, const StructureParams& P,
                     const WallContext& ctx, StructureMeshes& out, Sink& sink, int tag) {
     const std::size_t m = rs.size();
@@ -1541,13 +1605,64 @@ void build_wall_run(const StructureWallRun& run, const std::vector<WPt>& rs, con
     ws.T = T;
     ws.face_t = P.wall_face_thickness;
     ws.face_inner = run.cut;  // a cut wall shows its road-side face; a fill wall its outer face
-    ws.joints = true;
+    ws.joints = P.wall_joint_width > 1e-6;
     ws.raked = P.wall_raked_top;
     ws.joint_w = P.wall_joint_width;
     ws.joint_proud = P.wall_joint_proud;
     ws.coping_t = P.coping_thickness;
     ws.overhang = P.coping_overhang;
     ws.tag = tag;
+    // ---- rail on the top where the wall holds a drop (fill walls: drop to the ground outside >= kRailDrop) and on shared walls
+    {
+        std::vector<double> ztop(m);
+        for (std::size_t i = 0; i < m; ++i) ztop[i] = P.wall_raked_top ? rake[i] : plan.level[panel_of(i)];
+        const double lat = std::max(T - 0.3, T * 0.5);
+        const auto at = [&](double s, Vec3& pos, bool& need_rail) {
+            std::size_t i = 0;
+            while (i + 2 < m && cum[i + 1] < s) ++i;
+            const double span = std::max(cum[i + 1] - cum[i], 1e-9), f = std::clamp((s - cum[i]) / span, 0.0, 1.0);
+            const Vec2 a{rs[i].x + (rs[i + 1].x - rs[i].x) * f, rs[i].y + (rs[i + 1].y - rs[i].y) * f};
+            const Vec2 un{u[i].x + (u[i + 1].x - u[i].x) * f, u[i].y + (u[i + 1].y - u[i].y) * f};
+            const double z = ztop[i] + (ztop[i + 1] - ztop[i]) * f;
+            pos = {a.x + un.x * lat, a.y + un.y * lat, z};
+            const double gout = ground.height(a.x + un.x * (T + 1.5), a.y + un.y * (T + 1.5));
+            need_rail = run.shared || (!run.cut && z - gout >= kRailDrop);
+        };
+        sink.begin(ElementKind::WallRail, structure_surface::rail, EdgeId{}, StructureKind::Ground, 0, tot, true, tag);
+        bool have_prev = false;
+        Vec3 prev{};
+        const int np = std::max(1, static_cast<int>(std::floor(tot / kRailPostGap)));
+        for (int k = 0; k <= np; ++k) {
+            Vec3 pos;
+            bool need = false;
+            at(tot * k / np, pos, need);
+            if (!need) {
+                have_prev = false;
+                continue;
+            }
+            const BoxFrame bf{{pos.x, pos.y}, {1, 0}, {0, 1}};
+            emit_box(sink, bf, -0.04, 0.04, -0.04, 0.04, pos.z, pos.z + kRailTop);
+            if (have_prev) {
+                emit_bar(sink, {prev.x, prev.y, prev.z + kRailTop - 0.05}, {pos.x, pos.y, pos.z + kRailTop - 0.05}, 0.06, 0.12);
+                emit_bar(sink, {prev.x, prev.y, prev.z + kRailTop * 0.5}, {pos.x, pos.y, pos.z + kRailTop * 0.5}, 0.06, 0.12);
+            }
+            prev = pos;
+            have_prev = true;
+        }
+        sink.end();
+    }
+    // ---- foot channel of a shared wall: a strip on the road side at the foot (photo 50)
+    if (run.shared && run.cut) {
+        sink.begin(ElementKind::WallChannel, structure_surface::channel, EdgeId{}, StructureKind::Ground, 0, tot, true, tag);
+        for (std::size_t i = 0; i + 1 < m; ++i) {
+            const auto P3 = [&](std::size_t j, double off) {
+                const double x = rs[j].x - u[j].x * off, y = rs[j].y - u[j].y * off;
+                return vx(Vec3{x, y, ground.height(x, y) + 0.03}, cum[j], off);
+            };
+            sink.quad(P3(i, 0.0), P3(i + 1, 0.0), P3(i + 1, kChannelW), P3(i, kChannelW), kUp);
+        }
+        sink.end();
+    }
     emit_stepped_wall(sink, std::move(st), ws);
 }
 
@@ -1633,7 +1748,7 @@ StructureMeshes build_edge_structures(const RoadGraph& graph, const RegionPack& 
 }
 
 // A wall run that stops where the retained height dips under the visibility threshold and starts again a little further on leaves a gap of bare bank between two
-// blunt ends. Photos show one continuous wall there: bridge a gap of at most max_gap metres (same side, tier and cut) with points interpolated between the two
+// blunt ends. Photos show one continuous wall there: bridge a gap of at most max_gap metres (same side and cut) with points interpolated between the two
 // ends (the wall is then at its minimum height, the ground and the foot decide the rest).
 std::vector<StructureWallRun> close_wall_gaps(const std::vector<StructureWallRun>& in, double max_gap) {
     std::vector<StructureWallRun> out;
@@ -1643,7 +1758,7 @@ std::vector<StructureWallRun> close_wall_gaps(const std::vector<StructureWallRun
             StructureWallRun& a = out.back();
             const StructureWallPoint &e = a.pts.back(), &s = r.pts.front();
             const double d = std::hypot(s.x - e.x, s.y - e.y);
-            if (a.side == r.side && a.tier == r.tier && a.cut == r.cut && d <= max_gap) {
+            if (a.side == r.side && a.cut == r.cut && d <= max_gap) {
                 const int n = std::max(1, static_cast<int>(std::ceil(d / 2.0)));
                 for (int k = 1; k < n; ++k) {
                     const double f = static_cast<double>(k) / n;
@@ -1710,11 +1825,13 @@ WallContext wall_context_for_graph(const RoadGraph& graph, const RegionPack& reg
         for (const StructureSpan& sp : e.structure) {
             const double s0 = std::max(sp.s0, 0.0), s1 = std::min(sp.s1, len);
             if (sp.kind == StructureKind::Bridge) {
-                for (double s = s0; s <= s1 + 1e-9; s += 3.0) {
+                // the retaining wall of a cut side runs on along the deck (a half-viaduct holds the hill with it); only the approach beyond each abutment, where the abutment's own
+                // wing walls stand, is left out: a disc covering the wing length past the span end
+                for (const double s : {s0, s1}) {
                     const Frame f = frame_at(e, s);
-                    ctx.exclusion.push_back({f.p, hw + 3.0});
+                    const double dir = s == s0 ? -1.0 : 1.0;
+                    ctx.exclusion.push_back({{f.p.x + std::cos(f.h) * dir * params.wing_length * 0.5, f.p.y + std::sin(f.h) * dir * params.wing_length * 0.5}, params.wing_length * 0.5 + 1.0});
                 }
-                for (const double s : {s0, s1}) ctx.exclusion.push_back({frame_at(e, s).p, params.wing_length});
             } else if (sp.kind == StructureKind::Tunnel) {
                 const Frame fa = frame_at(e, s0), fb = frame_at(e, s1);
                 ctx.portals.push_back({fa.p, fa.h, 1, hw});

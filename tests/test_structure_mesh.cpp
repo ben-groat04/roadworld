@@ -999,3 +999,49 @@ TEST_CASE("structures: the interchange bridge gets a median pier with a 0.2 m fa
     CHECK(b.longest_span == doctest::Approx(20.0).epsilon(0.1));
     CHECK(b.longest_span <= sc->region->structures.max_pier_spacing);
 }
+
+namespace {
+Box3 element_box(const StructureMeshes& s, ElementKind k) {
+    const auto els = of_kind(s, k);
+    return els.empty() ? Box3{} : box_of(element_points(s, *els[0]));
+}
+}  // namespace
+
+TEST_CASE("walls: rail on a wall top over a drop and on a shared wall, none on a plain cut wall, channel only on a shared wall's road side") {
+    const StructureParams P;
+    // Cut wall against a bank: no rail, no channel.
+    {
+        const FnGround ground([](double, double) { return 2.0; });
+        const StructureMeshes s = build_retaining_walls({straight_run(0, 60, 0)}, ground, P);
+        CHECK(of_kind(s, ElementKind::WallRail).empty());
+        CHECK(of_kind(s, ElementKind::WallChannel).empty());
+    }
+    // Fill wall with ground falling away 4 m just outside it: rail posts, 1.1 m above the wall top, on the outer half.
+    {
+        const FnGround ground([](double, double y) { return y < 1.6 ? 4.0 : 0.0; });
+        StructureWallRun r = straight_run(0, 60, 0);
+        r.cut = false;
+        for (auto& p : r.pts) p.zTop = 4.0, p.top = 4.0;
+        const StructureMeshes s = build_retaining_walls({r}, ground, P);
+        check_valid(s);
+        REQUIRE(!of_kind(s, ElementKind::WallRail).empty());
+        const Box3 br = element_box(s, ElementKind::WallRail), bw = element_box(s, ElementKind::RetainingWall);
+        CHECK(br.hi.z - bw.hi.z == doctest::Approx(1.1).epsilon(0.1));
+        CHECK(br.lo.y >= 0.0);
+        CHECK(br.hi.y <= 1.5);
+        CHECK(of_kind(s, ElementKind::WallChannel).empty());
+    }
+    // Shared cut wall: rail on top, and a channel strip on the road side (negative lateral side) within 1 m of the face.
+    {
+        const FnGround ground([](double, double) { return 2.0; });
+        StructureWallRun r = straight_run(0, 60, 0);
+        r.shared = true;
+        const StructureMeshes s = build_retaining_walls({r}, ground, P);
+        REQUIRE(!of_kind(s, ElementKind::WallRail).empty());
+        REQUIRE(!of_kind(s, ElementKind::WallChannel).empty());
+        const Box3 bc = element_box(s, ElementKind::WallChannel);
+        CHECK(bc.hi.y <= 1e-6);
+        CHECK(bc.lo.y >= -1.0);
+        CHECK(bc.hi.y - bc.lo.y == doctest::Approx(0.5).epsilon(0.1));
+    }
+}
