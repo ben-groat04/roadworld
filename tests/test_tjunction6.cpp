@@ -334,7 +334,7 @@ KerbCheck check_corner(const Junction& j, const CornerCurve& c) {
     if (std::fabs(den) < 1e-9) return r;
     const Vec2 V = r0 + dr * (cross2(l0 - r0, dl) / den);
     const Vec2 P = c.kerb.front().xy(), Q = c.kerb.back().xy();
-    auto side = [](Vec2 a, Vec2 b, Vec2 p) { return cross2(b - a, p - a); };
+    auto turn_of = [](Vec2 a, Vec2 b, Vec2 p) { return cross2(b - a, p - a); };
     const double orient = turn_of(P, V, Q) > 0 ? 1 : -1;
     for (const Vec3& p3 : c.kerb) {
         const Vec2 p = p3.xy();

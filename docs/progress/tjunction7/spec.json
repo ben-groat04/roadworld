@@ -82,8 +82,8 @@
   },
   "rfr": 0.71,
   "rbr": 1.31,
-  "rfl": 4.67,
-  "rbl": 4.67,
+  "rfl": 6.36,
+  "rbl": 6.36,
   "style_minor": {
    "lane_width_m": 3.05
   },
@@ -140,7 +140,9 @@
   "rbr": 0.79,
   "style_minor": {
    "lane_width_m": 2.95
-  }
+  },
+  "rfl": 8.87,
+  "rbl": 8.87
  },
  "80": {
   "photo": "aerial/80_oxon_ortho_tjunction_rural_hatched_edge_t8_12cm.png",
@@ -226,8 +228,8 @@
   "style_minor": {
    "lane_width_m": 4.9
   },
-  "rfl": 3.25,
-  "rbl": 3.25
+  "rfl": 4.57,
+  "rbl": 4.57
  },
  "89": {
   "photo": "aerial/89_oxon_ortho_lane_tjunction_single_track_c3_12cm.png",
@@ -360,8 +362,8 @@
   "ds": -0.78,
   "rfr": 0.99,
   "rbr": 1.04,
-  "rfl": 7.5,
-  "rbl": 10.8,
+  "rfl": 7.8,
+  "rbl": 7.8,
   "style_main": {
    "lane_width_m": 2.2
   }
