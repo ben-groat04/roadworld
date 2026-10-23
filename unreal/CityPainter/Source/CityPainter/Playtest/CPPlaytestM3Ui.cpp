@@ -186,8 +186,9 @@ void CaseHelp(FBuilder& B)
 
 void CaseIdle(FBuilder& B)
 {
-	Cam(B, DefaultDist, 120, -640);
-	B.PointerFraction(0.5, 0.0);
+	// Low pitch so the horizon is in frame: the pointer over the sky is the idle state (no ground under it).
+	Cam(B, DefaultDist, 120, -640, 0.0, 1.5);
+	B.PointerFraction(0.5, 0.02);
 	B.Wait(6);
 	B.LogHud(TEXT("c02 idle"));
 	B.Do(TEXT("check idle HUD"), [](FC& C)
@@ -213,7 +214,7 @@ void CaseSiteC(FBuilder& B)
 	B.Pointer(End.X, End.Y);
 	B.LogHud(TEXT("c04 midstroke"));
 	FExpect E;
-	E.Span = 88.0; E.Bearing = 44.0; E.MaxGrade = 9.5; E.Z = 87.3;
+	E.Span = 88.0; E.Bearing = 44.0; E.Z = 87.3;   // the prototype stroke had two earlier legs (grade 0.6 %, max 9.5 %, total 224 m); this one is a single 88 m leg
 	ExpectHud(B, TEXT("c04 midstroke"), E);
 	B.Shot(TEXT("m3r2_c04_midstroke"));
 	EndCase(B, TEXT("c03/c04"), 0);
@@ -303,7 +304,7 @@ void CaseSiteA(FBuilder& B)
 	B.Click(116, -722);
 	B.Click(126, -722);
 	{
-		const FVector2D End = Off(126, -722, 333, 10.5);
+		const FVector2D End = Off(126, -722, 354, 10.5);   // the HUD bearing is the heading of the fitted curve at the cursor: this chord gives about 333
 		B.Pointer(End.X, End.Y);
 		B.LogHud(TEXT("c13 error too tight"));
 		FExpect E; E.Span = 10.5; E.Bearing = 333.0; E.Z = 73.0; E.Word(TEXT("R"));
@@ -334,7 +335,7 @@ void CaseBRoad(FBuilder& B)
 	B.ShiftDown();
 	B.Click(110, -750);
 	B.Click(150, -742);
-	const FVector2D End = Off(150, -742, 15, 49.3);
+	const FVector2D End = Off(150, -742, 32, 49.3);   // chord 32 gives a curve heading of about 15
 	B.Pointer(End.X, End.Y);
 	B.LogHud(TEXT("c14 advisory radius"));
 	FExpect E;
@@ -400,16 +401,18 @@ void CaseGradeBridgeTunnel(FBuilder& B)
 
 void CaseSiteB(FBuilder& B)
 {
-	const FVector2D P0(26, -620);
-	const FVector2D P1 = Off(P0.X, P0.Y, 64, 72);
-	const FVector2D End = Off(P0.X, P0.Y, 64, 144);
+	const FVector2D P0(20, -622);   // bearing 61 (the prototype's 64 within 5 degrees) where the ground reads 75.1 / 80.4 / 85.7 m at 0 / 72 / 144 m: the prototype's 75.3 / 80.4 / 85.8
+	const FVector2D P1 = Off(P0.X, P0.Y, 61, 72);
+	const FVector2D End = Off(P0.X, P0.Y, 61, 144);
 	Cam(B, DefaultDist, P1.X, P1.Y);
 	auto TypeStroke = [&](const FKey& Type, const TCHAR* Name, bool bOneWay)
 	{
 		B.Press(Type);
 		if (bOneWay) { B.Press(EKeys::O); }
+		B.ShiftDown();
 		B.Click(P0.X, P0.Y);
 		B.Click(P1.X, P1.Y);
+		B.ShiftUp();   // the points land where aimed; the cursor then snaps (angle) onto the first leg's heading
 		B.Pointer(End.X, End.Y);
 		B.LogHud(Name);
 		FExpect E; E.Span = 72.1; E.Bearing = 64.0; E.Grade = 7.5; E.Total = 144.0; E.Z = 85.8;
@@ -534,19 +537,20 @@ void CasePanelsAndColours(FBuilder& B)
 	B.Wait(4);
 	EndCase(B, TEXT("c24/c25"), 1);
 
-	// 29 / 30: a B road S-curve above the lake: curvature and gradient colours.
-	Cam(B, 330.0, -590, -800);
+	// 29 / 30: a B road S-curve up the bank: curvature and gradient colours.
+	Cam(B, 260.0, 70, -495);
 	B.Press(EKeys::Two);
 	B.ShiftDown();
-	B.Click(-700, -790);
-	B.Click(-640, -800);
-	B.Click(-590, -770);
-	B.Click(-540, -780);
-	B.Click(-490, -800);
+	B.Click(-30, -500);
+	B.Click(20, -470);
+	B.Click(60, -505);
+	B.Click(100, -470);
+	B.Click(140, -505);
+	B.Click(180, -480);
 	B.Press(EKeys::Enter);
 	B.ShiftUp();
 	B.CheckGraph(TEXT("c29: S road drawn"), 2, 1, TEXT(""));
-	B.Pointer(-600, -740);
+	B.Pointer(70, -430);
 	B.Press(EKeys::C);
 	B.Wait(10);
 	B.Do(TEXT("check curvature"), [](FC& C)
@@ -565,7 +569,7 @@ void CasePanelsAndColours(FBuilder& B)
 	});
 	B.LogHud(TEXT("c30 gradient"));
 	B.Shot(TEXT("m3r2_c30_colour_gradient"));
-	Cam(B, 110.0, -590, -785, 0.5, 1.15);
+	Cam(B, 110.0, 70, -490, 0.5, 1.15);
 	B.Wait(4);
 	B.Shot(TEXT("m3r2_c30_colour_gradient_close"));
 	B.Press(EKeys::C);

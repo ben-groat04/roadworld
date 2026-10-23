@@ -1,0 +1,1 @@
+CHECKPOINT: all code fixes done and committed; per-case M3 playtest passed 99 of 100 checks in run4, c02 fix unverified (mouse input dead after app restart); HANDOFF.md written | images: docs/progress/m3ui-r2/m3r2_c23_tuning_open.png
