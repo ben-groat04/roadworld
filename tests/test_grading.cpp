@@ -1446,6 +1446,22 @@ TEST_CASE("grading gate: a plan made only from the roads near a block gives the 
                     if (!(b.x1 < bx0 || b.x0 > bx1 || b.y1 < by0 || b.y0 > by1)) pick.push_back(ri);
                 }
                 if (pick.empty()) continue;
+                {   // the plan is made per road cluster (roads whose corridors overlap, transitively): the roads near the block and every road their plans can depend on
+                    std::vector<char> in(r.roads.size(), 0);
+                    for (const std::size_t ri : pick) in[ri] = 1;
+                    for (bool grown = true; grown;) {
+                        grown = false;
+                        for (std::size_t a = 0; a < r.roads.size(); ++a) {
+                            if (!in[a]) continue;
+                            for (std::size_t b2 = 0; b2 < r.roads.size(); ++b2) {
+                                if (in[b2]) continue;
+                                const Box2 &x = r.prepared[a].bbox, &y = r.prepared[b2].bbox;
+                                if (!(y.x1 < x.x0 || y.x0 > x.x1 || y.y1 < x.y0 || y.y0 > x.y1)) { in[b2] = 1; pick.push_back(b2); grown = true; }
+                            }
+                        }
+                    }
+                    std::sort(pick.begin(), pick.end());
+                }
                 ++blocks;
                 std::vector<SampledRoad> sub;
                 for (const std::size_t ri : pick) sub.push_back(r.roads[ri]);
@@ -1462,6 +1478,7 @@ TEST_CASE("grading gate: a plan made only from the roads near a block gives the 
                         const std::size_t w = static_cast<std::size_t>(j0 + j) * static_cast<std::size_t>(r.whole.nx) + static_cast<std::size_t>(i0 + i);
                         const double d = std::abs(static_cast<double>(out[o]) - r.h[w]);
                         diff += d != 0.0 || fp[o] != r.fp[w];
+
                         worst = std::max(worst, d);
                     }
                 // wall geometry: every point of the block's own wall runs (with a 5 m margin) matches the whole-world plan's point at the same place
