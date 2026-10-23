@@ -125,6 +125,7 @@ double hinge(double u, double hb) {
     return hb > 0 ? (u < hb ? u * u / (2 * hb) : u - hb / 2) : u;
 }
 
+constexpr double kCreaseK = 0.8;  // roll-over height window per unit of squared slope break (see apply_end)
 double smax(double d, double k) { return k <= 0 ? std::max(d, 0.0) : d >= k ? d : d <= -k ? 0.0 : (d + k) * (d + k) / (4 * k); }
 
 // The section a free end continues a cut (fill) with: the plan of the end station's side that is cut (fill). A median / shared / supported side has no
@@ -987,6 +988,8 @@ std::vector<GradingRoad> prepare_grading_roads(std::vector<SampledRoad>& roads, 
             q.hw = t.hw;
             q.br = t.br;
             q.tu = t.tu;
+            q.ngx = (ground(t.x + 1.0, t.y) - ground(t.x - 1.0, t.y)) / 2.0;
+            q.ngy = (ground(t.x, t.y + 1.0) - ground(t.x, t.y - 1.0)) / 2.0;
             q.side[0] = t.rs->pl[0];
             q.side[1] = t.rs->pl[1];
             double m = t.hw + 1.0;
@@ -1198,7 +1201,15 @@ void grade_tile_into(const std::vector<GradingRoad>& roads, const GradingParams&
             const double b = base[o], zf = E.zf, hw = E.hw, kk = rk;
             // one side section read at lateral e with weight w (the same reading as a strip of the road)
             auto sect = [&](const SidePlan& s, double e, double w) {
-                if (e > s.e_end) return;
+                // the natural ground at the corner is not the one the plan met at the end station, so the section is not rolled over into it at its last point: the last segment
+                // carries on (extrapolated) and its displacement fades out over a length that keeps the fade inside the crease limit (curvature 6 D / F^2)
+                if (e > s.e_end) {
+                    if (s.wall_nat) return;  // a wall that reaches the natural ground regrades nothing beyond it
+                    const double dend = std::abs(sp_eval(s, s.e_end) - b), F = std::max(2.0 * p.round_daylight, std::sqrt(10.0 * dend));
+                    const double u = (e - s.e_end) / F;
+                    if (u >= 1.0) return;
+                    w *= 1.0 - u * u * (3.0 - 2.0 * u);
+                }
                 int c = 0;
                 const double v = sp_eval(s, e, &c);
                 if (c == 1) {  // the wall's solid; the wall run across / round the end carries the mesh
@@ -1218,8 +1229,13 @@ void grade_tile_into(const std::vector<GradingRoad>& roads, const GradingParams&
             };
             // the plain verge-and-batter design at lateral e: cut (rising from the formation) and fill (falling), weighted by which side of the formation the ground is on,
             // so there is no jump where the ground crosses the formation level
+            // the roll-over of an end slope into the natural ground: a slope break of size |grad(ground - design)| rolled over a height window k has curvature |grad|^2 / (2 k)
+            // across the plan, so k grows with the square of that gradient (the crease limit); the design falls / rises at 1 : batter outward
+            const double ox_ = (back ? 1.0 : -1.0) * rx_, oy_ = (back ? 1.0 : -1.0) * ry_;
+            const double dn_a = E.ngx * ox_ + E.ngy * oy_, gdd = E.ngx * E.ngx + E.ngy * E.ngy + 2.0 * std::abs(dn_a) / p.batter + 1.0 / (p.batter * p.batter);
+            const double kfront = std::max(p.round_daylight / (2 * p.batter), kCreaseK * gdd);
             auto plain_at = [&](double e, double w, double lvl) {
-                const double bt = p.batter, kb = p.round_daylight / (2 * bt), hv = hinge(std::max(0.0, e - p.verge), p.round_hinge) / bt;
+                const double bt = p.batter, kb = kfront, hv = hinge(std::max(0.0, e - p.verge), p.round_hinge) / bt;
                 const double wc = std::clamp(0.5 + (b - lvl), 0.0, 1.0);
                 if (wc > 0) add_cut(o, w * wc * smax(b - (lvl + hv), kb), e, false);
                 if (wc < 1) add_fill(o, w * (1.0 - wc) * smax((lvl - hv) - b, kb), e);
@@ -1235,7 +1251,7 @@ void grade_tile_into(const std::vector<GradingRoad>& roads, const GradingParams&
                 if (cw && wc > 0) sect(*cs, a, wc);
                 if (fw && wc < 1) sect(*fs, a, 1.0 - wc);
                 if (!cw || !fw) {  // the plain design for the kind that has no wall
-                    const double bt = p.batter, kb = p.round_daylight / (2 * bt), hv = hinge(std::max(0.0, a - p.verge), p.round_hinge) / bt;
+                    const double bt = p.batter, kb = kfront, hv = hinge(std::max(0.0, a - p.verge), p.round_hinge) / bt;
                     if (!cw && wc > 0) add_cut(o, wc * smax(b - (zf + hv), kb), a, false);
                     if (!fw && wc < 1) add_fill(o, (1.0 - wc) * smax((zf - hv) - b, kb), a);
                 }

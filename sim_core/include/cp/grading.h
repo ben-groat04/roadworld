@@ -180,6 +180,7 @@ struct RibbonStation {
     double x = 0, y = 0, zf = 0;   // centreline, formation level
     double hw = 0;                 // half width of the footprint / platform
     bool br = false, tu = false;
+    double ngx = 0, ngy = 0;       // natural ground gradient at the centreline (the free-end roll-over is sized from it)
     SidePlan side[2];
 };
 
