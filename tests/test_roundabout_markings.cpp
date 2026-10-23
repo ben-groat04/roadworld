@@ -3,6 +3,7 @@
 // Fixture: the `roundabout` scene (four two-way b_road arms, ring radius 18 m, a single 6.5 m lane, one lane per direction on every arm).
 #include <algorithm>
 #include <cmath>
+#include <fstream>
 #include <map>
 #include <memory>
 #include <set>
@@ -631,4 +632,30 @@ TEST_CASE("roundabout photos: the two-lane entry has a dashed lane line down its
         for (std::size_t k = 1; k < spans.size(); ++k) CHECK_MESSAGE((spans[k].first - spans[k - 1].second >= 1.3 && spans[k].first - spans[k - 1].second <= 3.2), "gap ", spans[k].first - spans[k - 1].second, " m (about 2 m)");
         CHECK_MESSAGE((spans.back().second - spans.front().first >= 10.0 && spans.back().second - spans.front().first <= 24.0), "the entry lane line is ", spans.back().second - spans.front().first, " m long");
     }
+}
+
+TEST_CASE("roundabout: a two-lane ring has no footway or apron round the central island, only its kerb (aerial 65, 66; round-2 audit item 5, X3)") {
+    RbFixture f("roundabout_2lane");
+    const RoundaboutLayout& L = f.lay();
+    CHECK(L.apron.empty());
+    // kerb face to kerb face across the ring: the two 3.5 m lanes (7 m); a 2 m footway or apron on the island side made it 9 m
+    CHECK_MESSAGE(L.ring_in_ext + L.ring_out_ext <= 7.2, "carriageway ", L.ring_in_ext + L.ring_out_ext, " m kerb to kerb");
+    double island_r = 0;
+    for (const auto& r : L.island) island_r += std::sqrt(std::fabs(signed_area(r)) / kPi);
+    CHECK_MESSAGE(std::fabs(island_r - (L.group.radius - L.ring_in_ext)) < 0.3, "central island radius ", island_r, " m on a ring of ", L.group.radius, " m");
+}
+
+TEST_CASE("roundabout: the default ring type follows the radius, and the Brynich reference layout uses the two-lane ring (round-2 audit item 9)") {
+    auto p = load_region_pack_by_id(CP_DATA_DIR, "uk");
+    REQUIRE_MESSAGE(p, p.error);
+    const RegionPack& region = *p.value;
+    CHECK(default_ring_road_type(region, 16.0) == "roundabout_ring");
+    CHECK(default_ring_road_type(region, 22.0) == "roundabout_ring");  // aerial 64: one lane at R 22
+    CHECK(default_ring_road_type(region, 30.0) == "roundabout_ring_2lane");
+    CHECK(default_ring_road_type(region, 44.0) == "roundabout_ring_2lane");  // Brynich A40, R 44
+    CHECK(default_ring_road_type(region) == "roundabout_ring");               // no radius known: the first ring type by id... of the pack
+    std::ifstream in(std::string(CP_DATA_DIR) + "/layouts/ref/brynich_roundabout.json");
+    REQUIRE(in);
+    const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    CHECK(text.find("\"radius\": 44, \"type\": \"roundabout_ring_2lane\"") != std::string::npos);
 }
