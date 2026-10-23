@@ -279,9 +279,16 @@ SurfaceTable make_surface_table(const RegionPack& region, const RenderMeshParams
 // The objects a dirty-tile rebuild needs, when the caller already knows them (the world cache's footprint index): with `only` and
 // a subset, build_mesh_chunks visits just these (ascending ids, same kind order as a full build, so the output is bit-identical)
 // instead of scanning every edge, junction and node. Roundabouts are named by their first ring node.
+// Whole-object meshes kept between calls by the caller (the world cache), so an edit rebuilds only the objects it changed and
+// merely re-distributes the others into the candidate tiles. The caller erases the entries of every object that changed.
+struct MeshObjectCache {
+    std::map<EdgeId, WorldMeshSet> edges;
+    std::map<NodeId, WorldMeshSet> junctions, joints, roundabouts;
+};
 struct MeshObjects {
     std::set<EdgeId> edges;
     std::set<NodeId> junctions, joints, roundabouts;
+    MeshObjectCache* cache = nullptr;  // optional; only used with the listed objects
 };
 
 // Builds every edge, junction, joint and roundabout island into per-tile chunks. A triangle belongs to

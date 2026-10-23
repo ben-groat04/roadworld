@@ -1598,6 +1598,12 @@ std::map<TileKey, MeshChunk> build_mesh_chunks(const RoadGraph& graph, const Reg
             b.grow(30);
             if (!touches(b, only, chunk.tile_size)) return;
         }
+        if (listed && subset->cache) {
+            auto it = subset->cache->edges.find(id);
+            if (it == subset->cache->edges.end()) it = subset->cache->edges.emplace(id, build_edge_mesh(graph, region, id, junctions, params)).first;
+            distribute(chunks, it->second, chunk, only, table);
+            return;
+        }
         distribute(chunks, build_edge_mesh(graph, region, id, junctions, params), chunk, only, table);
     };
     if (listed) {
@@ -1615,6 +1621,12 @@ std::map<TileKey, MeshChunk> build_mesh_chunks(const RoadGraph& graph, const Reg
             b.grow(2);
             if (!touches(b, only, chunk.tile_size)) return;
         }
+        if (listed && subset->cache) {
+            auto it = subset->cache->junctions.find(j.node);
+            if (it == subset->cache->junctions.end()) it = subset->cache->junctions.emplace(j.node, build_junction_mesh(graph, region, j, params)).first;
+            distribute(chunks, it->second, chunk, only, table);
+            return;
+        }
         distribute(chunks, build_junction_mesh(graph, region, j, params), chunk, only, table);
     };
     if (listed) {
@@ -1629,6 +1641,12 @@ std::map<TileKey, MeshChunk> build_mesh_chunks(const RoadGraph& graph, const Reg
             b.add(nd.pos.xy());
             b.grow(params.joint_length + 15);
             if (!touches(b, only, chunk.tile_size)) return;
+        }
+        if (listed && subset->cache) {
+            auto it = subset->cache->joints.find(nid);
+            if (it == subset->cache->joints.end()) it = subset->cache->joints.emplace(nid, build_joint_mesh(graph, region, nid, params)).first;
+            distribute(chunks, it->second, chunk, only, table);
+            return;
         }
         distribute(chunks, build_joint_mesh(graph, region, nid, params), chunk, only, table);
     };

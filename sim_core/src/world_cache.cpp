@@ -277,6 +277,7 @@ public:
         const RoadGraph& g = ctx.graph();
         const WorldCacheParams& P = ctx.params();
         foot_.clear();
+        objects_ = MeshObjectCache{};
         std::set<TileKey> ignored;
         for (const auto& [id, e] : g.edges()) foot_.set({kFootEdge, id.value}, edge_foot(e, P.mesh_footprint_margin, P.tile_size), ignored);
         for (const auto& [id, n] : g.nodes()) foot_.set({kFootJoint, id.value}, joint_foot(g, n, P.mesh, P.tile_size), ignored);
@@ -326,9 +327,16 @@ public:
         // read it; the tiles below are what the renderer reads.
         out.objects.edges = edges;
         out.objects.nodes = nodes;
+        for (EdgeId id : edges) objects_.edges.erase(id);
+        for (NodeId n : nodes) {
+            objects_.junctions.erase(n);
+            objects_.joints.erase(n);
+        }
+        objects_.roundabouts.clear();  // rare, and a ring is rebuilt when any of its nodes changes
         if (cand.empty()) return;
         // The objects whose footprints reach the candidate tiles: a local edit builds a local set, not a scan of the whole graph.
         MeshObjects subset;
+        subset.cache = &objects_;
         for (const FootKey& k : foot_.keys_touching(cand)) {
             switch (k.kind) {
                 case kFootEdge: subset.edges.insert(EdgeId{k.id}); break;
@@ -350,6 +358,7 @@ private:
         return c;
     }
     TileStore<MeshChunk> store_;
+    MeshObjectCache objects_;
     Footprints foot_;
 };
 

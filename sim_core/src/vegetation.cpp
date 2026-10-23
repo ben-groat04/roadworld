@@ -7,6 +7,7 @@
 //   4. the default WorldCoverSource (warped Voronoi fields, woodland shapes, hedges)
 //   5. output assembly (VegetationTile, equality)
 //   6. the three WorldLayers: veg_corridor, world_cover, vegetation (road edge)
+#include <cstdio>
 #include "cp/vegetation.h"
 
 #include <algorithm>
@@ -827,6 +828,60 @@ struct CorridorModel::Impl {
         return d;
     }
 
+    static double box_gap(const Aabb2& b, Vec2 lo, Vec2 hi) {
+        const double dx = std::max({b.lo.x - hi.x, lo.x - b.hi.x, 0.0});
+        const double dy = std::max({b.lo.y - hi.y, lo.y - b.hi.y, 0.0});
+        return std::hypot(dx, dy);
+    }
+    CorridorModel::Scope root_scope(Vec2 p) const {
+        CorridorModel::Scope sc;
+        const std::vector<Item>* items = cell_items(p);
+        if (!items) return sc;
+        std::vector<const PolyRec*> seen;
+        for (const Item& it : *items) {
+            if (it.kind == 1) {
+                if (std::find(seen.begin(), seen.end(), it.rec) != seen.end()) continue;
+                seen.push_back(it.rec);
+            }
+            sc.items.push_back(&it);
+        }
+        return sc;
+    }
+    CorridorModel::Scope narrow(const CorridorModel::Scope& s, Vec2 lo, Vec2 hi, double reach) const {
+        CorridorModel::Scope out;
+        for (const void* v : s.items) {
+            const Item& it = *static_cast<const Item*>(v);
+            double gap;
+            if (it.kind == 0) {
+                Aabb2 b;
+                box_add(b, it.a);
+                box_add(b, it.b);
+                gap = box_gap(b, lo, hi) - std::max({it.cl, it.cr, it.pl, it.pr});
+            } else {
+                gap = box_gap(it.rec->box, lo, hi);
+            }
+            if (gap < reach) out.items.push_back(v);
+        }
+        return out;
+    }
+    double field_scope(const CorridorModel::Scope& s, Vec2 p, double cap) const {
+        double d = std::min(cap, 64.0);
+        for (const void* v : s.items) {
+            const Item& it = *static_cast<const Item*>(v);
+            if (it.kind == 0) {
+                const double ds = dist_seg(p, it.a, it.b);
+                const bool left = (it.b - it.a).cross(p - it.a) >= 0;
+                d = std::min(d, ds - (left ? it.cl : it.cr));
+            } else {
+                double sd = kBig;
+                for (const PolygonSet& ps : it.rec->sets) sd = std::min(sd, polyset_sd(ps, p));
+                d = std::min(d, sd - it.rec->verge);
+            }
+        }
+        if (hook) d = std::min(d, hook(p));
+        return d;
+    }
+
     bool sight(Vec2 p) const {
         const std::vector<Item>* items = cell_items(p);
         if (!items) return false;
@@ -926,6 +981,9 @@ CorridorModel& CorridorModel::operator=(CorridorModel&&) noexcept = default;
 
 double CorridorModel::band() const { return impl_->rules.blend_band; }
 double CorridorModel::signed_distance(Vec2 p, double cap) const { return impl_->field(p, true, {}, cap); }
+CorridorModel::Scope CorridorModel::root_scope(Vec2 p) const { return impl_->root_scope(p); }
+CorridorModel::Scope CorridorModel::narrow(const Scope& s, Vec2 lo, Vec2 hi, double reach) const { return impl_->narrow(s, lo, hi, reach); }
+double CorridorModel::signed_distance(const Scope& s, Vec2 p, double cap) const { return impl_->field_scope(s, p, cap); }
 double CorridorModel::paved_distance(Vec2 p, EdgeId exclude, double cap) const { return impl_->field(p, false, exclude, cap); }
 bool CorridorModel::in_sight_triangle(Vec2 p) const { return impl_->sight(p); }
 bool CorridorModel::tall_blocked(Vec2 p) const { return impl_->tall_blocked(p); }
@@ -2304,6 +2362,7 @@ public:
             for (i64 j = std::max(lo.j, wlo.j); j <= std::min(hi.j, whi.j); ++j)
                 for (i64 i = std::max(lo.i, wlo.i); i <= std::min(hi.i, whi.i); ++i) cand.insert({i, j});
         }
+        
         std::map<TileKey, VegetationTile> next;
         for (const TileKey& t : cand) build(ctx, cm, t, next);
         store_.commit(cand, next, ctx.world_version(), out, [](const VegetationTile& a, const VegetationTile& b) { return same_content(a, b); });
@@ -2346,26 +2405,30 @@ private:
                 p.height_class = g.height_class;
                 grp.patches.push_back(p);
             };
-            const auto rec = [&](auto&& self, Vec2 cl, double size) -> void {
+            const auto rec = [&](auto&& self, Vec2 cl, double size, const CorridorModel::Scope& parent) -> void {
                 const Vec2 c{cl.x + size / 2, cl.y + size / 2};
                 const double h = size * 0.70710678;
                 const double cap = std::min(64.0, margin + band + h + 2);
-                const double sd = cm.signed_distance(c, cap);
+                const CorridorModel::Scope here = cm.narrow(parent, cl, {cl.x + size, cl.y + size}, cap);
+                const double sd = cm.signed_distance(here, c, cap);
                 if (sd + h <= margin) return;
                 if (sd - h >= margin + band) return emit(c, size, 1.0);
                 if (size > R.world_cover.min_cell * 1.0001) {
                     const double s2 = size / 2;
-                    self(self, cl, s2);
-                    self(self, {cl.x + s2, cl.y}, s2);
-                    self(self, {cl.x, cl.y + s2}, s2);
-                    self(self, {cl.x + s2, cl.y + s2}, s2);
+                    self(self, cl, s2, here);
+                    self(self, {cl.x + s2, cl.y}, s2, here);
+                    self(self, {cl.x, cl.y + s2}, s2, here);
+                    self(self, {cl.x + s2, cl.y + s2}, s2, here);
                     return;
                 }
                 const double d = R.density_at(sd);
                 if (d > 0.01) emit(c, size, d);
             };
             for (int j = 0; j < n; ++j)
-                for (int i = 0; i < n; ++i) rec(rec, {lo.x + i * base, lo.y + j * base}, base);
+                for (int i = 0; i < n; ++i) {
+                    const Vec2 cl{lo.x + i * base, lo.y + j * base};
+                    rec(rec, cl, base, cm.root_scope({cl.x + base / 2, cl.y + base / 2}));
+                }
             for (auto& [id, g] : groups) vt.patches.push_back(std::move(g));
         }
 
