@@ -412,3 +412,25 @@ TEST_CASE("imprint: no step at the structure threshold (the gap passes max_step 
     // the rule: the terrain never changes faster than the gap between the surface and the ground does (0.60 m over 100 m: 6 mm per metre)
     CHECK(worst <= 0.006 + 1e-4);
 }
+
+TEST_CASE("pick: a grazing ray against a 1 m surface does not step over a narrow ridge") {
+    Heightfield hf({0, -50}, 4.0, 26, 26, 5.0f);   // 100 m x 100 m, 4 m cells
+    // a mesh-like ridge: a tent 2 m wide at the base and 2 m high, peak at x = 50.3
+    const std::function<double(double, double)> surface = [](double x, double) { return 5.0 + std::max(0.0, 2.0 * (1.0 - std::abs(x - 50.3))); };
+    Ray ray;
+    ray.origin = {1.4, 0, 5.3};   // 0.3 m above the flat ground, so the ridge is only 1.7 m wide where it matters
+    ray.dir = {1, 0, 0};
+    // marched at the heightfield's half-cell (2 m), samples at x = 3.4, 5.4, ..., 49.4, 51.4: the ridge falls between two of them
+    GroundPickParams coarse;
+    coarse.surface_res = 4.0;
+    CHECK_FALSE(pick_ground(hf, surface, ray, coarse).has_value());
+    // at the surface's own resolution the ray hits the ridge on its near flank
+    const auto hit = pick_ground(hf, surface, ray);
+    REQUIRE(hit);
+    CHECK(hit->point.x > 49.4);
+    CHECK(hit->point.x < 50.3);
+    CHECK(hit->point.z == doctest::Approx(5.3).epsilon(1e-3));
+    // a ray far above the ridge costs no extra: it still misses
+    ray.origin = {1.4, 0, 20.0};
+    CHECK_FALSE(pick_ground(hf, surface, ray).has_value());
+}
