@@ -152,6 +152,10 @@ struct FBuilder
 // ------------------------------------------------------------------------------------------------ scenarios
 void ScenarioStartup(FBuilder& B)
 {
+	// Mouse-loss fix: the launcher asks for -WinX=20000 but the window first appears at (0,0), on the operator's desktop, and the real cursor over it feeds Slate a
+	// stale pointer position that the synthetic moves then fight (bad runs: every drag lost). Park the window off screen before anything else.
+	B.Do(TEXT("park window at start"), [](FC& C) { if (const TSharedPtr<SWindow> W = C.PC->GetWorld()->GetGameViewport()->GetWindow()) { W->MoveWindowTo(FVector2f(20000.f, 20000.f)); } });
+	B.Wait(20);
 	// Wait for shaders and assets so screenshots show real materials, not the default grey.
 	B.Add(TEXT("warm up (shaders)"), 6000, nullptr, nullptr, [](FC& C)
 	{

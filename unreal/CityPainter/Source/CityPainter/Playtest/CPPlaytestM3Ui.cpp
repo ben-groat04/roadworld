@@ -22,6 +22,8 @@
 
 #include "Engine/Engine.h"
 #include "Misc/Paths.h"
+#include "Engine/GameViewportClient.h"
+#include "Widgets/SWindow.h"
 
 namespace
 {
@@ -141,6 +143,9 @@ void PanelsOn(FBuilder& B)
 	// The M1 resize scenario leaves the window at 1000x600: the M3 pictures are 1600x900 like the prototype's.
 	B.Do(TEXT("restore the window size"), [](FC& C) { GEngine->Exec(C.PC->GetWorld(), TEXT("r.SetRes 1600x900w")); GEngine->Exec(C.PC->GetWorld(), TEXT("DisableAllScreenMessages")); });
 	B.Wait(10);
+	// A resize pulls the window back to (0,0) on the operator's desktop (mouse-loss root cause: a real cursor over it feeds Slate a stale pointer); park it again.
+	B.Do(TEXT("park window again"), [](FC& C) { if (const TSharedPtr<SWindow> W = C.PC->GetWorld()->GetGameViewport()->GetWindow()) { W->MoveWindowTo(FVector2f(20000.f, 20000.f)); } });
+	B.Wait(20);
 	B.Do(TEXT("panels on: help closed, profile shown"), [](FC& C)
 	{
 		if (UCPToolHudWidget* H = HudOf(C))

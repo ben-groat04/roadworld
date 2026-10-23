@@ -29,8 +29,7 @@ void FCPPlaytestInput::MoveMouse(const FVector2D& ViewportPixels)
 {
 	const FVector2D Last = ToAbsolute(PointerPx), Now = ToAbsolute(ViewportPixels);
 	PointerPx = ViewportPixels;
-	FSlateApplication& Slate0 = FSlateApplication::Get();
-	FPointerEvent Move(Slate0.GetUserIndexForMouse(), FSlateApplicationBase::CursorPointerIndex, Now, Last, HeldButtons, EKeys::Invalid, 0.f, Modifiers());
+	FPointerEvent Move(0, Now, Last, HeldButtons, EKeys::Invalid, 0.f, Modifiers());
 	FSlateApplication& Slate = FSlateApplication::Get();
 	Slate.ProcessMouseMoveEvent(Move);
 	// Mouse-loss hunt: does the viewport see the position that was sent? Log the first mismatches with everything that routes a move.
@@ -59,13 +58,13 @@ void FCPPlaytestInput::MouseButton(const FKey& Button, bool bDown)
 	{
 		HeldButtons.Add(Button);
 		const TSharedPtr<SWindow> Window = ViewportClient ? ViewportClient->GetWindow() : nullptr;
-		FPointerEvent Down(FSlateApplication::Get().GetUserIndexForMouse(), FSlateApplicationBase::CursorPointerIndex, P, P, HeldButtons, Button, 0.f, Modifiers());
+		FPointerEvent Down(0, P, P, HeldButtons, Button, 0.f, Modifiers());
 		FSlateApplication::Get().ProcessMouseButtonDownEvent(Window.IsValid() ? Window->GetNativeWindow() : nullptr, Down);
 	}
 	else
 	{
 		HeldButtons.Remove(Button);
-		FPointerEvent Up(FSlateApplication::Get().GetUserIndexForMouse(), FSlateApplicationBase::CursorPointerIndex, P, P, HeldButtons, Button, 0.f, Modifiers());
+		FPointerEvent Up(0, P, P, HeldButtons, Button, 0.f, Modifiers());
 		FSlateApplication::Get().ProcessMouseButtonUpEvent(Up);
 	}
 }
@@ -73,7 +72,7 @@ void FCPPlaytestInput::MouseButton(const FKey& Button, bool bDown)
 void FCPPlaytestInput::Wheel(float Notches)
 {
 	const FVector2D P = ToAbsolute(PointerPx);
-	FPointerEvent Wheel(FSlateApplication::Get().GetUserIndexForMouse(), FSlateApplicationBase::CursorPointerIndex, P, P, HeldButtons, EKeys::MouseScrollUp, Notches, Modifiers());
+	FPointerEvent Wheel(0, P, P, HeldButtons, EKeys::MouseScrollUp, Notches, Modifiers());
 	FSlateApplication::Get().ProcessMouseWheelOrGestureEvent(Wheel, nullptr);
 }
 
