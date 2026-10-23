@@ -728,11 +728,16 @@ using Tri = std::array<u32, 3>;
 double area2p(Vec2 a, Vec2 b, Vec2 c) { return (b - a).cross(c - a); }
 
 // Splits every edge longer than max_len (consistently for both triangles sharing it) until none is.
-void refine(std::vector<Vec2>& pts, std::vector<Tri>& tris, double max_len) {
+// `on_seam(p)` (optional): points on an arm's trim line. An edge lying on a trim line is never split: its vertices are the edge mesh's cross-section
+// points (welded), and a blended-height midpoint there would be a crack against the edge's straight cross-section segment.
+void refine(std::vector<Vec2>& pts, std::vector<Tri>& tris, double max_len, const std::function<bool(Vec2)>& on_seam = {}) {
     for (int pass = 0; pass < 12; ++pass) {
         std::map<std::pair<u32, u32>, u32> mids;
         bool any = false;
-        const auto is_long = [&](u32 a, u32 b) { return (pts[a] - pts[b]).length() > max_len; };
+        const auto is_long = [&](u32 a, u32 b) {
+            if ((pts[a] - pts[b]).length() <= max_len) return false;
+            return !(on_seam && on_seam(pts[a]) && on_seam(pts[b]) && on_seam((pts[a] + pts[b]) * 0.5));
+        };
         const auto mid = [&](u32 a, u32 b) {
             const auto key = std::make_pair(std::min(a, b), std::max(a, b));
             auto it = mids.find(key);
@@ -1174,11 +1179,11 @@ WorldMeshSet build_junction_mesh(const RoadGraph& graph, const RegionPack& regio
         // above the smooth surface on the interchange's ramps, over the 2 cm tolerance). The interpolation error falls with the square
         // of the edge length, so merge and diverge junctions are meshed at 60 % of the usual edge length (1.3 cm); the markings there
         // sit a centimetre above the smooth surface (markings.cpp, JGen::surface_z).
-        // Edge length falls until the triangles sit within 4 mm of the blended surface (centroid and edge midpoints sampled): a mark lies
+        // Edge length falls until the triangles sit within a fifth of the chord tolerance (4 mm at the default) of the blended surface (centroid and edge midpoints sampled): a mark lies
         // a few millimetres above the surface function (the renderer lifts marks 3 mm) and must never end up below the mesh.
         double len = (j.cls == NodeClass::Merge || j.cls == NodeClass::Diverge) ? 0.6 * maxlen : 0.75 * maxlen;
         for (int pass = 0; pass < 5; ++pass) {
-            refine(pts, tris, len);
+            refine(pts, tris, len, on_trim);
             flip_delaunay(pts, tris);
             double worst = 0;
             const auto dev = [&](Vec2 q, double zl) { worst = std::max(worst, std::fabs(blend(arms, q, cw, P.lowfreq_period).z - zl)); };
@@ -1190,7 +1195,7 @@ WorldMeshSet build_junction_mesh(const RoadGraph& graph, const RegionPack& regio
                 dev((b + c) * 0.5, 0.5 * (zb + zc));
                 dev((c + a) * 0.5, 0.5 * (zc + za));
             }
-            if (worst <= 0.004) break;
+            if (worst <= 0.2 * P.chord_tolerance) break;
             len *= 0.7;
         }
         std::vector<u32> vmap(pts.size(), 0xFFFFFFFFu);
@@ -1567,7 +1572,7 @@ WorldMeshSet build_roundabout_mesh(const RoadGraph& graph, const RegionPack& reg
         }
     }
     // Pale crossing slabs on the footways beside each splitter island (aerial 64, 68, 69: buff paving across the footway either side of the
-    // dropped kerb, level with the island's tactile strips), in the pale kerb material so they read against the footway. One slab per side
+    // dropped kerb, level with the island's tactile strips), in the tactile paving surface (a material of their own in the engine; here the same tan as the footway, so they read only as geometry). One slab per side
     // of the arm, 1.2 m along the road, as wide as the footway up to 2 m.
     for (const SplitterIsland& sp : layout.splitters) {
         if (sp.tactile.empty() || sp.arm < 0 || static_cast<std::size_t>(sp.arm) >= layout.group.arms.size()) continue;
@@ -1592,7 +1597,7 @@ WorldMeshSet build_roundabout_mesh(const RoadGraph& graph, const RegionPack& reg
             const double d = (arm_point(*ja, s, 0).pos.xy() - cen).length();
             if (d < best) best = d, s_t = s;
         }
-        WorldMesh& top = out[P.island_kerb_surface];
+        WorldMesh& top = out[P.tactile_surface];
         for (const double side : {1.0, -1.0}) {
             const double kerb = side > 0 ? ja->kerb_left : ja->kerb_right, w = std::min(2.0, (side > 0 ? ja->half_width_left : ja->half_width_right) - kerb);
             if (w < 0.5) continue;

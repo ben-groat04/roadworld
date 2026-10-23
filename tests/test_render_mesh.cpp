@@ -191,7 +191,6 @@ int check_seams(const RoadGraph& g, const RegionPack& r, const JunctionSet& js, 
                         const double t = l2 > 0 ? std::clamp(((a.p.x - p.x) * dx + (a.p.y - p.y) * dy + (a.p.z - p.z) * dz) / l2, 0.0, 1.0) : 0.0;
                         seg = std::min(seg, std::sqrt(std::pow(p.x + dx * t - a.p.x, 2) + std::pow(p.y + dy * t - a.p.y, 2) + std::pow(p.z + dz * t - a.p.z, 2)));
                     }
-                    if (seg >= 1e-3) { MESSAGE("A vertex lat " << lat(a) << " z " << a.p.z << " hl " << arm.half_width_left << " hr " << arm.half_width_right << " kl " << arm.kerb_left << " kr " << arm.kerb_right); for (const SeamVert& s : sorted) MESSAGE("   B lat " << lat(s) << " z " << s.p.z); }
                     CHECK(seg < 1e-3);
                     ++matched;
                     continue;
@@ -769,7 +768,11 @@ TEST_CASE("render mesh: roundabout islands take their surfaces from the region p
                     for (const auto& slab : s.tactile) a += polygon_set_area(PolygonSet{slab});
             // (a splitter surface equal to the central island's, e.g. grass, shares one mesh with it)
             const double expect = top == "grass" ? a + polygon_set_area(l.island) : a;
-            CHECK(plan_area(m.at(top)) == doctest::Approx(expect).epsilon(0.05));
+            // plus the crossing slabs on the footways beside each paved island: two per splitter, 1.2 m x up to 2 m
+            const double slabs = top == "paving" ? 2 * 1.2 * 2.0 * static_cast<double>(l.splitters.size()) : 0.0;
+            const double got = plan_area(m.at(top));
+            CHECK(got >= expect * 0.95);
+            CHECK(got <= expect * 1.05 + slabs);
         }
         REQUIRE(m.count("kerb"));
         ++checked;
