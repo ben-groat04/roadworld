@@ -535,6 +535,7 @@ RegionPack do_parse_region(const LaneTypeTable& lane_types, const std::string& r
         const std::string c = "region.grading";
         g.formation_drop = opt_number(*gr, "formation_drop_m", g.formation_drop, c, err);
         g.batter = opt_number(*gr, "batter", g.batter, c, err);
+        g.wall_batter = opt_number(*gr, "wall_batter", g.wall_batter, c, err);
         g.verge = opt_number(*gr, "verge_m", g.verge, c, err);
         g.wall_thickness = opt_number(*gr, "wall_thickness_m", g.wall_thickness, c, err);
         g.wall_start = opt_number(*gr, "wall_start_m", g.wall_start, c, err);
@@ -562,7 +563,7 @@ RegionPack do_parse_region(const LaneTypeTable& lane_types, const std::string& r
                               g.toe_ditch_width < 0 || g.end_taper_batter < 0.1 ||
                               g.round_daylight < 0))
             err.set(c + ": a value is out of range");
-        if (!err.failed() && (!(g.batter > 0.1) || g.formation_drop < 0 || g.verge < 0 || !(g.wall_thickness > 0) ||
+        if (!err.failed() && (!(g.batter > 0.1) || !(g.wall_batter > 0.1) || g.formation_drop < 0 || g.verge < 0 || !(g.wall_thickness > 0) ||
                               !(g.wall_start > 0) || !(g.wall_cap > 0) || !(g.tunnel_clear_height > 0)))
             err.set(c + ": a value is out of range");
     }

@@ -50,6 +50,7 @@ struct GradingParams {
     // ---- section geometry ----
     double formation_drop = 0.15;  // m, formation level below the road surface
     double batter = 2.0;           // horizontal : vertical of soil slopes
+    double wall_batter = 1.75;     // horizontal : vertical of the soil / vegetated slope above a cut wall (below a fill wall): steeper than the free batter, the wall takes the rest of the height (photos 46, 05, 53)
     double verge = 1.5;            // m, flat verge at formation level before the batter starts
     double wall_thickness = 1.5;   // m, solid retaining wall (lateral [0, thickness] beyond the footprint edge)
     double round_daylight = 2.0;   // m (horizontal), roll-over of slope tops / toes into natural ground
@@ -64,7 +65,7 @@ struct GradingParams {
     double drop_barrier_h = 1.0;   // m of retained height from which a wall top is a full parapet (lower: a kerb-high edge growing to the parapet)
     double wall_end_rate = 0.3;    // m of wall height per m of road: a wall dies into the bank at this rate (photos 03, 46)
     double wall_cap = 12.0;        // m, tallest wall of all: a wing beside a structure, or the one shared wall between two roads
-    double slope_max_ratio = 3.0;  // a slope is only used if its run <= ratio * (flat-ground run for the height it starts above / below the ground) + slack (no chasing a hillside)
+    double slope_max_ratio = 4.0;  // a slope is only used if its run <= ratio * (flat-ground run for the height it starts above / below the ground) + slack (no chasing a hillside)
     double slope_run_slack = 2.0;  // m
     double rock_cut_batter = 0.5;  // h per 1 v of an engineered rock-cut face
     double rock_face_max = 36.0;   // m, tallest rock face (one continuous face, no ledges: photos 04, 98, 100, 94; TDOT drawing 05: no intermediate benches); a taller cut is a tunnel

@@ -213,6 +213,7 @@ struct JunctionRules {
 struct GradingRules {
     double formation_drop = 0.15;      // m, formation level below the road surface
     double batter = 2.0;               // horizontal : vertical of cutting/embankment slopes
+    double wall_batter = 1.75;         // horizontal : vertical of the slope above (below) a retaining wall
     double verge = 1.5;                // m, flat graded verge beside the road edge before the batter starts
     double wall_thickness = 1.5;       // m, solid retaining wall beside the road edge
     double wall_start = 12.0;          // m, tallest soil slope; a taller cut is a rock face, a taller fill a structure
@@ -227,7 +228,7 @@ struct GradingRules {
     double toe_ditch_width = 1.5;      // m
     double end_taper_batter = 4.0;     // horizontal : vertical of the run-out beyond a free road end
     double round_daylight = 2.0;       // m (horizontal), roll-over of slope tops / toes into natural ground
-    double slope_max_ratio = 3.0;      // a slope daylights only if its run <= ratio * flat-ground run for the height it makes up + 2 m of slack, else the wall takes the height (no chasing a steep hillside)
+    double slope_max_ratio = 4.0;      // a slope daylights only if its run <= ratio * flat-ground run for the height it makes up + 2 m of slack, else the wall takes the height (no chasing a steep hillside)
     double rock_cut_batter = 0.5;      // h per 1 v of an engineered rock-cut face
     double rock_face_max = 36.0;       // m, tallest rock face (one continuous face, no ledges); a taller cut is a tunnel
     double rock_catch_ratio = 0.5;     // m of catchment at the rock toe per m of face height (TDOT drawing 05, sense check)

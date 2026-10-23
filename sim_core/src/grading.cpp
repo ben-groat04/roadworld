@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <limits>
 #include <unordered_map>
@@ -31,6 +32,7 @@ GradingParams GradingParams::from_rules(const GradingRules& r) {
     GradingParams p;
     p.formation_drop = r.formation_drop;
     p.batter = r.batter;
+    p.wall_batter = r.wall_batter;
     p.verge = r.verge;
     p.wall_thickness = r.wall_thickness;
     p.round_daylight = r.round_daylight;
@@ -159,16 +161,23 @@ struct Built {
 
 // Smooth roll-over half-height (vertical): the slope's top / toe is rounded over round_daylight metres of its run.
 double roll_k(const GradingParams& p) { return p.round_daylight / (2 * p.batter); }
+// the same horizontal roll-over on the slope above a wall (steeper batter: the vertical half-height shrinks with it)
 // the same horizontal roll-over on the steep rock face: its crest is rounded over round_daylight metres too, not over a quarter of that
 double roll_k_rock(const GradingParams& p) { return p.round_daylight / (2 * p.rock_cut_batter); }
 
 // Soil section: verge + batter (h == 0), or one wall of height h at the footprint edge with the batter above (cut) / below (fill)
 // it; nat: the wall reaches the natural ground (nothing is regraded beyond it).
+// The slope above a wall steepens from the free batter to wall_batter as the wall grows to wall_min_height (a wall that is dying into the bank carries the free batter, so the two sections match where a wall run ends)
+double batter_above_wall(const GradingParams& p, double h) {
+    const double f = p.wall_min_height > 1e-9 ? std::clamp(h / (2 * p.wall_min_height), 0.0, 1.0) : (h > 0 ? 1.0 : 0.0);
+    return p.batter + (p.wall_batter - p.batter) * f;
+}
+
 Built build_soil_impl(const Probe& P, const GradingParams& p, double h, bool nat, double hbe, double rke) {
     Built b;
     SidePlan& sp = b.sp;
     const bool cut = P.cut, wall = h > 0;
-    const double sg = cut ? 1.0 : -1.0, zf = P.zf, T = p.wall_thickness, bt = p.batter, verge = p.verge;
+    const double sg = cut ? 1.0 : -1.0, zf = P.zf, T = p.wall_thickness, bt = batter_above_wall(p, h), verge = p.verge;  // above a wall the soil / vegetated slope is steeper (photos 46, 05, 53: a 1 : 1 to 1 : 1.5 bank over a 2 m wall)
     const double e0 = wall ? T : verge, L = zf + sg * h, rk = rke;
     const double dw = p.toe_ditch_width;
     const double dd = (!wall && cut && p.toe_ditch_depth > 0 && dw > 0) ? p.toe_ditch_depth * std::min(1.0, std::max(0.0, P.at(verge + dw / 2) - zf)) : 0.0;
@@ -245,7 +254,7 @@ Built build_soil_impl(const Probe& P, const GradingParams& p, double h, bool nat
 }
 
 // The hinge (1 m) and the toe roll-over (round_daylight) are fixed lengths: a shorter rounding than about 0.85 m puts a crease above 0.3 into 0.5 m texels.
-Built build_soil(const Probe& P, const GradingParams& p, double h, bool nat) { return build_soil_impl(P, p, h, nat, p.round_hinge, roll_k(p)); }
+Built build_soil(const Probe& P, const GradingParams& p, double h, bool nat) { return build_soil_impl(P, p, h, nat, p.round_hinge * p.batter / batter_above_wall(p, h), p.round_daylight / (2 * batter_above_wall(p, h))); }
 
 // Engineered rock-cut face (cut side only): verge, rock-trap ditch, a catchment strip at the foot (it widens with the face: TDOT drawing 05), then ONE
 // continuous face at rock_cut_batter up to the natural ground. No ledges: the photos (04, 98, 100, 94) show single netted faces and the drawing says no
@@ -360,7 +369,7 @@ void make_cand(const Probe& P, const GradingParams& p, Cand& c, bool tall_wall =
             c.w_h = c.HT;
         } else {
             const Built W = build_soil(P, p, p.wall_max_height, false);
-            if (W.ok && W.eff) { c.w_ok = true; c.w_h = p.wall_max_height; }
+            if (W.ok && (P.cut || W.eff)) { c.w_ok = true; c.w_h = p.wall_max_height; }  // cut: a low wall with a soil slope above that daylights within wall_start always beats a rock face; fill: only where the slope below is not a long chase of the hillside
             else if (tall_wall && !P.cut && c.HT <= p.wall_cap) { c.w_ok = c.w_nat = true; c.w_h = c.HT; }  // a stretch too short for a viaduct (classify_structures left it unflagged): a tall wall up to wall_cap
         }
     }
@@ -377,7 +386,7 @@ double pick_cost(const Cand& c, int pk) {
     switch (pk) {
         case PSlope: return c.s_ok ? (c.s_eff ? 0.0 : 3.0) : kInf;
         case PWall: return c.w_ok ? (c.w_nat ? 1.0 : 2.0) : kInf;
-        case PRock: return c.r_ok ? 1.5 : kInf;
+        case PRock: return c.r_ok ? 3.5 : kInf;  // a rock face only where no soil slope and no wall with a soil slope above it can daylight (photos 46, 05, 53: a low wall under a vegetated bank; rock faces: 04, 98, 100)
         default: return 20.0;
     }
 }
@@ -1165,8 +1174,9 @@ void grade_tile_into(const std::vector<GradingRoad>& roads, const GradingParams&
                     if (b > v) cut_d += w * smax(b - v, kk); else fill_d += w * smax(v - b, kk);
                     return;
                 }
-                if (c == 4 || !s.cut) fill_d += w * smax(v - b, kk);
-                else cut_d += w * smax(b - v, c == 2 ? kk_rock : kk);
+                const double kq = s.wall_h > 0 ? p.round_daylight / (2 * batter_above_wall(p, s.wall_h)) : kk;  // the slope above / below a wall has its own batter
+                if (c == 4 || !s.cut) fill_d += w * smax(v - b, kq);
+                else cut_d += w * smax(b - v, c == 2 ? kk_rock : kq);
                 if (nearer && c == 2) rock = true;
             };
             if (pa && sb.n < 2 && (B.br || B.tu)) one(sa, 1.0, true);  // graded up to the abutment / portal: the station beside a structure decides the whole strip
