@@ -28,15 +28,22 @@ Heightfield make_hills() {
     return hf;
 }
 
+Heightfield make_flat() {
+    Heightfield hf({-512, -512}, 4.0, 257, 257);
+    for (int j = 0; j < hf.ny(); ++j)
+        for (int i = 0; i < hf.nx(); ++i) hf.set(i, j, 30.0f);
+    return hf;
+}
+
 struct World {
     std::shared_ptr<const RegionPack> region;
-    Heightfield hf = make_hills();
+    Heightfield hf;
     RoadGraph g;
     CommandStack<RoadGraph> st{g};
     std::unique_ptr<WorldCache> cache;
     std::unique_ptr<GradedGround> gg;
 
-    explicit World(GradedGroundParams gp = {}) {
+    explicit World(GradedGroundParams gp = {}, bool flat = false) : hf(flat ? make_flat() : make_hills()) {
         auto p = load_region_pack_by_id(CP_DATA_DIR, "uk");
         REQUIRE_MESSAGE(p, p.error);
         region = std::make_shared<const RegionPack>(*p);
@@ -265,4 +272,65 @@ TEST_CASE("world cache: the road_mesh layer reports the edges and nodes it rebui
     REQUIRE(lc2 != nullptr);
     CHECK(lc2->objects.edges.count(second) == 1);
     CHECK(w.g.edge(second) == nullptr);
+}
+
+// ---- the regrade cost of one edit must not grow with the size of the connected network ----
+namespace {
+
+// A lattice of short roads (20 m long, 32 m apart) whose grading boxes overlap, so the whole lattice is ONE connected cluster, anchored at
+// the south-west corner (-464, -464); then one small far road just outside that corner. Times the far road's update (draw, update, undo,
+// update: best of 3 cycles).
+struct FarEdit {
+    GradedGroundUpdate stat;          // the stats of the last draw's update
+    double best_total_ms = 1e18;      // GradedGround::update, best of the draws
+    double best_prepare_ms = 1e18;
+    std::size_t roads = 0;
+};
+
+FarEdit far_road_edit(int k) {
+    GradedGroundParams gp;
+    gp.threads = 1;                  // the same work on every machine: no pool, no load-dependent speed-up
+    World w(gp, true);
+    for (int j = 0; j < k; ++j)
+        for (int i = 0; i < k; ++i) {
+            DrawRoadSpec s;
+            s.road_type = "residential";
+            const double x = -464 + 32.0 * i, y = -464 + 32.0 * j;
+            s.start.pos = w.on(x, y);
+            s.end.pos = w.on(x + 20, y);
+            REQUIRE(w.st.execute(make_draw_road(std::move(s))));
+        }
+    w.sync();   // the whole lattice, graded once
+    FarEdit out;
+    out.roads = w.g.edges().size();
+    for (int rep = 0; rep < 3; ++rep) {
+        DrawRoadSpec s;
+        s.road_type = "residential";
+        s.start.pos = w.on(-500, -500);
+        s.end.pos = w.on(-480, -500);
+        REQUIRE(w.st.execute(make_draw_road(std::move(s))));
+        const GradedGroundUpdate u = w.sync();
+        out.stat = u;
+        out.best_total_ms = std::min(out.best_total_ms, u.ms_total);
+        out.best_prepare_ms = std::min(out.best_prepare_ms, u.ms_prepare);
+        REQUIRE(w.st.undo());
+        w.sync();
+    }
+    return out;
+}
+
+}  // namespace
+
+TEST_CASE("graded ground: the cost of one edit is flat in the size of the connected network") {
+    const FarEdit a = far_road_edit(4);    // 16 roads, then the far one
+    const FarEdit b = far_road_edit(15);   // 225, then the far one
+    const FarEdit c = far_road_edit(30);   // 900, then the far one
+    std::printf("[graded ground] far road edit, one connected network: %zu roads: %.2f ms (prepare %.2f), %zu roads: %.2f ms (prepare %.2f), %zu roads: %.2f ms (prepare %.2f)\n", a.roads,
+                a.best_total_ms, a.best_prepare_ms, b.roads, b.best_total_ms, b.best_prepare_ms, c.roads, c.best_total_ms, c.best_prepare_ms);
+    CHECK(a.roads == 16);   // the lattice (the far road comes after)
+    CHECK(c.roads == 900);
+    // The brief: the 900-road case within 2x of the 17-road case (a 5 ms floor keeps timer noise out of a few-millisecond measurement).
+    CHECK(c.best_total_ms <= 2.0 * a.best_total_ms + 5.0);
+    CHECK(b.best_total_ms <= 2.0 * a.best_total_ms + 5.0);
+    CHECK(c.best_total_ms < 100.0);
 }

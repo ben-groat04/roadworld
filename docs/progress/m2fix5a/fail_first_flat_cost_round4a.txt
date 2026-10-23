@@ -1,0 +1,26 @@
+[doctest] doctest version is "2.4.11"
+[doctest] run with "--help" for options
+[graded ground] far road edit, one connected network: 16 roads: 40.38 ms (prepare 7.97), 225 roads: 333.25 ms (prepare 259.31), 900 roads: 1624.16 ms (prepare 1522.76)
+===============================================================================
+C:\Users\bgbg0\Documents\Programming\roadworld-wt\m2fix5a\tests\test_graded_ground.cpp(324):
+TEST CASE:  graded ground: the cost of one edit is flat in the size of the connected network
+
+C:\Users\bgbg0\Documents\Programming\roadworld-wt\m2fix5a\tests\test_graded_ground.cpp(330): ERROR: CHECK( a.roads == 17 ) is NOT correct!
+  values: CHECK( 16 == 17 )
+
+C:\Users\bgbg0\Documents\Programming\roadworld-wt\m2fix5a\tests\test_graded_ground.cpp(331): ERROR: CHECK( c.roads == 901 ) is NOT correct!
+  values: CHECK( 900 == 901 )
+
+C:\Users\bgbg0\Documents\Programming\roadworld-wt\m2fix5a\tests\test_graded_ground.cpp(333): ERROR: CHECK( c.best_total_ms <= 2.0 * a.best_total_ms + 5.0 ) is NOT correct!
+  values: CHECK( 1624.16 <= 85.7578 )
+
+C:\Users\bgbg0\Documents\Programming\roadworld-wt\m2fix5a\tests\test_graded_ground.cpp(334): ERROR: CHECK( b.best_total_ms <= 2.0 * a.best_total_ms + 5.0 ) is NOT correct!
+  values: CHECK( 333.246 <= 85.7578 )
+
+C:\Users\bgbg0\Documents\Programming\roadworld-wt\m2fix5a\tests\test_graded_ground.cpp(335): ERROR: CHECK( c.best_total_ms < 100.0 ) is NOT correct!
+  values: CHECK( 1624.16 <  100 )
+
+===============================================================================
+[doctest] test cases:    1 |    0 passed | 1 failed | 451 skipped
+[doctest] assertions: 1170 | 1165 passed | 5 failed |
+[doctest] Status: FAILURE!
