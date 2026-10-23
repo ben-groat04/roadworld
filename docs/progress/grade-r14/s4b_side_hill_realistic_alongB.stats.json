@@ -1,0 +1,18 @@
+{
+ "view": "s4b_side_hill_realistic_alongB",
+ "png_sha1": "b2d9400381c5829ee4f474f2d98d41c237bf26b2",
+ "mask_png": "s4b_side_hill_realistic_alongB.mask.png",
+ "mask_sha1": "369969ecfd05214f17269b7daa9adabd3982eaaf",
+ "width": 1600,
+ "height": 900,
+ "diagnostic": false,
+ "road_px": 376403,
+ "marking_px": 8121,
+ "ground_px": 20617,
+ "debug_px": 0,
+ "debug_by_class": {
+  "needs": 0,
+  "rock": 0
+ },
+ "written_by": "prototypes/mesh-view/render.mjs"
+}

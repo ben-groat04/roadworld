@@ -1,0 +1,18 @@
+{
+ "view": "s7_adjacent_levels_street",
+ "png_sha1": "fa4217acbc04efeb13daa5764d378bedb6713a47",
+ "mask_png": "s7_adjacent_levels_street.mask.png",
+ "mask_sha1": "4b66231245bae832946645f21d344421bc38952c",
+ "width": 1600,
+ "height": 900,
+ "diagnostic": false,
+ "road_px": 405310,
+ "marking_px": 10349,
+ "ground_px": 38124,
+ "debug_px": 0,
+ "debug_by_class": {
+  "needs": 0,
+  "rock": 0
+ },
+ "written_by": "prototypes/mesh-view/render.mjs"
+}

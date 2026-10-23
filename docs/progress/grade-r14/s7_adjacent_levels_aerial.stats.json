@@ -1,0 +1,18 @@
+{
+ "view": "s7_adjacent_levels_aerial",
+ "png_sha1": "5f5515e16d1510680d1ab02952984d34b720a63b",
+ "mask_png": "s7_adjacent_levels_aerial.mask.png",
+ "mask_sha1": "1c0ae2866e094db7fe744eb3ffe4e48a0cd65c3b",
+ "width": 1600,
+ "height": 900,
+ "diagnostic": false,
+ "road_px": 131746,
+ "marking_px": 674,
+ "ground_px": 53346,
+ "debug_px": 127418,
+ "debug_by_class": {
+  "needs": 0,
+  "rock": 127418
+ },
+ "written_by": "prototypes/mesh-view/render.mjs"
+}

@@ -1,0 +1,18 @@
+{
+ "view": "s7_adjacent_levels_end_west",
+ "png_sha1": "7085f87cdc5975a2875d3c6a5b1b7dfbf554ce53",
+ "mask_png": "s7_adjacent_levels_end_west.mask.png",
+ "mask_sha1": "0b3fbd5fcdb0cdea9341bf423468ebf283ceee9b",
+ "width": 1600,
+ "height": 900,
+ "diagnostic": false,
+ "road_px": 79949,
+ "marking_px": 215,
+ "ground_px": 165143,
+ "debug_px": 90060,
+ "debug_by_class": {
+  "needs": 0,
+  "rock": 90060
+ },
+ "written_by": "prototypes/mesh-view/render.mjs"
+}
