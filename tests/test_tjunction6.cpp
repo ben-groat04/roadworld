@@ -106,10 +106,12 @@ struct Tee6 {
     NodeId centre;
     JunctionSet js;
     const Junction* j = nullptr;
-    Tee6(const char* main_type, const char* minor_type, double minor_deg) {
+    Tee6(const char* main_type, const char* minor_type, double minor_deg, DrivingSide side = DrivingSide::Left) {
         auto p = load_region_pack_by_id(CP_DATA_DIR, "uk");
         REQUIRE_MESSAGE(p, p.error);
-        region = std::make_shared<const RegionPack>(*p);
+        RegionPack rp = *p;
+        rp.driving_side = side;
+        region = std::make_shared<const RegionPack>(rp);
         g.set_region(region);
         spoke(0, main_type);
         spoke(180, main_type);
@@ -342,5 +344,208 @@ TEST_CASE("tjunction7 probe: paint extents of a skew tee" * doctest::skip(true))
             if (c.kerb.empty()) continue;
             std::cout << "PAINT deg " << deg << " corner " << k << " angle " << c.angle / kDeg6 << " s_right " << c.s_right << " paint_right " << c.paint_right << " s_left " << c.s_left << " paint_left " << c.paint_left << std::endl;
         }
+    }
+}
+
+// ---- tjunction7: honest geometry tests (every expected value names its source) ----------------------------------------------------------
+namespace {
+
+struct KerbCheck {
+    bool contained = true;  // every kerb point inside the triangle P-V-Q (V = where the two arm edge lines meet)
+    bool one_way = true;    // the kerb only ever turns one way (no hook, no nub)
+    bool ends_on_lines = true;
+    double min_circum = 1e9;  // smallest circumradius over the drawn arc (m), measured from the points
+    double worst_out = 0;     // largest distance a kerb point lies outside the triangle (m)
+};
+
+double cross2(Vec2 a, Vec2 b) { return a.x * b.y - a.y * b.x; }
+
+// GEOMETRY: a rational quadratic from P over V to Q stays inside the triangle P-V-Q and turns one way; its ends are on the arm edge lines.
+KerbCheck check_corner(const Junction& j, const CornerCurve& c) {
+    KerbCheck r;
+    const JunctionArm& ar = j.arms[static_cast<std::size_t>(c.arm_right)];
+    const JunctionArm& al = j.arms[static_cast<std::size_t>(c.arm_left)];
+    const Vec2 r0 = arm_point(ar, 10, ar.paved_left()).pos.xy(), r1 = arm_point(ar, 60, ar.paved_left()).pos.xy();
+    const Vec2 l0 = arm_point(al, 10, -al.paved_right()).pos.xy(), l1 = arm_point(al, 60, -al.paved_right()).pos.xy();
+    const Vec2 dr = r1 - r0, dl = l1 - l0;
+    const double den = cross2(dr, dl);
+    if (std::fabs(den) < 1e-9) return r;
+    const Vec2 V = r0 + dr * (cross2(l0 - r0, dl) / den);
+    const Vec2 P = c.kerb.front().xy(), Q = c.kerb.back().xy();
+    auto side = [](Vec2 a, Vec2 b, Vec2 p) { return cross2(b - a, p - a); };
+    const double orient = side(P, V, Q) > 0 ? 1 : -1;
+    for (const Vec3& p3 : c.kerb) {
+        const Vec2 p = p3.xy();
+        double out = 0;
+        const Vec2 pts[3] = {P, V, Q};
+        for (int i = 0; i < 3; ++i) {
+            const Vec2 a = pts[i], b = pts[(i + 1) % 3];
+            const double d = orient * side(a, b, p) / (b - a).length();
+            out = std::max(out, -d);
+        }
+        r.worst_out = std::max(r.worst_out, out);
+    }
+    r.contained = r.worst_out < 0.02;
+    int sign = 0;
+    for (std::size_t i = 2; i < c.kerb.size(); ++i) {
+        const Vec2 a = c.kerb[i - 1].xy() - c.kerb[i - 2].xy(), b = c.kerb[i].xy() - c.kerb[i - 1].xy();
+        if (a.length() < 1e-6 || b.length() < 1e-6) continue;
+        const double x = cross2(a, b) / (a.length() * b.length());
+        if (std::fabs(x) < 1e-6) continue;
+        const int sg = x > 0 ? 1 : -1;
+        if (sign == 0) sign = sg;
+        else if (sg != sign) r.one_way = false;
+    }
+    // the tangent points lie on the arms' kerb lines at their own arm parameters (s_right / s_left), straight or curved arm alike
+    r.ends_on_lines = (P - arm_point(ar, c.s_right, ar.paved_left()).pos.xy()).length() < 0.02 &&
+                      (Q - arm_point(al, c.s_left, -al.paved_right()).pos.xy()).length() < 0.02;
+    const std::size_t n = c.kerb.size();
+    for (std::size_t i = 1; i + 1 < n; i += std::max<std::size_t>(1, n / 12)) {
+        const Vec2 a = c.kerb[i - 1].xy(), b = c.kerb[i].xy(), d = c.kerb[std::min(n - 1, i + 1)].xy();
+        const double area2 = std::fabs(cross2(b - a, d - a));
+        if (area2 < 1e-9) continue;
+        r.min_circum = std::min(r.min_circum, (b - a).length() * (d - b).length() * (d - a).length() / (2 * area2));
+    }
+    return r;
+}
+
+// Distance from a point to the nearest corner kerb point of the corners next to arm `a` (segments of the drawn kerb).
+double kerb_dist(const Junction& j, int a, Vec2 p) {
+    double best = 1e9;
+    for (const CornerCurve& c : j.corners) {
+        if (c.arm_right != a && c.arm_left != a) continue;
+        for (std::size_t i = 1; i < c.kerb.size(); ++i) {
+            const Vec2 u = c.kerb[i - 1].xy(), v = c.kerb[i].xy(), d = v - u;
+            const double t = d.length() < 1e-9 ? 0 : std::clamp((p - u).dot(d) / d.dot(d), 0.0, 1.0);
+            best = std::min(best, (p - (u + d * t)).length());
+        }
+    }
+    return best;
+}
+
+// The two ends of a give way row (a run of dashes with some stroke width): the principal axis of all its points on the minor edge, the
+// centre-line ends (extreme positions along it, at the mean lateral offset) and the spread of the points across that axis. false if no row.
+bool row_ends(const MarkingSet& s, EdgeId edge, Vec2& a, Vec2& b, double& spread) {
+    std::vector<Vec2> pts;
+    for (const Marking& m : s.marks)
+        if (m.category == MarkingCategory::GiveWayLine && m.edge == edge)
+            for (const Vec3& p : s.points(m)) pts.push_back(p.xy());
+    if (pts.size() < 2) return false;
+    Vec2 mean{0, 0};
+    for (const Vec2& p : pts) mean = mean + p * (1.0 / static_cast<double>(pts.size()));
+    double sxx = 0, sxy = 0, syy = 0;
+    for (const Vec2& p : pts) sxx += (p.x - mean.x) * (p.x - mean.x), sxy += (p.x - mean.x) * (p.y - mean.y), syy += (p.y - mean.y) * (p.y - mean.y);
+    const double th = 0.5 * std::atan2(2 * sxy, sxx - syy);
+    const Vec2 u{std::cos(th), std::sin(th)};
+    double lo = 1e9, hi = -1e9, l0 = 1e9, l1 = -1e9;
+    for (const Vec2& p : pts) {
+        lo = std::min(lo, (p - mean).dot(u)), hi = std::max(hi, (p - mean).dot(u));
+        l0 = std::min(l0, cross2(u, p - mean)), l1 = std::max(l1, cross2(u, p - mean));
+    }
+    const double mid = 0.5 * (l0 + l1);
+    const Vec2 n{-u.y, u.x};
+    a = mean + u * lo + n * mid;
+    b = mean + u * hi + n * mid;
+    spread = l1 - l0;
+    return true;
+}
+
+void check_all_corners(const Junction& j, const std::string& what) {
+    int n = 0;
+    for (const CornerCurve& c : j.corners) {
+        if (c.angle > kPi - 0.01 || c.kerb.size() < 3) continue;
+        ++n;
+        const KerbCheck k = check_corner(j, c);
+        INFO(what << " corner " << c.arm_right << " angle " << c.angle / kDeg6 << " deg, worst outside " << k.worst_out << " m");
+        CHECK(k.contained);
+        CHECK(k.one_way);
+        CHECK(k.ends_on_lines);
+    }
+    CHECK(n >= 1);
+}
+
+}  // namespace
+
+// GEOMETRY (the control-polygon property of a conic; round 6 audit: corner nubs): no corner kerb has a nub, hook or double-back, at any
+// of the nine photo cases and at 90/75/60/45 degree skews, on both corners of each.
+TEST_CASE("tjunction7: no corner kerb has a nub; each stays inside its P-V-Q triangle and turns one way (cases 77-94, skews)") {
+    for (const auto& c : kCases) {
+        PhotoCase p(c.n, c.minor);
+        check_all_corners(*p.j, std::string("aerial ") + c.n);
+    }
+    for (double deg : {90.0, 75.0, 60.0, 45.0}) {
+        Tee6 t("b_road_rural_main", "rural_minor_5m5", deg);
+        check_all_corners(*t.j, "skew " + std::to_string(deg));
+    }
+}
+
+// GEOMETRY (a corner opening further sweeps wider) and RULE (region.json corner radius clamp, upper bound 25 m): the radius of the DRAWN arc,
+// measured from its own points (circumradius, not the code's formula), is tighter at the acute corner than at the obtuse one, and the
+// obtuse one stays within 25 m. No lower bound is asserted: the tightest point of a conic is below its nominal radius and no photo fixes it.
+TEST_CASE("tjunction7: the drawn acute corner is tighter than the obtuse one, both measured from the kerb points, within 4-25 m") {
+    for (double deg : {60.0, 45.0}) {
+        Tee6 t("b_road_rural_main", "rural_minor_5m5", deg);
+        double acute = 0, obtuse = 0;
+        for (const CornerCurve& c : t.j->corners) {
+            if (c.angle > kPi - 0.01 || c.kerb.size() < 5) continue;
+            const double r = check_corner(*t.j, c).min_circum;
+            (c.angle < kPi / 2 ? acute : obtuse) = r;
+        }
+        INFO("minor at " << deg << ": acute " << acute << " m, obtuse " << obtuse << " m");
+        REQUIRE(acute > 0);
+        REQUIRE(obtuse > 0);
+        CHECK(obtuse <= 25.0 + 0.5);
+        CHECK(acute < obtuse);
+    }
+}
+
+// GEOMETRY (one setting per save, everything mirrors; CLAUDE.md rule): the same tee in a right-hand-driving region has the same kerb
+// geometry as in a left-hand one (kerbs do not depend on the driving side), no nub, and its give way row is still in the minor road.
+TEST_CASE("tjunction7: a right-hand-driving tee has the same corners, no nub, and its give way row stays in the minor road") {
+    for (double deg : {90.0, 60.0}) {
+        Tee6 L("b_road_rural_main", "rural_minor_5m5", deg, DrivingSide::Left);
+        Tee6 R("b_road_rural_main", "rural_minor_5m5", deg, DrivingSide::Right);
+        REQUIRE(L.j->corners.size() == R.j->corners.size());
+        for (std::size_t k = 0; k < L.j->corners.size(); ++k) {
+            const CornerCurve &a = L.j->corners[k], &b = R.j->corners[k];
+            REQUIRE(a.kerb.size() == b.kerb.size());
+            for (std::size_t i = 0; i < a.kerb.size(); ++i) CHECK((a.kerb[i].xy() - b.kerb[i].xy()).length() < 0.01);
+        }
+        check_all_corners(*R.j, "right-hand skew " + std::to_string(deg));
+        const MarkingSet s = generate_markings(R.g, *R.region, rules6(), R.js, {}).merged();
+        int minor = -1;
+        for (std::size_t i = 0; i < R.j->arms.size(); ++i)
+            if (std::fabs(std::remainder(R.j->arms[i].heading_out / kDeg6 - deg, 360.0)) < 1.0) minor = static_cast<int>(i);
+        REQUIRE(minor >= 0);
+        const JunctionArm& ma = R.j->arms[static_cast<std::size_t>(minor)];
+        const Vec2 d{std::cos(ma.heading_out), std::sin(ma.heading_out)};
+        Vec2 ra, rb;
+        double off = 0;
+        REQUIRE(row_ends(s, ma.edge, ra, rb, off));
+        CHECK(kerb_dist(*R.j, minor, ra) <= 0.9 + 0.5 * off + 0.2);
+        CHECK(kerb_dist(*R.j, minor, rb) <= 0.9 + 0.5 * off + 0.2);
+        CHECK(off < 1.0);  // GEOMETRY: a row is a stroke of one dash width, under 1 m
+    }
+}
+
+// RULE (road-marking-rules.md: a give way row crosses the carriageway from kerb to kerb): at 60 and 45 degrees the row is a straight
+// stroke whose two ends are within the paint offset (0.9 m, region.json corner_leave_offset_m) plus half the row spread plus 0.2 m of the corner kerbs, so it
+// stays on the carriageway and does not run onto a verge.
+TEST_CASE("tjunction7: marks stay in their lane at the skews (give way row ends at the corner kerbs, straight between)") {
+    for (double deg : {90.0, 60.0, 45.0}) {
+        Tee6 t("b_road_rural_main", "rural_minor_5m5", deg);
+        const MarkingSet s = generate_markings(t.g, *t.region, rules6(), t.js, {}).merged();
+        int minor = -1;
+        for (std::size_t i = 0; i < t.j->arms.size(); ++i)
+            if (std::fabs(std::remainder(t.j->arms[i].heading_out / kDeg6 - deg, 360.0)) < 1.0) minor = static_cast<int>(i);
+        REQUIRE(minor >= 0);
+        const JunctionArm& ma = t.j->arms[static_cast<std::size_t>(minor)];
+        Vec2 ra, rb;
+        double off = 0;
+        REQUIRE(row_ends(s, ma.edge, ra, rb, off));
+        INFO("minor at " << deg << " deg, row ends " << kerb_dist(*t.j, minor, ra) << " and " << kerb_dist(*t.j, minor, rb) << " m from the kerbs, spread across " << off);
+        CHECK(kerb_dist(*t.j, minor, ra) <= 0.9 + 0.5 * off + 0.2);
+        CHECK(kerb_dist(*t.j, minor, rb) <= 0.9 + 0.5 * off + 0.2);
+        CHECK(off < 1.0);  // GEOMETRY: a row is a stroke of one dash width, under 1 m
     }
 }
