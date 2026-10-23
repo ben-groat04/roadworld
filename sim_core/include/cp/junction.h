@@ -73,7 +73,15 @@ struct ArmFlare {
     double spread_left = 0, spread_right = 0;  // m, outward shift of the left (+lateral) / right kerb and lanes
     double full = 0;                           // m from the node: the spread holds up to here
     double length = 0;                         // m from the node: the spread is 0 here and beyond (== the trim)
+    // Roundabout approaches: the kerbs follow their own profile (flare_kerb_spread): the lane shift falling LINEARLY (a
+    // straight island edge; the lanes themselves still follow the smooth profile) plus a further widening of the kerb side only
+    // (`kerb_extra_*`: the entry or exit is wider than one lane beside the island, as in the photos), which then tapers
+    // linearly to 0 at `kerb_length`. The sum is a convex piecewise-linear curve: one sign of curvature from the approach
+    // into the ring, no bell. kerb_length == 0: the kerbs follow the lane shift (turn pockets).
+    double kerb_extra_left = 0, kerb_extra_right = 0;  // m, extra kerb widening beyond the lane shift, held up to `length`
+    double kerb_length = 0;                            // m from the node: the kerb widening is 0 here and beyond (the trim)
     bool active() const { return length > 0 && (spread_left > 0 || spread_right > 0); }
+    bool kerb_independent() const { return kerb_length > 0; }
 };
 
 struct JunctionArm {
@@ -120,6 +128,11 @@ double flare_spread(const JunctionArm& arm, double s, bool left);
 // `lateral` (a kerb line or lane centre, + = left of heading_out) once the flare at s is applied: moved away
 // from the centreline by the spread of its side. Identity for an ordinary arm.
 double flared_lateral(const JunctionArm& arm, double s, double lateral);
+// Outward shift (m) of the arm's left (+lateral) or right kerb at s: flare_spread for an ordinary flare, the independent
+// kerb profile (ArmFlare::kerb_length > 0) for a roundabout approach.
+double flare_kerb_spread(const JunctionArm& arm, double s, bool left);
+// Like flared_lateral but for a kerb line (or a line laid parallel to the kerb): uses flare_kerb_spread.
+double flared_kerb(const JunctionArm& arm, double s, double lateral);
 
 // ---------------------------------------------------------------- connectors [A]
 
@@ -302,6 +315,10 @@ struct ArmShape {
     double taper = 0;                          // m, wanted length over which it falls to 0 (after the hold)
     double length = 0;                         // m, or: wanted distance from the node to where it reaches 0 (overrides taper)
     double min_taper = 0;                      // m, shortest taper accepted when space is short
+    // Roundabout approach (see ArmFlare): `hold` = where the shift starts to fall, and a kerb that is `kerb_extra_*` wider
+    // than the (straight-edged) shift up to its end and tapers to 0 at `kerb_length`.
+    double kerb_extra_left = 0, kerb_extra_right = 0;  // m
+    double kerb_length = 0;                            // m from the node (0 = the kerb follows the lane shift)
     std::string what = "approach shape";       // names the shape in the degraded reason
 };
 

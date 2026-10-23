@@ -2919,7 +2919,7 @@ void ring_markings(Builder& b, const RoadGraph& graph, const RegionPack& region,
         const double s_root = (lo + hi) / 2;
         const Vec2 q = arm_point(*ja, s_root, 0).pos.xy() - c;
         const double psi = std::atan2(q.y, q.x);
-        const double hw = std::max(ja->kerb_left + flare_spread(*ja, s_root, true), ja->kerb_right + flare_spread(*ja, s_root, false));
+        const double hw = std::max(ja->kerb_left + flare_kerb_spread(*ja, s_root, true), ja->kerb_right + flare_kerb_spread(*ja, s_root, false));
         const double dm = std::asin(std::min(0.95, hw / ring_out_r));
         mouths.push_back({psi - dm, psi + dm});
     }
@@ -3054,7 +3054,8 @@ MarkingSet generate_splitter_markings(const RoadGraph& graph, const RegionPack& 
         // lane, and ladder bars (perpendicular to the road) across the gap, left and right of the island and then
         // across the whole gap beyond its nose.
         if (!sp.paint.empty() && sp.nose_s > sp.ring_s) {
-            const double s_end = std::min(arm->flare.length, arm->edge_length - 1.0);
+            // The lane lines meet the centre line `wedge` metres past the nose (the lane shift itself ends at the nose).
+            const double s_end = std::min(sp.nose_s + sp.wedge, arm->edge_length - 1.0);
             const double g = sr.outline_gap_m;
             // The island's lateral extent at s on each side, from its own polygon (arm frame). The lane lines beside the island
             // hug its kerb (aerial 64, 68, 72: the entry lane widens toward the ring, the line follows the island side), and beyond
@@ -3120,7 +3121,7 @@ MarkingSet generate_splitter_markings(const RoadGraph& graph, const RegionPack& 
                         }
                     }
                     for (double sx = s_start; sx < s_line_end + 1e-9; sx += 0.5) {
-                        const double lat = sg * (kerb + flare_spread(*arm, sx, side == 0) - 0.3 - w / 2);
+                        const double lat = sg * (kerb + flare_kerb_spread(*arm, sx, side == 0) - 0.3 - w / 2);
                         const ArmPoint ap = arm_point(*arm, std::min(sx, s_line_end), lat);
                         const Vec2 q = ap.pos.xy();
                         if ((q - layout.group.centre).length() < layout.group.radius + layout.ring_out_ext) continue;  // on the ring

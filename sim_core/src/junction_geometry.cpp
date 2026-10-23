@@ -46,15 +46,23 @@ Vec2 left_normal(double h) { return {-std::sin(h), std::cos(h)}; }
 void run(const JunctionArm& arm, double s0, double s1, double lat, std::vector<Vec3>& out) {
     // `lat` is the unflared lateral of a kerb line (+ left); a flared arm moves it out by the spread at each
     // station, so extra stations are added along the taper to keep it smooth.
-    const auto at = [&](double s) { return arm_point(arm, s, flared_lateral(arm, s, lat)).pos; };
+    const auto at = [&](double s) { return arm_point(arm, s, flared_kerb(arm, s, lat)).pos; };
     out.push_back(at(s0));
     const double lo = std::min(s0, s1), hi = std::max(s0, s1);
     std::vector<double> mid;
     for (const EdgeSample& c : arm.centreline)
         if (c.s > lo + 1e-6 && c.s < hi - 1e-6) mid.push_back(c.s);
-    if (arm.flare.active())
+    if (arm.flare.active()) {
         for (double s = std::ceil(arm.flare.full); s < arm.flare.length; s += 1.0)
             if (s > lo + 1e-6 && s < hi - 1e-6) mid.push_back(s);
+        if (arm.flare.kerb_independent()) {
+            // the widening kerb is piecewise linear with knots at the start and end of the lane shift and at kerb_length
+            for (double s : {arm.flare.full, arm.flare.length})
+                if (s > lo + 1e-6 && s < hi - 1e-6) mid.push_back(s);
+            for (double s = std::ceil(arm.flare.length); s < arm.flare.kerb_length; s += 1.0)
+                if (s > lo + 1e-6 && s < hi - 1e-6) mid.push_back(s);
+        }
+    }
     std::sort(mid.begin(), mid.end());
     if (s1 < s0) std::reverse(mid.begin(), mid.end());
     for (double s : mid) out.push_back(at(s));
@@ -79,17 +87,35 @@ Vec3 arc_point(const Corner& c, double r, int i, int n) {
 
 enum class Newton { Diverged, Converged, Stalled };
 
+// A kerb line of an arm as the corner solver sees it. Ordinary arm, or a flare whose kerb follows the lane shift (turn
+// pockets): the straight offset `lat` (the kerb plus the held spread, + left), heading = the arm's. Roundabout approach
+// (independent kerb profile): the widening kerb itself, with the heading of its own tangent, so a fillet can start on
+// the diverging part of the kerb instead of needing a parallel run.
+struct KerbLine {
+    const JunctionArm* arm;
+    double lat;
+    bool curved;
+    ArmPoint at(double s) const {
+        return curved ? arm_point(*arm, s, flared_kerb(*arm, s, lat)) : arm_point(*arm, s, lat);
+    }
+    double heading(double s) const {
+        if (!curved) return arm_point(*arm, s, lat).heading_out;
+        const Vec3 p0 = at(std::max(0.0, s - 0.05)).pos, p1 = at(s + 0.05).pos;
+        return std::atan2(p1.y - p0.y, p1.x - p0.x);
+    }
+};
+
 // One damped-Newton run from (sp, sq) on F(sp, sq) = c1(sp) - c2(sq), where c1 / c2 are the circle
 // centres offset r from the left kerb of ak (lateral a) and the right kerb of aj (lateral -b).
 // arm_point is piecewise linear, so the Jacobian is a central difference over a step that
 // straddles at most one kink, and every step is backtracked until the residual shrinks.
 // Stalled: stopped within 1 mm of a root without reaching kSolveTol.
-Newton newton_fillet(const JunctionArm& ak, const JunctionArm& aj, double a, double b, double r, double& sp,
-                     double& sq) {
+Newton newton_fillet(const KerbLine& ak, const KerbLine& aj, double r, double& sp, double& sq) {
     const auto f = [&](double s, double t) {
-        const ArmPoint p = arm_point(ak, s, a), q = arm_point(aj, t, -b);
-        const Vec2 c1 = p.pos.xy() + left_normal(p.heading_out) * r;
-        const Vec2 c2 = q.pos.xy() - left_normal(q.heading_out) * r;
+        const ArmPoint p = ak.at(s), q = aj.at(t);
+        const double hp = ak.heading(s), hq = aj.heading(t);
+        const Vec2 c1 = p.pos.xy() + left_normal(hp) * r;
+        const Vec2 c2 = q.pos.xy() - left_normal(hq) * r;
         return c1 - c2;
     };
     constexpr double h = 0.02;
@@ -132,15 +158,14 @@ enum class Solve { Found, Outside, Unsolved };
 // entry. Found: a root with sp <= smax_k and sq <= smax_j (the one nearest the node when several).
 // Outside: roots exist only beyond the trims, or the kerbs never meet there (acute fork, arms
 // curving apart). Unsolved: the iteration stalled next to a root it could not reach.
-Solve solve_fillet(const JunctionArm& ak, const JunctionArm& aj, double a, double b, double r, double smax_k,
-                   double smax_j, double& sp, double& sq) {
+Solve solve_fillet(const KerbLine& ak, const KerbLine& aj, double r, double smax_k, double smax_j, double& sp, double& sq) {
     constexpr int kGrid = 6;
     const double est_s = sp, est_t = sq;
     bool stalled = false, outside = false;
     double best = 1e18, bs = 0, bt = 0;
     const auto run_from = [&](double s0, double t0) {
         double s = s0, t = t0;
-        const Newton v = newton_fillet(ak, aj, a, b, r, s, t);
+        const Newton v = newton_fillet(ak, aj, r, s, t);
         if (v == Newton::Stalled) stalled = true;
         if (v != Newton::Converged) return;
         if (s <= smax_k + 1e-6 && t <= smax_j + 1e-6) {
@@ -258,7 +283,15 @@ void generate_geometry(Junction& junction, const RoadGraph&, const RegionPack&, 
         double theta = aj.heading_out - ak.heading_out;
         if (theta <= 0) theta += 2 * kPi;
         c.angle = theta;
-        const double a = ak.kerb_left + ak.flare.spread_left, b = aj.kerb_right + aj.flare.spread_right;
+        // Held offsets of the two kerbs. A roundabout approach's kerb is not parallel to the arm (it widens toward the ring):
+        // its offset at the estimated tangent point stands in for the held spread in the straight-kerb estimate, and the
+        // solver works on the real kerb line.
+        const bool curved_k = ak.flare.kerb_independent(), curved_j = aj.flare.kerb_independent();
+        double a = ak.kerb_left + ak.flare.spread_left, b = aj.kerb_right + aj.flare.spread_right;
+        if (curved_k) a = ak.kerb_left + flare_kerb_spread(ak, std::min(ak.flare.kerb_length, 0.6 * junction.trims[k]), true);
+        if (curved_j) b = aj.kerb_right + flare_kerb_spread(aj, std::min(aj.flare.kerb_length, 0.6 * junction.trims[j]), false);
+        const KerbLine kl{&ak, curved_k ? ak.kerb_left : a, curved_k};
+        const KerbLine kr{&aj, curved_j ? -aj.kerb_right : -b, curved_j};
         c.fillet = theta < kNoCornerAngle;
         const double requested = std::max(0.0, junction.corner_radii[k]);
         if (c.fillet) {
@@ -269,7 +302,7 @@ void generate_geometry(Junction& junction, const RoadGraph&, const RegionPack&, 
             const auto attempt = [&](double r, double& sp, double& sq) {
                 sp = base_k + r / th;
                 sq = base_j + r / th;
-                switch (solve_fillet(ak, aj, a, b, r, trims[k], trims[j], sp, sq)) {
+                switch (solve_fillet(kl, kr, r, trims[k], trims[j], sp, sq)) {
                     case Solve::Found: return Fit::Ok;
                     case Solve::Outside: return Fit::Outside;
                     case Solve::Unsolved: break;
@@ -321,10 +354,10 @@ void generate_geometry(Junction& junction, const RoadGraph&, const RegionPack&, 
         } else {
             c.radius = 0;
         }
-        c.p = arm_point(ak, c.sp, a).pos;
-        c.q = arm_point(aj, c.sq, -b).pos;
+        c.p = kl.at(c.sp).pos;
+        c.q = kr.at(c.sq).pos;
         if (c.fillet) {
-            const double hp = arm_point(ak, c.sp, a).heading_out, hq = arm_point(aj, c.sq, -b).heading_out;
+            const double hp = kl.heading(c.sp), hq = kr.heading(c.sq);
             const Vec2 c1 = c.p.xy() + left_normal(hp) * c.radius;
             const Vec2 c2 = c.q.xy() - left_normal(hq) * c.radius;
             c.centre = (c1 + c2) * 0.5;
@@ -401,7 +434,7 @@ void generate_geometry(Junction& junction, const RoadGraph&, const RegionPack&, 
             const int segs = arc_segments(c.sweep);
             for (int i = segs; i >= 0; --i) mid.push_back(arc_point(c, c.radius - w, i, segs));
         } else if (c.fillet) {
-            const ArmPoint o1 = arm_point(ak, c.sp, flared_lateral(ak, c.sp, ak.kerb_left + w)), o2 = arm_point(aj, c.sq, flared_lateral(aj, c.sq, -(aj.kerb_right + w)));
+            const ArmPoint o1 = arm_point(ak, c.sp, flared_kerb(ak, c.sp, ak.kerb_left + w)), o2 = arm_point(aj, c.sq, flared_kerb(aj, c.sq, -(aj.kerb_right + w)));
             const Vec2 hk{std::cos(o1.heading_out), std::sin(o1.heading_out)};
             const Vec2 hj{std::cos(o2.heading_out), std::sin(o2.heading_out)};
             const double den = hk.cross(hj);
@@ -413,8 +446,8 @@ void generate_geometry(Junction& junction, const RoadGraph&, const RegionPack&, 
                 mid.push_back({o1.pos.x + hk.x * t, o1.pos.y + hk.y * t, o1.pos.z});
             }
         } else {
-            mid.push_back(arm_point(aj, 0, flared_lateral(aj, 0, -(aj.kerb_right + w))).pos);
-            mid.push_back(arm_point(ak, 0, flared_lateral(ak, 0, ak.kerb_left + w)).pos);
+            mid.push_back(arm_point(aj, 0, flared_kerb(aj, 0, -(aj.kerb_right + w))).pos);
+            mid.push_back(arm_point(ak, 0, flared_kerb(ak, 0, ak.kerb_left + w)).pos);
         }
         run(aj, trims[j], sj_out, -(aj.kerb_right + w), band);
         band.insert(band.end(), mid.begin(), mid.end());

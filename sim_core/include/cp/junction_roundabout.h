@@ -107,6 +107,7 @@ struct SplitterIsland {
     double base_half = 0;        // m: the island's half width at ring_s
     double flank = 0;            // m: painted strip between a lane's inner line and the island's kerb at the ring end
     double nose_r = 0;           // m: radius of the rounded nose (centre at nose_s - nose_r on the arm centreline)
+    double wedge = 0;            // m: painted (hatched) wedge past the nose, where the two lane lines meet the centre line
 };
 
 // Which connectors of a ring node give way, and to what. Priority data only (no lane choice or
@@ -127,7 +128,8 @@ struct RoundaboutLayout {
     // Ring markings (lane line on the centreline, edge lines just inside each kerb) are laid out from these.
     double ring_in_ext = 0, ring_out_ext = 0;
     std::string error;
-    PolygonSet island;       // central island: one CCW ring (the raised part: inside the apron when there is one)
+    double mouth_scale = 1.0;  // 1 = entry and exit widths as the size class asks; less = scaled back to fit a dense small ring
+    PolygonSet island;     // central island: one CCW ring (the raised part: inside the apron when there is one)
     PolygonSet apron;        // over-run apron collar round the island (small rings only): outer CCW ring + CW hole, else empty
     // Render data from the region rules (surface classes are lane-type surface names).
     std::string island_surface, splitter_surface, apron_surface;

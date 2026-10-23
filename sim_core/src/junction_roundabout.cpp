@@ -668,13 +668,54 @@ RoundaboutLayout build_roundabout(const JunctionGroup& group, const RoadGraph& g
             const NodeId nd = group.nodes[static_cast<std::size_t>(arm.ring_index)];
             ArmShape sh;
             sh.spread_left = sh.spread_right = cls.splitter_width / 2;
-            // the island's data length plus the hatched wedge, where the two lane lines meet the centre line
-            sh.length = out_ext + cls.splitter_length * prm.splitter_speed_factor(t->speed_limit) + prm.splitter_wedge;
-            sh.min_taper = std::max(prm.splitter_min_taper, 0.3 * (sh.length - out_ext));
+            // Lane shift beside the island: starts to fall at the ring's outer kerb and is gone at the island's nose, a straight
+            // edge (photos aerial 64, 68: the island's sides are straight). The painted wedge past the nose is markings only.
+            sh.hold = out_ext;
+            sh.length = out_ext + cls.splitter_length * prm.splitter_speed_factor(t->speed_limit);
+            sh.min_taper = std::min(prm.splitter_min_taper, 0.5 * (sh.length - out_ext));
             sh.what = "splitter island";
+            // The entry and the exit are wider than one lane beside the island (photos aerial 64 N arm: 6.7 m = two lanes at
+            // the island base, kept along the island), and the outer kerb tapers back to the arm's own width over
+            // `flare_length`: a single smooth curve from the approach into the ring, no bell at the island's nose.
+            if (cls.flare_length > 0 && (cls.entry_width > 0 || cls.exit_width > 0)) {
+                const std::vector<JunctionArm> narms = collect_arms(graph, nd, region);
+                for (const JunctionArm& na : narms) {
+                    if (na.edge != arm.edge || na.at_a != (e->a == nd)) continue;
+                    bool entry_left = false, have = false;
+                    for (const LaneRef& lr : na.lanes)
+                        if (lr.inbound) entry_left = lr.lateral > 0, have = true;
+                    if (!have) break;
+                    const double ent = std::max(0.0, cls.entry_width - (entry_left ? na.kerb_left : na.kerb_right));
+                    const double ext = std::max(0.0, cls.exit_width - (entry_left ? na.kerb_right : na.kerb_left));
+                    sh.kerb_extra_left = entry_left ? ent : ext;
+                    sh.kerb_extra_right = entry_left ? ext : ent;
+                    sh.kerb_length = out_ext + cls.flare_length;
+                }
+            }
             ov.arm_shapes[{nd, arm.edge, e->a == nd}] = sh;
         }
-    JunctionSet built = build_plain_junctions(graph, region, ov, group.nodes);
+    // The wide mouths need room between neighbouring arms: on a small ring with many arms the corner kerbs of two arms
+    // would cross. The widening is then scaled back (the first scale that builds without a degraded ring node wins), so a
+    // dense small ring keeps narrower mouths instead of a broken kerb.
+    JunctionSet built;
+    {
+        const std::map<ArmKey, ArmShape> wanted = ov.arm_shapes;
+        for (const double scale : {1.0, 0.8, 0.6, 0.4, 0.2, 0.0}) {
+            ov.arm_shapes = wanted;
+            for (auto& [key, sh] : ov.arm_shapes) {
+                sh.kerb_extra_left *= scale;
+                sh.kerb_extra_right *= scale;
+            }
+            built = build_plain_junctions(graph, region, ov, group.nodes);
+            bool bad = false;
+            for (const auto& [nd, j] : built.junctions) bad = bad || j.degraded;
+            if (!bad) {
+                lay.mouth_scale = scale;
+                break;
+            }
+            lay.mouth_scale = scale;
+        }
+    }
     lay.ring_junctions = std::move(built.junctions);
 
     // ---- give way: entries yield to the circulating (ring-in -> ring-out) connectors
@@ -768,17 +809,17 @@ RoundaboutLayout build_roundabout(const JunctionGroup& group, const RoadGraph& g
         const RoadType* gt = ge ? region.road_type(ge->road_type) : nullptr;
         // The kerbed island is a short teardrop: its length comes from the data (class length x approach speed
         // factor), never from the flare. The flare gap beyond it (corner fillets need it) is paint.
-        const double want = cls.splitter_length * prm.splitter_speed_factor(gt ? gt->speed_limit : 0.0);
-        // The flare holds its full spread up to `full` (the corner fillets lie inside it): a nose short of that leaves a
-        // parallel-sided gap of paint beyond the island, so the tip sits at the end of the hold (aerial 64: the island runs
-        // out where the kerbs start to close).
-        const double s_nose = std::max(std::min(std::max(s0 + want, ja->flare.full - 1.0), s1 - 2.5), s0 + 3.0);
+        (void)gt;
+        // The island's tip is where the lane shift is gone (the shape asked for exactly the island length; a short arm
+        // shortens it). The lane shift is linear, so the island's sides are straight lines out to the tip.
+        const double s_nose = std::max(s1, s0 + 3.0);
         SplitterIsland sp;
         sp.arm = static_cast<int>(gi);
         sp.length = s_nose - s0;
         sp.width = 2 * h0;  // the gap between the flared lanes (the island is 0.75 of it: base_half)
         sp.ring_s = s0;
         sp.nose_s = s_nose;
+        sp.wedge = prm.splitter_wedge;
         const double flank = std::min(prm.splitter_flank, 0.4 * h0);  // painted ladder strip between each lane line and the kerb
         const double h_edge = h0 - flank;
         sp.base_half = h_edge;
@@ -812,7 +853,7 @@ RoundaboutLayout build_roundabout(const JunctionGroup& group, const RoadGraph& g
             const auto half = [&](double s) {
                 // A teardrop: widest at the ring, rounding to the nose (exponent < 1 keeps it full for most of its length)
                 const double line = r_nose + (h_edge - r_nose) * std::pow(std::max(0.0, (s_c - s) / (s_c - s0)), kIslandShape);
-                return std::max(0.05, std::min(line, flare_spread(*ja, s, true) - flank));  // never wider than the gap less its flank strip
+                return std::max(0.05, line);
             };
             std::vector<Vec2> left, right;
             for (double s = s0; s < s_c - 1e-6; s += 1.0) {
@@ -925,9 +966,10 @@ RoundaboutResult apply_roundabouts(JunctionSet& set, const RoadGraph& graph, con
             else j = make_joint_junction(graph, region, overrides, nd);
             j.kind = JunctionKind::Roundabout;
             j.group_nodes = group.nodes;
-            if (!lay.ok && !j.degraded) {
+            if (!lay.ok) {  // a failed layout is always flagged, and always says so (a plain-junction reason is kept after it)
+                const std::string prior = j.degraded ? "; " + j.degraded_reason : "";
                 j.degraded = true;
-                j.degraded_reason = "roundabout: " + lay.error;
+                j.degraded_reason = "roundabout: " + lay.error + prior;
             }
             set.junctions.insert_or_assign(nd, std::move(j));
         }

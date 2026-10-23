@@ -212,6 +212,29 @@ double flare_spread(const JunctionArm& arm, double s, bool left) {
     return w * (1 - t * t * (3 - 2 * t));
 }
 
+double flare_kerb_spread(const JunctionArm& arm, double s, bool left) {
+    const ArmFlare& f = arm.flare;
+    if (!f.kerb_independent()) return flare_spread(arm, s, left);
+    // straight-edged shift (the island's side), not the smooth profile the lane paths follow
+    double lane = 0;
+    {
+        const double w = left ? f.spread_left : f.spread_right;
+        if (w > 0 && f.length > 0 && s < f.length) lane = s <= f.full ? w : w * (1 - (s - f.full) / std::max(f.length - f.full, 1e-9));
+    }
+    const double extra = left ? f.kerb_extra_left : f.kerb_extra_right;
+    if (extra <= 0 || s >= f.kerb_length) return lane;
+    if (s <= f.length) return lane + extra;
+    const double span = f.kerb_length - f.length;
+    if (span < 1e-9) return lane;
+    return lane + extra * (1 - (s - f.length) / span);
+}
+
+double flared_kerb(const JunctionArm& arm, double s, double lateral) {
+    if (lateral > 0) return lateral + flare_kerb_spread(arm, s, true);
+    if (lateral < 0) return lateral - flare_kerb_spread(arm, s, false);
+    return lateral;
+}
+
 double flared_lateral(const JunctionArm& arm, double s, double lateral) {
     if (lateral > 0) return lateral + flare_spread(arm, s, true);
     if (lateral < 0) return lateral - flare_spread(arm, s, false);
@@ -367,7 +390,11 @@ JunctionSet build_plain_junctions(const RoadGraph& graph, const RegionPack& regi
             std::string dropped;
             for (const auto& [a, sh] : shapes) {
                 JunctionArm& arm = j.arms[a];
-                const double full = std::max(sh.hold, j.trims[a] + 3.0);
+                // A roundabout approach (independent kerb profile) holds its lane shift only as long as asked: its kerb fillets
+                // are solved on the real widening kerb, so they need no parallel run of kerb. Any other shape holds the spread
+                // until the fillets (which assume parallel kerbs) are past.
+                const bool kerb_mode = sh.kerb_length > 0;
+                const double full = kerb_mode ? sh.hold : std::max(sh.hold, j.trims[a] + 3.0);
                 // Half the edge (the far end may be a junction with its own trim); all of it but 2 m when the far end has none.
                 double cap = arm.edge_length / 2;
                 if (const Edge* ge = graph.edge(arm.edge)) {
@@ -385,11 +412,17 @@ JunctionSet build_plain_junctions(const RoadGraph& graph, const RegionPack& regi
                 } else {
                     arm.flare.full = full;
                     arm.flare.length = full + std::min(wanted, avail);
+                    if (kerb_mode) {
+                        arm.flare.kerb_extra_left = sh.kerb_extra_left;
+                        arm.flare.kerb_extra_right = sh.kerb_extra_right;
+                        // the kerb widening ends where the arm's own road starts: no further than the cap, past the lane shift
+                        arm.flare.kerb_length = std::max(std::min(sh.kerb_length, cap), arm.flare.length + 1.0);
+                    }
                 }
             }
             if (!dropped.empty()) j.trims = compute_trims(j.arms, j.corner_radii);
             for (const auto& [a, sh] : shapes)
-                if (j.arms[a].flare.active()) j.trims[a] = j.arms[a].flare.length;
+                if (j.arms[a].flare.active()) j.trims[a] = std::max(j.arms[a].flare.length, j.arms[a].flare.kerb_length);
             for (TurnPocket& p : j.pockets) {
                 const ArmFlare& f = j.arms[static_cast<std::size_t>(p.arm)].flare;
                 p.storage_length = f.full;

@@ -109,7 +109,13 @@ struct RoundaboutSizeClass {
     double splitter_length = 12.0;       // m, base splitter island length before the approach-speed factor
     double splitter_width = 1.8;         // m, island width at the ring end (each side's kerb spreads out by half of it)
     double apron_width = 0.0;            // m, over-run apron collar round the central island (0 = none)
-    std::string splitter_surface;        // render surface of this class's splitter islands; empty = RoundaboutRules::splitter_surface
+    // Approach shape (photos aerial 64, 68): the entry (island to outer kerb at the ring) and the exit are wider than the
+    // arm's lane beside the island and keep that width along the island, then the kerb tapers back to the arm's own width
+    // over `flare_length` metres from the ring's outer kerb. 0 = no widening (the lane keeps its width).
+    double entry_width = 0.0;            // m, island kerb to outer kerb at the ring on the entering side
+    double exit_width = 0.0;             // m, the same on the leaving side
+    double flare_length = 0.0;           // m beyond the ring's outer kerb where the kerb widening has gone
+    std::string splitter_surface;      // render surface of this class's splitter islands; empty = RoundaboutRules::splitter_surface
 };
 
 // Splitter length factor by approach speed (region.json roundabout.splitter_speed_factors).
