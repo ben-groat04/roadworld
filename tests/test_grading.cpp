@@ -720,6 +720,13 @@ TEST_CASE("grading case 2: the 0.85 stress hill (40 degrees) gets a ledged rock 
     CHECK(t.rock > 50);
     CHECK(t.bridges > 50);  // the fill side needs a viaduct (a half-viaduct: the uphill half stays a graded cut)
     CHECK(t.structure > 50);
+    {   // a viaduct never reaches a free end: the first and last viaduct_end_land metres of the road are on the ground (walls up to wall_cap, then the end window)
+        const SampledRoad& r0 = c->roads[0];
+        for (const RoadSample& q : r0.samples)
+            if (q.s - r0.samples.front().s < c->params.viaduct_end_land - 1e-9 || r0.samples.back().s - q.s < c->params.viaduct_end_land - 1e-9) CHECK_FALSE(q.br);
+        CHECK(r0.end_len[0] > 0);
+        CHECK(r0.end_len[1] > 0);
+    }
     bool rock_run = false;
     for (const SurfaceRun& r : surface_runs(c->roads[0])) rock_run = rock_run || (r.rock_cut && r.cut);
     CHECK(rock_run);
