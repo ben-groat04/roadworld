@@ -1633,7 +1633,7 @@ StructureMeshes build_edge_structures(const RoadGraph& graph, const RegionPack& 
 }
 
 // A wall run that stops where the retained height dips under the visibility threshold and starts again a little further on leaves a gap of bare bank between two
-// blunt ends. Photos show one continuous wall there: bridge a gap of at most max_gap metres (same side, tier and cut) with points interpolated between the two
+// blunt ends. Photos show one continuous wall there: bridge a gap of at most max_gap metres (same side and cut) with points interpolated between the two
 // ends (the wall is then at its minimum height, the ground and the foot decide the rest).
 std::vector<StructureWallRun> close_wall_gaps(const std::vector<StructureWallRun>& in, double max_gap) {
     std::vector<StructureWallRun> out;
@@ -1643,7 +1643,7 @@ std::vector<StructureWallRun> close_wall_gaps(const std::vector<StructureWallRun
             StructureWallRun& a = out.back();
             const StructureWallPoint &e = a.pts.back(), &s = r.pts.front();
             const double d = std::hypot(s.x - e.x, s.y - e.y);
-            if (a.side == r.side && a.tier == r.tier && a.cut == r.cut && d <= max_gap) {
+            if (a.side == r.side && a.cut == r.cut && d <= max_gap) {
                 const int n = std::max(1, static_cast<int>(std::ceil(d / 2.0)));
                 for (int k = 1; k < n; ++k) {
                     const double f = static_cast<double>(k) / n;

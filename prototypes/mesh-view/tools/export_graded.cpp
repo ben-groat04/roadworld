@@ -195,10 +195,10 @@ int main(int argc, char** argv) {
             {
                 double hmin = 1e9, hmax = -1e9;
                 for (const WallPoint& q : w.pts) { hmin = std::min(hmin, q.zTop - q.zBot); hmax = std::max(hmax, q.zTop - q.zBot); }
-                std::printf("  wall run side=%c cut=%d tier=%d over=%d pts=%zu retained %.2f..%.2f m x %.1f..%.1f\n", w.side, (int)w.cut, w.tier, (int)w.over, w.pts.size(), hmin, hmax, w.pts.empty() ? 0.0 : w.pts.front().x, w.pts.empty() ? 0.0 : w.pts.back().x);
+                std::printf("  wall run side=%c cut=%d shared=%d over=%d pts=%zu retained %.2f..%.2f m x %.1f..%.1f\n", w.side, (int)w.cut, (int)w.shared, (int)w.over, w.pts.size(), hmin, hmax, w.pts.empty() ? 0.0 : w.pts.front().x, w.pts.empty() ? 0.0 : w.pts.back().x);
             }
             StructureWallRun o;
-            o.side = w.side; o.tier = w.tier; o.cut = w.cut; o.lo = w.lo; o.hi = w.hi;
+            o.side = w.side; o.cut = w.cut; o.lo = w.lo; o.hi = w.hi;
             for (const WallPoint& q : w.pts) o.pts.push_back({q.x, q.y, q.zTop, q.zBot, q.top, q.h});
             walls.push_back(std::move(o));
         }
@@ -221,8 +221,8 @@ int main(int argc, char** argv) {
            << ",\"formation_drop\":" << p.formation_drop << ",\"verge\":" << p.verge << ",\"wall_thickness\":" << p.wall_thickness << ",\"batter\":" << p.batter << ",\"roads\":[";
         for (std::size_t ri = 0; ri < roads.size(); ++ri) {
             const auto& r = roads[ri];
-            jf << (ri ? "," : "") << "{\"half_width\":" << r.half_width << ",\"type\":\"" << r.type_id << "\",\"free_start\":" << (r.ext_front.empty() ? "false" : "true")
-               << ",\"free_end\":" << (r.ext_back.empty() ? "false" : "true") << ",\"refused\":" << r.refused << ",\"samples\":[";
+            jf << (ri ? "," : "") << "{\"half_width\":" << r.half_width << ",\"type\":\"" << r.type_id << "\",\"free_start\":" << (r.end_len[0] > 0 ? "true" : "false") << ",\"end_len_start\":" << r.end_len[0]
+               << ",\"free_end\":" << (r.end_len[1] > 0 ? "true" : "false") << ",\"end_len_end\":" << r.end_len[1] << ",\"refused\":" << r.refused << ",\"samples\":[";
             auto side_json = [&](const SidePlan& pl) {
                 std::ostringstream o;
                 o << "{\"type\":" << static_cast<int>(pl.type) << ",\"cut\":" << (pl.cut ? 1 : 0) << ",\"wall_h\":" << pl.wall_h << ",\"wall_top\":" << pl.wall_top << ",\"wall_foot\":" << pl.wall_foot
@@ -232,19 +232,17 @@ int main(int argc, char** argv) {
                 return o.str();
             };
             bool first = true;
-            auto emit = [&](const RoadSample& s, int ext) {
-                jf << (first ? "" : ",") << "[" << s.s << "," << s.x << "," << s.y << "," << s.z << "," << s.h << "," << (s.br ? 1 : 0) << "," << (s.tu ? 1 : 0) << "," << ext << "," << (ext ? s.hw : r.half_width) << "," << side_json(s.pl[0]) << "," << side_json(s.pl[1]) << "]";
+            auto emit = [&](const RoadSample& s) {
+                jf << (first ? "" : ",") << "[" << s.s << "," << s.x << "," << s.y << "," << s.z << "," << s.h << "," << (s.br ? 1 : 0) << "," << (s.tu ? 1 : 0) << ",0," << r.half_width << "," << side_json(s.pl[0]) << "," << side_json(s.pl[1]) << "]";
                 first = false;
             };
-            for (std::size_t k = r.ext_front.size(); k-- > 0;) emit(r.ext_front[k], 1);
-            for (const auto& s : r.samples) emit(s, 0);
-            for (const auto& s : r.ext_back) emit(s, 1);
+            for (const auto& s : r.samples) emit(s);
             jf << "]}";
         }
         jf << "],\"walls\":[";
         for (std::size_t wi = 0; wi < walls.size(); ++wi) {
             const auto& w = walls[wi];
-            jf << (wi ? "," : "") << "{\"side\":\"" << w.side << "\",\"tier\":" << w.tier << ",\"cut\":" << (w.cut ? 1 : 0) << ",\"pts\":[";
+            jf << (wi ? "," : "") << "{\"side\":\"" << w.side << "\",\"cut\":" << (w.cut ? 1 : 0) << ",\"pts\":[";
             for (std::size_t k = 0; k < w.pts.size(); ++k)
                 jf << (k ? "," : "") << "[" << w.pts[k].x << "," << w.pts[k].y << "," << w.pts[k].zTop << "," << w.pts[k].zBot << "," << w.pts[k].h << "]";
             jf << "]}";

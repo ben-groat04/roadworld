@@ -46,6 +46,8 @@
     "wall_start_m": 12,
     "wall_max_height_m": 5.5,
     "wall_min_height_m": 1.0,
+    "wall_parapet_m": 1.0,
+    "drop_barrier_m": 1.0,
     "wall_end_rate": 0.5,
     "wall_cap_m": 12,
     "slope_max_ratio": 3.0,

@@ -220,6 +220,8 @@ struct GradingRules {
     double tunnel_clear_height = 5.5;  // m, tunnel springline height above the road (side-wall headroom)
     double wall_max_height = 5.5;      // m, tallest single retaining wall (one per side, never stacked); photos 03, 46, 53, 55 show 2 to 4 m, photo 50 shows 6 to 8 m (the shared wall between two roads goes up to wall_cap)
     double wall_min_height = 1.0;      // m, a wall run lower than this is a slope
+    double wall_parapet = 1.0;         // m, height of the parapet on a fill wall / the shared wall's top above the road edge
+    double drop_barrier_h = 1.0;       // m of drop from which that parapet is full height (a lower drop gets a kerb-high edge growing to it)
     double wall_end_rate = 0.3;        // m of wall height per m of road: a wall dies into the bank at this rate (photo 03 about 0.7, photo 46 about 0.1; 0.3 keeps the crease bound on 2 m stations)
     double toe_ditch_depth = 0.4;      // m, shallow ditch between verge and slope at the toe of a cutting (0 disables)
     double toe_ditch_width = 1.5;      // m

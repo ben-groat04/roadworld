@@ -282,14 +282,13 @@ TEST_CASE("grading plan: a wall retains ground at its back face, ends buried or 
         INFO("case " << std::string(name));
         const GradingParams& p = c->params;
         const Graded g = grade_region(*c);
-        int floating = 0, retain_bad = 0, rate_bad = 0, tiers = 0, short_runs = 0;
+        int floating = 0, retain_bad = 0, rate_bad = 0, short_runs = 0;
         std::string where;
         for (std::size_t ri = 0; ri < c->roads.size(); ++ri) {
             const SampledRoad& r = c->roads[ri];
-            // one wall plan per side and station: the plan record has no tier field at all; the runs must be tier 0
+            // one wall plan per side and station: the plan record has no tier field at all
             for (const WallRun& run : wall_runs(r, c->ground, p)) {
                 ++runs_total;
-                tiers += run.tier != 0;
                 pts_total += static_cast<int>(run.pts.size());
                 double peak = 0;
                 const double sg = run.side == 'L' ? 1.0 : -1.0;
@@ -308,16 +307,7 @@ TEST_CASE("grading plan: a wall retains ground at its back face, ends buried or 
                         if (!w.nat && dsx > 0.1 && dsx < 6 && dh / dsx > std::max({p.wall_end_rate, p.wing_ratio, p.wall_cap / p.wing_max}) + 0.15 && !run.shared) { ++rate_bad; where = std::string(name) + " wall height changes " + std::to_string(dh) + " m over " + std::to_string(dsx) + " m at x=" + std::to_string(w.x); }
                     }
                 }
-                {   // a run lower than wall_min_height is only allowed where it is an end ramp: a stretch of the run-out of a free end (the platform narrows to nothing there)
-                    bool in_runout = true;
-                    for (const WallPoint& q : run.pts) {
-                        bool ext = false;
-                        for (const std::vector<RoadSample>* ev : {&r.ext_front, &r.ext_back})
-                            for (const RoadSample& e : *ev) ext = ext || std::hypot(e.x - q.x, e.y - q.y) < 3.0;
-                        in_runout = in_runout && ext;
-                    }
-                    if (!run.shared && peak < p.wall_min_height - 1e-6 && run.pts.size() > 2 && !in_runout) ++short_runs;
-                }
+                if (!run.shared && peak < p.wall_min_height - 1e-6 && run.pts.size() > 2) ++short_runs;  // no run lower than wall_min_height: a run of low points is a slope
                 // ends: low (<= 0.35 m), or butted into a structure, or buried (the ground beside the end face is at the wall top)
                 for (const std::size_t i : {std::size_t{0}, run.pts.size() - 1}) {
                     if (run.pts.empty()) continue;
@@ -344,7 +334,6 @@ TEST_CASE("grading plan: a wall retains ground at its back face, ends buried or 
         CHECK_MESSAGE(floating == 0, name << ": " << floating << " wall ends neither low nor buried: " << where);
         CHECK_MESSAGE(retain_bad == 0, name << ": " << retain_bad << " cut walls with ground behind them below their top: " << where);
         CHECK_MESSAGE(rate_bad == 0, name << ": " << rate_bad << " wall height jumps above the end rate: " << where);
-        CHECK(tiers == 0);
         CHECK_MESSAGE(short_runs == 0, name << ": " << short_runs << " wall runs lower than wall_min_height");
     }
     CHECK(runs_total > 5);
@@ -557,9 +546,8 @@ TEST_CASE("grading invariants: wall height cap, ground hidden by walls, no bare 
                             bool near_other = false;
                             for (std::size_t o = 0; o < c->roads.size() && !near_other; ++o) {
                                 if (o == ri) continue;
-                                for (const std::vector<RoadSample>* sv : {&c->roads[o].samples, &c->roads[o].ext_front, &c->roads[o].ext_back})
-                                    for (const RoadSample& q : *sv)
-                                        if (std::abs(q.x - x) < 45 && std::abs(q.y - y) < 45 && std::hypot(q.x - x, q.y - y) < c->roads[o].half_width + 12) { near_other = true; break; }
+                                for (const RoadSample& q : c->roads[o].samples)
+                                    if (std::abs(q.x - x) < 45 && std::abs(q.y - y) < 45 && std::hypot(q.x - x, q.y - y) < c->roads[o].half_width + 12) { near_other = true; break; }
                             }
                             if (!near_other && std::abs(gg - c->ground(x, y)) > 0.25) hidden.bad(std::abs(gg - c->ground(x, y)), "ramp outside the outer face at e=" + std::to_string(e) + " x=" + std::to_string(x) + " y=" + std::to_string(y));
                         }
@@ -793,13 +781,9 @@ TEST_CASE("grading case 3: a free road end ends in a designed run-out: no cliff,
                         }
                         const double gg = g.at(x, y), nat = c->ground(x, y), dz = gg - nat;
                         (dz < 0 ? cut_vol : fill_vol) += std::abs(dz) * 0.25;
-                        // formation here: the run-out formation of the nearest station of this road (it eases toward the ground beyond the end plane)
-                        double zloc = zf, bd = 1e18;
-                        for (const std::vector<RoadSample>* ev : {&r.samples, &r.ext_front, &r.ext_back})
-                            for (const RoadSample& q : *ev) {
-                                const double dq = std::hypot(q.x - x, q.y - y);
-                                if (dq < bd) { bd = dq; zloc = q.z - c->params.formation_drop; }
-                            }
+                        // formation here: the road's grade carried on past the end plane (the ground eases toward it under the decay window)
+                        const RoadSample& E2 = back ? r.samples[r.samples.size() - 2] : r.samples[1];
+                        const double zloc = zf + (E.z - E2.z) / std::max(1e-6, std::hypot(E.x - E2.x, E.y - E2.y)) * a;
                         if (a <= 12 && gg < std::min(nat, std::min(zf, zloc)) - 0.3 && std::abs(l) < r.half_width + 12) {
                             const double pit = std::min(nat, std::min(zf, zloc)) - gg;
                             if (pit > worst_pit) { worst_pit = pit; where = std::string(name) + " pit at " + std::to_string(x) + "," + std::to_string(y); }
@@ -1412,7 +1396,7 @@ TEST_CASE("grading gate: wall meshes built from the plan are the same for every 
         for (const SampledRoad& r : c->roads)
             for (const WallRun& w : wall_runs(r, c->ground, c->params)) {
                 StructureWallRun o;
-                o.side = w.side; o.tier = w.tier; o.cut = w.cut; o.lo = w.lo; o.hi = w.hi;
+                o.side = w.side; o.cut = w.cut; o.lo = w.lo; o.hi = w.hi;
                 for (const WallPoint& q : w.pts) o.pts.push_back({q.x, q.y, q.zTop, q.zBot, q.top, q.h});
                 runs.push_back(std::move(o));
             }
