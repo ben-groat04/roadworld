@@ -66,13 +66,13 @@ Round 10 confirmed cause 1 (no plan object) half true and cause 2 (structure key
 | Dimensioned sections incl. free-end cells | sheets/s4_retaining_wall_run_sections.png, sheets/s4b_side_hill_realistic_sections.png, sheets/s7_adjacent_levels_sections.png |
 
 ## Suite and checks
-- gcc 16 (mingw), Ninja, Release, this worktree, final sources: ##GCC##
-- MSVC 19.51 (Visual Studio 18), Release, clean build: ##MSVC##
+- gcc 16 (mingw), Ninja, Release, this worktree, final sources: 433 test cases, 433 passed, 1 skipped (the old preview test); 3 484 136 assertions, 2 failed = the known should_fail pier assertions (tests/test_structure_mesh.cpp:945-946), nothing else.
+- MSVC 19.51 (Visual Studio 18), Release, clean build: 433 test cases, 433 passed, 1 skipped; 3 484 136 assertions, the same 2 known failures.
 - ctest was not on the shell path: the test executable was run directly.
 - tests "grading*": 31 cases pass on gcc, no waiver, skip or should_fail in tests/test_grading.cpp.
 - scene_cpp.mjs: scene_cpp.txt (s4, s4b, s7: all PASS; the crease line is informational).
-- New compiler warnings: ##WARN##
-- tools/check_handin.mjs: ##HANDIN##
+- New compiler warnings: none. gcc: only the old street_lights.cpp:124 unused parameter; MSVC: C4456 junction_roundabout.cpp(871) x2, render_mesh.cpp(1205), C4100 street_lights.cpp(124), all in files this round did not touch; nothing in grading.cpp or structure_mesh.cpp.
+- tools/check_handin.mjs: PASSED (docs/progress/grade-r11).
 
 ## Next step
 1. Gradelayer round 2: build gradelayer_comparer.patch against the layer and run the layer tests. 2. Unreal: map wall_facing to a stone slot, bent piers for column viaducts, a steel rail above the parapet and a foot channel. 3. A smooth union of overlapping strips on the inside of tight bends (residual 1), then restore the crease limit 0.3. 4. The other half of round 11: s6 cameras, s5 ledges, s3 portal batters.
