@@ -11,5 +11,6 @@ struct FCPToolSession::FImpl
 
 	cp::DrawSession Session;
 	const cp::RegionPack* Region = nullptr;     // for road type names (owned by the sim world)
-	std::vector<FCPPreviewRibbon> LastRibbons;  // the last hover's ribbons, shown again while the cursor sits on the last point
+	ECPColourMode Colour = ECPColourMode::Plain;  // the C key: plain / curvature / gradient
+	cp::ToolTuning Tuning;                      // the tuning panel's values (tool side applied to Session.params(); region side by FCPSimWorld)
 };

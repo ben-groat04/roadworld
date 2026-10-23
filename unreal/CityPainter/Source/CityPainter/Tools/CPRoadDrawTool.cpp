@@ -8,9 +8,14 @@
 namespace
 {
 constexpr double RefusalSeconds = 5.0;      // how long a refusal stays on screen
-constexpr double HeightStepM = 1.0;         // PgUp / PgDn
-constexpr double HeightStepShiftM = 5.0;    // with Shift
+constexpr double HeightStepM = 1.0;         // PgUp / PgDn (prototype: 1 m)
+constexpr double HeightStepShiftM = 5.0;    // with Shift (5 m)
 }  // namespace
+
+FCPPointerInput UCPRoadDrawTool::MakePointer(const FCPToolContext& Context) const
+{
+	return CPToolBridge::PointerFromUE(Context.RayOriginCm, Context.RayDirectionUE, Context.MetresPerPixelPerMetre, Context.MetresPerPixel, Context.bHasSurfaceHit ? &Context.SurfaceHitCm : nullptr);
+}
 
 FCPToolSession* UCPRoadDrawTool::Session(const FCPToolContext& Context) const
 {
@@ -64,18 +69,24 @@ void UCPRoadDrawTool::OnHover(const FCPToolContext& Context)
 		Feedback.RefusalText = TEXT("Roads are unavailable: the region pack did not load (see the log)");
 		return;
 	}
-	if (!Context.bHasRay)
-	{
-		return;   // the pointer left the viewport: keep the last preview
-	}
 	FCPToolModifiers Mods;
 	Mods.bSnapOff = Context.bSnapOff;
-	FCPUEToolPreview Preview = CPToolBridge::PreviewToUE(S->Hover(CPToolBridge::PointerFromUE(Context.RayOriginCm, Context.RayDirectionUE, Context.MetresPerPixelPerMetre), Mods));
+	if (!Context.bHasRay)
+	{
+		if (Feedback.Preview.HudLines.empty())
+		{
+			// No pointer yet (the window has not seen the mouse): a ray into the sky has no pick, which gives the HUD its header.
+			FCPPointerInput Sky = CPToolBridge::PointerFromUE(FVector(0, 0, 100000), FVector(0, 0, 1), 0.0);
+			Feedback.Preview = CPToolBridge::PreviewToUE(S->Hover(Sky, Mods));
+			Feedback.bHasPreview = false;
+		}
+		return;   // the pointer left the viewport: keep the last preview
+	}
+	FCPUEToolPreview Preview = CPToolBridge::PreviewToUE(S->Hover(MakePointer(Context), Mods));
 	// Pixel size at the cursor, for the overlay's constant-size marks (the same scale the sim used for its snap radii).
-	Preview.MetresPerPixel = Context.MetresPerPixelPerMetre * FVector::Dist(Context.RayOriginCm, Preview.CursorCm) / 100.0;
+	Preview.MetresPerPixel = Context.MetresPerPixel > 0.0 ? Context.MetresPerPixel : Context.MetresPerPixelPerMetre * FVector::Dist(Context.RayOriginCm, Preview.CursorCm) / 100.0;
 	Feedback.bHasPreview = Preview.bHasPick;
 	Feedback.bSnapOff = Context.bSnapOff;
-	Preview.bRefused = !Feedback.RefusalText.IsEmpty();
 	Feedback.Preview = MoveTemp(Preview);
 }
 
@@ -89,7 +100,7 @@ void UCPRoadDrawTool::OnClick(const FCPToolContext& Context)
 	ClearRefusalOnAction();
 	FCPToolModifiers Mods;
 	Mods.bSnapOff = Context.bSnapOff;
-	FCPToolClickResult R = S->Click(CPToolBridge::PointerFromUE(Context.RayOriginCm, Context.RayDirectionUE, Context.MetresPerPixelPerMetre), Mods);
+	FCPToolClickResult R = S->Click(MakePointer(Context), Mods);
 	Touch();
 	if (!R.bAdded && !R.bFinished)
 	{
@@ -109,6 +120,16 @@ void UCPRoadDrawTool::OnClick(const FCPToolContext& Context)
 		{
 			Refuse(CPToolBridge::ToFString(Res.Error), Context);
 		}
+	}
+}
+
+void UCPRoadDrawTool::OnDoubleClick(const FCPToolContext& Context)
+{
+	FCPToolSession* S = Session(Context);
+	if (S && S->IsActive() && S->PointCount() >= 2)
+	{
+		ClearRefusalOnAction();
+		FinishStroke(Context);
 	}
 }
 

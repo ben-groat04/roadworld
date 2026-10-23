@@ -10,39 +10,33 @@
 
 namespace
 {
-// Colours and sizes from docs/unreal-ui-parity.md (A, E7-E10; hex values are sRGB).
-FLinearColor Srgb(uint8 R, uint8 G, uint8 B, float Alpha = 1.f)
+// Colours and pixel sizes come from the theme sim_core publishes (cp::ui_theme through CPToolUi::Theme); hex values are sRGB.
+FLinearColor Srgb(uint32 Rgb, float Alpha = 1.f)
 {
-	FLinearColor C = FLinearColor::FromSRGBColor(FColor(R, G, B));
+	FLinearColor C = FLinearColor::FromSRGBColor(FColor((Rgb >> 16) & 0xff, (Rgb >> 8) & 0xff, Rgb & 0xff));
 	C.A = Alpha;
 	return C;
 }
-const FLinearColor GhostWhite = Srgb(0xdd, 0xe6, 0xf0, 0.55f);
-const FLinearColor GhostRed = Srgb(0xe5, 0x48, 0x4d, 0.55f);
-const FLinearColor RingGreen = Srgb(0x3f, 0xb9, 0x50);   // end, road, node
-const FLinearColor RingCyan = Srgb(0x7e, 0xe0, 0xff);    // guide
-const FLinearColor RingWhite = Srgb(0xff, 0xff, 0xff);   // angle, free
-const FLinearColor DotGold = Srgb(0xff, 0xd8, 0x66);     // placed points, finish marker
-const FLinearColor GuideFaint = Srgb(0xff, 0xff, 0xff, 0.5f);
 
-constexpr float GhostLiftCm = 35.f;     // ribbon 0.35 m above the centreline samples
+constexpr float GhostLiftCm = 35.f;     // ribbon 0.35 m above the centreline samples (DrawParams::ghost_lift)
 constexpr float RingLiftCm = 50.f;      // ring 0.5 m above the ground
 constexpr float DotLiftCm = 40.f;
-constexpr double RingFreePx = 7.0, RingSnapPx = 11.0, FinishPx = 16.0;
-constexpr float DotSizePx = 8.f;        // diameter (4 px radius)
-constexpr double DashCm = 400.0, GapCm = 300.0;   // guides: 4 m dash, 3 m gap
-constexpr int32 RingSides = 28;
+constexpr float HeatLiftCm = 6.f;       // colour-mode strips sit 6 cm above the road surface
+constexpr int32 RingSides = 40;         // the prototype's RingGeometry(0.72, 1, 40)
+constexpr double RingInner = 0.72;
 const uint8 Foreground = static_cast<uint8>(SDPG_Foreground);
 
-FLinearColor RingColour(ECPSnapKind Snap)
+const FCPRingStyle& RingStyle(ECPSnapKind Snap)
 {
+	const FCPUiTheme& T = CPToolUi::Theme();
 	switch (Snap)
 	{
-	case ECPSnapKind::End:
-	case ECPSnapKind::Road:
-	case ECPSnapKind::Node: return RingGreen;
-	case ECPSnapKind::Guide: return RingCyan;
-	default: return RingWhite;
+	case ECPSnapKind::End: return T.RingEnd;
+	case ECPSnapKind::Node: return T.RingNode;
+	case ECPSnapKind::Road: return T.RingRoad;
+	case ECPSnapKind::Guide: return T.RingGuide;
+	case ECPSnapKind::Angle: return T.RingAngle;
+	default: return T.RingFree;
 	}
 }
 
@@ -125,10 +119,28 @@ void UCPOverlayComponent::EnsureObjects()
 		UE_LOG(LogCPRender, Error, TEXT("Ghost material %s not found; the tool ghost will use the default material (opaque, no colour)"), *Settings->GhostMaterial.ToString());
 		return;
 	}
+	RingBase = Base;
+	const FCPUiTheme& Theme = CPToolUi::Theme();
 	GhostNormal = UMaterialInstanceDynamic::Create(Base, this);
-	GhostNormal->SetVectorParameterValue(TEXT("Color"), GhostWhite);
+	GhostNormal->SetVectorParameterValue(TEXT("Color"), Srgb(Theme.Ghost, static_cast<float>(Theme.GhostOpacity)));
 	GhostError = UMaterialInstanceDynamic::Create(Base, this);
-	GhostError->SetVectorParameterValue(TEXT("Color"), GhostRed);
+	GhostError->SetVectorParameterValue(TEXT("Color"), Srgb(Theme.GhostError, static_cast<float>(Theme.GhostOpacity)));
+}
+
+UMaterialInstanceDynamic* UCPOverlayComponent::RingMaterial(uint32 Rgb)
+{
+	if (TObjectPtr<UMaterialInstanceDynamic>* Found = RingMaterials.Find(Rgb))
+	{
+		return *Found;
+	}
+	if (!RingBase)
+	{
+		return nullptr;
+	}
+	UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(RingBase, this);
+	M->SetVectorParameterValue(TEXT("Color"), Srgb(Rgb));
+	RingMaterials.Add(Rgb, M);
+	return M;
 }
 
 void UCPOverlayComponent::OnComponentDestroyed(bool bDestroyingHierarchy)
@@ -137,6 +149,16 @@ void UCPOverlayComponent::OnComponentDestroyed(bool bDestroyingHierarchy)
 	{
 		Ribbon->Clear();
 		Ribbon.Reset();
+	}
+	if (Marks)
+	{
+		Marks->Clear();
+		Marks.Reset();
+	}
+	if (Heat)
+	{
+		Heat->Clear();
+		Heat.Reset();
 	}
 	if (Lines)
 	{
@@ -156,6 +178,85 @@ void UCPOverlayComponent::Clear()
 	if (Ribbon)
 	{
 		Ribbon->ClearSection(0);
+	}
+	if (Marks)
+	{
+		Marks->ClearSection(0);
+	}
+}
+
+void UCPOverlayComponent::SetHeat(const TArray<FCPUEHeatStrip>& Strips)
+{
+	EnsureObjects();
+	AActor* Owner = GetOwner();
+	if (!Owner)
+	{
+		return;
+	}
+	if (Heat)
+	{
+		for (int32 I = 0; I < HeatSections; ++I)
+		{
+			Heat->ClearSection(I);
+		}
+	}
+	HeatSections = 0;
+	if (Strips.Num() == 0)
+	{
+		return;
+	}
+	if (!HeatMaterial)
+	{
+		HeatMaterial = GetDefault<UCPRenderSettings>()->HeatMaterial.LoadSynchronous();
+		if (!HeatMaterial)
+		{
+			UE_LOG(LogCPRender, Error, TEXT("Heat material %s not found (run unreal/tools/py/make_heat_material.py): the colour modes cannot draw"), *GetDefault<UCPRenderSettings>()->HeatMaterial.ToString());
+			return;
+		}
+	}
+	if (!Heat)
+	{
+		Heat = ICPTileMesh::Create(*Owner, FName(TEXT("OverlayHeat")));
+	}
+	for (const FCPUEHeatStrip& S : Strips)
+	{
+		if (S.CentrelineCm.Num() < 2 || S.Colours.Num() != S.CentrelineCm.Num())
+		{
+			continue;
+		}
+		FCPMeshSection M;
+		const FVector Origin = S.CentrelineCm[0];
+		M.OriginUeCm[0] = Origin.X;
+		M.OriginUeCm[1] = Origin.Y;
+		M.OriginUeCm[2] = Origin.Z;
+		const double Half = S.WidthM * 50.0;   // half of the total width, in cm
+		const int32 N = S.CentrelineCm.Num();
+		for (int32 I = 0; I < N; ++I)
+		{
+			const FVector Prev = S.CentrelineCm[FMath::Max(I - 1, 0)], Next = S.CentrelineCm[FMath::Min(I + 1, N - 1)];
+			const FVector2D Dir = FVector2D(Next.X - Prev.X, Next.Y - Prev.Y).GetSafeNormal();
+			const FVector Left(-Dir.Y * Half, Dir.X * Half, 0.0);
+			const FColor C = S.Colours[I].ToFColor(false);   // linear -> bytes without gamma: the material reads vertex colour as linear
+			for (int32 Side = 0; Side < 2; ++Side)
+			{
+				const FVector V = S.CentrelineCm[I] + (Side == 0 ? Left : -Left) + FVector(0, 0, HeatLiftCm) - Origin;
+				M.Position.push_back({static_cast<float>(V.X), static_cast<float>(V.Y), static_cast<float>(V.Z)});
+				M.Normal.push_back({0.f, 0.f, 1.f});
+				M.TangentX.push_back({0.f, 1.f, 0.f});
+				M.UV0.push_back({0.f, 0.f});
+				M.Colour.push_back({C.R, C.G, C.B, 255});
+			}
+		}
+		for (int32 I = 0; I + 1 < N; ++I)
+		{
+			const std::int32_t L0 = 2 * I, R0 = L0 + 1, L1 = L0 + 2, R1 = L0 + 3;
+			for (const std::array<std::int32_t, 3>& T : {std::array<std::int32_t, 3>{L0, R0, L1}, std::array<std::int32_t, 3>{R0, R1, L1}})
+			{
+				const bool bUp = SignedAreaUp(M.Position[T[0]], M.Position[T[1]], M.Position[T[2]]) > 0.f;
+				M.Indices.insert(M.Indices.end(), bUp ? std::initializer_list<std::int32_t>{T[0], T[1], T[2]} : std::initializer_list<std::int32_t>{T[0], T[2], T[1]});
+			}
+		}
+		Heat->SetSection(HeatSections++, M, HeatMaterial);
 	}
 }
 
@@ -216,13 +317,15 @@ void UCPOverlayComponent::DrawRibbon(const FCPUEToolPreview& Preview)
 
 void UCPOverlayComponent::DrawMarks(const FCPUEToolPreview& Preview)
 {
+	const FCPUiTheme& Theme = CPToolUi::Theme();
 	const double CmPerPx = FMath::Max(Preview.MetresPerPixel, 0.01) * 100.0;
+	const double DashCm = Theme.GuideDashM * 100.0, GapCm = Theme.GuideGapM * 100.0;
 
-	// Guides: dashed, 4 m dash and 3 m gap measured along the line.
+	// Guides: dashed, measured along the line (4 m dash, 3 m gap): the extension and offset guides are opaque cyan, the angle / length grid line is faint white.
 	const TArray<FVector>& G = Preview.Guide.PolylineCm;
 	if (Preview.Guide.Kind != ECPGuideKind::None && G.Num() >= 2)
 	{
-		const FLinearColor Colour = Preview.Guide.bFaint ? GuideFaint : RingCyan;
+		const FLinearColor Colour = Preview.Guide.bFaint ? Srgb(Theme.GuideFaint, static_cast<float>(Theme.GuideFaintOpacity)) * static_cast<float>(Theme.GuideFaintOpacity) : Srgb(Theme.GuideLine);
 		double Phase = 0.0;   // distance into the current dash+gap period
 		for (int32 I = 0; I + 1 < G.Num(); ++I)
 		{
@@ -249,28 +352,50 @@ void UCPOverlayComponent::DrawMarks(const FCPUEToolPreview& Preview)
 		}
 	}
 
-	// Placed points.
+	// Placed points: a dot of PointDotPx radius.
 	for (const FVector& P : Preview.ClickedCm)
 	{
-		Lines->DrawPoint(P + FVector(0, 0, DotLiftCm), DotGold, DotSizePx, Foreground);
+		Lines->DrawPoint(P + FVector(0, 0, DotLiftCm), Srgb(Theme.PointDot), static_cast<float>(Theme.PointDotPx * 2.0), Foreground);
 	}
 
-	// Finish marker: a gold ring on the last placed point while a click there would finish the stroke.
-	if (Preview.bWouldFinish && Preview.ClickedCm.Num() > 0)
+	// Snap ring: an annulus (inner radius 0.72 of the outer) flat above the ground, constant size on screen, drawn through hills like the prototype.
+	const FCPRingStyle& Style = RingStyle(Preview.Snap);
+	UMaterialInstanceDynamic* Material = RingMaterial(Style.Colour);
+	AActor* Owner = GetOwner();
+	if (!Material || !Owner)
 	{
-		const FVector C = Preview.ClickedCm.Last() + FVector(0, 0, RingLiftCm);
-		Lines->DrawCircle(C, FVector::XAxisVector, FVector::YAxisVector, DotGold, static_cast<float>(FinishPx * CmPerPx), RingSides, Foreground);
-		Lines->DrawCircle(C, FVector::XAxisVector, FVector::YAxisVector, DotGold, static_cast<float>(FinishPx * CmPerPx * 0.86), RingSides, Foreground);
-		return;   // the cursor is on that point: the snap ring would only cover it
+		return;
 	}
-
-	// Snap ring: three concentric circles (outer radius 1, inner 0.72 of the nominal size), flat on the ground.
-	const double Px = Preview.Snap == ECPSnapKind::Free ? RingFreePx : RingSnapPx;
-	const double R = Px * CmPerPx;
-	const FVector C = Preview.CursorCm + FVector(0, 0, RingLiftCm);
-	const FLinearColor Colour = RingColour(Preview.Snap);
-	for (const double K : {1.0, 0.86, 0.72})
+	const double R = Style.RadiusPx * CmPerPx;
+	FCPMeshSection M;
+	M.OriginUeCm[0] = Preview.CursorCm.X;
+	M.OriginUeCm[1] = Preview.CursorCm.Y;
+	M.OriginUeCm[2] = Preview.CursorCm.Z + RingLiftCm;
+	for (int32 I = 0; I < RingSides; ++I)
 	{
-		Lines->DrawCircle(C, FVector::XAxisVector, FVector::YAxisVector, Colour, static_cast<float>(R * K), RingSides, Foreground);
+		const double A = 2.0 * PI * I / RingSides;
+		const float C = static_cast<float>(FMath::Cos(A)), S = static_cast<float>(FMath::Sin(A));
+		for (const double K : {1.0, RingInner})
+		{
+			M.Position.push_back({static_cast<float>(C * R * K), static_cast<float>(S * R * K), 0.f});
+			M.Normal.push_back({0.f, 0.f, 1.f});
+			M.TangentX.push_back({0.f, 1.f, 0.f});
+			M.UV0.push_back({0.f, 0.f});
+		}
 	}
+	for (int32 I = 0; I < RingSides; ++I)
+	{
+		const int32 J = (I + 1) % RingSides;
+		const std::int32_t O0 = 2 * I, I0 = 2 * I + 1, O1 = 2 * J, I1 = 2 * J + 1;
+		for (const std::array<std::int32_t, 3>& T : {std::array<std::int32_t, 3>{O0, I0, O1}, std::array<std::int32_t, 3>{I0, I1, O1}})
+		{
+			const bool bUp = SignedAreaUp(M.Position[T[0]], M.Position[T[1]], M.Position[T[2]]) > 0.f;
+			M.Indices.insert(M.Indices.end(), bUp ? std::initializer_list<std::int32_t>{T[0], T[1], T[2]} : std::initializer_list<std::int32_t>{T[0], T[2], T[1]});
+		}
+	}
+	if (!Marks)
+	{
+		Marks = ICPTileMesh::Create(*Owner, FName(TEXT("OverlayRing")));
+	}
+	Marks->SetSection(0, M, Material);
 }

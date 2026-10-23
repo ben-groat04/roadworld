@@ -30,6 +30,7 @@ struct FCPSimWorld::FImpl
 	std::unique_ptr<cp::CommandStack<cp::RoadGraph>> Stack;
 	std::unique_ptr<cp::WorldCache> Cache;
 	std::unique_ptr<FCPToolSession> Session;
+	std::shared_ptr<const cp::RegionPack> TunedRegion;   // the graph's region while a tuning is applied (Region stays the base pack)
 };
 
 FCPSimWorld::FCPSimWorld() : Impl(std::make_unique<FImpl>()) {}
@@ -135,6 +136,8 @@ std::unique_ptr<FCPSimWorld> FCPSimWorld::Create(const FCPSimWorldConfig& Config
 
 	auto SessionImpl = std::make_unique<FCPToolSession::FImpl>(I.Graph, *I.Bundle.terrain);
 	SessionImpl->Region = I.Region.get();
+	SessionImpl->Tuning = cp::default_tuning(I.Region.get());   // the panel's start values come from the region pack
+	cp::apply_tuning(SessionImpl->Tuning, SessionImpl->Session.params());
 	I.Session = std::make_unique<FCPToolSession>(std::move(SessionImpl));
 	return W;
 }
@@ -208,6 +211,147 @@ FCPChangeSet FCPSimWorld::SnapshotAll() const
 FCPToolSession* FCPSimWorld::ToolSession() const
 {
 	return Impl->Session.get();
+}
+
+std::vector<FCPTuningField> FCPSimWorld::TuningFields() const
+{
+	return Impl->Session ? Impl->Session->TuningFields() : std::vector<FCPTuningField>();
+}
+
+bool FCPSimWorld::SetTuningValue(int Index, double Value, bool& bRegrade)
+{
+	bRegrade = false;
+	if (!Impl->Session)
+	{
+		return false;
+	}
+	const auto& Fields = cp::tuning_fields();
+	if (Index < 0 || Index >= static_cast<int>(Fields.size()) || !Impl->Session->SetTuningValue(Index, Value))
+	{
+		return false;
+	}
+	bRegrade = Fields[Index].scope == cp::TuningScope::Region || Fields[Index].regrades;
+	return true;
+}
+
+FCPEditResult FCPSimWorld::ApplyRegionTuning()
+{
+	FCPEditResult R;
+	if (!HasRoads())
+	{
+		R.Error = "roads unavailable: " + RoadsReason;
+		return R;
+	}
+	const double T0 = NowMs();
+	// The K multiplier is applied to the BASE pack's values, so 1.0 restores them (cp::tuned_region).
+	Impl->TunedRegion = cp::tuned_region(*Impl->Region, Impl->Session->Impl->Tuning);
+	Impl->Graph.set_region(Impl->TunedRegion);
+	return RunCacheUpdate(NowMs() - T0);
+}
+
+std::vector<FCPHeatStrip> FCPSimWorld::HeatStrips(ECPColourMode Mode) const
+{
+	std::vector<FCPHeatStrip> Out;
+	if (!Impl->Cache || Mode == ECPColourMode::Plain || !Impl->Graph.region())
+	{
+		return Out;
+	}
+	const cp::ColourMode M = Mode == ECPColourMode::Curvature ? cp::ColourMode::Curvature : cp::ColourMode::Gradient;
+	const cp::HeatMapRules& Rules = Impl->Graph.region()->road_tool.heat;
+	for (const auto& [Id, E] : Impl->Graph.edges())
+	{
+		const std::vector<cp::HeatVertex> V = cp::heat_vertices(Impl->Graph, E, M);
+		if (V.size() < 2)
+		{
+			continue;
+		}
+		FCPHeatStrip& S = Out.emplace_back();
+		S.WidthM = cp::road_widths(Impl->Graph, E.road_type, E.one_way).total;
+		for (const cp::HeatVertex& H : V)
+		{
+			S.Centreline.push_back({H.pos.x, H.pos.y, H.pos.z});
+			const std::array<float, 3> C = cp::heat_rgb(H.cls, Rules);
+			S.Rgb.push_back(C);
+		}
+	}
+	return Out;
+}
+
+bool FCPSimWorld::PickRoadSurface(CPFrame::FD3 OriginSim, CPFrame::FD3 DirSim, double MaxDistanceM, CPFrame::FD3& Out) const
+{
+	if (!Impl->Cache)
+	{
+		return false;
+	}
+	const double DLen = std::sqrt(DirSim.X * DirSim.X + DirSim.Y * DirSim.Y + DirSim.Z * DirSim.Z);
+	if (DLen <= 0.0)
+	{
+		return false;
+	}
+	const cp::Vec3 O{OriginSim.X, OriginSim.Y, OriginSim.Z}, D{DirSim.X / DLen, DirSim.Y / DLen, DirSim.Z / DLen};
+	double Best = MaxDistanceM;
+	bool bHit = false;
+	// Moller-Trumbore on the two triangles of every quad of a road that stands well above the ground (the deck of a bridge).
+	auto Tri = [&](const cp::Vec3& A, const cp::Vec3& B, const cp::Vec3& C)
+	{
+		const cp::Vec3 E1{B.x - A.x, B.y - A.y, B.z - A.z}, E2{C.x - A.x, C.y - A.y, C.z - A.z};
+		const cp::Vec3 P{D.y * E2.z - D.z * E2.y, D.z * E2.x - D.x * E2.z, D.x * E2.y - D.y * E2.x};
+		const double Det = E1.x * P.x + E1.y * P.y + E1.z * P.z;
+		if (std::abs(Det) < 1e-12)
+		{
+			return;
+		}
+		const double Inv = 1.0 / Det;
+		const cp::Vec3 T{O.x - A.x, O.y - A.y, O.z - A.z};
+		const double U = (T.x * P.x + T.y * P.y + T.z * P.z) * Inv;
+		if (U < 0.0 || U > 1.0)
+		{
+			return;
+		}
+		const cp::Vec3 Q{T.y * E1.z - T.z * E1.y, T.z * E1.x - T.x * E1.z, T.x * E1.y - T.y * E1.x};
+		const double V = (D.x * Q.x + D.y * Q.y + D.z * Q.z) * Inv;
+		if (V < 0.0 || U + V > 1.0)
+		{
+			return;
+		}
+		const double Dist = (E2.x * Q.x + E2.y * Q.y + E2.z * Q.z) * Inv;
+		if (Dist > 0.0 && Dist < Best)
+		{
+			Best = Dist;
+			bHit = true;
+		}
+	};
+	for (const auto& [Id, E] : Impl->Graph.edges())
+	{
+		const std::vector<cp::EdgeSample> S = cp::sample_centreline(E);
+		const double Half = cp::road_widths(Impl->Graph, E.road_type, E.one_way).total * 0.5;
+		bool bElevated = false;
+		for (const cp::EdgeSample& P : S)
+		{
+			if (P.pos.z - Impl->Bundle.terrain->height(P.pos.x, P.pos.y) > 1.0)
+			{
+				bElevated = true;
+				break;
+			}
+		}
+		if (!bElevated || Half <= 0.0)
+		{
+			continue;
+		}
+		for (std::size_t I = 0; I + 1 < S.size(); ++I)
+		{
+			auto Side = [&Half](const cp::EdgeSample& P, double K) { return cp::Vec3{P.pos.x - std::sin(P.heading) * Half * K, P.pos.y + std::cos(P.heading) * Half * K, P.pos.z}; };
+			const cp::Vec3 L0 = Side(S[I], 1), R0 = Side(S[I], -1), L1 = Side(S[I + 1], 1), R1 = Side(S[I + 1], -1);
+			Tri(L0, R0, L1);
+			Tri(R0, R1, L1);
+		}
+	}
+	if (!bHit)
+	{
+		return false;
+	}
+	Out = {O.x + D.x * Best, O.y + D.y * Best, O.z + D.z * Best};
+	return true;
 }
 
 FCPEditResult FCPSimWorld::Submit(FCPCommandHandle Command)

@@ -26,6 +26,9 @@ struct FCPToolContext
 	double MetresPerPixelPerMetre = 0.0;     // ground metres per screen pixel per metre of distance
 	bool bSnapOff = false;                   // Shift held
 	double TimeSeconds = 0.0;
+	double MetresPerPixel = 0.0;             // ground metres per screen pixel at the ground hit of the ray (0 = no hit)
+	bool bHasSurfaceHit = false;             // the ray also hit a road surface standing above the ground (a bridge deck)
+	FVector SurfaceHitCm = FVector::ZeroVector;
 };
 
 /** What a tool wants shown. */
@@ -51,11 +54,13 @@ public:
 	virtual void OnHover(const FCPToolContext& Context) {}
 	/** Primary button released without dragging. */
 	virtual void OnClick(const FCPToolContext& Context) {}
+	/** A second primary click within the double-click time and distance (the second click itself is not sent as a click). */
+	virtual void OnDoubleClick(const FCPToolContext& Context) {}
 	/** Secondary button released without dragging (a drag is the camera's). */
 	virtual void OnSecondaryClick(const FCPToolContext& Context) {}
 	/** Escape. */
 	virtual void OnCancel(const FCPToolContext& Context) {}
-	/** Any other key the manager forwards (Enter, Backspace, 1-4, O, PageUp, PageDown, brackets). */
+	/** Any other key the manager forwards (Enter, Backspace, 1-4, O, PageUp, PageDown, brackets). The manager itself handles C P H F J and the undo keys. */
 	virtual void OnKey(const FKey& Key, const FCPToolContext& Context) {}
 
 	const FCPToolFeedback& GetFeedback() const { return Feedback; }

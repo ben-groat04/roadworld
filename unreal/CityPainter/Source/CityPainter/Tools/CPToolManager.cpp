@@ -2,12 +2,14 @@
 
 #include "Tools/CPRoadDrawTool.h"
 #include "Tools/CPToolActions.h"
-#include "Tools/CPToolHudFormat.h"
 #include "Tools/CPToolHudWidget.h"
 
 #include "CPOverlayComponent.h"
+#include "CPPlayerController.h"
 #include "CPRenderSubsystem.h"
+#include "CPSettings.h"
 #include "CPSimWorld.h"
+#include "CPToolSession.h"
 #include "CPWorldSubsystem.h"
 #include "CityPainterLog.h"
 
@@ -18,10 +20,17 @@
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
+#include "HAL/PlatformTime.h"
+#include "Misc/App.h"
+#include "RHI.h"
+#include "RHIStats.h"
 
 namespace
 {
 constexpr double StatusSeconds = 3.0;
+constexpr double DoubleClickSeconds = 0.35;    // two primary clicks this close (and within the click travel) are a double click
+constexpr double TuneRegradeDelayS = 0.12;     // the prototype's refit delay after a slider moves
+constexpr double TuneWaterDelayS = 0.15;       // and for the water level
 }
 
 UCPToolManager* UCPToolManager::Create(APlayerController* Controller, UEnhancedInputComponent* Input)
@@ -68,7 +77,32 @@ void UCPToolManager::Begin()
 	if (Hud)
 	{
 		Hud->AddToViewport(1);
+		Hud->OnTuningChanged = [this](int32 Index, double Value) { SetTuningValue(Index, Value); };
+		// The help rows name the first four palette types (keys 1 to 4), as the prototype's table does.
+		std::vector<std::string> Names;
+		if (const UWorld* World = Controller->GetWorld())
+		{
+			if (const UCPWorldSubsystem* Sub = World->GetSubsystem<UCPWorldSubsystem>())
+			{
+				if (const FCPSimWorld* Sim = Sub->GetSim())
+				{
+					const std::vector<FCPRoadTypeInfo> Types = Sim->RoadTypes();
+					for (const FString& Id : GetDefault<UCPSettings>()->RoadTypePalette)
+					{
+						for (const FCPRoadTypeInfo& T : Types)
+						{
+							if (T.Id == TCHAR_TO_UTF8(*Id))
+							{
+								Names.push_back(T.Name);
+							}
+						}
+					}
+				}
+			}
+		}
+		Hud->SetHelp(CPToolUi::Help(Names));
 	}
+	SetPerfShown(false);
 	SetActiveTool(RoadDraw);
 }
 
@@ -98,7 +132,7 @@ bool UCPToolManager::PointerPx(FVector2D& Out) const
 	return true;
 }
 
-FCPToolContext UCPToolManager::MakeContext() const
+FCPToolContext UCPToolManager::MakeContext(bool bWithPicks) const
 {
 	FCPToolContext C;
 	UWorld* World = Controller ? Controller->GetWorld() : nullptr;
@@ -123,9 +157,130 @@ FCPToolContext UCPToolManager::MakeContext() const
 			C.RayOriginCm = Origin;
 			C.RayDirectionUE = Direction;
 			C.MetresPerPixelPerMetre = Angle;
+			if (bWithPicks && C.World)
+			{
+				// The pixel scale at the ground hit, and the hit on a road surface standing above the ground (a bridge deck), for every ray.
+				FCPUEGroundPick Ground;
+				if (C.World->PickGroundUE(Origin, Direction, Ground))
+				{
+					const double DistM = FVector::Dist(Origin, Ground.LocationCm) / 100.0;
+					C.MetresPerPixel = Angle * DistM;
+					C.bHasSurfaceHit = C.World->PickRoadSurfaceUE(Origin, Direction, DistM, C.SurfaceHitCm);
+				}
+			}
 		}
 	}
 	return C;
+}
+
+bool UCPToolManager::PointerOverUi() const
+{
+	FVector2D P;
+	return Hud && PointerPx(P) && Hud->IsPointOverUi(P);
+}
+
+ECPColourMode UCPToolManager::GetColourMode() const
+{
+	const UWorld* World = Controller ? Controller->GetWorld() : nullptr;
+	const UCPWorldSubsystem* Sub = World ? World->GetSubsystem<UCPWorldSubsystem>() : nullptr;
+	const FCPToolSession* S = Sub ? Sub->GetToolSession() : nullptr;
+	return S ? S->ColourMode() : ECPColourMode::Plain;
+}
+
+void UCPToolManager::CycleColour()
+{
+	const FCPToolContext Context = MakeContext(false);
+	if (FCPToolSession* S = Context.World ? Context.World->GetToolSession() : nullptr)
+	{
+		S->CycleColourMode();
+		LastSignature = FHoverSignature();   // the header says "colour: ..."
+	}
+}
+
+void UCPToolManager::SetPerfShown(bool bShown)
+{
+	if (Hud)
+	{
+		Hud->SetPerfShown(bShown);
+	}
+	if (ACPPlayerController* PC = Cast<ACPPlayerController>(Controller))
+	{
+		PC->SetReadoutVisible(bShown);   // the M1 cursor readout belongs to the frame stats panel
+	}
+}
+
+void UCPToolManager::SetTuningValue(int32 Index, double Value)
+{
+	const FCPToolContext Context = MakeContext(false);
+	FCPSimWorld* Sim = Context.World ? Context.World->GetSim() : nullptr;
+	if (!Sim)
+	{
+		return;
+	}
+	bool bRegrade = false;
+	if (!Sim->SetTuningValue(Index, Value, bRegrade))
+	{
+		return;
+	}
+	if (bRegrade)
+	{
+		const std::vector<FCPTuningField> Fields = Sim->TuningFields();
+		const bool bWater = Index >= 0 && Index < static_cast<int32>(Fields.size()) && Fields[Index].Key == "water_level";
+		TuneApplyAt = Context.TimeSeconds + (bWater ? TuneWaterDelayS : TuneRegradeDelayS);   // restarts while the slider is still moving
+	}
+	LastSignature = FHoverSignature();
+}
+
+void UCPToolManager::RefreshTuning(const FCPToolContext& Context)
+{
+	if (Hud && Context.World && Context.World->GetSim())
+	{
+		Hud->SetTuning(Context.World->GetSim()->TuningFields());
+	}
+}
+
+void UCPToolManager::RefreshHeat(const FCPToolContext& Context)
+{
+	const UCPRenderSubsystem* Render = Context.World ? Context.World->GetWorld()->GetSubsystem<UCPRenderSubsystem>() : nullptr;
+	UCPOverlayComponent* Overlay = Render ? Render->GetOverlay() : nullptr;
+	if (!Overlay || !Context.World->GetSim())
+	{
+		return;
+	}
+	const ECPColourMode Mode = GetColourMode();
+	const uint64 Version = Context.World->GetSim()->WorldVersion();
+	if (Mode == HeatMode && (Mode == ECPColourMode::Plain || Version == HeatVersion))
+	{
+		return;
+	}
+	HeatMode = Mode;
+	HeatVersion = Version;
+	Overlay->SetHeat(Mode == ECPColourMode::Plain ? TArray<FCPUEHeatStrip>() : Context.World->HeatStripsUE(Mode));
+}
+
+void UCPToolManager::UpdatePerf(const FCPToolContext& Context, float DeltaTime)
+{
+	if (DeltaTime > 0.f)
+	{
+		SmoothedMs += (DeltaTime * 1000.0 - SmoothedMs) * 0.1;
+	}
+	if (!Hud || !Hud->IsPerfShown() || Context.TimeSeconds < PerfNextUpdate)
+	{
+		return;
+	}
+	PerfNextUpdate = Context.TimeSeconds + 0.5;
+	FVector2D Size = FVector2D::ZeroVector;
+	if (Controller)
+	{
+		int32 W = 0, H = 0;
+		Controller->GetViewportSize(W, H);
+		Size = FVector2D(W, H);
+	}
+	// Built by the host from engine counters: the prototype's JS cost buckets map to the host's own (pick, hover, overlay).
+	PerfText = FString::Printf(TEXT("%.1f ms/frame (%.0f fps)\nGPU: %s\nhost %.2f ms/frame: pick %.2f hover %.2f overlay %.2f\ncalls %d  tris %dk\npx %dx%d"),
+		SmoothedMs, SmoothedMs > 0.0 ? 1000.0 / SmoothedMs : 0.0, *GRHIAdapterName, PickMs + HoverMs + OverlayMs, PickMs, HoverMs, OverlayMs,
+		GNumDrawCallsRHI[0], GNumPrimitivesDrawnRHI[0] / 1000, static_cast<int32>(Size.X), static_cast<int32>(Size.Y));
+	Hud->SetPerfText(PerfText);
 }
 
 void UCPToolManager::Tick(float DeltaTime)
@@ -134,15 +289,24 @@ void UCPToolManager::Tick(float DeltaTime)
 	{
 		return;
 	}
-	const FCPToolContext Context = MakeContext();
-	if (!Context.World)
+	const FCPToolContext Light = MakeContext(false);
+	if (!Light.World)
 	{
 		return;
 	}
-	if (!StatusText.IsEmpty() && Context.TimeSeconds > StatusExpires)
+	if (!StatusText.IsEmpty() && Light.TimeSeconds > StatusExpires)
 	{
 		StatusText.Reset();
 	}
+	UpdatePerf(Light, DeltaTime);
+	RefreshTuning(Light);
+	if (TuneApplyAt >= 0.0 && Light.TimeSeconds >= TuneApplyAt)
+	{
+		TuneApplyAt = -1.0;
+		Light.World->ApplyRegionTuning();   // every edge refits against the tuned region, tiles re-export
+		LastSignature = FHoverSignature();
+	}
+	RefreshHeat(Light);
 
 	FHoverSignature Signature;
 	PointerPx(Signature.Pointer);
@@ -152,18 +316,25 @@ void UCPToolManager::Tick(float DeltaTime)
 		Signature.CameraRotation = Controller->PlayerCameraManager->GetCameraRotation();
 	}
 	Signature.ToolRevision = ActiveTool->GetRevision();
-	Signature.WorldVersion = Context.World->GetSim() ? Context.World->GetSim()->WorldVersion() : 0;
-	Signature.bSnapOff = Context.bSnapOff;
+	Signature.WorldVersion = Light.World->GetSim() ? Light.World->GetSim()->WorldVersion() : 0;
+	Signature.bSnapOff = Light.bSnapOff;
+	Signature.Extra = static_cast<int32>(GetColourMode());
 	// While a timed message is on screen, re-evaluate a few times a second so it disappears on time.
 	const bool bTimed = !ActiveTool->GetFeedback().RefusalText.IsEmpty() || !StatusText.IsEmpty();
-	Signature.ToolRevision += bTimed ? static_cast<int32>(Context.TimeSeconds * 4.0) * 1000003 : 0;
+	Signature.ToolRevision += bTimed ? static_cast<int32>(Light.TimeSeconds * 4.0) * 1000003 : 0;
 	if (Signature == LastSignature)
 	{
 		return;
 	}
 	LastSignature = Signature;
 
+	const double T0 = FPlatformTime::Seconds();
+	const FCPToolContext Context = MakeContext(true);
+	const double T1 = FPlatformTime::Seconds();
 	ActiveTool->OnHover(Context);
+	const double T2 = FPlatformTime::Seconds();
+	PickMs = (T1 - T0) * 1000.0;
+	HoverMs = (T2 - T1) * 1000.0;
 	const FCPToolFeedback& Feedback = ActiveTool->GetFeedback();
 
 	if (const UCPRenderSubsystem* Render = Context.World->GetWorld()->GetSubsystem<UCPRenderSubsystem>())
@@ -180,15 +351,32 @@ void UCPToolManager::Tick(float DeltaTime)
 			}
 		}
 	}
+	OverlayMs = (FPlatformTime::Seconds() - T2) * 1000.0;
 	if (Hud)
 	{
-		TArray<FCPHudLine> Lines = CPToolHudFormat::BuildLines(Feedback);
+		std::vector<FCPHudLine> Lines = Feedback.Preview.HudLines;
+		// A refusal the tool holds (a failed submit, a key with no road type) joins the HUD as a red line, unless the sim's own lines already say it.
+		if (!Feedback.RefusalText.IsEmpty())
+		{
+			const std::string Text = TCHAR_TO_UTF8(*Feedback.RefusalText);
+			bool bShown = false;
+			for (const FCPHudLine& L : Lines)
+			{
+				bShown = bShown || L.Text().find(Text) != std::string::npos;
+			}
+			if (!bShown)
+			{
+				Lines.push_back(CPToolUi::ErrorLine(Text));
+			}
+		}
 		if (!StatusText.IsEmpty())
 		{
-			Lines.Add({StatusText, FLinearColor::White});
+			FCPHudLine L;
+			L.Runs.push_back({std::string(TCHAR_TO_UTF8(*StatusText)), false, ECPHudTone::Normal});
+			Lines.push_back(std::move(L));
 		}
-		Hud->SetLines(Lines);
-		Hud->SetCue(CPToolHudFormat::BuildCue(Feedback));
+		Hud->SetHud(Lines);
+		Hud->SetProfile(Feedback.Preview.Profile);
 	}
 }
 
@@ -201,11 +389,27 @@ void UCPToolManager::OnPrimary(bool bPressed)
 	}
 	if (bPressed)
 	{
+		if (PointerOverUi())
+		{
+			PrimaryGesture.Reset();   // a panel took it
+			return;
+		}
 		PrimaryGesture.Press(P);
 	}
 	else if (PrimaryGesture.Release(P) && ActiveTool)
 	{
-		ActiveTool->OnClick(MakeContext());
+		const FCPToolContext Context = MakeContext();
+		if (Context.TimeSeconds - LastClickTime <= DoubleClickSeconds && FVector2D::Distance(P, LastClickPx) <= FCPClickGesture::DefaultMaxTravelPx)
+		{
+			LastClickTime = -100.0;
+			ActiveTool->OnDoubleClick(Context);   // the second click of a double click places nothing
+		}
+		else
+		{
+			LastClickTime = Context.TimeSeconds;
+			LastClickPx = P;
+			ActiveTool->OnClick(Context);
+		}
 	}
 }
 
@@ -218,6 +422,11 @@ void UCPToolManager::OnSecondary(bool bPressed)
 	}
 	if (bPressed)
 	{
+		if (PointerOverUi())
+		{
+			SecondaryGesture.Reset();
+			return;
+		}
 		SecondaryGesture.Press(P);
 	}
 	else if (SecondaryGesture.Release(P) && ActiveTool)
@@ -250,7 +459,33 @@ void UCPToolManager::OnKeyAction(FKey Key)
 	{
 		return;   // other Ctrl combinations are not ours
 	}
-	if (Key == EKeys::Escape)
+	if (Key == EKeys::C)
+	{
+		CycleColour();
+	}
+	else if (Key == EKeys::P)
+	{
+		if (Hud)
+		{
+			Hud->ToggleProfile();
+		}
+	}
+	else if (Key == EKeys::H)
+	{
+		if (Hud)
+		{
+			Hud->ToggleHelp();
+		}
+	}
+	else if (Key == EKeys::F)
+	{
+		SetPerfShown(Hud ? !Hud->IsPerfShown() : false);
+	}
+	else if (Key == EKeys::J)
+	{
+		ShowStatus(TEXT("Connectors: no scene is loaded"));
+	}
+	else if (Key == EKeys::Escape)
 	{
 		ActiveTool->OnCancel(MakeContext());
 	}
@@ -262,7 +497,7 @@ void UCPToolManager::OnKeyAction(FKey Key)
 
 void UCPToolManager::DoUndo()
 {
-	const FCPToolContext Context = MakeContext();
+	const FCPToolContext Context = MakeContext(false);
 	if (!Context.World)
 	{
 		return;
@@ -273,7 +508,7 @@ void UCPToolManager::DoUndo()
 
 void UCPToolManager::DoRedo()
 {
-	const FCPToolContext Context = MakeContext();
+	const FCPToolContext Context = MakeContext(false);
 	if (!Context.World)
 	{
 		return;

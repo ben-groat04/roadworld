@@ -14,6 +14,7 @@
 class CITYPAINTERSIM_API FCPToolSession
 {
 public:
+	friend class FCPSimWorld;
 	struct FImpl;
 	explicit FCPToolSession(std::unique_ptr<FImpl> InImpl);  // built by FCPSimWorld only
 	~FCPToolSession();
@@ -46,6 +47,19 @@ public:
 
 	/** Called by the sim world after it changed the graph (the session's road index is a snapshot). */
 	void Invalidate();
+
+	// ---- colour modes (C key) ----
+	ECPColourMode ColourMode() const;
+	void SetColourMode(ECPColourMode Mode);
+	/** Plain -> curvature -> gradient -> plain; returns the new mode. */
+	ECPColourMode CycleColourMode();
+
+	// ---- tuning (the panel's eight sliders; sim_core cp/tool_tuning.h) ----
+	/** The fields in panel order with their current values. */
+	std::vector<FCPTuningField> TuningFields() const;
+	/** Sets one field (clamped to its range and step) and applies the tool-side values to the session; false when nothing changed.
+	 *  The region-side fields (wall cap / start, batter, K multiplier) are applied by FCPSimWorld::SetTuningValue. */
+	bool SetTuningValue(int Index, double Value);
 
 private:
 	std::unique_ptr<FImpl> Impl;

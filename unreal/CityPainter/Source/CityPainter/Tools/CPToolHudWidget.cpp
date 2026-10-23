@@ -1,107 +1,389 @@
 #include "Tools/CPToolHudWidget.h"
 
-#include "Blueprint/WidgetTree.h"
-#include "Components/Border.h"
-#include "Components/CanvasPanel.h"
-#include "Components/CanvasPanelSlot.h"
-#include "Components/TextBlock.h"
-#include "Components/VerticalBox.h"
-#include "Components/VerticalBoxSlot.h"
+#include "Tools/SCPProfilePanel.h"
+
+#include "Brushes/SlateRoundedBoxBrush.h"
+#include "Blueprint/WidgetLayoutLibrary.h"
+#include "Engine/Font.h"
+#include "Styling/CoreStyle.h"
+#include "Widgets/Input/SButton.h"
+#include "Widgets/Input/SSlider.h"
+#include "Widgets/Layout/SBorder.h"
+#include "Widgets/Layout/SBox.h"
+#include "Widgets/SBoxPanel.h"
+#include "Widgets/SOverlay.h"
+#include "Widgets/Text/STextBlock.h"
 
 namespace
 {
-const FLinearColor PanelColour(0.02f, 0.02f, 0.025f, 0.78f);   // as UCPHudWidget (prototype rgba(13,17,23,0.82))
-}
-
-void UCPToolHudWidget::NativeOnInitialized()
+FLinearColor Hex(uint32 Rgb, float Alpha = 1.f)
 {
-	Super::NativeOnInitialized();
-	if (!WidgetTree || WidgetTree->RootWidget)
-	{
-		return;
-	}
-	UCanvasPanel* Canvas = WidgetTree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass(), TEXT("ToolCanvas"));
-	WidgetTree->RootWidget = Canvas;
+	return FLinearColor::FromSRGBColor(FColor((Rgb >> 16) & 0xff, (Rgb >> 8) & 0xff, Rgb & 0xff, 255)).CopyWithNewOpacity(Alpha);
+}
+FString Utf8(const std::string& S) { return FString(UTF8_TO_TCHAR(S.c_str())); }
 
-	// Top left (the prototype's HUD position), under the M1 cursor readout: the tool readouts panel.
-	UBorder* Panel = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("ToolPanel"));
-	Panel->SetBrushColor(PanelColour);
-	Panel->SetPadding(FMargin(12.f, 8.f));
-	Panel->SetVisibility(ESlateVisibility::HitTestInvisible);   // a read-only readout: never swallows a click
-	LineBox = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("ToolLines"));
-	Panel->SetContent(LineBox);
-	if (UCanvasPanelSlot* PanelSlot = Canvas->AddChildToCanvas(Panel))
+FLinearColor ToneColour(ECPHudTone Tone)
+{
+	const FCPUiTheme& T = CPToolUi::Theme();
+	switch (Tone)
 	{
-		PanelSlot->SetAnchors(FAnchors(0.f, 0.f, 0.f, 0.f));   // top left like the prototype HUD, the M1 readout is top right
-		PanelSlot->SetAlignment(FVector2D(0.0, 0.0));
-		PanelSlot->SetPosition(FVector2D(16.0, 16.0));
-		PanelSlot->SetAutoSize(true);
-	}
-
-	// Bottom centre: the key hint.
-	CueBar = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("ToolCueBar"));
-	CueBar->SetBrushColor(PanelColour);
-	CueBar->SetPadding(FMargin(14.f, 6.f));
-	CueBar->SetVisibility(ESlateVisibility::Collapsed);
-	CueText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("ToolCue"));
-	CueText->SetColorAndOpacity(FSlateColor(FLinearColor(1.0f, 0.85f, 0.4f, 1.f)));   // accent #ffd866
-	{
-		FSlateFontInfo Font = CueText->GetFont();
-		Font.Size = 13;
-		CueText->SetFont(Font);
-	}
-	CueBar->SetContent(CueText);
-	if (UCanvasPanelSlot* CueSlot = Canvas->AddChildToCanvas(CueBar))
-	{
-		CueSlot->SetAnchors(FAnchors(0.5f, 1.f, 0.5f, 1.f));
-		CueSlot->SetAlignment(FVector2D(0.5, 1.0));
-		CueSlot->SetPosition(FVector2D(0.0, -24.0));
-		CueSlot->SetAutoSize(true);
+	case ECPHudTone::Error: return Hex(T.Error);
+	case ECPHudTone::Warning: return Hex(T.Warning);
+	case ECPHudTone::Muted: return Hex(T.Muted);
+	default: return Hex(T.Text);
 	}
 }
 
-void UCPToolHudWidget::SetLines(const TArray<FCPHudLine>& Lines)
+bool HasGlyphs(const FString& S)
 {
-	if (!LineBox)
+	for (TCHAR C : S)
+	{
+		if (C == 0x26A0 || C == 0x2715 || C == 0x2713 || C == 0x2699 || C == 0x2717)
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+const FSlateBrush* HudBrush()      // rgba(13,17,23,.82), 1 px #30363d, radius 6
+{
+	static const FSlateRoundedBoxBrush B(Hex(0x0d1117, 0.82f), 6.f, Hex(0x30363d), 1.f);
+	return &B;
+}
+const FSlateBrush* TuneBrush()     // rgba(13,17,23,.88)
+{
+	static const FSlateRoundedBoxBrush B(Hex(0x0d1117, 0.88f), 6.f, Hex(0x30363d), 1.f);
+	return &B;
+}
+const FSlateBrush* HelpBrush()     // --panel #161b22, 1 px #30363d, radius 10
+{
+	static const FSlateRoundedBoxBrush B(Hex(0x161b22), 10.f, Hex(0x30363d), 1.f);
+	return &B;
+}
+const FSlateBrush* NoBrush()
+{
+	static const FSlateBrush B;
+	return &B;
+}
+const FSlateBrush* White() { return FCoreStyle::Get().GetBrush("WhiteBrush"); }
+}  // namespace
+
+/** A bordered panel that takes the mouse: a click on it is handled here and never reaches the viewport. */
+class SCPBlocker : public SBorder
+{
+public:
+	SLATE_BEGIN_ARGS(SCPBlocker) : _Padding(FMargin(0.f)), _Brush(nullptr) {}
+		SLATE_DEFAULT_SLOT(FArguments, Content)
+		SLATE_ARGUMENT(FMargin, Padding)
+		SLATE_ARGUMENT(const FSlateBrush*, Brush)
+		SLATE_EVENT(FSimpleDelegate, OnClick)
+	SLATE_END_ARGS()
+
+	void Construct(const FArguments& InArgs)
+	{
+		Click = InArgs._OnClick;
+		SBorder::Construct(SBorder::FArguments().BorderImage(InArgs._Brush ? InArgs._Brush : NoBrush()).Padding(InArgs._Padding)[InArgs._Content.Widget]);
+	}
+	virtual FReply OnMouseButtonDown(const FGeometry&, const FPointerEvent&) override { return FReply::Handled(); }
+	virtual FReply OnMouseButtonDoubleClick(const FGeometry&, const FPointerEvent&) override { return FReply::Handled(); }
+	virtual FReply OnMouseButtonUp(const FGeometry&, const FPointerEvent&) override
+	{
+		Click.ExecuteIfBound();
+		return FReply::Handled();
+	}
+
+private:
+	FSimpleDelegate Click;
+};
+
+FSlateFontInfo UCPToolHudWidget::MakeFont(bool bBold, int32 Size, bool bGlyphs) const
+{
+	if (bGlyphs && GlyphFont)
+	{
+		return FSlateFontInfo(GlyphFont, Size);
+	}
+	return FCoreStyle::GetDefaultFontStyle(bBold ? "Bold" : "Regular", Size);
+}
+
+TSharedRef<SWidget> UCPToolHudWidget::RebuildWidget()
+{
+	if (!GlyphFont)
+	{
+		GlyphFont = LoadObject<UFont>(nullptr, TEXT("/Game/CityPainter/Fonts/DejaVuSans_Font.DejaVuSans_Font"));
+	}
+	const FCPUiTheme& T = CPToolUi::Theme();
+
+	ProfilePanel = SNew(SCPProfilePanel);
+	ProfileBlocker = SNew(SCPBlocker)[ProfilePanel.ToSharedRef()];
+	Root = SNew(SOverlay);
+	Root->SetVisibility(EVisibility::SelfHitTestInvisible);
+
+	// HUD: top left, never takes the mouse.
+	HudBox = SNew(SVerticalBox);
+	HudPanel = SNew(SBorder).BorderImage(HudBrush()).Padding(FMargin(10.f, 8.f)).Visibility(EVisibility::HitTestInvisible)[HudBox.ToSharedRef()];
+	Root->AddSlot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(FMargin(12.f, 12.f, 0.f, 0.f))[HudPanel.ToSharedRef()];
+
+	// Inspect bar: top centre.
+	InspectLabel = SNew(STextBlock).Text_Lambda([this] { return FText::FromString(InspectText); }).ColorAndOpacity(Hex(T.Muted)).Font(FCoreStyle::GetDefaultFontStyle("Regular", 12)).AutoWrapText(true);
+	InspectBlocker = SNew(SCPBlocker).Brush(HudBrush()).Padding(FMargin(10.f, 6.f))
+	[
+		SNew(SBox).MaxDesiredWidth(520.f)
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(0.f, 0.f, 6.f, 0.f))
+			[
+				SNew(SBorder).BorderImage(White()).BorderBackgroundColor(Hex(0xefefef)).Padding(FMargin(7.f, 2.f))
+				[SNew(STextBlock).Text(FText::FromString(TEXT("Load scene JSON..."))).ColorAndOpacity(Hex(0x000000)).Font(FCoreStyle::GetDefaultFontStyle("Regular", 12))]
+			]
+			+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)[InspectLabel.ToSharedRef()]
+		]
+	];
+	Root->AddSlot().HAlign(HAlign_Center).VAlign(VAlign_Top).Padding(FMargin(0.f, 12.f, 0.f, 0.f))[InspectBlocker.ToSharedRef()];
+
+	// Tuning panel: top right, 230 wide, collapsed to its header.
+	TuneBody = SNew(SVerticalBox);
+	TuneBodyHolder = SNew(SBox).Padding(FMargin(10.f, 0.f, 10.f, 10.f)).Visibility_Lambda([this] { return bTuningOpen ? EVisibility::Visible : EVisibility::Collapsed; })[TuneBody.ToSharedRef()];
+	TuneBlocker = SNew(SCPBlocker).Brush(TuneBrush())
+	[
+		SNew(SBox).WidthOverride(230.f)
+		[
+			SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight()
+			[
+				SNew(SButton).ButtonStyle(&FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("NoBorder")).ContentPadding(FMargin(10.f, 7.f)).OnClicked_Lambda([this] { ToggleTuning(); return FReply::Handled(); })
+				[SNew(STextBlock).Text(FText::FromString(FString(TEXT("⚙ Tuning")))).Font(MakeFont(false, 13, true)).ColorAndOpacity(Hex(T.Text))]
+			]
+			+ SVerticalBox::Slot().AutoHeight()[TuneBodyHolder.ToSharedRef()]
+		]
+	];
+	Root->AddSlot().HAlign(HAlign_Right).VAlign(VAlign_Top).Padding(FMargin(0.f, 12.f, 12.f, 0.f))[TuneBlocker.ToSharedRef()];
+
+	// Frame stats (F): top right, over the tuning header as the prototype.
+	PerfLabel = SNew(STextBlock).Text_Lambda([this] { return FText::FromString(PerfText); }).ColorAndOpacity(Hex(0x99ffdd)).Font(FCoreStyle::GetDefaultFontStyle("Regular", 12));
+	PerfHolder = SNew(SBorder).BorderImage(HudBrush()).Padding(FMargin(9.f, 6.f)).Visibility_Lambda([this] { return bPerfShown ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })[PerfLabel.ToSharedRef()];
+	Root->AddSlot().HAlign(HAlign_Right).VAlign(VAlign_Top).Padding(FMargin(0.f, 12.f, 12.f, 0.f))[PerfHolder.ToSharedRef()];
+
+	// Profile: bottom, 220 of 900 of the window height.
+	TWeakPtr<SOverlay> WeakRoot = Root;
+	ProfileHolder = SNew(SBox).HeightOverride_Lambda([WeakRoot]
+	{
+		const TSharedPtr<SOverlay> R = WeakRoot.Pin();
+		return FOptionalSize(R ? FMath::Max(60.f, static_cast<float>(R->GetTickSpaceGeometry().GetLocalSize().Y) * (220.f / 900.f)) : 200.f);
+	}).Visibility_Lambda([this] { return bProfileShown ? EVisibility::Visible : EVisibility::Collapsed; })[ProfileBlocker.ToSharedRef()];
+	Root->AddSlot().HAlign(HAlign_Fill).VAlign(VAlign_Bottom)[ProfileHolder.ToSharedRef()];
+
+	// Help overlay: a click anywhere closes it.
+	HelpBox = SNew(SVerticalBox);
+	HelpBlocker = SNew(SCPBlocker).OnClick(FSimpleDelegate::CreateLambda([this] { SetHelpOpen(false); }))
+	[
+		SNew(SBox).HAlign(HAlign_Center).VAlign(VAlign_Center).Padding(FMargin(0.f, 0.f, 0.f, 90.f))
+		[
+			SNew(SBox).WidthOverride(640.f)
+			[SNew(SBorder).BorderImage(HelpBrush()).Padding(FMargin(22.f, 18.f))[HelpBox.ToSharedRef()]]
+		]
+	];
+	HelpHolder = SNew(SBox).Visibility_Lambda([this] { return bHelpOpen ? EVisibility::Visible : EVisibility::Collapsed; })[HelpBlocker.ToSharedRef()];
+	Root->AddSlot().HAlign(HAlign_Fill).VAlign(VAlign_Fill)[HelpHolder.ToSharedRef()];
+
+	BuildHudWidgets();
+	BuildTuningBody();
+	BuildHelpBody();
+	return Root.ToSharedRef();
+}
+
+void UCPToolHudWidget::ReleaseSlateResources(bool bReleaseChildren)
+{
+	Super::ReleaseSlateResources(bReleaseChildren);
+	Root.Reset(); HudBox.Reset(); HudPanel.Reset(); ProfilePanel.Reset(); ProfileHolder.Reset(); TuneBody.Reset(); TuneBodyHolder.Reset();
+	InspectBlocker.Reset(); TuneBlocker.Reset(); ProfileBlocker.Reset(); HelpBlocker.Reset(); PerfHolder.Reset();
+	InspectLabel.Reset(); PerfLabel.Reset(); HelpBox.Reset(); HelpHolder.Reset();
+}
+
+void UCPToolHudWidget::BuildHudWidgets()
+{
+	if (!HudBox)
 	{
 		return;
 	}
-	// Grow the pool of text blocks when a frame has more lines than ever before; unused ones collapse.
-	while (LineBlocks.Num() < Lines.Num())
+	HudBox->ClearChildren();
+	for (const FCPHudLine& Line : Shown)
 	{
-		UTextBlock* Block = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-		LineBox->AddChildToVerticalBox(Block);
-		LineBlocks.Add(Block);
+		TSharedRef<SHorizontalBox> Row = SNew(SHorizontalBox);
+		for (const FCPHudRun& Run : Line.Runs)
+		{
+			const FString Text = Utf8(Run.Text);
+			Row->AddSlot().AutoWidth()[SNew(STextBlock).Text(FText::FromString(Text)).Font(MakeFont(Run.bBold, 14, HasGlyphs(Text))).ColorAndOpacity(ToneColour(Run.Tone))];
+		}
+		HudBox->AddSlot().AutoHeight()[Row];
 	}
-	for (int32 I = 0; I < LineBlocks.Num(); ++I)
+	HudPanel->SetVisibility(Shown.empty() ? EVisibility::Collapsed : EVisibility::HitTestInvisible);
+}
+
+void UCPToolHudWidget::SetHud(const std::vector<FCPHudLine>& Lines)
+{
+	FString Key;
+	for (const FCPHudLine& L : Lines)
 	{
-		UTextBlock* Block = LineBlocks[I];
-		if (I < Lines.Num())
+		for (const FCPHudRun& R : L.Runs)
 		{
-			Block->SetVisibility(ESlateVisibility::HitTestInvisible);
-			Block->SetText(FText::FromString(Lines[I].Text));
-			Block->SetColorAndOpacity(FSlateColor(Lines[I].Colour));
-			FSlateFontInfo Font = Block->GetFont();
-			Font.Size = 14;   // the prototype HUD is 13 px on a 900 px tall window
-			Block->SetFont(Font);
+			Key += FString::Printf(TEXT("%d%d"), static_cast<int32>(R.Tone), R.bBold ? 1 : 0) + Utf8(R.Text);
 		}
-		else
-		{
-			Block->SetVisibility(ESlateVisibility::Collapsed);
-		}
+		Key += TEXT("\n");
 	}
+	if (Key == ShownKey)
+	{
+		return;
+	}
+	ShownKey = Key;
 	Shown = Lines;
+	BuildHudWidgets();
 }
 
-void UCPToolHudWidget::SetCue(const FString& Cue)
+void UCPToolHudWidget::SetProfile(const FCPProfileData& Data)
 {
-	if (!CueBar || Cue == ShownCue)
+	if (!ProfilePanel)
 	{
 		return;
 	}
-	ShownCue = Cue;
-	CueText->SetText(FText::FromString(Cue));
-	CueBar->SetVisibility(Cue.IsEmpty() ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
+	// A cheap change key: the title carries length and wall cap, the stations carry the rest.
+	FString Key = Utf8(Data.Title) + FString::Printf(TEXT("|%d|%d"), Data.bValid ? 1 : 0, static_cast<int32>(Data.Stations.size()));
+	if (!Data.Stations.empty())
+	{
+		double Sum = 0;
+		for (const FCPProfileStation& S : Data.Stations)
+		{
+			Sum += S.RoadZ * 1.3 + S.GroundZ * 0.7 + S.S * 0.01;
+		}
+		Key += FString::Printf(TEXT("|%.4f|%.2f"), Sum, Data.Axes.ZLo);
+	}
+	if (Key == ProfileKey)
+	{
+		return;
+	}
+	ProfileKey = Key;
+	ProfilePanel->SetData(Data);
+}
+
+void UCPToolHudWidget::SetTuning(const std::vector<FCPTuningField>& InFields)
+{
+	const bool bRebuild = Fields.size() != InFields.size();
+	Fields = InFields;
+	if (bRebuild)
+	{
+		BuildTuningBody();
+	}
+}
+
+void UCPToolHudWidget::BuildTuningBody()
+{
+	if (!TuneBody)
+	{
+		return;
+	}
+	const FCPUiTheme& T = CPToolUi::Theme();
+	TuneBody->ClearChildren();
+	for (int32 I = 0; I < static_cast<int32>(Fields.size()); ++I)
+	{
+		const FCPTuningField& F = Fields[I];
+		TuneBody->AddSlot().AutoHeight().Padding(FMargin(0.f, 6.f, 0.f, 0.f))
+		[
+			SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight()
+			[
+				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().FillWidth(1.f)[SNew(STextBlock).Text(FText::FromString(Utf8(F.Label))).Font(FCoreStyle::GetDefaultFontStyle("Regular", 12)).ColorAndOpacity(Hex(T.Muted))]
+				+ SHorizontalBox::Slot().AutoWidth()[SNew(STextBlock).Text_Lambda([this, I] { return FText::FromString(Fields.size() > static_cast<size_t>(I) ? Utf8(Fields[I].ValueText) : FString()); }).Font(FCoreStyle::GetDefaultFontStyle("Regular", 12)).ColorAndOpacity(Hex(T.Text))]
+			]
+			+ SVerticalBox::Slot().AutoHeight()
+			[
+				SNew(SSlider).MinValue(static_cast<float>(F.Min)).MaxValue(static_cast<float>(F.Max)).StepSize(static_cast<float>(F.Step)).MouseUsesStep(true)
+				.Value_Lambda([this, I] { return Fields.size() > static_cast<size_t>(I) ? static_cast<float>(Fields[I].Value) : 0.f; })
+				.SliderBarColor(Hex(0x484f58)).SliderHandleColor(Hex(T.Accent))
+				.OnValueChanged(FOnFloatValueChanged::CreateLambda([this, I](float V)
+				{
+					if (OnTuningChanged)
+					{
+						OnTuningChanged(I, V);
+					}
+				}))
+			]
+		];
+	}
+}
+
+void UCPToolHudWidget::SetHelp(const FCPHelpData& Data)
+{
+	HelpData = Data;
+	BuildHelpBody();
+}
+
+void UCPToolHudWidget::BuildHelpBody()
+{
+	if (!HelpBox)
+	{
+		return;
+	}
+	const FCPUiTheme& T = CPToolUi::Theme();
+	HelpBox->ClearChildren();
+	HelpBox->AddSlot().AutoHeight().Padding(FMargin(0.f, 0.f, 0.f, 8.f))[SNew(STextBlock).Text(FText::FromString(Utf8(HelpData.Title))).Font(FCoreStyle::GetDefaultFontStyle("Bold", 17)).ColorAndOpacity(Hex(T.Text))];
+	for (const FCPHelpRow& Row : HelpData.Rows)
+	{
+		HelpBox->AddSlot().AutoHeight()
+		[
+			SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(6.f, 3.f))
+			[
+				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().FillWidth(0.42f).Padding(FMargin(0.f, 0.f, 8.f, 0.f))[SNew(STextBlock).Text(FText::FromString(Utf8(Row.Keys))).Font(FCoreStyle::GetDefaultFontStyle("Regular", 13)).ColorAndOpacity(Hex(T.Accent)).AutoWrapText(true)]
+				+ SHorizontalBox::Slot().FillWidth(0.58f)[SNew(STextBlock).Text(FText::FromString(Utf8(Row.Meaning))).Font(FCoreStyle::GetDefaultFontStyle("Regular", 13)).ColorAndOpacity(Hex(T.Text)).AutoWrapText(true)]
+			]
+			+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).HeightOverride(1.f)[SNew(SBorder).BorderImage(White()).BorderBackgroundColor(Hex(0x30363d))]]
+		];
+	}
+	HelpBox->AddSlot().AutoHeight().Padding(FMargin(0.f, 10.f, 0.f, 0.f))[SNew(STextBlock).Text(FText::FromString(Utf8(HelpData.Paragraph))).Font(FCoreStyle::GetDefaultFontStyle("Regular", 13)).ColorAndOpacity(Hex(T.Muted)).AutoWrapText(true)];
+}
+
+void UCPToolHudWidget::SetInspectText(const FString& Text) { InspectText = Text; }
+void UCPToolHudWidget::SetPerfText(const FString& Text) { PerfText = Text; }
+void UCPToolHudWidget::SetHelpOpen(bool bOpen) { bHelpOpen = bOpen; }
+void UCPToolHudWidget::SetProfileShown(bool bShown) { bProfileShown = bShown; }
+void UCPToolHudWidget::SetPerfShown(bool bShown) { bPerfShown = bShown; }
+void UCPToolHudWidget::SetTuningOpen(bool bOpen) { bTuningOpen = bOpen; }
+void UCPToolHudWidget::SetInspectShown(bool bShown)
+{
+	bInspectShown = bShown;
+	if (InspectBlocker)
+	{
+		InspectBlocker->SetVisibility(bShown ? EVisibility::Visible : EVisibility::Collapsed);
+	}
+}
+
+bool UCPToolHudWidget::IsPointOverUi(const FVector2D& ViewportPx) const
+{
+	if (bHelpOpen)
+	{
+		return true;   // the help covers the window: a click closes it and is nothing else
+	}
+	if (!Root)
+	{
+		return false;
+	}
+	const float Scale = FMath::Max(0.01f, UWidgetLayoutLibrary::GetViewportScale(const_cast<UCPToolHudWidget*>(this)));
+	const FGeometry& RootGeo = Root->GetTickSpaceGeometry();
+	const FVector2D Local = ViewportPx / Scale;   // the root fills the viewport: its local units are viewport pixels over the DPI scale
+	auto In = [&](const TSharedPtr<SCPBlocker>& W)
+	{
+		if (!W.IsValid() || !W->GetVisibility().IsVisible())
+		{
+			return false;
+		}
+		const FGeometry& G = W->GetTickSpaceGeometry();
+		const FVector2D P = FVector2D(RootGeo.AbsoluteToLocal(G.GetAbsolutePosition()));
+		const FVector2D S = FVector2D(G.GetLocalSize());
+		return Local.X >= P.X && Local.X <= P.X + S.X && Local.Y >= P.Y && Local.Y <= P.Y + S.Y;
+	};
+	return In(InspectBlocker) || In(TuneBlocker) || (bProfileShown && In(ProfileBlocker));
 }
 
 FString UCPToolHudWidget::GetShownText() const
@@ -109,12 +391,12 @@ FString UCPToolHudWidget::GetShownText() const
 	TArray<FString> Parts;
 	for (const FCPHudLine& L : Shown)
 	{
-		Parts.Add(L.Text);
+		Parts.Add(Utf8(L.Text()));
 	}
 	return FString::Join(Parts, TEXT("\n"));
 }
 
-FString UCPToolHudWidget::GetShownCue() const
+FString UCPToolHudWidget::GetProfileText() const
 {
-	return ShownCue;
+	return ProfilePanel ? (ProfilePanel->GetData().bValid ? Utf8(ProfilePanel->GetData().Title) : Utf8(ProfilePanel->GetData().EmptyText)) : FString();
 }

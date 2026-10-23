@@ -106,6 +106,23 @@ public:
 	/** The road-drawing tool (one per sim world); null without roads. */
 	FCPToolSession* ToolSession() const;
 
+	// ---- tuning panel (cp/tool_tuning.h) ----
+	/** The eight fields in panel order with their values; empty without roads. */
+	std::vector<FCPTuningField> TuningFields() const;
+	/** Sets one field. True when it changed; bRegrade is set when the field is region data (wall cap / start, batter, K multiplier):
+	 *  the host then calls ApplyRegionTuning after its delay (120 ms as the prototype; 150 ms for the water level). */
+	bool SetTuningValue(int Index, double Value, bool& bRegrade);
+	/** Gives the graph a tuned copy of the region pack (every edge refits) and updates the world cache. */
+	FCPEditResult ApplyRegionTuning();
+
+	// ---- colour modes (C key, cp/road_heat.h) ----
+	/** One strip per road for curvature / gradient mode; empty for plain. */
+	std::vector<FCPHeatStrip> HeatStrips(ECPColourMode Mode) const;
+
+	// ---- pointer help ----
+	/** Nearest hit of a ray with a road surface that stands more than 1 m above the ground (a bridge deck); false when none. */
+	bool PickRoadSurface(CPFrame::FD3 OriginSim, CPFrame::FD3 DirSim, double MaxDistanceM, CPFrame::FD3& Out) const;
+
 private:
 	FCPSimWorld();
 	FCPEditResult RunCacheUpdate(double ExtraMs);  // THE function a worker takes over in M4

@@ -38,17 +38,25 @@ struct FCPUEToolPreview
 	TArray<FCPUEPreviewRibbon> Ribbons;
 	TArray<FCPUEIssue> Errors, Advisories;
 	FCPPreviewReadouts Readouts;            // metres / percent / degrees: frame independent
-	bool bWouldFinish = false;
 	bool bStrokeActive = false;
 	bool bOneWay = false;
 	double HeightOffsetM = 0;
 	FString RoadTypeName;
 	bool bRoadTypeDual = false;
 	double MetresPerPixel = 0;              // ground metres per screen pixel at the cursor (for constant-size overlay marks)
+	bool bRefusalActive = false;            // the sim holds a refused finish (also in Errors)
+	std::vector<FCPHudLine> HudLines;          // cp::draw_hud, unchanged
+	FCPProfileData Profile;                 // the profile panel's series (std containers: it stays plain data)
 
-	bool bRefused = false;                  // a refusal (finish rejected, click refused) is on screen: the ghost stays red like the prototype (28_error_crossing_too_close)
+	bool HasErrors() const { return Errors.Num() > 0; }   // red ghost = the preview reports an error (the sim keeps a refused finish in Errors while it is in force)
+};
 
-	bool HasErrors() const { return Errors.Num() > 0 || bRefused; }
+/** A road coloured per centreline vertex (colour modes), in Unreal's frame. */
+struct FCPUEHeatStrip
+{
+	TArray<FVector> CentrelineCm;
+	TArray<FLinearColor> Colours;           // linear, converted from the sRGB values of the region data
+	double WidthM = 0;
 };
 
 namespace CPToolBridge
@@ -57,6 +65,9 @@ CITYPAINTERWORLD_API FString ToFString(const std::string& S);
 CITYPAINTERWORLD_API std::string ToStd(const FString& S);
 /** A pointer ray in Unreal's frame (centimetres) to the sim frame. */
 CITYPAINTERWORLD_API FCPPointerInput PointerFromUE(const FVector& OriginCm, const FVector& DirectionUE, double MetresPerPixelPerMetre);
+/** The same with the pixel scale at the ground hit (metres per pixel; 0 = unknown) and an optional hit on a road surface (a bridge deck). */
+CITYPAINTERWORLD_API FCPPointerInput PointerFromUE(const FVector& OriginCm, const FVector& DirectionUE, double MetresPerPixelPerMetre, double MetresPerPixel, const FVector* SurfaceHitCm);
+CITYPAINTERWORLD_API TArray<FCPUEHeatStrip> HeatToUE(const std::vector<FCPHeatStrip>& Strips);
 CITYPAINTERWORLD_API FCPUEToolPreview PreviewToUE(const FCPToolPreview& Preview);
 CITYPAINTERWORLD_API TArray<FCPUEIssue> IssuesToUE(const std::vector<FCPPreviewIssue>& Issues);
 }  // namespace CPToolBridge

@@ -186,6 +186,14 @@ void ACPPlayerController::PlayerTick(float DeltaTime)
 	}
 }
 
+void ACPPlayerController::SetReadoutVisible(bool bVisible)
+{
+	if (Hud)
+	{
+		Hud->SetVisibility(bVisible ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+	}
+}
+
 FString ACPPlayerController::GetToolHudText() const
 {
 	return Tools ? Tools->GetHudText() : FString();

@@ -34,6 +34,11 @@ public:
 	/** The text the HUD shows right now (for the playtest and logs). */
 	FString GetHudText() const { return Hud ? Hud->GetShownText() : FString(); }
 
+	UCPToolManager* GetTools() const { return Tools; }
+
+	/** Shows or hides the M1 cursor readout (bottom left); it stays updated either way, the playtest reads its text. */
+	void SetReadoutVisible(bool bVisible);
+
 	/** The road tool HUD text shown right now (for the playtest and logs). */
 	FString GetToolHudText() const;
 

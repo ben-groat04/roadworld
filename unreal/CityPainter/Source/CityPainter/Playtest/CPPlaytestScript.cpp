@@ -9,6 +9,8 @@
 
 #include "../CPCameraPawn.h"
 #include "../CPPlayerController.h"
+#include "../Tools/CPToolHudWidget.h"
+#include "../Tools/CPToolManager.h"
 #include "CPWorldSubsystem.h"
 
 #include "AssetCompilingManager.h"
@@ -157,6 +159,20 @@ void ScenarioStartup(FBuilder& B)
 		return C.FrameIndex > 120 && bIdle;
 	});
 	B.Wait(30);
+	// The M1 and M2 scenarios measure the camera, the pick and the road tool, not the M3 screen furniture: the help (open at start) and the
+	// profile panel (it blocks clicks over its area) are put away here. The M3 states (CPPlaytestM3Ui.cpp) turn them on as each picture needs.
+	B.Do(TEXT("put the tool panels away"), [](FC& C)
+	{
+		if (UCPToolManager* Tools = C.PC->GetTools())
+		{
+			if (UCPToolHudWidget* Hud = Tools->GetHud())
+			{
+				Hud->SetHelpOpen(false);
+				Hud->SetProfileShown(false);
+			}
+		}
+	});
+	B.Wait(3);
 	B.View(0, 0, 600, 0.6, 1.0);
 	B.Do(TEXT("check cursor"), [](FC& C)
 	{
