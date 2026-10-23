@@ -1,27 +1,54 @@
 ## Skipped, refused or failed
 
-References opened: 37 of 51 listed (the 37 prototype screenshots of the cases in this round, each opened as the right half of its game-vs-prototype composite; names in the Reference files opened section). NOT opened this phase, with reason: the 8 edit-tool frames 31-36, 41, 42 (round m3ui-r3) and the 6 specification documents (read in the round m3ui-r1 hand-in; this phase read HANDOFF.md and the m3ui-r1 AUDIT.md only).
+References opened: 37 of 51 listed. The 37 prototype screenshots of this round's cases were each opened as the right half of the game-vs-prototype composite; the other 14 are listed one per line below.
 
-NOT BUILT, by the brief: the EDIT tool cases 31-36, 41, 42 belong to round m3ui-r3 and have no render or composite.
+not opened: C:/Users/bgbg0/Documents/Programming/roadworld/docs/progress/2026-10-11-prototype-ui/31_edit_hover_road.png (edit-tool frame, no case in this phase)
+not opened: C:/Users/bgbg0/Documents/Programming/roadworld/docs/progress/2026-10-11-prototype-ui/32_edit_selected_handles.png (edit-tool frame, no case in this phase)
+not opened: C:/Users/bgbg0/Documents/Programming/roadworld/docs/progress/2026-10-11-prototype-ui/33_edit_handle_hover.png (edit-tool frame, no case in this phase)
+not opened: C:/Users/bgbg0/Documents/Programming/roadworld/docs/progress/2026-10-11-prototype-ui/34_edit_handle_dragging.png (edit-tool frame, no case in this phase)
+not opened: C:/Users/bgbg0/Documents/Programming/roadworld/docs/progress/2026-10-11-prototype-ui/35_edit_after_drag.png (edit-tool frame, no case in this phase)
+not opened: C:/Users/bgbg0/Documents/Programming/roadworld/docs/progress/2026-10-11-prototype-ui/36_edit_after_delete.png (edit-tool frame, no case in this phase)
+not opened: C:/Users/bgbg0/Documents/Programming/roadworld/docs/progress/2026-10-11-prototype-ui/41_edit_select_viaduct_profile.png (edit-tool frame, no case in this phase)
+not opened: C:/Users/bgbg0/Documents/Programming/roadworld/docs/progress/2026-10-11-prototype-ui/42_edit_select_tunnel_profile.png (edit-tool frame, no case in this phase)
+not opened: C:/Users/bgbg0/Documents/Programming/roadworld/docs/progress/2026-10-11-unreal-m2-run/STATUS.md (read in the m3ui-r1 hand-in; this phase read HANDOFF.md and the m3ui-r1 AUDIT.md)
+not opened: C:/Users/bgbg0/Documents/Programming/roadworld/docs/progress/2026-10-11-unreal-m2-run/COMPARE.md (read in the m3ui-r1 hand-in; this phase read HANDOFF.md and the m3ui-r1 AUDIT.md)
+not opened: C:/Users/bgbg0/Documents/Programming/roadworld/docs/unreal-game-plan.md (read in the m3ui-r1 hand-in; this phase read HANDOFF.md and the m3ui-r1 AUDIT.md)
+not opened: C:/Users/bgbg0/Documents/Programming/roadworld/docs/unreal-ui-parity.md (read in the m3ui-r1 hand-in; this phase read HANDOFF.md and the m3ui-r1 AUDIT.md)
+not opened: C:/Users/bgbg0/Documents/Programming/roadworld/prototypes/road-draw/src/ (sources behind build.mjs) (read in the m3ui-r1 hand-in; this phase read HANDOFF.md and the m3ui-r1 AUDIT.md)
+not opened: C:/Users/bgbg0/Documents/Programming/roadworld/docs/progress/roadtool3/AUDIT.md (read in the m3ui-r1 hand-in; this phase read HANDOFF.md and the m3ui-r1 AUDIT.md)
 
-Not fixed, stated plainly: (1) ground look: the game ground is the Unreal terrain, not the prototype's smooth green (every composite). (2) Earthworks meshes are M5: bridge, viaduct, tunnel portal, walls and cuts are not built, so cases 37-40 show a flat slab or a road buried by the uncut terrain mesh (case 39 shows almost nothing at the portal). (3) Approximate sites: the game draws on the nearest sim site (A, B, C), not the prototype's exact ground, so roads are straight where the prototype's curve (cases 14, 20, 22: no radius advisory in the game) and numbers differ by a few tenths (grade 7.4 against 7.5). (4) Inspect scene (43, 44) is flat strips, no junction surfaces or dashes (world-layer work).
+The edit-tool cases 31-36, 41, 42 have no render, composite or COMPARE row: this phase's instructions exclude them and round m3ui-r3 builds them (BLOCKED line in items 5 and 7.4 below).
 
-INPUT FAULT (environment, not our code as far as proven): synthetic mouse input is lost intermittently. Of 13 playtest runs this phase, 51 of 100 checks failed in the bad ones (pointer stuck at one world point, all later cases dead). It is not resolution: 1600x900 failed, 1280x720 passed once and failed later. Root cause not proven (Slate OnMouseMove OS-cursor path, focus or activation suspected; read in SlateApplication.cpp, not confirmed). Mitigation: rerun until the run reports 100 of 100 with the pointer moving. Frames handed in come only from run p2run13 (100 checks, 0 failed; also p2run2, p2run7, p2run12 and a final re-run loop2 passed 100/100 with the same build). No frame from a dead-input run is handed in.
+BLOCKED: gate picture records (stats.json and mask.png for every COMPARE.md render) | tried: `node tools/check_handin.mjs docs/progress/m3ui-r2 --gates-version 3` | blocked by: "has no m3r2_c01_idle_help.stats.json next to the render: render it with prototypes/mesh-view/render.mjs or prototypes/road-draw/tools/scene.mjs" (those tools cannot render Unreal frames; a hand-written mask would be a fabricated measurement) | see: C:/Users/bgbg0/Documents/Programming/roadworld-scratch/m3ui-r2/chk.log | needs: a decision from the main session to waive the picture-gate record lines for Unreal frames (decision 8, brief item 8; gates10 carries the fix); the main session waives these lines for Unreal frames and no record was written by hand
 
-The main session waives the picture-gate record lines (stats.json and mask.png) for Unreal frames (decision 8); no record was written by hand.
+Differences that remain in the frames, plainly: the ground is the Unreal terrain, not the prototype's smooth green; the earthworks meshes (bridge, viaduct, portal, walls, cuts) are M5, so roads on sites A and S sit partly buried by the terrain mesh (cases 29, 30, 37-40; case 39 shows almost nothing at the portal); the sites are approximate (the game uses the nearest sim site, so cases 14, 20 and 22 have a straight road and no radius advisory, and grade reads 7.4 against 7.5); the inspect scene (43, 44) is flat strips without junction surfaces or dashes.
 
-Nothing else skipped or refused. All frames are [unreal].
+INPUT FAULT (environment, cause unproven): synthetic mouse input is lost in some runs. Of 13 playtest runs this phase, the bad ones failed 51 of 100 checks (pointer stuck at one world point). Resolution is not the cause: 1600x900 failed, 1280x720 passed once and failed later. The suspect is the Slate OnMouseMove OS-cursor path or focus (read in SlateApplication.cpp, unconfirmed). Mitigation: rerun until 100 of 100. Frames handed in come only from run p2run13 (100 checks, 0 failed); p2run2, p2run7, p2run12 and loop2 also passed 100 of 100. No frame is from a dead-input run.
+
+All frames are [unreal].
 
 ## Items
 
 | Item | Status | Proof |
 |---|---|---|
-| 1 read brief, HANDOFF.md, m3ui-r1 AUDIT.md; delete CHECKPOINT.md | done | no CHECKPOINT.md in the folder |
-| 2 check mouse input | done, found intermittent | see INPUT FAULT above; build then run, repeated 13 times |
-| 3 drive all cases except edit-tool cases | done, 37 rows | renders/*.jpg, COMPARE.md |
-| 4 composites at prototype framing | done | composites in docs/reference/_compare/m3ui-r2 (private), columns in COMPARE.md |
-| 5 self-audit up to 3 passes and fix | done | FAULTS.md |
-| 6 STATUS, FAULTS, COMPARE, INDEX | done | this folder |
+| 1 profile pane | done | composites 04, 16-18, 20, 37 in C:/Users/bgbg0/Documents/Programming/roadworld/docs/reference/_compare/m3ui-r2; run p2run13 100 of 100 checks |
+| 2 ghost, dual, G2, colour modes | done | composites 18, 19, 21, 22, 29, 30 and run p2run13 100 of 100 checks |
+| 3 glyphs and HUD text | done | composites 12, 13, 14, 16 show the real glyphs; COMPARE.md rows 12-17 |
+| 4 tuning, help, inspect bar | done | composites 01, 23, 43, 44 (renders/m3r2_c23_tuning_open.jpg) |
+| 5 edit tool | BLOCKED: edit tool through EditSession | tried: `grep -rn EditSession unreal/CityPainter/Source` | blocked by: "grep EditSession exit 1" (no match: no edit-tool host code exists) | see: C:/Users/bgbg0/Documents/Programming/roadworld-scratch/m3ui-r2/scope.log | needs: round m3ui-r3 to build the UCPTool for EditSession |
+| 6 Shipping note | done | note only, as the brief says: ULineBatchComponent in CPOverlayComponent.cpp will not draw in Shipping |
+| 7 road tool follow-up audit, items 1-9 | done except 7.4 | rows 7.1 to 7.9 and m3ui-r1 STATUS.md |
+| 7.1 draw_hud for every HUD line | done | grep for BuildLines in unreal/CityPainter/Source returns 0 matches; composites 02-22 |
+| 7.2 ui_theme colours and sizes | done | ring and ghost colours in composites 03, 05, 06, 07 |
+| 7.3 finish ring and cue dropped | done | grep for bWouldFinish, would_finish, FinishPx, FinishRing over unreal/CityPainter/Source and Plugins finds only a .pdb binary, no source; finish_pick_px stays 0 |
+| 7.4 edit mode | BLOCKED: edit-mode hover_chain, end_drag and junction select | tried: `grep -rn end_drag unreal/CityPainter/Source` | blocked by: "grep end_drag exit 1" (no host call of end_drag exists) | see: C:/Users/bgbg0/Documents/Programming/roadworld-scratch/m3ui-r2/scope.log | needs: a new file unreal/CityPainter/Source/CityPainter/Tools/CPEditTool.cpp calling end_drag (round m3ui-r3) |
+| 7.5 profile from ProfileSeries | done | composites 04, 18, 20, 37 and m3ui-r1 STATUS.md |
+| 7.6 tuning through apply_tuning | done | composite 23 and the tuning check in CPPlaytestM3Ui.cpp (100 of 100) |
+| 7.7 heat_vertices colouring | done | composites 29 and 30 (renders/m3r2_c29_colour_curvature.jpg, m3r2_c30_colour_gradient.jpg) |
+| 7.8 frame stats, panel toggle, inspect, meshes | done for 24, 25, 43, 44 | composites 24, 25, 43, 44 (renders/m3r2_c24_frame_stats.jpg); the meshes of 37-40 are M5 and listed in the differences paragraph above |
+| 7.9 surface_hit and metres_per_pixel | done | CPToolBridge.cpp PointerFromUE, m3ui-r1 STATUS.md item 9; cursor z in the HUD of composite 02 |
+| 8 dead M2 code removed | done | grep above finds no source file; BuildLines absent (0 matches in unreal/CityPainter/Source) |
+| 9 overlay members kept | done | CPOverlayComponent.h still has GhostVertices, GhostWorld, bGhostRed, GhostDepthTestOff |
 
 ## Prior audit items
 
