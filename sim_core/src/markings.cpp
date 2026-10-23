@@ -697,7 +697,7 @@ void parse_junction(const json& root, double unit, MarkingRules& r, Err& err) {
     }
     if (const json* g = member(*jn, "splitter")) {
         check_keys(*g, {"outline_style", "outline_gap_m", "hatch_style", "hatch_length_m", "hatch_width_m", "stripe_width_m", "pitch_m",
-                        "angle_deg", "ladder_pitch_m", "taper_length_m", "taper_max_island_ratio", "ring_lane_style", "source"}, "splitter", err);
+                        "angle_deg", "ladder_pitch_m", "taper_length_m", "taper_max_island_ratio", "ring_lane_style", "entry_lane_style", "entry_lane_length_m", "source"}, "splitter", err);
         SplitterRule& s = r.splitter;
         s.enabled = true;
         s.outline_style = parse_style_sel(member(*g, "outline_style"), unit, "splitter", err);
@@ -712,6 +712,8 @@ void parse_junction(const json& root, double unit, MarkingRules& r, Err& err) {
         s.taper_length_m = parse_value_sel(member(*g, "taper_length_m"), unit, "splitter taper_length_m", err);
         s.taper_max_island_ratio = num(*g, "taper_max_island_ratio", 0.75, "splitter", err);
         s.ring_lane_style = str(*g, "ring_lane_style", "", "splitter", err);
+        if (member(*g, "entry_lane_style")) s.entry_lane_style = parse_style_sel(member(*g, "entry_lane_style"), unit, "splitter entry_lane_style", err);
+        s.entry_lane_length_m = num(*g, "entry_lane_length_m", 0, "splitter", err);
         s.source = str(*g, "source", "", "splitter", err);
         if (!(s.ladder_pitch_m > s.stripe_width_m)) err.set("splitter: need ladder_pitch_m > stripe_width_m");
         if (!(s.pitch_m > s.stripe_width_m) || !(s.stripe_width_m > 0)) err.set("splitter: need 0 < stripe_width_m < pitch_m");
@@ -3158,6 +3160,49 @@ MarkingSet generate_splitter_markings(const RoadGraph& graph, const RegionPack& 
                     }
                     std::vector<Vec3> ring;
                     if (pts.size() >= 2 && stroke_ring(pts, w, ring)) b.add(MarkingCategory::EdgeLine, *osid, ring, true);
+                }
+            }
+            // The entry is two lanes wide beside the island (aerial 64 north): a dashed lane line down the middle of it, from just outside
+            // the give-way line out to where the widening kerb leaves less than two lanes.
+            if (const std::string* esid = select_style(sr.entry_lane_style, ctx)) {
+                const LineStyle* est = style_of(rules, *esid);
+                bool el = false, have = false;
+                double lane_w = 3.0;
+                for (const LaneRef& lr : arm->lanes)
+                    if (lr.inbound) el = lr.lateral > 0, have = true, lane_w = lr.width;
+                if (est && !est->strands.empty() && have) {
+                    const double two_lanes = 2 * lane_w;  // below this the entry is one lane and needs no lane line
+                    std::vector<Vec3> pl;
+                    std::vector<double> cum{0.0};
+                    const double kerb_side = el ? arm->kerb_left : arm->kerb_right;
+                    const double s_max = sr.entry_lane_length_m > 0 ? sp.ring_s + sr.entry_lane_length_m : std::min(arm->flare.kerb_length, arm->edge_length - 1.0);
+                    for (double sx = sp.ring_s + 0.5; sx < s_max + 1e-9; sx += 0.5) {
+                        const double inner = sx <= sp.nose_s ? island_lat(sx, el) : 0.0;
+                        const double outer = kerb_side + flare_kerb_spread(*arm, sx, el);
+                        if (outer - std::max(inner, 0.0) < two_lanes) break;
+                        const double lat = (el ? 1.0 : -1.0) * (std::max(inner, 0.0) + outer) / 2;
+                        const Vec2 q = arm_point(*arm, sx, lat).pos.xy();
+                        if ((q - layout.group.centre).length() < layout.group.radius + layout.ring_out_ext + 0.3) continue;  // on the ring
+                        pl.push_back({q.x, q.y, z_of(q)});
+                        if (pl.size() > 1) cum.push_back(cum.back() + (pl.back().xy() - pl[pl.size() - 2].xy()).length());
+                    }
+                    const Strand& sd = est->strands[0];
+                    const double min_mark = est->min_mark > 0 ? est->min_mark : rules.min_mark_m;
+                    const auto at = [&](double t) {
+                        std::size_t k = 1;
+                        while (k + 1 < pl.size() && cum[k] < t) ++k;
+                        const double fr = std::clamp((t - cum[k - 1]) / std::max(cum[k] - cum[k - 1], 1e-9), 0.0, 1.0);
+                        return Vec3{pl[k - 1].x + (pl[k].x - pl[k - 1].x) * fr, pl[k - 1].y + (pl[k].y - pl[k - 1].y) * fr, pl[k - 1].z + (pl[k].z - pl[k - 1].z) * fr};
+                    };
+                    if (pl.size() >= 2 && cum.back() > 1.0)
+                        for (const DashSpan& d : layout_flush(cum.back(), sd.mark, sd.gap, min_mark)) {
+                            std::vector<Vec3> seg{at(d.s0)};
+                            for (std::size_t k = 0; k < pl.size(); ++k)
+                                if (cum[k] > d.s0 + 1e-6 && cum[k] < d.s1 - 1e-6) seg.push_back(pl[k]);
+                            seg.push_back(at(d.s1));
+                            std::vector<Vec3> ring;
+                            if (stroke_ring(seg, sd.width, ring)) b.add(MarkingCategory::LaneLine, *esid, ring, true);
+                        }
                 }
             }
             // The approach's warning centre line, carried from the end of the wedge to where the arm's own markings start (the

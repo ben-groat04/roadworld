@@ -179,7 +179,7 @@
     "splitter": {
       "outline_style": [ { "if": { "speed_min": 40 }, "style": "edge_150" }, { "style": "edge_100" } ],
       "outline_gap_m": 0.15,
-      "hatch_style": "fill_white", "hatch_length_m": 12, "hatch_width_m": 1.4, "stripe_width_m": 0.3, "pitch_m": 1.0, "angle_deg": 60, "ladder_pitch_m": 2.0, "ring_lane_style": "ring_lane",
+      "hatch_style": "fill_white", "hatch_length_m": 12, "hatch_width_m": 1.4, "stripe_width_m": 0.3, "pitch_m": 1.0, "angle_deg": 60, "ladder_pitch_m": 2.0, "ring_lane_style": "ring_lane", "entry_lane_style": [ { "if": { "speed_max": 40 }, "style": "warning_low" }, { "style": "warning_high" } ],
       "taper_length_m": [ { "if": { "speed_max": 30 }, "value": 6 }, { "if": { "speed_max": 40 }, "value": 8 }, { "if": { "speed_max": 50 }, "value": 10 }, { "value": 12 } ], "taper_max_island_ratio": 0.6,
       "source": "estimate (photos: GSV Brynich 'ladder bars approx 2 m apart', street 28, aerial 09): solid outline round the kerbed island, a solid line along the inner edge of each lane, and ladder bars (perpendicular to the road, 2 m apart) across the painted gap round and beyond the island's nose. hatch_length_m / hatch_width_m / pitch_m / angle_deg are for the diagonal triangle used only on dual-carriageway median splitters"
     },

@@ -605,3 +605,30 @@ TEST_CASE("roundabout photos: an entering lane is deflected round the splitter i
         CHECK_MESSAGE(dev >= 2.5, "arm ", ra.edge.value, ": the entry lane path deviates only ", dev, " m from the approach lane");
     }
 }
+
+TEST_CASE("roundabout photos: the two-lane entry has a dashed lane line down its middle, 4 m marks with 2 m gaps at 40 mph (aerial 64 north: dashes of about 4 m, gaps of 2 m, about 15 m long)") {
+    RbFixture f;
+    const MarkingSet& s = f.res.splitters.at(f.lay().group.nodes.front());
+    for (const SplitterIsland& sp : f.lay().splitters) {
+        const JunctionArm* arm = f.arm_of(f.lay().group.arms[static_cast<std::size_t>(sp.arm)]);
+        REQUIRE(arm);
+        const bool el = entry_on_left(*arm);
+        std::vector<std::pair<double, double>> spans;  // (s0, s1) of each dash on the entry side, between the island kerb and the outer kerb
+        for (const Marking& m : s.marks) {
+            if (m.category != MarkingCategory::LaneLine) continue;
+            double s0 = 1e9, s1 = -1e9, lat_sum = 0;
+            for (const Vec3& q : s.points(m)) {
+                const auto [ps, pl] = arm_frame(*arm, q.xy());
+                s0 = std::min(s0, ps), s1 = std::max(s1, ps), lat_sum += pl;
+            }
+            const double lat = lat_sum / m.count;
+            if ((el ? lat : -lat) < 3.0 || std::fabs(lat) > 12.0 || s1 > 40.0) continue;
+            spans.push_back({s0, s1});
+        }
+        std::sort(spans.begin(), spans.end());
+        REQUIRE_MESSAGE(spans.size() >= 3, "arm ", sp.arm, ": ", spans.size(), " entry lane dashes");
+        for (const auto& [a, b] : spans) CHECK_MESSAGE((b - a >= 3.3 && b - a <= 4.8), "dash ", b - a, " m long (aerial 64 north: about 4 m)");
+        for (std::size_t k = 1; k < spans.size(); ++k) CHECK_MESSAGE((spans[k].first - spans[k - 1].second >= 1.3 && spans[k].first - spans[k - 1].second <= 3.2), "gap ", spans[k].first - spans[k - 1].second, " m (about 2 m)");
+        CHECK_MESSAGE((spans.back().second - spans.front().first >= 10.0 && spans.back().second - spans.front().first <= 24.0), "the entry lane line is ", spans.back().second - spans.front().first, " m long");
+    }
+}
