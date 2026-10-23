@@ -1,3 +1,7 @@
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <string>
 #include "doctest/doctest.h"
 #include "cp/region_pack.h"
 #include "cp/units.h"
@@ -247,7 +251,9 @@ TEST_CASE("UK rural and urban main road types") {
     }
     const RoadType* a = pack->road_type("a_road_rural");
     CHECK(width(a->half, "driving") == doctest::Approx(3.65));
-    CHECK(width(a->half, "hard_strip") == doctest::Approx(1.0));
+    // Asphalt beyond the edge line on a rural single carriageway: measured on aerial 77 (0.48 m), 80 (0.40), 81 (0.15), mean 0.34 m.
+    CHECK(width(a->half, "hard_strip") == doctest::Approx(0.125));
+    CHECK(width(a->half, "hard_strip") + 0.225 == doctest::Approx(0.35).epsilon(0.02));  // + the edge line inset (marking_rules "edge" inset_m): line centre to asphalt edge
     CHECK(a->speed_limit == doctest::Approx(60 * 0.44704));
     CHECK(a->markings == "rural_single");
     const RoadType* b = pack->road_type("b_road_rural");
@@ -271,7 +277,7 @@ TEST_CASE("UK rural and urban main road types") {
     // Every non-empty marking set named by a road type is one of the sets in marking_rules.json.
     for (const auto& [id, t] : pack->road_types)
         if (!t.markings.empty())
-            CHECK_MESSAGE((t.markings == "urban_single" || t.markings == "rural_single" || t.markings == "dual" ||
+            CHECK_MESSAGE((t.markings == "urban_single" || t.markings == "rural_single" || t.markings == "rural_minor" || t.markings == "dual" ||
                            t.markings == "motorway"),
                           id);
 }
@@ -381,4 +387,39 @@ TEST_CASE("render, merge, default corner radius, turn-pocket defaults and splitt
     CHECK(uk->junction.turn_pockets.default_storage == doctest::Approx(20));
     CHECK(uk->junction.turn_pockets.default_taper_ratio == doctest::Approx(15));
     CHECK(uk->roundabout.splitter_min_taper == doctest::Approx(14));
+}
+
+TEST_CASE("new_build_hard_strip toggle: default off keeps the measured 0.125 m (0.35 m beyond the line centre), on gives the 1.0 m new-build strip") {
+    namespace fs = std::filesystem;
+    const fs::path dir = fs::path(CP_DATA_DIR);
+    auto lt = load_lane_types(dir / "lane_types.json");
+    REQUIRE_MESSAGE(lt, lt.error);
+    const auto slurp = [](const fs::path& p) {
+        std::ifstream f(p);
+        return std::string((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+    };
+    std::string region = slurp(dir / "regions" / "uk" / "region.json");
+    const std::string types = slurp(dir / "regions" / "uk" / "road_types.json");
+    const auto hs = [](const RegionPack& p, const char* id) {
+        const RoadType* t = p.road_type(id);
+        REQUIRE(t);
+        double w = 0;
+        for (const auto* v : {&t->half, &t->carriageway})
+            for (const CrossSectionSlot& s : *v)
+                if (s.lane_type == "hard_strip") w = s.width;
+        return w;
+    };
+    auto off = parse_region_pack(*lt, region, types);
+    REQUIRE_MESSAGE(off, off.error);
+    CHECK_FALSE(off->new_build_hard_strip);
+    CHECK(hs(*off, "a_road_rural") == doctest::Approx(0.125));
+    const std::string key = "\"new_build_hard_strip\": false";
+    const auto at = region.find(key);
+    REQUIRE(at != std::string::npos);
+    region.replace(at, key.size(), "\"new_build_hard_strip\": true");
+    auto on = parse_region_pack(*lt, region, types);
+    REQUIRE_MESSAGE(on, on.error);
+    CHECK(on->new_build_hard_strip);
+    CHECK(hs(*on, "a_road_rural") == doctest::Approx(1.0));
+    CHECK(hs(*on, "a_road_dual") == doctest::Approx(1.0));  // dual carriageway: its own 1.0 m (A34 aerial 74), unaffected
 }

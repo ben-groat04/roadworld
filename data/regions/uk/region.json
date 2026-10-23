@@ -8,6 +8,8 @@
   "_headroom_reserved": "RESERVED: read into RegionPack::headroom_m but nothing uses it yet (minimum bridge soffit clearance over a road, for the future structure clearance checks)",
   "_headroom_source": "UK standard headroom 5.03 m plus allowance; tune by eye",
   "plan_crossing_junction_dz_m": 1.0,
+  "new_build_hard_strip": false,
+  "_new_build_hard_strip": "Region toggle, default off. On: rural single carriageways get the 1.0 m hard strip of a newly built road. Off: the 0.35 m of asphalt beyond the edge line centre (hard strip 0.125 m + the 0.225 m edge-line inset) measured on aerial 77 (0.48 m), 80 (0.40 m), 81 (0.15 m), mean 0.34 m (docs/progress/tjunction3/STATUS.md).",
   "render": {
     "_comment": "Cross-section shape for road types that leave crossfall / kerb_upstand_m / footway_crossfall / verge_crossfall unset (rise over run, m).",
     "crossfall": 0.025,

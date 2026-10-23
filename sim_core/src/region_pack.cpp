@@ -177,6 +177,7 @@ std::vector<CrossSectionSlot> parse_slots(const json* arr, const std::string& ct
             for (const auto& u : lt->second.users) car = car || u == "car";
             s.dir = (car && !lt->second.may_park) ? TravelDir::Forward : TravelDir::None;
         }
+        if (member(e, "new_build_width_m")) s.new_build_width = get_number(e, "new_build_width_m", sctx, err);
         if (member(e, "side")) {
             const std::string d = get_string(e, "side", sctx, err);
             if (d == "nearside") s.side = SlotSide::Nearside;
@@ -492,6 +493,7 @@ RegionPack do_parse_region(const LaneTypeTable& lane_types, const std::string& r
     const double speed_to_mps = err.failed() ? 1.0 : speed_unit_to_mps(unit, err);
     pack.headroom_m = opt_number(rj, "headroom_m", 0, "region", err);
     pack.plan_crossing_junction_dz_m = opt_number(rj, "plan_crossing_junction_dz_m", 0, "region", err);
+    if (const json* v = member(rj, "new_build_hard_strip")) { if (v->is_boolean()) pack.new_build_hard_strip = v->get<bool>(); else err.set("region.new_build_hard_strip: expected a boolean"); }
     if (const json* rb = member(rj, "roundabout")) {
         RoundaboutRules& r = pack.roundabout;
         const std::string c = "region.roundabout";
@@ -616,6 +618,10 @@ RegionPack do_parse_region(const LaneTypeTable& lane_types, const std::string& r
     }
     for (const json& e : *arr) {
         RoadType rt = parse_road_type(e, speed_to_mps, lane_types, err);
+        if (pack.new_build_hard_strip && !err.failed())
+            for (auto* v : {&rt.half, &rt.one_way_variant, &rt.carriageway})
+                for (CrossSectionSlot& s : *v)
+                    if (s.new_build_width > 0) s.width = s.new_build_width;
         if (!err.failed() && pack.road_types.count(rt.id))
             err.set("duplicate road type id \"" + rt.id + "\"");
         if (err.failed()) return pack;

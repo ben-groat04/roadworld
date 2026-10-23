@@ -119,6 +119,38 @@
       "bays": []
     },
 
+    "rural_minor": {
+      "boundaries": [
+        { "id": "centre", "category": "centre_line", "left": "driving", "right": "driving", "relation": "opposing",
+          "style": [ { "if": { "width_min": 10, "speed_max": 40 }, "style": "centre_wide_low" },
+                     { "if": { "width_min": 10 },                 "style": "centre_wide_high" },
+                     { "if": { "width_min": 5.5, "speed_max": 40 }, "style": "centre_low" },
+                     { "if": { "width_min": 5.5 },                "style": "centre_high" } ],
+          "zones": [ { "kind": "approach",
+                       "min_marks": [ { "if": { "speed_max": 30 }, "value": 5 }, { "value": 7 } ],
+                       "style": [ { "if": { "width_min": 10, "speed_max": 40 }, "style": "warning_wide_low" },
+                                  { "if": { "width_min": 10 },                 "style": "warning_wide_high" },
+                                  { "if": { "speed_max": 40 }, "style": "warning_low" },
+                                  { "style": "warning_high" } ],
+                       "source": "DfT TSM Ch5: warning line on junction approaches" },
+                     { "kind": "curvature", "min_curvature": 0.005, "min_length_m": 20,
+                       "style": [ { "if": { "speed_min": 40, "width_min": 6.1 }, "style": "double_white" },
+                                  { "if": { "speed_max": 40 }, "style": "warning_low" },
+                                  { "style": "warning_high" } ],
+                       "source": "DfT TSM Ch5: warning line (or double white where visibility is limited, carriageway at least 6.1 m, not built-up) on bends; radius threshold 200 m is an estimate" } ],
+          "source": "DfT TSM Ch5: centre line only on carriageways of at least 5.5 m" },
+        { "id": "lane", "category": "lane_line", "left": "driving", "right": "driving", "relation": "same",
+          "style": [ { "if": { "speed_max": 40 }, "style": "lane_low" }, { "style": "lane_high" } ],
+          "zones": [ { "kind": "approach",
+                       "min_marks": [ { "if": { "speed_max": 30 }, "value": 5 }, { "value": 7 } ],
+                       "style": [ { "if": { "speed_max": 40 }, "style": "warning_low" }, { "style": "warning_high" } ],
+                       "source": "DfT TSM Ch5: lane lines become warning lines on approaches" } ],
+          "source": "DfT TSM Ch5: lane line" }
+      ],
+      "bays": []
+    },
+
+
     "dual": {
       "boundaries": [
         { "id": "lane", "category": "lane_line", "left": "driving", "right": "driving", "relation": "same",

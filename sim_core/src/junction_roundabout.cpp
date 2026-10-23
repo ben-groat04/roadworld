@@ -853,8 +853,8 @@ RoundaboutLayout build_roundabout(const JunctionGroup& group, const RoadGraph& g
             const Vec2 nb{-std::sin(jb->heading_out), std::cos(jb->heading_out)};
             const double sa = (pb - pa).x * na.x + (pb - pa).y * na.y >= 0 ? 1.0 : -1.0;
             const double sb = -((pb - pa).x * nb.x + (pb - pa).y * nb.y) >= 0 ? 1.0 : -1.0;
-            const double lat_a = sa > 0 ? ja->kerb_left : -ja->kerb_right;
-            const double lat_b = sb > 0 ? jb->kerb_left : -jb->kerb_right;
+            const double lat_a = sa > 0 ? ja->paved_left() : -ja->paved_right();
+            const double lat_b = sb > 0 ? jb->paved_left() : -jb->paved_right();
             const double speed = ta->speed_limit;
             const double len = std::min({cls.splitter_length * prm.splitter_speed_factor(speed),
                                          ja->edge_length / 2 - 1.0, jb->edge_length / 2 - 1.0});

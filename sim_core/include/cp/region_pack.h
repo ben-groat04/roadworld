@@ -40,6 +40,7 @@ struct CrossSectionSlot {
     double width = 0;  // m
     TravelDir dir = TravelDir::None;
     SlotSide side = SlotSide::Nearside;
+    double new_build_width = 0;  // m, "new_build_width_m": the width used instead when RegionPack::new_build_hard_strip is on (0 = none)
 };
 
 // How street light columns are laid out along a road ("street_lights" object of a road type; docs:
@@ -313,6 +314,9 @@ struct RegionPack {
     // bridge soffit over a road; the structure clearance checks (structure_mesh / grading) will read it. Today those
     // use StructureRules::pier_road_clearance and the soffit logic instead.
     double headroom_m = 0;
+    // Region toggle ("new_build_hard_strip", default false): slots that state a "new_build_width_m" take that width, e.g. the 1.0 m hard
+    // strip of a newly built rural single carriageway. Default off: the asphalt beyond the edge line is the 0.35 m measured on aerial 77, 80, 81.
+    bool new_build_hard_strip = false;
     RenderRules render;
     RoadToolRules road_tool;
     double plan_crossing_junction_dz_m = 0;

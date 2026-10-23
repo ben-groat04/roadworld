@@ -1,0 +1,38 @@
+// Generates a T-junction layout + a top-down view at a photo's framing.
+//   node gen.mjs <name> --main a_road_rural --minor b_road_rural --main_dir -50 --minor_rel 101 [--hand left|right] [--rf m --rb m | --radius m] [--mpp 8] [--px 560] [--out dir]
+//   --node_px x,y  pixel of the junction node in the photo (camera shifted to match)
+// main_dir: heading of the main road (deg, sim frame: x east, y north, CCW). minor_rel: outward heading of the minor road
+// relative to main_dir (90 = square T, minor on the main road's left side). The camera looks straight down at the node,
+// north up, at `mpp` pixels per metre and `px` x `px` pixels (the 12.5 cm aerials are 560 px at 8 px per metre).
+import { writeFileSync, mkdirSync } from 'node:fs';
+import { resolve } from 'node:path';
+const a = process.argv.slice(2); const name = a[0];
+const o = (k, d) => { const i = a.indexOf('--' + k); return i >= 0 ? a[i + 1] : d; };
+const mainT = o('main', 'a_road_rural'), minorT = o('minor', 'b_road_rural');
+const md = +o('main_dir', 0), rel = +o('minor_rel', 90), hand = o('hand', 'left');
+const rad_o = o('radius', ''), rf_o = o('rf', ''), rb_o = o('rb', ''), mpp = +o('mpp', 8), px = +o('px', 560), out = resolve(o('out', '.'));
+const rad = Math.PI / 180, L = 250;
+const dirv = d => [Math.cos(d * rad), Math.sin(d * rad)];
+const [mx, my] = dirv(md), [nx, ny] = dirv(md + rel);
+const lay = {
+  format: 'cp-test-layout', version: 1, name, region: 'uk', driving_side: hand,
+  roads: [
+    { type: mainT, points: [[-mx * L, -my * L, 0], [0, 0, 0], [mx * L, my * L, 0]], notes: 'major road' },
+    { type: minorT, points: [[nx * L, ny * L, 0], [nx, ny, 0], [0, 0, 0]], notes: 'minor road' },
+  ],
+  junctions: {}, cameras: [],
+};
+mkdirSync(out, { recursive: true });
+// per-corner radii: --rf = corner between the minor road and the +main direction (interior angle = minor_rel), --rb = the -main corner (180 - minor_rel); --radius sets both
+const rf = rf_o || rad_o, rb = rb_o || rad_o;
+const cr = [];
+if (rf) cr.push({ node: [0, 0], arm_a: [nx * 30, ny * 30], arm_b: [mx * 40, my * 40], radius: +rf });
+if (rb) cr.push({ node: [0, 0], arm_a: [nx * 30, ny * 30], arm_b: [-mx * 40, -my * 40], radius: +rb });
+if (cr.length) lay.junctions.corner_radii = cr;
+writeFileSync(`${out}/${name}.layout.json`, JSON.stringify(lay, null, 1));
+const foot = px / mpp, fov = 40, h = (foot / 2) / Math.tan(fov / 2 * rad);
+const np = o('node_px', '').split(',').map(Number); // pixel of the junction node in the photo: the camera is shifted so the node lands there
+const ox = np.length === 2 ? (px / 2 - np[0]) / mpp : 0, oy = np.length === 2 ? (np[1] - px / 2) / mpp : 0;
+const view = [{ name: name + '_top', pos: [ox, oy - 0.4, h], target: [ox, oy, 0], fov, near: 1, shadow: 80, exposure: 0.9, width: px, height: px }];
+writeFileSync(`${out}/${name}.views.json`, JSON.stringify(view, null, 1));
+console.log(name, 'footprint', foot, 'm, h', h.toFixed(1));

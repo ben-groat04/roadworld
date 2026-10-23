@@ -111,15 +111,15 @@
       "corner_radius_m": 15,
       "half": [
         { "lane": "driving",    "width_m": 3.65 },
-        { "lane": "hard_strip", "width_m": 1.0 },
+        { "lane": "hard_strip", "width_m": 0.125, "new_build_width_m": 1.0 },
         { "lane": "verge",      "width_m": 2.5 }
       ],
       "one_way_variant": [
         { "lane": "verge",      "width_m": 2.5 },
-        { "lane": "hard_strip", "width_m": 1.0 },
+        { "lane": "hard_strip", "width_m": 0.125, "new_build_width_m": 1.0 },
         { "lane": "driving",    "width_m": 3.65, "dir": "forward" },
         { "lane": "driving",    "width_m": 3.65, "dir": "forward" },
-        { "lane": "hard_strip", "width_m": 1.0 },
+        { "lane": "hard_strip", "width_m": 0.125, "new_build_width_m": 1.0 },
         { "lane": "verge",      "width_m": 2.5 }
       ],
       "vertical_k": { "crest": 55, "sag": 26 },
@@ -150,7 +150,7 @@
       "vertical_k": { "crest": 30, "sag": 20 },
       "min_radius_m": 255,
       "advisory_max_grade_pct": 8,
-      "markings": "rural_single",
+      "markings": "rural_minor",
       "street_lights": { "lit": false }
     },
     {
