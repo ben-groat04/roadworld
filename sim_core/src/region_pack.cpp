@@ -543,7 +543,6 @@ RegionPack do_parse_region(const LaneTypeTable& lane_types, const std::string& r
         g.wall_max_height = opt_number(*gr, "wall_max_height_m", g.wall_max_height, c, err);
         g.wall_min_height = opt_number(*gr, "wall_min_height_m", g.wall_min_height, c, err);
         g.wall_end_rate = opt_number(*gr, "wall_end_rate", g.wall_end_rate, c, err);
-        g.wall_min_length = opt_number(*gr, "wall_min_length_m", g.wall_min_length, c, err);
         g.toe_ditch_depth = opt_number(*gr, "toe_ditch_depth_m", g.toe_ditch_depth, c, err);
         g.toe_ditch_width = opt_number(*gr, "toe_ditch_width_m", g.toe_ditch_width, c, err);
         g.end_taper_batter = opt_number(*gr, "end_taper_batter", g.end_taper_batter, c, err);
@@ -555,14 +554,14 @@ RegionPack do_parse_region(const LaneTypeTable& lane_types, const std::string& r
         g.slope_max_ratio = opt_number(*gr, "slope_max_ratio", g.slope_max_ratio, c, err);
         g.slope_run_slack = opt_number(*gr, "slope_run_slack_m", g.slope_run_slack, c, err);
         g.rock_cut_batter = opt_number(*gr, "rock_cut_batter", g.rock_cut_batter, c, err);
-        g.rock_berm_width = opt_number(*gr, "rock_berm_width_m", g.rock_berm_width, c, err);
-        g.rock_bench_height = opt_number(*gr, "rock_bench_height_m", g.rock_bench_height, c, err);
-        g.rock_max_ledges = static_cast<int>(opt_number(*gr, "rock_max_ledges", g.rock_max_ledges, c, err));
+        g.rock_face_max = opt_number(*gr, "rock_face_max_m", g.rock_face_max, c, err);
+        g.rock_catch_ratio = opt_number(*gr, "rock_catch_ratio", g.rock_catch_ratio, c, err);
+        g.rock_catch_max = opt_number(*gr, "rock_catch_max_m", g.rock_catch_max, c, err);
         g.corridor_max = opt_number(*gr, "corridor_max_m", g.corridor_max, c, err);
-        if (!err.failed() && (!(g.rock_cut_batter > 0.05) || g.rock_berm_width < 0 || !(g.rock_bench_height > 0.5) || g.rock_max_ledges < 1 ||
+        if (!err.failed() && (!(g.rock_cut_batter > 0.05) || !(g.rock_face_max > 1) || g.rock_catch_ratio < 0 || g.rock_catch_max < 0 ||
                               !(g.corridor_max > 10) || !(g.wall_end_rate > 0) || g.wall_min_height < 0 || !(g.wall_max_height >= g.wall_min_height)))
             err.set(c + ": a steep-ground value is out of range");
-        if (!err.failed() && (g.wall_max_height < 0.3 || g.wall_min_length < 0 || g.toe_ditch_depth < 0 ||
+        if (!err.failed() && (g.wall_max_height < 0.3 || g.toe_ditch_depth < 0 ||
                               g.toe_ditch_width < 0 || g.end_taper_batter < 0.1 || g.wing_max < 0 || g.wing_ratio < 0 ||
                               g.wing_min_height < 0 || g.round_daylight < 0 || g.round_hinge < 0))
             err.set(c + ": a value is out of range");

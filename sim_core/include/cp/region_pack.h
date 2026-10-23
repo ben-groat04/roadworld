@@ -221,7 +221,6 @@ struct GradingRules {
     double wall_max_height = 5.5;      // m, tallest single retaining wall (one per side, never stacked); photos 03, 46, 53, 55 show 2 to 4 m, photo 50 shows 6 to 8 m (the shared wall between two roads goes up to wall_cap)
     double wall_min_height = 1.0;      // m, a wall run lower than this is a slope
     double wall_end_rate = 0.3;        // m of wall height per m of road: a wall dies into the bank at this rate (photo 03 about 0.7, photo 46 about 0.1; 0.3 keeps the crease bound on 2 m stations)
-    double wall_min_length = 4.0;      // m, a wall run shorter than this (one panel) becomes a slope
     double toe_ditch_depth = 0.4;      // m, shallow ditch between verge and slope at the toe of a cutting (0 disables)
     double toe_ditch_width = 1.5;      // m
     double end_taper_batter = 4.0;     // horizontal : vertical of the run-out beyond a free road end
@@ -233,9 +232,9 @@ struct GradingRules {
     double slope_max_ratio = 3.0;      // a slope daylights only if its run <= ratio * flat-ground run for the height it makes up + slope_run_slack, else the wall takes the height (no chasing a steep hillside)
     double slope_run_slack = 2.0;      // m, added to that run (rounding, back-drain strip)
     double rock_cut_batter = 0.5;      // h per 1 v of an engineered rock-cut face
-    double rock_berm_width = 3.0;      // m, catch berm between rock-cut faces
-    double rock_bench_height = 9.0;    // m, height of one rock-cut face between berms
-    int rock_max_ledges = 3;           // a rock face of more ledges than this is a tunnel
+    double rock_face_max = 27.0;       // m, tallest rock face (one continuous face, no ledges); a taller cut is a tunnel
+    double rock_catch_ratio = 0.5;     // m of catchment at the rock toe per m of face height (TDOT drawing 05, sense check)
+    double rock_catch_max = 11.0;      // m, widest catchment
     double corridor_max = 60.0;        // m beyond the footprint edge: the plan never looks (or builds) farther
 };
 
