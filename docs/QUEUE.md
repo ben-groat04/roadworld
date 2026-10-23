@@ -13,6 +13,7 @@ Supersedes the older sections where they differ. Times from the clock.
 - **Usage limit:** 21:15 all agents stopped at the plan usage limit; resumed 21:22 after the 21:20 reset.
 - **New follow-ups:** (1) the full sim_core suite does not finish in 900 s under load (slowest case "vegetation: incremental update equals a full rebuild after scripted edits", 70 s; world_cache cases 10-12 s): a speed item for the suite. (2) Two files in docs/reference/gsv ("Screenshot 2026-10-10 175143.png" and "...180326.png") are sim renders, not photos, since 10 Oct (backup identical): remove them from every reference list. (3) Opus first looks for roundabout5 and m3ui-r2 wait for gates11's --first-look tool.
 - **Next, by priority:** 1. m3ui-r3. 2. m3ui-r4 (edit tool). 3. M6 world cover and lights (incl. the sandbox ground look). 4. M7 edit and bulldoze. 5. roundabout6. 6. m2fix4b/4c. 7. the remaining look rounds.
+- **Roundabout strip test (tjunction7 audit item 8):** the test marked `may_fail` for the roundabout strip is owned by roundabout6; it stays `may_fail` until roundabout6 fixes the strip geometry and removes the tag in the same commit (tjunction7 left roundabout code untouched apart from the nub fix).
 
 ## 23 Oct 2026, 02:05 UTC (03:05 local) state: supersedes the rows and First actions below wherever they differ
 Times from `date`, git and gate.log. Truth for branches: `tools\worktree_status.ps1`. Tips are from each worktree's `git log -1` at 02:03 UTC.
