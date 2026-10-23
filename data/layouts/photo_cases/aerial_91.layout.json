@@ -7,6 +7,9 @@
  "roads": [
   {
    "type": "rural_lane_5m",
+   "style": {
+    "lane_width_m": 2.2
+   },
    "points": [
     [
      -27.086593317735616,

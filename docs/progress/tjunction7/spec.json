@@ -361,7 +361,7 @@
   "main": "a_road_rural",
   "minor": "rural_apron_concrete_6m",
   "rf": 23.63,
-  "rb": 11.06,
+  "rb": 12,
   "thr": 4,
   "half": 170,
   "ds": 1.88,
@@ -372,12 +372,12 @@
    "rf": 4,
    "rb": 20
   },
-  "dl": -0.45,
+  "dl": -0.9,
   "dh": 0.2,
   "style_main": {
    "markings": "rural_hatched_through",
-   "margin_left_m": 1.3,
-   "margin_right_m": 1.3
+   "margin_left_m": 0.15,
+   "margin_right_m": 0.15
   },
   "rfr": 0.2,
   "rbr": 1.56,

@@ -9,8 +9,8 @@
    "type": "a_road_rural",
    "style": {
     "markings": "rural_hatched_through",
-    "margin_left_m": 1.3,
-    "margin_right_m": 1.3
+    "margin_left_m": 0.15,
+    "margin_right_m": 0.15
    },
    "points": [
     [
@@ -465,7 +465,7 @@
      -17.384098091402812,
      -36.02489602411761
     ],
-    "radius": 11.06,
+    "radius": 12,
     "taper": 0.641025641025641,
     "leave": 11.13
    }
