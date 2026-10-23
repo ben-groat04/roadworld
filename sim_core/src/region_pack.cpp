@@ -449,8 +449,10 @@ void parse_junction_rules(const json& jr, JunctionRules& r, Err& err) {
         }
     }
     r.corner_leave = opt_number(jr, "corner_leave_m", r.corner_leave, c, err);
+    r.corner_leave_offset = opt_number(jr, "corner_leave_offset_m", r.corner_leave_offset, c, err);
     if (const json* so = member(jr, "corner_leave_source"); so && so->is_string()) r.corner_leave_source = so->get<std::string>();
     if (!err.failed() && r.corner_leave < 0) err.set(c + ": corner_leave_m must not be negative");
+    if (!err.failed() && r.corner_leave_offset < 0) err.set(c + ": corner_leave_offset_m must not be negative");
     r.default_corner_radius = opt_number(jr, "default_corner_radius_m", r.default_corner_radius, c, err);
     if (!err.failed() && !(r.default_corner_radius > 0)) err.set(c + ": default_corner_radius_m must be positive");
     if (const json* mg = member(jr, "merge")) {

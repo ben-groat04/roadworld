@@ -214,7 +214,7 @@ std::vector<double> resolve_corner_radii(NodeId node, const std::vector<Junction
                     // tangent lengths -> circle-equivalent radius (the geometric mean length times tan(angle / 2)) and the reach ratio
                     base = std::sqrt(run_out * set_back) * std::tan(theta / 2);
                     tangent_row = true;
-                    if (leaves) (*leaves)[k] = row->leave > 0 ? row->leave : region->junction.corner_leave;
+                    if (leaves) (*leaves)[k] = row->leave > 0 ? row->leave : region->junction.default_leave();  // < 0: the region's offset rule
                     // tau = (tangent length along arm k) / (along arm j); the major arm gets run_out, the minor one set_back
                     if (tapers) (*tapers)[k] = minor_k ? set_back / run_out : run_out / set_back;
                 } else {

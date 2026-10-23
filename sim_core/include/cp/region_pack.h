@@ -227,6 +227,11 @@ struct JunctionRules {
     // edge over ten metres, are not part of the visible kerb, and the markings (the give-way row and broken edge dashes) start and end where the kerb
     // visibly leaves the major road's edge (aerial 77: 23 m of dashes against 35 m between the conic's virtual tangent points). 0 = the whole conic.
     double corner_leave = 0.0;
+    // Where the painted marks of a conic bellmouth begin when no row or typed corner gives a distance: the kerb is this far (m) off the major road's kerb line
+    // (tjunction7, 23 Oct: 0.9 m, the offset at which the kerb visibly departs on aerials 77 and 80). > 0 wins over corner_leave; 0 = use corner_leave.
+    double corner_leave_offset = 0.0;
+    // The default leave as stored per corner: a distance (m from the kerb-line vertex), or the NEGATIVE of the offset rule's offset.
+    double default_leave() const { return corner_leave_offset > 0 ? -corner_leave_offset : corner_leave; }
     std::string corner_leave_source;
 
     // Radius for arms of these road classes (0: no rule matched) and the skew factor for a corner angle.

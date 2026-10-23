@@ -333,3 +333,14 @@ TEST_CASE("tjunction7 probe: corner kerb points of a photo case" * doctest::skip
         for (const JunctionArm& a : p.j->arms) std::cout << "ARM heading " << a.heading_out / kDeg6 << " paved " << a.paved_left() << " " << a.paved_right() << std::endl;
     }
 }
+
+TEST_CASE("tjunction7 probe: paint extents of a skew tee" * doctest::skip(true)) {
+    for (double deg : {90.0, 75.0, 60.0, 45.0}) {
+        Tee6 t("b_road_rural_main", "rural_minor_5m5", deg);
+        for (std::size_t k = 0; k < t.j->corners.size(); ++k) {
+            const CornerCurve& c = t.j->corners[k];
+            if (c.kerb.empty()) continue;
+            std::cout << "PAINT deg " << deg << " corner " << k << " angle " << c.angle / kDeg6 << " s_right " << c.s_right << " paint_right " << c.paint_right << " s_left " << c.s_left << " paint_left " << c.paint_left << std::endl;
+        }
+    }
+}
