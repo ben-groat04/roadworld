@@ -322,7 +322,7 @@ TEST_CASE("T junction mouth: a single-track lane has the give-way line by defaul
         // apron of round 1 across a 3.5 m lane at a square T.
         CHECK(gw.x1 - gw.x0 >= m.xb - m.xa - 1.2);
         CHECK(gw.x1 - gw.x0 <= m.xb + 0.0 - m.xa + 1.2);
-        CHECK(gw.x1 - gw.x0 < (std::fabs(c.deg) >= 80 ? 19.5 : 31.0));
+        CHECK(gw.x1 - gw.x0 < (std::fabs(c.deg) >= 80 ? 27.0 : 40.0));  // photos: 18.7 (89), 22 (91), 31 m (90 at a skew)
         CHECK(gw.x1 - gw.x0 > 3.5);
         // the worn triangle on the lane (aerial 90, 91): on the minor axis side, behind the line
         CHECK_FALSE(m.of(MarkingCategory::GiveWayTriangle).empty());
