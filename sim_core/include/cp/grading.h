@@ -46,6 +46,7 @@ struct TunnelParams {
 // the region pack (GradingParams::from_rules); the rest are algorithm constants, kept here so
 // nothing is hidden. "Samples" are the road's sample stations, nominally sample_step apart.
 struct GradingParams {
+    bool chunk_neighbours = true;  // pair roads by boxes of runs of samples (true) or by whole bounding boxes (false: the old rule)
     // ---- region ----
     double formation_drop = 0.15;  // m, formation level below the road surface
     double batter = 2.0;           // horizontal : vertical of slopes
@@ -184,6 +185,10 @@ struct SampledRoad {
 
 using GroundFn = std::function<double(double, double)>;  // natural ground height at (x, y)
 
+struct Box2 {
+    double x0 = 0, y0 = 0, x1 = 0, y1 = 0;
+};
+
 // Structure from the authored spans (Authored: br / tu already set on the samples, e.g. from
 // the graph's StructureSpans) or decided from cut / fill depth (Auto: the prototype's rule).
 enum class StructureMode { Auto, Authored };
@@ -206,8 +211,11 @@ void classify_structures(SampledRoad& road, const GroundFn& ground, const Gradin
 // whose boxes overlap, may be empty); runs are bridged, padded and grown to a minimum. The
 // approach to a portal / abutment is an ordinary slope: only a wing wall of
 // min(wing_max, wing_ratio * H) metres blends into a full wall right at the structure.
+// `near_boxes` (optional, parallel to `near`): the boxes to filter each neighbour's footprint by (default: road_box of the neighbour as it
+// is now). prepare_grading_roads passes boxes taken BEFORE any road is classified with neighbours, so a road's walls do not depend on
+// whether a lower-numbered neighbour was classified before it.
 void classify_walls(SampledRoad& road, const GroundFn& ground, const GradingParams& p,
-                    const std::vector<const SampledRoad*>& near);
+                    const std::vector<const SampledRoad*>& near, const std::vector<Box2>* near_boxes = nullptr, int threads = 1);
 
 // classify_structures + classify_walls without neighbours (prepare_grading_roads redoes the
 // walls with the neighbours in place).
@@ -215,7 +223,10 @@ void classify_road(SampledRoad& road, const GroundFn& ground, const GradingParam
 
 // Dual carriageways: the inner side facing the opposite-direction parallel partner of the same
 // type gets no wall (sets mL / mR and clears wL / wR from wL0 / wR0 first; idempotent).
-void mark_medians(std::vector<SampledRoad>& roads, const GradingParams& p);
+// `boxes` (optional, parallel to `roads`): the boxes to pair roads by (default: road_box of each road as it is now).
+// `chunks` (optional, parallel to `roads`): per-road chunk boxes; two roads are paired when any chunk of one overlaps any chunk of the other.
+void mark_medians(std::vector<SampledRoad>& roads, const GradingParams& p, const std::vector<char>* active = nullptr, const std::vector<Box2>* boxes = nullptr,
+                  const std::vector<std::vector<Box2>>* chunks = nullptr);
 
 // Wall weight per sample and side (wwL / wwR) from the final wall runs.
 void compute_wall_weights(SampledRoad& road, const GradingParams& p);
@@ -225,10 +236,6 @@ void compute_wall_weights(SampledRoad& road, const GradingParams& p);
 double slope_reach(const SampledRoad& road, const GroundFn& ground, const GradingParams& p);
 
 // ---- prepared roads for grade_tile ----
-
-struct Box2 {
-    double x0 = 0, y0 = 0, x1 = 0, y1 = 0;
-};
 
 struct GradingSample {
     double x = 0, y = 0, z = 0;
@@ -250,6 +257,7 @@ struct GradingRoad {
     double half_width = 0;
     double reach = 0;                      // m from the centreline at which a slope may still change ground
     Box2 bbox;
+    std::vector<Box2> chunks;              // road_chunk_boxes (or {bbox}): what neighbour pairing uses
     Box2 core;                             // samples' box grown by the half width: the footprint's extent
     std::vector<GradingSample> samples;    // decimated (every 2nd sample + portal neighbours)
     std::vector<Box2> seg_boxes;           // coarse boxes (pairs of segments, grown by reach) for tile culling
@@ -262,11 +270,20 @@ struct GradingRoad {
 // Recomputes the walls of every road with its neighbours in place, runs mark_medians and
 // compute_wall_weights (mutating `roads`), then packs every road with at least two samples.
 // Roads closer than their reach to a tile contribute to it.
+// `active` (optional, one flag per road): only the flagged roads are prepared and returned (in order); the others are context, read
+// for their geometry only (neighbour footprints, medians). A road's result depends on the geometry of the roads whose boxes overlap
+// its own, and, for samples that leave their earthworks to a neighbour's shared structure (RoadSample::sL / sR), on the final walls of
+// those neighbours: the caller passes every road such a sample needs as active too (graded_ground.cpp does).
 std::vector<GradingRoad> prepare_grading_roads(std::vector<SampledRoad>& roads, const GroundFn& ground,
-                                               const GradingParams& p);
+                                               const GradingParams& p, const std::vector<char>* active = nullptr, int threads = 1);
+// `threads` (> 1): the wall classification of the active roads (the bulk of the cost) runs on that many threads; each reads only its
+// neighbours' sampled geometry (taken before any road is classified) and writes its own road, so the result is the same as with one.
 
 // Bounding box of a road's samples grown by wall-start reach + box_margin.
 Box2 road_box(const SampledRoad& road, const GradingParams& p);
+// The same reach as road_box, kept per run of `run` samples: the union of the boxes covers exactly what road_box covers, but a long road
+// that bends is no longer "everywhere inside its bounding box". Used to decide which roads can read one another.
+std::vector<Box2> road_chunk_boxes(const SampledRoad& road, const GradingParams& p, int run = 16);
 
 // ---- tiles ----
 

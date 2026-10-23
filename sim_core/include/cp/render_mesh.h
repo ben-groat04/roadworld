@@ -276,6 +276,24 @@ struct SurfaceTable {
 };
 SurfaceTable make_surface_table(const RegionPack& region, const RenderMeshParams& params = {});
 
+// The objects a dirty-tile rebuild needs, when the caller already knows them (the world cache's footprint index): with `only` and
+// a subset, build_mesh_chunks visits just these (ascending ids, same kind order as a full build, so the output is bit-identical)
+// instead of scanning every edge, junction and node. Roundabouts are named by their first ring node.
+// Whole-object meshes kept between calls by the caller (the world cache), so an edit rebuilds only the objects it changed and
+// merely re-distributes the others into the candidate tiles. The caller erases the entries of every object that changed.
+// Each object is kept already distributed over the tiles it touches (what distribute() makes of it alone), so an edit that does not
+// change it only appends those pieces to the candidate tiles.
+using MeshObjectPieces = std::map<TileKey, MeshChunk>;
+struct MeshObjectCache {
+    std::map<EdgeId, MeshObjectPieces> edges;
+    std::map<NodeId, MeshObjectPieces> junctions, joints, roundabouts;
+};
+struct MeshObjects {
+    std::set<EdgeId> edges;
+    std::set<NodeId> junctions, joints, roundabouts;
+    MeshObjectCache* cache = nullptr;  // optional; only used with the listed objects
+};
+
 // Builds every edge, junction, joint and roundabout island into per-tile chunks. A triangle belongs to
 // the tile containing its centroid (vertices are duplicated across tile borders), so a tile's content
 // depends only on the geometry touching it and is bit-identical between runs. `only` (when given)
@@ -286,6 +304,7 @@ std::map<TileKey, MeshChunk> build_mesh_chunks(const RoadGraph& graph, const Reg
                                                const std::vector<RoundaboutLayout>* roundabouts,
                                                const RenderMeshParams& params = {}, const ChunkParams& chunk = {},
                                                const std::set<TileKey>* only = nullptr,
-                                               SurfaceTable* table = nullptr);
+                                               SurfaceTable* table = nullptr,
+                                               const MeshObjects* subset = nullptr);
 
 }  // namespace cp

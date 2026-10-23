@@ -1,6 +1,9 @@
 #include "cp/render_mesh.h"
 
 #include <algorithm>
+#include <atomic>
+#include <functional>
+#include <thread>
 #include <array>
 #include <cmath>
 #include <cstdint>
@@ -1581,46 +1584,160 @@ SurfaceTable make_surface_table(const RegionPack& region, const RenderMeshParams
     return t;
 }
 
+namespace {
+
+void append_buffers(MeshBuffers& d, const MeshBuffers& s) {
+    const u32 vbase = static_cast<u32>(d.positions.size());
+    const u32 ibase = static_cast<u32>(d.indices.size());
+    d.positions.insert(d.positions.end(), s.positions.begin(), s.positions.end());
+    d.normals.insert(d.normals.end(), s.normals.begin(), s.normals.end());
+    d.tangents.insert(d.tangents.end(), s.tangents.begin(), s.tangents.end());
+    d.uv0.insert(d.uv0.end(), s.uv0.begin(), s.uv0.end());
+    d.uv1.insert(d.uv1.end(), s.uv1.begin(), s.uv1.end());
+    d.colours.insert(d.colours.end(), s.colours.begin(), s.colours.end());
+    d.surface_ids.insert(d.surface_ids.end(), s.surface_ids.begin(), s.surface_ids.end());
+    for (u32 i : s.indices) d.indices.push_back(i + vbase);
+    for (SectionRange r : s.sections) {
+        r.first_index += ibase;
+        d.sections.push_back(r);
+    }
+}
+
+// The cached pieces of one object (built on first use), appended to the wanted tiles of `chunks`.
+template <class Key, class Map, class Make>
+void add_cached(std::map<TileKey, MeshChunk>& chunks, Map& cache, const Key& key, Make make, const std::set<TileKey>& only) {
+    auto it = cache.find(key);
+    if (it == cache.end()) it = cache.emplace(key, make()).first;
+    for (const TileKey& tk : only) {
+        const auto pc = it->second.find(tk);
+        if (pc == it->second.end()) continue;
+        MeshChunk& ch = chunks[tk];
+        ch.tile = tk;
+        ch.origin = pc->second.origin;
+        for (const auto& [name, buf] : pc->second.surfaces) append_buffers(ch.surfaces[name], buf);
+    }
+}
+
+}  // namespace
+
 std::map<TileKey, MeshChunk> build_mesh_chunks(const RoadGraph& graph, const RegionPack& region,
                                                const JunctionSet& junctions,
                                                const std::vector<RoundaboutLayout>* roundabouts,
                                                const RenderMeshParams& params, const ChunkParams& chunk,
-                                               const std::set<TileKey>* only, SurfaceTable* table_out) {
+                                               const std::set<TileKey>* only, SurfaceTable* table_out,
+                                               const MeshObjects* subset) {
     std::map<TileKey, MeshChunk> chunks;
     const SurfaceTable table = make_surface_table(region, params);
     if (table_out) *table_out = table;
-    for (const auto& [id, e] : graph.edges()) {
-        if (only) {
+    const bool listed = only && subset;  // the caller named the objects: no scan, no box test
+    if (listed && subset->cache) {
+        // The objects that are not cached yet (the ones an edit changed) are meshed in parallel; each is a pure function of the graph.
+        MeshObjectCache& oc = *subset->cache;
+        std::vector<std::function<void()>> jobs;
+        for (EdgeId id : subset->edges)
+            if (graph.edge(id) && !oc.edges.count(id)) {
+                MeshObjectPieces* slot = &oc.edges[id];
+                jobs.push_back([&, id, slot] { distribute(*slot, build_edge_mesh(graph, region, id, junctions, params), chunk, nullptr, table); });
+            }
+        for (NodeId n : subset->junctions)
+            if (const Junction* j = junctions.find(n); j && !oc.junctions.count(n)) {
+                MeshObjectPieces* slot = &oc.junctions[n];
+                jobs.push_back([&, j, slot] { distribute(*slot, build_junction_mesh(graph, region, *j, params), chunk, nullptr, table); });
+            }
+        for (NodeId n : subset->joints)
+            if (graph.node(n) && !oc.joints.count(n)) {
+                MeshObjectPieces* slot = &oc.joints[n];
+                jobs.push_back([&, n, slot] { distribute(*slot, build_joint_mesh(graph, region, n, params), chunk, nullptr, table); });
+            }
+        const std::size_t nt = std::min<std::size_t>({jobs.size(), 8, std::max(1u, std::thread::hardware_concurrency())});
+        if (nt <= 1) {
+            for (auto& f : jobs) f();
+        } else {
+            std::atomic<std::size_t> next{0};
+            std::vector<std::thread> pool;
+            for (std::size_t t = 0; t < nt; ++t)
+                pool.emplace_back([&] {
+                    for (std::size_t i; (i = next.fetch_add(1)) < jobs.size();) jobs[i]();
+                });
+            for (std::thread& t : pool) t.join();
+        }
+    }
+    auto edge_one = [&](EdgeId id, const Edge& e) {
+        if (only && !listed) {
             Box b;
             for (const EdgeSample& s : sample_centreline(e, {0.5, 0.3, 50.0})) b.add(s.pos.xy());
             b.grow(30);
-            if (!touches(b, only, chunk.tile_size)) continue;
+            if (!touches(b, only, chunk.tile_size)) return;
+        }
+        if (listed && subset->cache) {
+            add_cached(chunks, subset->cache->edges, id, [&] {
+                MeshObjectPieces pcs;
+                distribute(pcs, build_edge_mesh(graph, region, id, junctions, params), chunk, nullptr, table);
+                return pcs;
+            }, *only);
+            return;
         }
         distribute(chunks, build_edge_mesh(graph, region, id, junctions, params), chunk, only, table);
+    };
+    if (listed) {
+        for (EdgeId id : subset->edges)
+            if (const Edge* e = graph.edge(id)) edge_one(id, *e);
+    } else {
+        for (const auto& [id, e] : graph.edges()) edge_one(id, e);
     }
-    for (const auto& [node, j] : junctions.junctions) {
-        if (only) {
+    auto junction_one = [&](const Junction& j) {
+        if (only && !listed) {
             Box b;
             for (const auto& poly : {&j.carriageway, &j.pavements})
                 for (const auto& r : *poly)
                     for (const Vec2& p : r) b.add(p);
             b.grow(2);
-            if (!touches(b, only, chunk.tile_size)) continue;
+            if (!touches(b, only, chunk.tile_size)) return;
+        }
+        if (listed && subset->cache) {
+            add_cached(chunks, subset->cache->junctions, j.node, [&] {
+                MeshObjectPieces pcs;
+                distribute(pcs, build_junction_mesh(graph, region, j, params), chunk, nullptr, table);
+                return pcs;
+            }, *only);
+            return;
         }
         distribute(chunks, build_junction_mesh(graph, region, j, params), chunk, only, table);
+    };
+    if (listed) {
+        for (NodeId n : subset->junctions)
+            if (const Junction* j = junctions.find(n)) junction_one(*j);
+    } else {
+        for (const auto& [node, j] : junctions.junctions) junction_one(j);
     }
-    for (const auto& [nid, nd] : graph.nodes()) {
-        if (only) {
+    auto joint_one = [&](NodeId nid, const Node& nd) {
+        if (only && !listed) {
             Box b;
             b.add(nd.pos.xy());
             b.grow(params.joint_length + 15);
-            if (!touches(b, only, chunk.tile_size)) continue;
+            if (!touches(b, only, chunk.tile_size)) return;
+        }
+        if (listed && subset->cache) {
+            add_cached(chunks, subset->cache->joints, nid, [&] {
+                MeshObjectPieces pcs;
+                distribute(pcs, build_joint_mesh(graph, region, nid, params), chunk, nullptr, table);
+                return pcs;
+            }, *only);
+            return;
         }
         distribute(chunks, build_joint_mesh(graph, region, nid, params), chunk, only, table);
+    };
+    if (listed) {
+        for (NodeId n : subset->joints)
+            if (const Node* nd = graph.node(n)) joint_one(n, *nd);
+    } else {
+        for (const auto& [nid, nd] : graph.nodes()) joint_one(nid, nd);
     }
     if (roundabouts) {
         for (const RoundaboutLayout& l : *roundabouts) {
-            if (only) {
+            if (listed) {
+                if (l.group.nodes.empty() || !subset->roundabouts.count(l.group.nodes.front())) continue;
+            } else if (only) {
                 Box b;
                 for (const auto& r : l.island)
                     for (const Vec2& p : r) b.add(p);

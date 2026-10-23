@@ -38,6 +38,10 @@ public:
 
 	/** The road tool feedback overlay (created with the layers); null before they are built. */
 	UCPOverlayComponent* GetOverlay() const;
+	/** The height in Unreal cm of the ground mesh the engine holds at world (XCm, YCm), read back from the engine (not from the sim). False without a ground layer or off its tiles. */
+	bool SampleDrawnGroundZCm(double XCm, double YCm, double& OutZCm) const;
+	/** Vertices a layer currently shows (e.g. FCPRoadSurfaceLayer::Name()); -1 when no such layer exists. For tests. */
+	int64 GetLayerVertexCount(FName LayerName) const;
 
 private:
 	void BuildLayers();

@@ -267,6 +267,12 @@ void UCPToolManager::DoUndo()
 	{
 		return;
 	}
+	FString Status;
+	if (ActiveTool && ActiveTool->OnUndo(Context, Status))
+	{
+		ShowStatus(Status);
+		return;
+	}
 	const FCPEditResult R = Context.World->Undo();
 	ShowStatus(R.bOk ? TEXT("Undo") : TEXT("Nothing to undo"));
 }
@@ -276,6 +282,12 @@ void UCPToolManager::DoRedo()
 	const FCPToolContext Context = MakeContext();
 	if (!Context.World)
 	{
+		return;
+	}
+	FString Status;
+	if (ActiveTool && ActiveTool->OnRedo(Context, Status))
+	{
+		ShowStatus(Status);
 		return;
 	}
 	const FCPEditResult R = Context.World->Redo();
@@ -292,4 +304,14 @@ void UCPToolManager::ShowStatus(const FString& Text)
 FString UCPToolManager::GetHudText() const
 {
 	return Hud ? Hud->GetShownText() : FString();
+}
+
+FString UCPToolManager::GetCueText() const
+{
+	return Hud ? Hud->GetShownCue() : FString();
+}
+
+int32 UCPToolManager::GetStrokePointCount() const
+{
+	return ActiveTool ? ActiveTool->GetStrokePointCount(MakeContext()) : 0;
 }

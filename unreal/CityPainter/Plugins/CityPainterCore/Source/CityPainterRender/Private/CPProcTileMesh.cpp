@@ -95,6 +95,47 @@ public:
 		Component.Reset();
 	}
 
+	virtual bool SampleHeightCm(double XCm, double YCm, double& OutZCm) const override
+	{
+		const UProceduralMeshComponent* C = Component.Get();
+		if (!C || C->GetNumSections() < 1)
+		{
+			return false;
+		}
+		const FBox Box = C->CalcBounds(C->GetComponentTransform()).GetBox();
+		if (XCm < Box.Min.X || XCm > Box.Max.X || YCm < Box.Min.Y || YCm > Box.Max.Y)
+		{
+			return false;
+		}
+		const FProcMeshSection* S = const_cast<UProceduralMeshComponent*>(C)->GetProcMeshSection(0);
+		if (!S)
+		{
+			return false;
+		}
+		const FTransform& T = C->GetComponentTransform();
+		const TArray<FProcMeshVertex>& V = S->ProcVertexBuffer;
+		const TArray<uint32>& I = S->ProcIndexBuffer;
+		const double Eps = 1e-6;
+		for (int32 k = 0; k + 2 < I.Num(); k += 3)
+		{
+			const FVector A = T.TransformPosition(V[I[k]].Position), B = T.TransformPosition(V[I[k + 1]].Position), D = T.TransformPosition(V[I[k + 2]].Position);
+			const double Det = (B.Y - D.Y) * (A.X - D.X) + (D.X - B.X) * (A.Y - D.Y);
+			if (FMath::Abs(Det) < 1e-12)
+			{
+				continue;
+			}
+			const double L1 = ((B.Y - D.Y) * (XCm - D.X) + (D.X - B.X) * (YCm - D.Y)) / Det;
+			const double L2 = ((D.Y - A.Y) * (XCm - D.X) + (A.X - D.X) * (YCm - D.Y)) / Det;
+			const double L3 = 1.0 - L1 - L2;
+			if (L1 >= -Eps && L2 >= -Eps && L3 >= -Eps)
+			{
+				OutZCm = L1 * A.Z + L2 * B.Z + L3 * D.Z;
+				return true;
+			}
+		}
+		return false;
+	}
+
 private:
 	TWeakObjectPtr<UProceduralMeshComponent> Component;
 };

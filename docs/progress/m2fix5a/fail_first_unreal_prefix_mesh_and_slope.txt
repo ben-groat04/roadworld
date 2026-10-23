@@ -1,0 +1,4 @@
+247 checks, 3 failed, 84 s wall
+  [FAIL] Undo restores the natural ground (engine mesh): relief: road undone: max difference 40.113 cm at 5 of 5 probes read from the engine mesh
+  [FAIL] Pick and HUD slope follow the engine mesh: on the new road A: pick 4.816 m vs engine mesh 4.816 m; HUD slope 0.0079 vs engine mesh slope 0.0837 (natural terrain slope 0.0079)
+  [FAIL] Undo restores the natural ground (engine mesh): every road undone (A, S and T were all over the world centre): max difference 791.318 cm at 8 of 8 probes read from the engine mesh

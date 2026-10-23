@@ -75,6 +75,7 @@ struct FCPToolPreview
 	FCPPreviewReadouts Readouts;
 	bool bWouldFinish = false;              // the cursor is on the last placed point: a click finishes the stroke
 	bool bStrokeActive = false;
+	bool bRefusalActive = false;            // a refused finish / auto-finish is still in force (the sim keeps it in Errors until its cause is gone)
 	double HeightOffsetM = 0;               // PgUp / PgDn offset of the next point
 	bool bOneWay = false;
 	std::string RoadTypeId, RoadTypeName;

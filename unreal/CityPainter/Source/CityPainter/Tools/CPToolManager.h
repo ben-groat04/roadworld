@@ -38,6 +38,9 @@ public:
 	UCPTool* GetActiveTool() const { return ActiveTool; }
 	/** The tool HUD text currently shown (for the playtest and logs). */
 	FString GetHudText() const;
+	/** The bottom key cue currently shown, and the points of the open stroke (playtest). */
+	FString GetCueText() const;
+	int32 GetStrokePointCount() const;
 
 	/** Plain entry points (the input bindings call these; the playtest and tests may too). */
 	void DoUndo();

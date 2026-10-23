@@ -1,0 +1,31 @@
+ [s02_idle]: DRAW · Residential street | cursor z 17.6 m · snap: free
+ [s03_hover_free]: DRAW · Residential street | cursor z -2.6 m · snap: free
+ [s05_snap_end]: DRAW · Residential street | cursor z -2.1 m · snap: end
+ [s06_snap_road]: DRAW · Residential street | cursor z -2.4 m · snap: road
+ [s07_snap_extension_guide]: DRAW · Residential street | cursor z -0.5 m · snap: guide
+ [s08_snap_offset_guide]: DRAW · Residential street | cursor z -2.5 m · snap: guide
+ [s08b_snap_offset_guide_other]: DRAW · Residential street | cursor z -2.5 m · snap: guide
+ [s09_hover_free_second]: DRAW · Residential street | cursor z -2.4 m · snap: free
+ [s04_midstroke]: DRAW · Residential street | cursor z -2.3 m · snap: angle | span 56.1 m · bearing 79° · R at cursor ∞ m · min R 133 m | grade +0.5% · max 0.5% · total 104 m
+ [s10_snap_angle_length]: DRAW · Residential street | cursor z -2.7 m · snap: angle | span 56.0 m · bearing 75° · R at cursor ∞ m · min R ∞ m | grade -0.4% · max 0.4% · total 56 m
+ [s11_shift_snap_off]: DRAW · Residential street · snap off | cursor z -2.7 m · snap: free | span 49.6 m · bearing 75° · R at cursor ∞ m · min R ∞ m | grade -0.5% · max 0.5% · total 50 m
+ [s12_error_min_span]: DRAW · Residential street · snap off | cursor z -2.3 m · snap: free | ✕ segment shorter than 4 m
+ [s13_error_too_tight]: DRAW · Residential street · snap off | cursor z -2.4 m · snap: free | span 9.1 m · bearing 339° · R at cursor ∞ m · min R 4 m | grade +0.2% · max 0.5% · total 20 m | ✕ too tight: radius 4.2 m < half-width 7.2 m (edge folds) | ▲ radius 4 m below comfortable 20 m for Residential street
+ [s14_advisory_radius]: DRAW · B road / main road | cursor z -2.6 m · snap: angle | span 24.2 m · bearing 8° · R at cursor ∞ m · min R 31 m | grade -0.2% · max 0.3% · total 74 m | ▲ radius 31 m below comfortable 180 m for B road / main road
+ [s15_advisory_grade]: DRAW · Residential street · snap off | cursor z 8.2 m (+10 m) · snap: free | span 40.0 m · bearing 360° · R at cursor ∞ m · min R ∞ m | grade +26.4% · max 26.4% · total 40 m | ▲ grade 26.4% above advisory 10%
+ [s16_advisory_bridge]: DRAW · Residential street · snap off | cursor z 22.4 m (+25 m) · snap: free | span 89.9 m · bearing 90° · R at cursor ∞ m · min R ∞ m | grade +27.6% · max 27.6% · total 90 m | ▲ grade 27.6% above advisory 10% | ▲ fill over 12 m wall cap: becomes a bridge
+ [s17_advisory_tunnel]: DRAW · Residential street · snap off | cursor z -27.6 m (-25 m) · snap: free | span 90.1 m · bearing 90° · R at cursor ∞ m · min R ∞ m | grade -28.0% · max 28.0% · total 90 m | ▲ grade 28% above advisory 10% | ▲ cut over 12 m wall cap: becomes a tunnel
+ [s18_type3_dual_ghost]: DRAW · A road / dual c'way | cursor z -2.6 m · snap: angle | span 64.2 m · bearing 55° · R at cursor ∞ m · min R 133 m | grade -0.0% · max 0.0% · total 104 m | ▲ radius 133 m below comfortable 720 m for A road / dual c'way
+ [s19_type4_motorway_ghost]: DRAW · Motorway | cursor z -2.6 m · snap: angle | span 64.2 m · bearing 55° · R at cursor ∞ m · min R 133 m | grade -0.0% · max 0.0% · total 104 m | ▲ radius 133 m below comfortable 1020 m for Motorway
+ [s20_type3_single_carriageway_O]: DRAW · A road / dual c'way · single carriageway | cursor z -2.6 m · snap: angle | span 64.2 m · bearing 55° · R at cursor ∞ m · min R 133 m | grade -0.0% · max 0.0% · total 104 m | ▲ radius 133 m below comfortable 720 m for A road / dual c'way
+ [s21_type1_oneway]: DRAW · Residential street · one-way | cursor z -2.6 m · snap: angle | span 64.2 m · bearing 55° · R at cursor ∞ m · min R 133 m | grade -0.0% · max 0.0% · total 104 m
+ [s22_type2_b_road_ghost]: DRAW · B road / main road | cursor z -2.6 m · snap: angle | span 64.2 m · bearing 55° · R at cursor ∞ m · min R 133 m | grade -0.0% · max 0.0% · total 104 m | ▲ radius 133 m below comfortable 180 m for B road / main road
+ [s26_stroke_3pts_before_finish]: DRAW · Residential street | cursor z -2.9 m · snap: angle | span 96.0 m · bearing 90° · R at cursor ∞ m · min R ∞ m | grade -0.5% · max 0.5% · total 196 m
+ [s27_finished_road_idle]: DRAW · Residential street | cursor z -2.9 m · snap: end
+ [s27b_finished_topdown]: DRAW · Residential street | cursor z -2.6 m · snap: free
+ [s27c_finished_low_oblique]: DRAW · Residential street | cursor z -2.9 m · snap: free
+ [s28_error_crossing_too_close]: DRAW · Residential street · snap off | cursor z 2.4 m (+5 m) · snap: free | span 101.1 m · bearing 0° · R at cursor ∞ m · min R ∞ m | grade +4.9% · max 4.9% · total 101 m | ✕ crossing too close vertically (2.4 m): raise/lower to junction or clear 5.3 m
+ [n1_bridge_over_valley]: DRAW · Residential street · snap off | cursor z -0.6 m · snap: free | span 700.1 m · bearing 90° · R at cursor ∞ m · min R ∞ m | grade -6.7% · max 6.7% · total 700 m | ▲ fill over 12 m wall cap: becomes a bridge
+ [n2_tunnel_under_hill]: DRAW · Residential street · snap off | cursor z 25.2 m · snap: free | span 169.1 m · bearing 45° · R at cursor ∞ m · min R ∞ m | grade -9.1% · max 9.1% · total 169 m | ▲ cut over 12 m wall cap: becomes a tunnel
+ [n3_road_on_scarp]: DRAW · Residential street | cursor z 19.3 m · snap: guide
+ [n3b_road_on_scarp_low]: DRAW · Residential street | cursor z 30.2 m · snap: free

@@ -58,6 +58,12 @@ public:
 	/** Any other key the manager forwards (Enter, Backspace, 1-4, O, PageUp, PageDown, brackets). */
 	virtual void OnKey(const FKey& Key, const FCPToolContext& Context) {}
 
+	/** Ctrl+Z / Ctrl+Y while the tool holds work in progress: return true when the tool handled it (Status is shown to the player). */
+	virtual bool OnUndo(const FCPToolContext& Context, FString& Status) { return false; }
+	virtual bool OnRedo(const FCPToolContext& Context, FString& Status) { return false; }
+	/** Points of the stroke in progress (0 when none), for the playtest and the cue. */
+	virtual int32 GetStrokePointCount(const FCPToolContext& Context) const { return 0; }
+
 	const FCPToolFeedback& GetFeedback() const { return Feedback; }
 	/** Increases whenever the tool's own state changed (so the manager knows the preview is stale even if the pointer did not move). */
 	int32 GetRevision() const { return Revision; }

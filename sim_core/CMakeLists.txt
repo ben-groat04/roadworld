@@ -35,6 +35,8 @@ add_library(sim_core
   src/road_heat.cpp
   src/tool_hud.cpp
   src/tool_tuning.cpp
+  src/ground_imprint.cpp
+  src/graded_ground.cpp
 )
 add_subdirectory(${PROJECT_SOURCE_DIR}/third_party/clipper2 ${CMAKE_BINARY_DIR}/clipper2)
 target_link_libraries(sim_core PUBLIC clipper2)

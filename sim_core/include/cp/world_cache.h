@@ -57,6 +57,7 @@
 #include <set>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "cp/junction.h"
@@ -105,6 +106,8 @@ struct ChangeList {
     std::uint64_t world_version = 0;  // increases by one per update() / rebuild_all() that did any work
     std::vector<LayerChanges> layers;  // in layer (dependency) order; only layers that changed something
     const LayerChanges* find(std::string_view layer) const;
+    // Wall time each layer spent in this update (every layer, changed or not), in layer order: where the cost went.
+    std::vector<std::pair<std::string, double>> layer_ms;
     // True when no layer reports a tile added / changed / removed.
     bool tiles_empty() const;
 };
@@ -271,6 +274,11 @@ public:
     // Incremental step. `graph` is the dirty set the cache consumed (removed ids included); earlier layers'
     // reports are in ctx.changes_of(). Must leave the layer exactly as rebuild_all() would.
     virtual void update(const LayerContext& ctx, const ObjectChanges& graph, LayerChanges& out) = 0;
+    // Layers that finish work on a background thread (world_cover in async mode) hand late results to the cache thread
+    // here: poll() commits what is done (waiting for all of it when `wait`) at `version` into `out`; busy() says work is
+    // queued or running. After a wait-poll the layer equals what update() alone would have produced in sync mode.
+    virtual void poll(std::uint64_t version, LayerChanges& out, bool wait) { (void)version; (void)out; (void)wait; }
+    virtual bool busy() const { return false; }
 
     // Output access (type-erased). `tiles()` lists tiles that currently have a snapshot; tile_data() is the
     // snapshot as shared_ptr<const T> for the layer's documented T (null if none); tile_version() 0 if none.
@@ -320,6 +328,10 @@ public:
     // From scratch for every layer; the change list is the difference to the previous outputs. Also clears
     // the graph's dirty sets.
     ChangeList rebuild_all();
+    // Late results of layers that work in the background (see WorldLayer::poll). Cheap when nothing is pending; a change list
+    // with a new world_version when a layer committed tiles. `wait` blocks until every background layer is idle.
+    ChangeList poll(bool wait = false);
+    bool busy() const;
 
     std::uint64_t world_version() const { return version_; }
 

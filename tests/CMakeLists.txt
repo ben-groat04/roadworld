@@ -35,6 +35,9 @@ add_executable(sim_core_tests
   test_road_tool.cpp
   test_edit_tool.cpp
   test_tool_ui.cpp
+  test_ground_imprint.cpp
+  test_graded_ground.cpp
+  test_edit_scaling.cpp
 )
 target_link_libraries(sim_core_tests PRIVATE sim_core scene_tools)
 target_include_directories(sim_core_tests SYSTEM PRIVATE ${PROJECT_SOURCE_DIR}/third_party)

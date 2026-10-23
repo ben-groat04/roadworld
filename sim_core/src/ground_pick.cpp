@@ -6,6 +6,11 @@
 namespace cp {
 
 std::optional<GroundHit> pick_ground(const Heightfield& hf, const Ray& ray, const GroundPickParams& p) {
+    return pick_ground(hf, std::function<double(double, double)>(), ray, p);
+}
+
+std::optional<GroundHit> pick_ground(const Heightfield& hf, const std::function<double(double, double)>& surface, const Ray& ray,
+                                     const GroundPickParams& p) {
     if (hf.empty() || hf.nx() < 2 || hf.ny() < 2) return std::nullopt;
     const double len = std::sqrt(ray.dir.x * ray.dir.x + ray.dir.y * ray.dir.y + ray.dir.z * ray.dir.z);
     if (!(len > 1e-12)) return std::nullopt;
@@ -28,7 +33,7 @@ std::optional<GroundHit> pick_ground(const Heightfield& hf, const Ray& ray, cons
 
     auto f = [&](double t) {  // ray height above the ground at distance t
         const double x = o.x + d.x * t, y = o.y + d.y * t;
-        return o.z + d.z * t - hf.height(x, y);
+        return o.z + d.z * t - (surface ? surface(x, y) : hf.height(x, y));
     };
     auto result = [&](double t) {
         return GroundHit{Vec3{o.x + d.x * t, o.y + d.y * t, o.z + d.z * t}, t};
@@ -41,16 +46,23 @@ std::optional<GroundHit> pick_ground(const Heightfield& hf, const Ray& ray, cons
         return result(t0);
     }
     const double hlen = std::hypot(d.x, d.y);
-    double dt = std::min(0.5 * hf.cell() / std::max(hlen, 1e-9), hf.cell());
-    dt = std::max(dt, 1e-3);
+    double dt_coarse = std::min(0.5 * hf.cell() / std::max(hlen, 1e-9), hf.cell());
+    dt_coarse = std::max(dt_coarse, 1e-3);
     const double span = t1 - t0;
-    if (span / dt > p.max_steps) dt = span / p.max_steps;
+    if (span / dt_coarse > p.max_steps) dt_coarse = span / p.max_steps;
+    // near a drawn surface: half of its vertex spacing (never coarser than the coarse step, never more steps than max_steps)
+    double dt_fine = surface ? std::min(dt_coarse, 0.5 * p.surface_res / std::max(hlen, 1e-9)) : dt_coarse;
+    dt_fine = std::max({dt_fine, 1e-3, span / p.max_steps});
+    // far above the surface the coarse step is safe: even a full step down the ray leaves it above the fine band
+    const double drop_per_coarse = std::abs(d.z) * dt_coarse;
 
     double a = t0;
+    double dt = f(t0) < p.fine_band + drop_per_coarse ? dt_fine : dt_coarse;
     for (double t = t0 + dt;; t += dt) {
         const bool last = t >= t1;
         if (last) t = t1;
         const double ft = f(t);
+        dt = ft < p.fine_band + drop_per_coarse ? dt_fine : dt_coarse;
         if (ft < 0) {
             double lo = a, hi = t;
             for (int i = 0; i < p.bisect_iterations && hi - lo > 1e-9; ++i) {

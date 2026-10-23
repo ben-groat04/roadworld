@@ -7,15 +7,21 @@
 //   4. the default WorldCoverSource (warped Voronoi fields, woodland shapes, hedges)
 //   5. output assembly (VegetationTile, equality)
 //   6. the three WorldLayers: veg_corridor, world_cover, vegetation (road edge)
+#include <cstdio>
 #include "cp/vegetation.h"
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <cstring>
 #include <fstream>
 #include <map>
+#include <chrono>
+#include <condition_variable>
+#include <deque>
 #include <mutex>
+#include <thread>
 #include <optional>
 #include <set>
 #include <sstream>
@@ -827,6 +833,60 @@ struct CorridorModel::Impl {
         return d;
     }
 
+    static double box_gap(const Aabb2& b, Vec2 lo, Vec2 hi) {
+        const double dx = std::max({b.lo.x - hi.x, lo.x - b.hi.x, 0.0});
+        const double dy = std::max({b.lo.y - hi.y, lo.y - b.hi.y, 0.0});
+        return std::hypot(dx, dy);
+    }
+    CorridorModel::Scope root_scope(Vec2 p) const {
+        CorridorModel::Scope sc;
+        const std::vector<Item>* items = cell_items(p);
+        if (!items) return sc;
+        std::vector<const PolyRec*> seen;
+        for (const Item& it : *items) {
+            if (it.kind == 1) {
+                if (std::find(seen.begin(), seen.end(), it.rec) != seen.end()) continue;
+                seen.push_back(it.rec);
+            }
+            sc.items.push_back(&it);
+        }
+        return sc;
+    }
+    CorridorModel::Scope narrow(const CorridorModel::Scope& s, Vec2 lo, Vec2 hi, double reach) const {
+        CorridorModel::Scope out;
+        for (const void* v : s.items) {
+            const Item& it = *static_cast<const Item*>(v);
+            double gap;
+            if (it.kind == 0) {
+                Aabb2 b;
+                box_add(b, it.a);
+                box_add(b, it.b);
+                gap = box_gap(b, lo, hi) - std::max({it.cl, it.cr, it.pl, it.pr});
+            } else {
+                gap = box_gap(it.rec->box, lo, hi);
+            }
+            if (gap < reach) out.items.push_back(v);
+        }
+        return out;
+    }
+    double field_scope(const CorridorModel::Scope& s, Vec2 p, double cap) const {
+        double d = std::min(cap, 64.0);
+        for (const void* v : s.items) {
+            const Item& it = *static_cast<const Item*>(v);
+            if (it.kind == 0) {
+                const double ds = dist_seg(p, it.a, it.b);
+                const bool left = (it.b - it.a).cross(p - it.a) >= 0;
+                d = std::min(d, ds - (left ? it.cl : it.cr));
+            } else {
+                double sd = kBig;
+                for (const PolygonSet& ps : it.rec->sets) sd = std::min(sd, polyset_sd(ps, p));
+                d = std::min(d, sd - it.rec->verge);
+            }
+        }
+        if (hook) d = std::min(d, hook(p));
+        return d;
+    }
+
     bool sight(Vec2 p) const {
         const std::vector<Item>* items = cell_items(p);
         if (!items) return false;
@@ -919,13 +979,34 @@ PolyRec make_island_rec(const RoundaboutLayout& l, const VegetationRules& rules)
 
 }  // namespace
 
-CorridorModel::CorridorModel() : impl_(std::make_unique<Impl>()) {}
+CorridorModel::CorridorModel() : impl_(std::make_shared<Impl>()) {}
+CorridorModel CorridorModel::snapshot() const {
+    CorridorModel c;
+    c.impl_ = impl_;
+    return c;
+}
+void CorridorModel::detach() {
+    if (impl_.use_count() <= 1) return;
+    auto n = std::make_shared<Impl>();  // the grid is not copied: its items point into the old maps; update() re-indexes
+    n->rules = impl_->rules;
+    n->hook = impl_->hook;
+    n->edges = impl_->edges;
+    n->juncs = impl_->juncs;
+    n->islands = impl_->islands;
+    n->dirty = impl_->dirty;
+    n->all_dirty = impl_->all_dirty;
+    detached_ = true;
+    impl_ = std::move(n);
+}
 CorridorModel::~CorridorModel() = default;
 CorridorModel::CorridorModel(CorridorModel&&) noexcept = default;
 CorridorModel& CorridorModel::operator=(CorridorModel&&) noexcept = default;
 
 double CorridorModel::band() const { return impl_->rules.blend_band; }
 double CorridorModel::signed_distance(Vec2 p, double cap) const { return impl_->field(p, true, {}, cap); }
+CorridorModel::Scope CorridorModel::root_scope(Vec2 p) const { return impl_->root_scope(p); }
+CorridorModel::Scope CorridorModel::narrow(const Scope& s, Vec2 lo, Vec2 hi, double reach) const { return impl_->narrow(s, lo, hi, reach); }
+double CorridorModel::signed_distance(const Scope& s, Vec2 p, double cap) const { return impl_->field_scope(s, p, cap); }
 double CorridorModel::paved_distance(Vec2 p, EdgeId exclude, double cap) const { return impl_->field(p, false, exclude, cap); }
 bool CorridorModel::in_sight_triangle(Vec2 p) const { return impl_->sight(p); }
 bool CorridorModel::tall_blocked(Vec2 p) const { return impl_->tall_blocked(p); }
@@ -959,6 +1040,7 @@ Aabb2 CorridorModel::island_box(NodeId n) const {
 }
 
 void CorridorModel::rebuild(const Inputs& in, std::function<double(Vec2)> hook) {
+    if (impl_.use_count() > 1) impl_ = std::make_shared<Impl>();  // a snapshot keeps the old data
     Impl& m = *impl_;
     m.rules = *in.rules;
     m.hook = std::move(hook);
@@ -978,6 +1060,8 @@ void CorridorModel::rebuild(const Inputs& in, std::function<double(Vec2)> hook) 
 }
 
 void CorridorModel::update(const Inputs& in, const std::vector<EdgeId>& candidates) {
+    detached_ = false;
+    detach();
     Impl& m = *impl_;
     m.dirty.clear();
     m.all_dirty = false;
@@ -1037,7 +1121,7 @@ void CorridorModel::update(const Inputs& in, const std::vector<EdgeId>& candidat
         if (l.ok && !l.group.nodes.empty()) ni[l.group.nodes.front()] = make_island_rec(l, m.rules);
     diff(m.juncs, nj);
     diff(m.islands, ni);
-    if (changed) m.index();
+    if (changed || detached_) m.index();
 }
 
 CorridorModel CorridorModel::build(const RoadGraph& graph, const RegionPack& region, const VegetationRules& rules,
@@ -2272,7 +2356,28 @@ private:
 class WorldCoverLayer final : public WorldLayer {
 public:
     explicit WorldCoverLayer(std::shared_ptr<Shared> sh) : sh_(std::move(sh)) {}
+    ~WorldCoverLayer() override {
+        {
+            std::lock_guard<std::mutex> lk(mu_);
+            stop_ = true;
+        }
+        cv_.notify_all();
+        if (worker_.joinable()) worker_.join();
+    }
     std::string_view name() const override { return kLayerWorldCover; }
+    bool busy() const override {
+        std::lock_guard<std::mutex> lk(mu_);
+        return queued_ > 0 || !done_.empty();
+    }
+    void poll(std::uint64_t version, LayerChanges& out, bool wait) override {
+        std::deque<Result> got;
+        {
+            std::unique_lock<std::mutex> lk(mu_);
+            if (wait) idle_cv_.wait(lk, [&] { return queued_ == 0; });
+            got.swap(done_);
+        }
+        commit_results(got, version, out);
+    }
     std::vector<std::string> reads() const override { return {std::string(kLayerJunctions), std::string(kLayerVegCorridor)}; }
     std::vector<TileKey> tiles() const override {
         std::vector<TileKey> t;
@@ -2284,8 +2389,9 @@ public:
 
     void rebuild_all(const LayerContext& ctx, LayerChanges& out) override {
         const CorridorModel& cm = *ctx.state<CorridorModel>(kLayerVegCorridor);
+        if (sh_->params.async_cover) poll(ctx.world_version(), out, true);  // finish queued work first: this rebuild supersedes it
         std::map<TileKey, VegetationTile> next;
-        for (const TileKey& t : world_tiles(ctx.params().tile_size)) build(ctx, cm, t, next);
+        for (const TileKey& t : world_tiles(ctx.params().tile_size)) build(ctx.params().tile_size, cm, t, next);
         store_.commit_all(next, ctx.world_version(), out, [](const VegetationTile& a, const VegetationTile& b) { return same_content(a, b); });
     }
     void update(const LayerContext& ctx, const ObjectChanges& gr, LayerChanges& out) override {
@@ -2296,19 +2402,84 @@ public:
         const VegetationRules& r = *sh_->rules;
         const double grow = r.clear_margin + r.blend_band + r.world_cover.ground_cell + 2.0;
         std::set<TileKey> cand;
-        const std::vector<TileKey> all = world_tiles(ts);
-        for (const Aabb2& b0 : cm.dirty()) {
+        const TileKey wlo = tile_of(sh_->params.world_min, ts);
+        const TileKey whi = tile_of({sh_->params.world_max.x - 1e-6, sh_->params.world_max.y - 1e-6}, ts);
+        for (const Aabb2& b0 : cm.dirty()) {   // the tiles of each dirty box inside the world: no scan of every world tile
             const Aabb2 b = box_grow(b0, grow);
             const TileKey lo = tile_of(b.lo, ts), hi = tile_of(b.hi, ts);
-            for (const TileKey& t : all)
-                if (t.i >= lo.i && t.i <= hi.i && t.j >= lo.j && t.j <= hi.j) cand.insert(t);
+            for (i64 j = std::max(lo.j, wlo.j); j <= std::min(hi.j, whi.j); ++j)
+                for (i64 i = std::max(lo.i, wlo.i); i <= std::min(hi.i, whi.i); ++i) cand.insert({i, j});
+        }
+        
+        if (sh_->params.async_cover) {  // queue; the worker builds against a snapshot of the corridor as of this edit
+            if (cand.empty()) return;
+            Task task;
+            task.cand = std::move(cand);
+            task.cm = cm.snapshot();
+            task.ts = ts;
+            start_worker();
+            {
+                std::lock_guard<std::mutex> lk(mu_);
+                q_.push_back(std::move(task));
+                ++queued_;
+            }
+            cv_.notify_one();
+            return;
         }
         std::map<TileKey, VegetationTile> next;
-        for (const TileKey& t : cand) build(ctx, cm, t, next);
+        for (const TileKey& t : cand) build(ts, cm, t, next);
         store_.commit(cand, next, ctx.world_version(), out, [](const VegetationTile& a, const VegetationTile& b) { return same_content(a, b); });
     }
 
 private:
+    struct Task {
+        std::set<TileKey> cand;
+        CorridorModel cm;
+        double ts = 256;
+    };
+    struct Result {
+        std::set<TileKey> cand;
+        std::map<TileKey, VegetationTile> next;
+    };
+    void start_worker() {
+        if (worker_.joinable()) return;
+        worker_ = std::thread([this] {
+            for (;;) {
+                Task t;
+                {
+                    std::unique_lock<std::mutex> lk(mu_);
+                    cv_.wait(lk, [&] { return stop_ || !q_.empty(); });
+                    if (q_.empty()) return;  // stop requested and nothing left
+                    t = std::move(q_.front());
+                    q_.pop_front();
+                }
+                Result r;
+                for (const TileKey& k : t.cand) build(t.ts, t.cm, k, r.next);
+                r.cand = std::move(t.cand);
+                {
+                    std::lock_guard<std::mutex> lk(mu_);
+                    done_.push_back(std::move(r));
+                    --queued_;
+                }
+                idle_cv_.notify_all();
+            }
+        });
+    }
+    // Finished results in queue order: a later result wins for a tile both touched. One commit, one version.
+    void commit_results(std::deque<Result>& got, std::uint64_t version, LayerChanges& out) {
+        if (got.empty()) return;
+        std::set<TileKey> cand;
+        std::map<TileKey, VegetationTile> next;
+        for (Result& r : got) {
+            for (const TileKey& k : r.cand) {
+                cand.insert(k);
+                next.erase(k);
+            }
+            for (auto& [k, v] : r.next) next[k] = std::move(v);
+        }
+        store_.commit(cand, next, version, out, [](const VegetationTile& a, const VegetationTile& b) { return same_content(a, b); });
+    }
+
     std::vector<TileKey> world_tiles(double ts) const {
         std::vector<TileKey> out;
         const TileKey lo = tile_of(sh_->params.world_min, ts);
@@ -2318,8 +2489,7 @@ private:
         return out;
     }
 
-    void build(const LayerContext& ctx, const CorridorModel& cm, TileKey t, std::map<TileKey, VegetationTile>& next) const {
-        const double ts = ctx.params().tile_size;
+    void build(double ts, const CorridorModel& cm, TileKey t, std::map<TileKey, VegetationTile>& next) const {
         const VegetationRules& R = *sh_->rules;
         const WorldCoverSource& src = *sh_->cover;
         const Vec3 org = tile_origin(t, ts);
@@ -2345,26 +2515,30 @@ private:
                 p.height_class = g.height_class;
                 grp.patches.push_back(p);
             };
-            const auto rec = [&](auto&& self, Vec2 cl, double size) -> void {
+            const auto rec = [&](auto&& self, Vec2 cl, double size, const CorridorModel::Scope& parent) -> void {
                 const Vec2 c{cl.x + size / 2, cl.y + size / 2};
                 const double h = size * 0.70710678;
                 const double cap = std::min(64.0, margin + band + h + 2);
-                const double sd = cm.signed_distance(c, cap);
+                const CorridorModel::Scope here = cm.narrow(parent, cl, {cl.x + size, cl.y + size}, cap);
+                const double sd = cm.signed_distance(here, c, cap);
                 if (sd + h <= margin) return;
                 if (sd - h >= margin + band) return emit(c, size, 1.0);
                 if (size > R.world_cover.min_cell * 1.0001) {
                     const double s2 = size / 2;
-                    self(self, cl, s2);
-                    self(self, {cl.x + s2, cl.y}, s2);
-                    self(self, {cl.x, cl.y + s2}, s2);
-                    self(self, {cl.x + s2, cl.y + s2}, s2);
+                    self(self, cl, s2, here);
+                    self(self, {cl.x + s2, cl.y}, s2, here);
+                    self(self, {cl.x, cl.y + s2}, s2, here);
+                    self(self, {cl.x + s2, cl.y + s2}, s2, here);
                     return;
                 }
                 const double d = R.density_at(sd);
                 if (d > 0.01) emit(c, size, d);
             };
             for (int j = 0; j < n; ++j)
-                for (int i = 0; i < n; ++i) rec(rec, {lo.x + i * base, lo.y + j * base}, base);
+                for (int i = 0; i < n; ++i) {
+                    const Vec2 cl{lo.x + i * base, lo.y + j * base};
+                    rec(rec, cl, base, cm.root_scope({cl.x + base / 2, cl.y + base / 2}));
+                }
             for (auto& [id, g] : groups) vt.patches.push_back(std::move(g));
         }
 
@@ -2428,6 +2602,14 @@ private:
 
     std::shared_ptr<Shared> sh_;
     TileStore<VegetationTile> store_;
+    // async mode
+    mutable std::mutex mu_;
+    std::condition_variable cv_, idle_cv_;
+    std::deque<Task> q_;
+    std::deque<Result> done_;
+    int queued_ = 0;  // tasks queued or running (not yet in done_)
+    bool stop_ = false;
+    std::thread worker_;
 };
 
 // ---------------------------------------------------------------- vegetation (road edge)
@@ -2761,8 +2943,10 @@ public:
         objs_.clear();
         by_tile_.clear();
         std::set<TileKey> cand;
-        for (EdgeId id : cm.edge_ids()) regen({0, id.value}, ctx, cm, js, cand);
-        for (NodeId n : cm.island_ids()) regen({1, n.value}, ctx, cm, js, cand);
+        std::vector<ObjKey> all;
+        for (EdgeId id : cm.edge_ids()) all.push_back({0, id.value});
+        for (NodeId n : cm.island_ids()) all.push_back({1, n.value});
+        regen_many(all, ctx, cm, js, cand);
         std::map<TileKey, VegetationTile> next;
         compose(ctx, cand, next);
         store_.commit_all(next, ctx.world_version(), out, [](const VegetationTile& a, const VegetationTile& b) { return same_content(a, b); });
@@ -2813,7 +2997,7 @@ public:
             drop(it->first, cand);
             it = objs_.erase(it);
         }
-        for (const ObjKey& k : todo) regen(k, ctx, cm, js, cand);
+        regen_many(std::vector<ObjKey>(todo.begin(), todo.end()), ctx, cm, js, cand);
         std::map<TileKey, VegetationTile> next;
         compose(ctx, cand, next);
         store_.commit(cand, next, ctx.world_version(), out, [](const VegetationTile& a, const VegetationTile& b) { return same_content(a, b); });
@@ -2829,22 +3013,43 @@ private:
             if (by_tile_[t].empty()) by_tile_.erase(t);
         }
     }
-    void regen(const ObjKey& k, const LayerContext& ctx, const CorridorModel& cm, const JunctionState& js, std::set<TileKey>& cand) {
-        drop(k, cand);
+    // Generates the pieces of every key (pure functions of the graph, corridor model and junctions: on as many threads as there are hardware
+    // threads, in no particular order) and then files them, in key order, on the calling thread.
+    void regen_many(const std::vector<ObjKey>& keys, const LayerContext& ctx, const CorridorModel& cm, const JunctionState& js, std::set<TileKey>& cand) {
+        for (const ObjKey& k : keys) drop(k, cand);
         const GenEnv env{ctx.graph(), ctx.region(), *sh_->rules, cm, js.junctions, js.roundabouts.layouts, ctx.params().street_lights, sh_->params,
                          ctx.params().tile_size};
-        PieceMap pm;
-        if (k.first == 0) {
-            gen_edge(env, EdgeId{k.second}, pm);
+        std::vector<PieceMap> made(keys.size());
+        const auto gen_one = [&](std::size_t i) {
+            const ObjKey& k = keys[i];
+            if (k.first == 0) {
+                gen_edge(env, EdgeId{k.second}, made[i]);
+            } else {
+                for (const RoundaboutLayout& l : js.roundabouts.layouts)
+                    if (l.ok && !l.group.nodes.empty() && l.group.nodes.front().value == k.second) gen_island(env, l, made[i], sh_->params.leaf_state);
+            }
+        };
+        const std::size_t hw = std::max<std::size_t>(1, std::thread::hardware_concurrency());
+        const std::size_t nth = std::min<std::size_t>(std::min<std::size_t>(hw, 8), keys.size());
+        if (nth <= 1) {
+            for (std::size_t i = 0; i < keys.size(); ++i) gen_one(i);
         } else {
-            for (const RoundaboutLayout& l : js.roundabouts.layouts)
-                if (l.ok && !l.group.nodes.empty() && l.group.nodes.front().value == k.second) gen_island(env, l, pm, sh_->params.leaf_state);
+            std::atomic<std::size_t> next{0};
+            const auto work = [&] {
+                for (std::size_t i = next.fetch_add(1); i < keys.size(); i = next.fetch_add(1)) gen_one(i);
+            };
+            std::vector<std::thread> pool;
+            for (std::size_t t = 1; t < nth; ++t) pool.emplace_back(work);
+            work();
+            for (std::thread& th : pool) th.join();
         }
-        for (auto& [t, p] : pm) {
-            cand.insert(t);
-            by_tile_[t].insert(k);
+        for (std::size_t i = 0; i < keys.size(); ++i) {
+            for (auto& [t, p] : made[i]) {
+                cand.insert(t);
+                by_tile_[t].insert(keys[i]);
+            }
+            objs_[keys[i]] = std::move(made[i]);
         }
-        objs_[k] = std::move(pm);
     }
     void compose(const LayerContext& ctx, const std::set<TileKey>& cand, std::map<TileKey, VegetationTile>& next) const {
         const double ts = ctx.params().tile_size;

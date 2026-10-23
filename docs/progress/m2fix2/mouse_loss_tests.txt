@@ -1,0 +1,8 @@
+ÿþPlaytest: /Game/CityPainter/Maps/L_Sandbox at 1600x900, output C:\Users\bgbg0\Documents\Programming\roadworld-scratch\m2fix2\ml_probe
+MOUSE INPUT LOST: rerun (first run: sent (480,540), controller read (480,540); appActive=1 gameWindowIsActiveTop=1 viewportHasFocus=1 viewportHasMouseCapture=0 userFocus=SViewport osCursor=(3407872,131072) windowPos=(20000,20000) windowMinimized=0)
+Playtest: /Game/CityPainter/Maps/L_Sandbox at 1600x900, output C:\Users\bgbg0\Documents\Programming\roadworld-scratch\m2fix2\ml_probe
+84 checks, 0 failed, 56 s wall
+ÿþPlaytest: /Game/CityPainter/Maps/L_Sandbox at 1600x900, output C:\Users\bgbg0\Documents\Programming\roadworld-scratch\m2fix2\ml_drags
+MOUSE INPUT LOST: rerun (first run: show=1 lock=0 capture=3)
+Playtest: /Game/CityPainter/Maps/L_Sandbox at 1600x900, output C:\Users\bgbg0\Documents\Programming\roadworld-scratch\m2fix2\ml_drags
+120 checks, 0 failed, 98 s wall

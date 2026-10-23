@@ -1,0 +1,1650 @@
+{
+	"checks_total": 223,
+	"checks_failed": 14,
+	"checks": [
+		{
+			"control": "cursor: shown, not locked",
+			"expected": "bShowMouseCursor, lock mode DoNotLock",
+			"observed": "show=1 lock=0 capture=3",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "rotate: right-drag +200 px",
+			"expected": "azimuth -1.396 rad (OrbitControls: one viewport height = one turn, dragging right decreases it)",
+			"observed": "azimuth -1.396 rad; polar change +0.000",
+			"pass": true,
+			"image": "01_rotate_after.png"
+		},
+		{
+			"control": "rotate: left-drag -200 px",
+			"expected": "azimuth +1.396 rad",
+			"observed": "azimuth +1.396 rad",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "orbit pitch: drag down +100 px",
+			"expected": "polar -0.698 rad (camera rises toward overhead)",
+			"observed": "polar -0.698 rad",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "pitch limit: drag down far (overhead)",
+			"expected": "polar clamps at 0.05 rad, view looks down at the target, no flip",
+			"observed": "polar 0.050, forward.z -0.999, forward.target dot 1.0000, roll -0.00 deg",
+			"pass": true,
+			"image": "02_pitch_overhead.png"
+		},
+		{
+			"control": "pitch limit: drag up far (horizon)",
+			"expected": "polar clamps at 1.42 rad; camera at least 3 m above the ground; looking down, not flipped",
+			"observed": "polar 1.420, clearance 29.78 m, forward.z -0.150, roll -0.00 deg",
+			"pass": true,
+			"image": "02_pitch_horizon.png"
+		},
+		{
+			"control": "camera never under the terrain (15 m, polar 1.42)",
+			"expected": "clearance >= 3 m",
+			"observed": "clearance 3.00 m",
+			"pass": true,
+			"image": "02_near_ground.png"
+		},
+		{
+			"control": "frame time while orbiting (wall clock)",
+			"expected": "p95 under 120 ms: only a guard against gross regressions, the number itself is informational (this machine also runs a CFD job; p95 varied 27..80 ms between identical runs; max includes a first-frame hitch)",
+			"observed": "mean 16.5, p95 14.1, max 332.3 ms over 307 frames",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "pan: middle-drag +100 px at 20 m",
+			"expected": "ground follows the cursor: old target moves +100 px on screen; target moves 2.07 m; target z on the ground",
+			"observed": "old target moved +100.0 px; target moved 2.07 m (100% of expected); target z error 0.00 cm",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "pan: middle-drag +100 px at 400 m",
+			"expected": "ground follows the cursor: old target moves +100 px on screen; target moves 41.45 m; target z on the ground",
+			"observed": "old target moved +99.2 px; target moved 41.45 m (100% of expected); target z error 0.00 cm",
+			"pass": true,
+			"image": "03_pan_after.png"
+		},
+		{
+			"control": "pan: middle-drag +100 px at 3000 m",
+			"expected": "ground follows the cursor: old target moves +100 px on screen; target moves 310.87 m; target z on the ground",
+			"observed": "old target moved +99.2 px; target moved 310.87 m (100% of expected); target z error 0.00 cm",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "zoom: wheel +5 notches (pointer off centre)",
+			"expected": "distance 452.5 m (x0.95^1.1 per notch); zooms toward the screen centre like the prototype: target unchanged",
+			"observed": "distance 452.5 m; target moved 0.00 cm",
+			"pass": true,
+			"image": "04_zoom_after.png"
+		},
+		{
+			"control": "zoom: minimum distance",
+			"expected": "15 m, camera 3 m above ground",
+			"observed": "15.00 m, clearance 8.17 m",
+			"pass": true,
+			"image": "04_zoom_min.png"
+		},
+		{
+			"control": "zoom: maximum distance",
+			"expected": "3800 m",
+			"observed": "3800.0 m",
+			"pass": true,
+			"image": "04_zoom_max.png"
+		},
+		{
+			"control": "keyboard pan: W for 1 s at 400 m",
+			"expected": "moves 360 m forward (0.9 x distance per second)",
+			"observed": "moved 372.0 m, forward dot 1.000",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "keyboard pan: Shift+W",
+			"expected": "3x the plain pan",
+			"observed": "1116.0 m vs 372.0 m, ratio 3.00",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "keyboard pan: A (left)",
+			"expected": "moves in the matching ground direction",
+			"observed": "direction dot expected 1.000, moved 192.0 m",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "keyboard pan: S (back)",
+			"expected": "moves in the matching ground direction",
+			"observed": "direction dot expected 1.000, moved 192.0 m",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "keyboard pan: D (right)",
+			"expected": "moves in the matching ground direction",
+			"observed": "direction dot expected 1.000, moved 192.0 m",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "keyboard pan: Up arrow",
+			"expected": "moves in the matching ground direction",
+			"observed": "direction dot expected 1.000, moved 192.0 m",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "keyboard pan: Down arrow",
+			"expected": "moves in the matching ground direction",
+			"observed": "direction dot expected 1.000, moved 192.0 m",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "keyboard pan: Left arrow",
+			"expected": "moves in the matching ground direction",
+			"observed": "direction dot expected 1.000, moved 192.0 m",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "keyboard pan: Right arrow",
+			"expected": "moves in the matching ground direction",
+			"observed": "direction dot expected 1.000, moved 192.0 m",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "keyboard rotate: E for 1 s",
+			"expected": "azimuth -1.3 rad (prototype: camera orbits clockwise seen from above), target fixed",
+			"observed": "azimuth -1.343 rad, target moved 0.00 cm",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "keyboard rotate: Q for 1 s",
+			"expected": "azimuth +1.3 rad",
+			"observed": "azimuth +1.343 rad",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "world edge: Shift+W north until clamped",
+			"expected": "target stops at the world edge; camera stays 3 m above the ground",
+			"observed": "target x 102400.0 of max 102400.0 cm; camera x 88419.4; clearance 59.85 m",
+			"pass": true,
+			"image": "05_edge.png"
+		},
+		{
+			"control": "pick 1 (0.50, 0.50)",
+			"expected": "pick height equals sim height at the picked x,y (cm); point reprojects to the pointer (px); HUD text equals the pick (cm)",
+			"observed": "sim x 0.00 y -0.00 h -1.480 m; height error 0.00 cm; surface z error 0.00 cm; reprojection 0.00 px; HUD vs pick 0.0 cm",
+			"pass": true,
+			"image": "06_pick_centre.png"
+		},
+		{
+			"control": "pick 2 (0.25, 0.30)",
+			"expected": "pick height equals sim height at the picked x,y (cm); point reprojects to the pointer (px); HUD text equals the pick (cm)",
+			"observed": "sim x -248.47 y -42.46 h 46.572 m; height error 0.00 cm; surface z error 0.00 cm; reprojection 0.00 px; HUD vs pick 0.4 cm",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "pick 3 (0.75, 0.30)",
+			"expected": "pick height equals sim height at the picked x,y (cm); point reprojects to the pointer (px); HUD text equals the pick (cm)",
+			"observed": "sim x 113.79 y 309.36 h 1.195 m; height error 0.00 cm; surface z error 0.00 cm; reprojection 0.00 px; HUD vs pick 0.5 cm",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "pick 4 (0.25, 0.80)",
+			"expected": "pick height equals sim height at the picked x,y (cm); point reprojects to the pointer (px); HUD text equals the pick (cm)",
+			"observed": "sim x 2.82 y -237.69 h 41.818 m; height error 0.00 cm; surface z error 0.00 cm; reprojection 0.00 px; HUD vs pick 0.4 cm",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "pick 5 (0.75, 0.80)",
+			"expected": "pick height equals sim height at the picked x,y (cm); point reprojects to the pointer (px); HUD text equals the pick (cm)",
+			"observed": "sim x 220.41 y -50.53 h -1.799 m; height error 0.00 cm; surface z error 0.00 cm; reprojection 0.00 px; HUD vs pick 0.3 cm",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "HUD updates every frame",
+			"expected": "text changes on at least 9 of 11 frame steps while the pointer moves",
+			"observed": "11 of 11 changed; last: x -12.86 m   y -147.11 m   height 26.71 m   slope 33.2 % (18.4 deg) | frame 33.3 ms (30 fps)",
+			"pass": true,
+			"image": "06_hud.png"
+		},
+		{
+			"control": "pick over the sky",
+			"expected": "no pick, HUD says the cursor is not over the ground",
+			"observed": "pick=0 hud: cursor not over the ground | frame 33.3 ms (30 fps)",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "HUD does not swallow clicks: right-drag starting on the HUD panel",
+			"expected": "azimuth -0.698 rad",
+			"observed": "azimuth -0.698 rad",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "window resize",
+			"expected": "viewport becomes about 1000x600",
+			"observed": "1000x600",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "pick after resize (0.60, 0.70)",
+			"expected": "pick height equals sim height at the picked x,y (cm); point reprojects to the pointer (px); HUD text equals the pick (cm)",
+			"observed": "sim x 120.48 y -64.61 h -1.628 m; height error -0.00 cm; surface z error -0.00 cm; reprojection 0.00 px; HUD vs pick 0.3 cm",
+			"pass": true,
+			"image": "07_resized.png"
+		},
+		{
+			"control": "rotate after resize: right-drag +150 px",
+			"expected": "azimuth -1.571 rad (uses the new height)",
+			"observed": "azimuth -1.571 rad",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "HUD: s02_idle",
+			"expected": "contains DRAW · Residential street",
+			"observed": "DRAW · Residential street | cursor z 17.6 m · snap: free",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "HUD: s03_hover_free",
+			"expected": "contains DRAW · Residential street | snap: free; not span",
+			"observed": "DRAW · Residential street | cursor z -2.6 m · snap: free",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "s03: no ghost before the first click",
+			"expected": "no ghost ribbon",
+			"observed": "0 ghost vertices, white",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "states: R0 drawn",
+			"expected": "2 nodes, 1 edges",
+			"observed": "2 nodes, 1 edges",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "states: R0 control points are the clicked ends",
+			"expected": "an edge with ends at (280,-170) and (480,-170) within 0.5 m",
+			"observed": "closest edge end error 0.456 m",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "states: R0 road surface and markings are drawn",
+			"expected": "road surface and marking meshes have vertices",
+			"observed": "surface 704 vertices, markings 392 vertices",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "states: R0 is one command",
+			"expected": "undo depth 1",
+			"observed": "undo depth 1 (can undo 1, can redo 0)",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "Road on the ground: states: R0 (arched, over the flat valley floor)",
+			"expected": "every 2 m along every road: asphalt 0 to 5 cm above the rendered terrain",
+			"observed": "103 samples, gap min -0.236 m max 0.087 m (69 sinking, 8 floating, 0 without asphalt); asphalt vs profile max 0.001 m; lowest at (431, -162)",
+			"pass": false,
+			"image": ""
+		},
+		{
+			"control": "Asphalt across the whole width on the ground: states: R0 (arched, over the flat valley floor)",
+			"expected": "every asphalt vertex 0 to 5 cm above the rendered terrain under it",
+			"observed": "320 asphalt vertices, gap min -0.371 m max 0.085 m (298 sinking, 2 floating)",
+			"pass": false,
+			"image": ""
+		},
+		{
+			"control": "HUD: s05_snap_end",
+			"expected": "contains snap: end",
+			"observed": "DRAW · Residential street | cursor z -2.1 m · snap: end",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "HUD: s06_snap_road",
+			"expected": "contains snap: road",
+			"observed": "DRAW · Residential street | cursor z -2.4 m · snap: road",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "HUD: s07_snap_extension_guide",
+			"expected": "contains snap: guide",
+			"observed": "DRAW · Residential street | cursor z -0.5 m · snap: guide",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "HUD: s08_snap_offset_guide",
+			"expected": "contains snap: guide",
+			"observed": "DRAW · Residential street | cursor z -2.5 m · snap: guide",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "HUD: s08b_snap_offset_guide_other",
+			"expected": "contains snap: guide",
+			"observed": "DRAW · Residential street | cursor z -2.5 m · snap: guide",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "HUD: s09_hover_free_second",
+			"expected": "contains snap: free",
+			"observed": "DRAW · Residential street | cursor z -2.4 m · snap: free",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "HUD: s04_midstroke",
+			"expected": "contains DRAW · Residential street | snap: angle | span | bearing | R at cursor | min R | grade | max | total",
+			"observed": "DRAW · Residential street | cursor z -2.3 m · snap: angle | span 56.1 m · bearing 79° · R at cursor ∞ m · min R 133 m | grade +0.5% · max 0.5% · total 104 m",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "s04: white ghost along the stroke",
+			"expected": "white ghost ribbon",
+			"observed": "64 ghost vertices, white",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "HUD hover-segment grade equals the hand chord grade: s04_midstroke",
+			"expected": "+0.5% (rise over run of the last segment from the points' heights)",
+			"observed": "HUD +0.5%, max 0.5% (largest chord 0.5%)",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "HUD: s10_snap_angle_length",
+			"expected": "contains snap: angle | span | grade",
+			"observed": "DRAW · Residential street | cursor z -2.7 m · snap: angle | span 56.0 m · bearing 75° · R at cursor ∞ m · min R ∞ m | grade -0.4% · max 0.4% · total 56 m",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "HUD hover-segment grade equals the hand chord grade: s10_snap_angle_length",
+			"expected": "-0.4% (rise over run of the last segment from the points' heights)",
+			"observed": "HUD -0.4%, max 0.4% (largest chord 0.4%)",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "HUD: s11_shift_snap_off",
+			"expected": "contains snap off | snap: free",
+			"observed": "DRAW · Residential street · snap off | cursor z -2.7 m · snap: free | span 49.6 m · bearing 75° · R at cursor ∞ m · min R ∞ m | grade -0.5% · max 0.5% · total 50 m",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "HUD: s12_error_min_span",
+			"expected": "contains ✕ segment shorter than 4 m | snap: free; not span  | bearing",
+			"observed": "DRAW · Residential street · snap off | cursor z -2.3 m · snap: free | ✕ segment shorter than 4 m",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "s12: no ghost under a min-span error",
+			"expected": "no ghost ribbon",
+			"observed": "0 ghost vertices, white",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "HUD: s13_error_too_tight",
+			"expected": "contains too tight | edge folds | below comfortable",
+			"observed": "DRAW · Residential street · snap off | cursor z -2.4 m · snap: free | span 9.1 m · bearing 339° · R at cursor ∞ m · min R 4 m | grade +0.2% · max 0.5% · total 20 m | ✕ too tight: radius 4.2 m < half-width 7.2 m (edge folds) | ⚠ radius 4 m below comfortable 20 m for Residential street",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "s13: the ghost turns red on an error",
+			"expected": "red ghost ribbon",
+			"observed": "140 ghost vertices, red",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "HUD: s14_advisory_radius",
+			"expected": "contains B road / main road | ⚠ radius | below comfortable 180 m for B road / main road",
+			"observed": "DRAW · B road / main road | cursor z -2.6 m · snap: angle | span 24.2 m · bearing 8° · R at cursor ∞ m · min R 31 m | grade -0.2% · max 0.3% · total 74 m | ⚠ radius 31 m below comfortable 180 m for B road / main road",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "s14: advisories leave the ghost white",
+			"expected": "white ghost ribbon",
+			"observed": "94 ghost vertices, white",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "HUD: s15_advisory_grade",
+			"expected": "contains (+10 m) | above advisory 10%",
+			"observed": "DRAW · Residential street · snap off | cursor z 8.2 m (+10 m) · snap: free | span 40.0 m · bearing 360° · R at cursor ∞ m · min R ∞ m | grade +26.4% · max 26.4% · total 40 m | ⚠ grade 26.4% above advisory 10%",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "HUD hover-segment grade equals the hand chord grade: s15_advisory_grade",
+			"expected": "+26.4% (rise over run of the last segment from the points' heights)",
+			"observed": "HUD +26.4%, max 26.4% (largest chord 26.4%)",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "HUD: s16_advisory_bridge",
+			"expected": "contains (+25 m) | fill over 12 m wall cap: becomes a bridge",
+			"observed": "DRAW · Residential street · snap off | cursor z 22.4 m (+25 m) · snap: free | span 89.9 m · bearing 90° · R at cursor ∞ m · min R ∞ m | grade +27.6% · max 27.6% · total 90 m | ⚠ grade 27.6% above advisory 10% | ⚠ fill over 12 m wall cap: becomes a bridge",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "HUD hover-segment grade equals the hand chord grade: s16_advisory_bridge",
+			"expected": "+27.6% (rise over run of the last segment from the points' heights)",
+			"observed": "HUD +27.6%, max 27.6% (largest chord 27.6%)",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "HUD: s17_advisory_tunnel",
+			"expected": "contains (-25 m) | cut over 12 m wall cap: becomes a tunnel",
+			"observed": "DRAW · Residential street · snap off | cursor z -27.6 m (-25 m) · snap: free | span 90.1 m · bearing 90° · R at cursor ∞ m · min R ∞ m | grade -28.0% · max 28.0% · total 90 m | ⚠ grade 28% above advisory 10% | ⚠ cut over 12 m wall cap: becomes a tunnel",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "HUD hover-segment grade equals the hand chord grade: s17_advisory_tunnel",
+			"expected": "-28.0% (rise over run of the last segment from the points' heights)",
+			"observed": "HUD -28.0%, max 28.0% (largest chord 28.0%)",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "HUD: s18_type3_dual_ghost",
+			"expected": "contains DRAW · A road / dual c'way | snap: angle | below comfortable 720 m for A road / dual c'way; not single carriageway | one-way",
+			"observed": "DRAW · A road / dual c'way | cursor z -2.6 m · snap: angle | span 64.2 m · bearing 55° · R at cursor ∞ m · min R 133 m | grade -0.0% · max 0.0% · total 104 m | ⚠ radius 133 m below comfortable 720 m for A road / dual c'way",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "HUD hover-segment grade equals the hand chord grade: s18_type3_dual_ghost",
+			"expected": "-0.0% (rise over run of the last segment from the points' heights)",
+			"observed": "HUD -0.0%, max 0.0% (largest chord 0.0%)",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "HUD: s19_type4_motorway_ghost",
+			"expected": "contains DRAW · Motorway | below comfortable 1020 m for Motorway; not one-way",
+			"observed": "DRAW · Motorway | cursor z -2.6 m · snap: angle | span 64.2 m · bearing 55° · R at cursor ∞ m · min R 133 m | grade -0.0% · max 0.0% · total 104 m | ⚠ radius 133 m below comfortable 1020 m for Motorway",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "HUD hover-segment grade equals the hand chord grade: s19_type4_motorway_ghost",
+			"expected": "-0.0% (rise over run of the last segment from the points' heights)",
+			"observed": "HUD -0.0%, max 0.0% (largest chord 0.0%)",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "HUD: s20_type3_single_carriageway_O",
+			"expected": "contains A road / dual c'way · single carriageway; not one-way",
+			"observed": "DRAW · A road / dual c'way · single carriageway | cursor z -2.6 m · snap: angle | span 64.2 m · bearing 55° · R at cursor ∞ m · min R 133 m | grade -0.0% · max 0.0% · total 104 m | ⚠ radius 133 m below comfortable 720 m for A road / dual c'way",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "HUD hover-segment grade equals the hand chord grade: s20_type3_single_carriageway_O",
+			"expected": "-0.0% (rise over run of the last segment from the points' heights)",
+			"observed": "HUD -0.0%, max 0.0% (largest chord 0.0%)",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "HUD: s21_type1_oneway",
+			"expected": "contains Residential street · one-way; not single carriageway",
+			"observed": "DRAW · Residential street · one-way | cursor z -2.6 m · snap: angle | span 64.2 m · bearing 55° · R at cursor ∞ m · min R 133 m | grade -0.0% · max 0.0% · total 104 m",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "HUD hover-segment grade equals the hand chord grade: s21_type1_oneway",
+			"expected": "-0.0% (rise over run of the last segment from the points' heights)",
+			"observed": "HUD -0.0%, max 0.0% (largest chord 0.0%)",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "HUD: s22_type2_b_road_ghost",
+			"expected": "contains DRAW · B road / main road | below comfortable 180 m for B road / main road; not one-way",
+			"observed": "DRAW · B road / main road | cursor z -2.6 m · snap: angle | span 64.2 m · bearing 55° · R at cursor ∞ m · min R 133 m | grade -0.0% · max 0.0% · total 104 m | ⚠ radius 133 m below comfortable 180 m for B road / main road",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "HUD hover-segment grade equals the hand chord grade: s22_type2_b_road_ghost",
+			"expected": "-0.0% (rise over run of the last segment from the points' heights)",
+			"observed": "HUD -0.0%, max 0.0% (largest chord 0.0%)",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "HUD: s26_stroke_3pts_before_finish",
+			"expected": "contains DRAW · Residential street | span | bearing | grade | total; not segment shorter",
+			"observed": "DRAW · Residential street | cursor z -2.9 m · snap: angle | span 96.0 m · bearing 90° · R at cursor ∞ m · min R ∞ m | grade -0.5% · max 0.5% · total 196 m",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "Cue: s26: the cue says how to finish",
+			"expected": "contains Enter or right-click",
+			"observed": "Press Enter or right-click to finish   |   Backspace removes the last point   Esc cancels",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "HUD hover-segment grade equals the hand chord grade: s26_stroke_3pts_before_finish",
+			"expected": "-0.5% (rise over run of the last segment from the points' heights)",
+			"observed": "HUD -0.5%, max 0.5% (largest chord 0.5%)",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "states: second road finished",
+			"expected": "4 nodes, 2 edges",
+			"observed": "4 nodes, 2 edges",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "states: second road ends are the first and last clicks",
+			"expected": "an edge with ends at (280,-335) and (480,-335) within 0.5 m",
+			"observed": "closest edge end error 0.270 m",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "states: two commands",
+			"expected": "undo depth 2",
+			"observed": "undo depth 2 (can undo 1, can redo 0)",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "Road on the ground: states: R0 and the second road",
+			"expected": "every 2 m along every road: asphalt 0 to 5 cm above the rendered terrain",
+			"observed": "205 samples, gap min -0.236 m max 0.258 m (107 sinking, 52 floating, 0 without asphalt); asphalt vs profile max 0.001 m; lowest at (431, -162)",
+			"pass": false,
+			"image": ""
+		},
+		{
+			"control": "Asphalt across the whole width on the ground: states: R0 and the second road",
+			"expected": "every asphalt vertex 0 to 5 cm above the rendered terrain under it",
+			"observed": "500 asphalt vertices, gap min -0.371 m max 0.256 m (408 sinking, 57 floating)",
+			"pass": false,
+			"image": ""
+		},
+		{
+			"control": "HUD: s27_finished_road_idle",
+			"expected": "contains snap: end",
+			"observed": "DRAW · Residential street | cursor z -2.9 m · snap: end",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "HUD: s27b_finished_topdown",
+			"expected": "contains DRAW · Residential street",
+			"observed": "DRAW · Residential street | cursor z -2.6 m · snap: free",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "HUD: s27c_finished_low_oblique",
+			"expected": "contains DRAW · Residential street",
+			"observed": "DRAW · Residential street | cursor z -2.9 m · snap: free",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "HUD: s28_error_crossing_too_close",
+			"expected": "contains ✕ crossing too close vertically | raise/lower to junction or clear",
+			"observed": "DRAW · Residential street · snap off | cursor z 2.4 m (+5 m) · snap: free | span 101.1 m · bearing 0° · R at cursor ∞ m · min R ∞ m | grade +4.9% · max 4.9% · total 101 m | ✕ crossing too close vertically (2.4 m): raise/lower to junction or clear 5.3 m",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "s28: the refused crossing shows the red ghost ribbon",
+			"expected": "red ghost ribbon",
+			"observed": "10 ghost vertices, red",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "HUD: s28 after the refused click: the reason stays on screen",
+			"expected": "contains crossing too close vertically",
+			"observed": "DRAW · Residential street · snap off | cursor z 2.4 m (+5 m) · snap: free | span 101.1 m · bearing 0° · R at cursor ∞ m · min R ∞ m | grade +4.9% · max 4.9% · total 101 m | ✕ crossing too close vertically (2.4 m): raise/lower to junction or clear 5.3 m",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "s28 after the refused click: the ghost stays red",
+			"expected": "red ghost ribbon",
+			"observed": "10 ghost vertices, red",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "HUD: s28 after the refused click: the reason is printed once",
+			"expected": "'crossing too close vertically' x 1",
+			"observed": "x 1 in: DRAW · Residential street · snap off | cursor z 2.4 m (+5 m) · snap: free | span 101.1 m · bearing 0° · R at cursor ∞ m · min R ∞ m | grade +4.9% · max 4.9% · total 101 m | ✕ crossing too close vertically (2.4 m): raise/lower to junction or clear 5.3 m",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "s28: the refused click added no point",
+			"expected": "1 points in the open stroke",
+			"observed": "1",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "s28: the refused crossing built nothing",
+			"expected": "4 nodes, 2 edges",
+			"observed": "4 nodes, 2 edges",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "s28: Esc cancels the refused stroke",
+			"expected": "0 points in the open stroke",
+			"observed": "0",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "HUD: n1_bridge_over_valley",
+			"expected": "contains fill over 12 m wall cap: becomes a bridge | span",
+			"observed": "DRAW · Residential street · snap off | cursor z -0.6 m · snap: free | span 700.1 m · bearing 90° · R at cursor ∞ m · min R ∞ m | grade -6.7% · max 6.7% · total 700 m | ⚠ fill over 12 m wall cap: becomes a bridge",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "n1: ghost over the valley",
+			"expected": "white ghost ribbon",
+			"observed": "58 ghost vertices, white",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "Ghost against the terrain: n1: the bridge ghost runs above the valley floor",
+			"expected": "above the rendered ground by more than 3 m (at least 5 of the ribbon's vertices)",
+			"observed": "58 vertices: 40 above (up to 27.1 m), 10 below (up to 7.9 m)",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "HUD hover-segment grade equals the hand chord grade: n1_bridge_over_valley",
+			"expected": "-6.7% (rise over run of the last segment from the points' heights)",
+			"observed": "HUD -6.7%, max 6.7% (largest chord 6.7%)",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "HUD: n2_tunnel_under_hill",
+			"expected": "contains cut over 12 m wall cap: becomes a tunnel",
+			"observed": "DRAW · Residential street · snap off | cursor z 25.2 m · snap: free | span 169.1 m · bearing 45° · R at cursor ∞ m · min R ∞ m | grade -9.1% · max 9.1% · total 169 m | ⚠ cut over 12 m wall cap: becomes a tunnel",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "n2: ghost under the hill",
+			"expected": "white ghost ribbon",
+			"observed": "16 ghost vertices, white",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "ghost material draws through terrain (depth test off, white and red)",
+			"expected": "bDisableDepthTest on both ghost materials",
+			"observed": "depth test off",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "HUD hover-segment grade equals the hand chord grade: n2_tunnel_under_hill",
+			"expected": "-9.1% (rise over run of the last segment from the points' heights)",
+			"observed": "HUD -9.1%, max 9.1% (largest chord 9.1%)",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "Ghost against the terrain: n2: the tunnel ghost runs under the hill (and is drawn through it)",
+			"expected": "below the rendered ground by more than 3 m (at least 4 of the ribbon's vertices)",
+			"observed": "16 vertices: 0 above (up to 0.6 m), 10 below (up to 11.7 m)",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "n3: road over the scarp",
+			"expected": "6 nodes, 3 edges",
+			"observed": "6 nodes, 3 edges",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "n3: scarp road ends are the clicked ends",
+			"expected": "an edge with ends at (-300,0) and (0,0) within 0.5 m",
+			"observed": "closest edge end error 0.319 m",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "n3: road surface and markings exist on the slope",
+			"expected": "road surface and marking meshes have vertices",
+			"observed": "surface 2004 vertices, markings 1250 vertices",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "Road on the ground: n3: all three roads, one of them down the scarp",
+			"expected": "every 2 m along every road: asphalt 0 to 5 cm above the rendered terrain",
+			"observed": "357 samples, gap min -3.196 m max 4.877 m (202 sinking, 107 floating, 0 without asphalt); asphalt vs profile max 0.012 m; lowest at (-196, -1)",
+			"pass": false,
+			"image": ""
+		},
+		{
+			"control": "Asphalt across the whole width on the ground: n3: all three roads, one of them down the scarp",
+			"expected": "every asphalt vertex 0 to 5 cm above the rendered terrain under it",
+			"observed": "912 asphalt vertices, gap min -4.616 m max 5.375 m (699 sinking, 171 floating)",
+			"pass": false,
+			"image": ""
+		},
+		{
+			"control": "HUD: n3_road_on_scarp",
+			"expected": "contains DRAW · Residential street",
+			"observed": "DRAW · Residential street | cursor z 19.3 m · snap: guide",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "HUD: n3b_road_on_scarp_low",
+			"expected": "contains DRAW · Residential street",
+			"observed": "DRAW · Residential street | cursor z 30.2 m · snap: free",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "states: three roads on the undo stack",
+			"expected": "undo depth 3",
+			"observed": "undo depth 3 (can undo 1, can redo 0)",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "states: exactly 3 undos empty the stack",
+			"expected": "undo depth 0",
+			"observed": "undo depth 0 (can undo 0, can redo 1)",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "states: everything undone",
+			"expected": "0 nodes, 0 edges",
+			"observed": "0 nodes, 0 edges",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "shallow: R0 drawn",
+			"expected": "2 nodes, 1 edges",
+			"observed": "2 nodes, 1 edges",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "s29_shallow_15deg_refused: the HUD verdict matches the hand computation",
+			"expected": "refused, with the metres the hand computation gives",
+			"observed": "hand-computed difference 1.50 m at t=0.56 (start z -2.31, cursor z 0.21, R0 z -2.40; join below 1.0, refuse below 5.3); HUD refuses the crossing, printed 1.5 m",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "s29_shallow_15deg_refused: ghost colour follows the verdict",
+			"expected": "red ghost ribbon",
+			"observed": "12 ghost vertices, red",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "HUD: s29_shallow_15deg_refused: the reason is printed once",
+			"expected": "'crossing too close vertically' x 1",
+			"observed": "x 1 in: DRAW · Residential street · snap off | cursor z 0.2 m (+2 m) · snap: free | span 125.1 m · bearing 77° · R at cursor ∞ m · min R ∞ m | grade +2.0% · max 2.0% · total 125 m | ✕ crossing too close vertically (1.5 m): raise/lower to junction or clear 5.3 m",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "s29_shallow_15deg_refused: the refused click adds no point",
+			"expected": "1 points in the open stroke",
+			"observed": "1",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "s29_shallow_15deg_refused: nothing built",
+			"expected": "2 nodes, 1 edges",
+			"observed": "2 nodes, 1 edges",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "s29_shallow_15deg_refused: R0 only",
+			"expected": "undo depth 1",
+			"observed": "undo depth 1 (can undo 1, can redo 0)",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "s29_shallow_28deg_refused: the HUD verdict matches the hand computation",
+			"expected": "refused, with the metres the hand computation gives",
+			"observed": "hand-computed difference 1.50 m at t=0.56 (start z -2.42, cursor z 0.29, R0 z -2.40; join below 1.0, refuse below 5.3); HUD refuses the crossing, printed 1.5 m",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "s29_shallow_28deg_refused: ghost colour follows the verdict",
+			"expected": "red ghost ribbon",
+			"observed": "12 ghost vertices, red",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "HUD: s29_shallow_28deg_refused: the reason is printed once",
+			"expected": "'crossing too close vertically' x 1",
+			"observed": "x 1 in: DRAW · Residential street · snap off | cursor z 0.3 m (+2 m) · snap: free | span 125.1 m · bearing 64° · R at cursor ∞ m · min R ∞ m | grade +2.2% · max 2.2% · total 125 m | ✕ crossing too close vertically (1.5 m): raise/lower to junction or clear 5.3 m",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "s29_shallow_28deg_refused: the refused click adds no point",
+			"expected": "1 points in the open stroke",
+			"observed": "1",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "s29_shallow_28deg_refused: nothing built",
+			"expected": "2 nodes, 1 edges",
+			"observed": "2 nodes, 1 edges",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "s29_shallow_28deg_refused: R0 only",
+			"expected": "undo depth 1",
+			"observed": "undo depth 1 (can undo 1, can redo 0)",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "s30_shallow_20deg_joined: the HUD verdict matches the hand computation",
+			"expected": "joined: no crossing error",
+			"observed": "hand-computed difference 0.30 m at t=0.56 (start z -2.37, cursor z -1.89, R0 z -2.40; join below 1.0, refuse below 5.3); HUD shows no crossing error",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "s30_shallow_20deg_joined: ghost colour follows the verdict",
+			"expected": "white ghost ribbon",
+			"observed": "12 ghost vertices, white",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "s30: the joined crossing accepts the second point",
+			"expected": "2 points in the open stroke",
+			"observed": "2",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "s30: finishing makes a junction (5 nodes, 4 edges)",
+			"expected": "5 nodes, 4 edges",
+			"observed": "5 nodes, 4 edges",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "Road on the ground: s30: R0 and the street through the junction",
+			"expected": "every 2 m along every road: asphalt 0 to 5 cm above the rendered terrain",
+			"observed": "170 samples, gap min -0.250 m max 0.087 m (140 sinking, 8 floating, 0 without asphalt); asphalt vs profile max 0.100 m; lowest at (433, -162)",
+			"pass": false,
+			"image": ""
+		},
+		{
+			"control": "Asphalt across the whole width on the ground: s30: R0 and the street through the junction",
+			"expected": "every asphalt vertex 0 to 5 cm above the rendered terrain under it",
+			"observed": "1163 asphalt vertices, gap min -0.358 m max 0.087 m (1143 sinking, 2 floating)",
+			"pass": false,
+			"image": ""
+		},
+		{
+			"control": "HUD: s30b_shallow_junction",
+			"expected": "contains DRAW",
+			"observed": "DRAW · Residential street · snap off | cursor z -1.9 m · snap: free",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "shallow: two undos empty the stack",
+			"expected": "undo depth 0",
+			"observed": "undo depth 0 (can undo 0, can redo 1)",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "shallow: everything undone",
+			"expected": "0 nodes, 0 edges",
+			"observed": "0 nodes, 0 edges",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "empty world: no road meshes",
+			"expected": "no road surface or marking vertices",
+			"observed": "surface 0 vertices, markings 0 vertices",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "empty world: undo depth 0",
+			"expected": "undo depth 0",
+			"observed": "undo depth 0 (can undo 0, can redo 1)",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "A: one click opens a stroke with 1 point",
+			"expected": "1 points in the open stroke",
+			"observed": "1",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "A: ghost ribbon from the first point to the cursor",
+			"expected": "white ghost ribbon",
+			"observed": "14 ghost vertices, white",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "ghost material draws through terrain (depth test off, white and red)",
+			"expected": "bDisableDepthTest on both ghost materials",
+			"observed": "depth test off",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "A: second click makes 2 points",
+			"expected": "2 points in the open stroke",
+			"observed": "2",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "A: straight road, 2 clicks + Enter",
+			"expected": "2 nodes, 1 edges",
+			"observed": "2 nodes, 1 edges",
+			"pass": true,
+			"image": "10_m2_03_a_done.png"
+		},
+		{
+			"control": "A: Enter closes the stroke",
+			"expected": "0 points in the open stroke",
+			"observed": "0",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "A: the edge's control points are the clicked points",
+			"expected": "an edge with ends at (-80,0) and (80,0) within 0.5 m",
+			"observed": "closest edge end error 0.215 m",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "A: road surface and markings are drawn",
+			"expected": "road surface and marking meshes have vertices",
+			"observed": "surface 176 vertices, markings 244 vertices",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "A: one command on the undo stack",
+			"expected": "undo depth 1",
+			"observed": "undo depth 1 (can undo 1, can redo 0)",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "Road on the ground: A (straight, world centre)",
+			"expected": "every 2 m along every road: asphalt 0 to 5 cm above the rendered terrain",
+			"observed": "81 samples, gap min 0.000 m max 7.797 m (0 sinking, 79 floating, 0 without asphalt); asphalt vs profile max 0.000 m; lowest at (80, 0)",
+			"pass": false,
+			"image": ""
+		},
+		{
+			"control": "Asphalt across the whole width on the ground: A (straight, world centre)",
+			"expected": "every asphalt vertex 0 to 5 cm above the rendered terrain under it",
+			"observed": "80 asphalt vertices, gap min -1.308 m max 7.992 m (12 sinking, 64 floating)",
+			"pass": false,
+			"image": ""
+		},
+		{
+			"control": "S: 4 clicks make 4 points",
+			"expected": "4 points in the open stroke",
+			"observed": "4",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "S: S-curve, 4 clicks + Enter",
+			"expected": "4 nodes, 2 edges",
+			"observed": "4 nodes, 2 edges",
+			"pass": true,
+			"image": "10_m2_05_s_done.png"
+		},
+		{
+			"control": "S: first and last control points are the clicked ends",
+			"expected": "an edge with ends at (-80,50) and (80,60) within 0.5 m",
+			"observed": "closest edge end error 0.283 m",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "S: two commands on the undo stack",
+			"expected": "undo depth 2",
+			"observed": "undo depth 2 (can undo 1, can redo 0)",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "Road on the ground: A and S (4-point curve)",
+			"expected": "every 2 m along every road: asphalt 0 to 5 cm above the rendered terrain",
+			"observed": "185 samples, gap min -0.031 m max 7.797 m (27 sinking, 112 floating, 0 without asphalt); asphalt vs profile max 0.000 m; lowest at (74, 52)",
+			"pass": false,
+			"image": ""
+		},
+		{
+			"control": "Asphalt across the whole width on the ground: A and S (4-point curve)",
+			"expected": "every asphalt vertex 0 to 5 cm above the rendered terrain under it",
+			"observed": "1526 asphalt vertices, gap min -1.308 m max 7.992 m (933 sinking, 420 floating)",
+			"pass": false,
+			"image": ""
+		},
+		{
+			"control": "HUD: T: pointer on road A says snap: road",
+			"expected": "contains snap: road",
+			"observed": "DRAW · Residential street | cursor z 4.8 m · snap: road | span 69.9 m · bearing 0° · R at cursor ∞ m · min R ∞ m | grade -0.9% · max 0.9% · total 70 m",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "T: click on road A finishes the road and splits A (2 new nodes, A becomes 2 edges + T)",
+			"expected": "6 nodes, 4 edges",
+			"observed": "6 nodes, 4 edges",
+			"pass": true,
+			"image": "10_m2_07_t_done.png"
+		},
+		{
+			"control": "T: three commands on the undo stack",
+			"expected": "undo depth 3",
+			"observed": "undo depth 3 (can undo 1, can redo 0)",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "Road on the ground: A, S and T (T joins A: two split edges)",
+			"expected": "every 2 m along every road: asphalt 0 to 5 cm above the rendered terrain",
+			"observed": "222 samples, gap min -0.031 m max 7.797 m (27 sinking, 148 floating, 0 without asphalt); asphalt vs profile max 0.120 m; lowest at (74, 52)",
+			"pass": false,
+			"image": ""
+		},
+		{
+			"control": "Asphalt across the whole width on the ground: A, S and T (T joins A: two split edges)",
+			"expected": "every asphalt vertex 0 to 5 cm above the rendered terrain under it",
+			"observed": "1919 asphalt vertices, gap min -1.582 m max 7.992 m (937 sinking, 807 floating)",
+			"pass": false,
+			"image": ""
+		},
+		{
+			"control": "T: the auto-finish closed the stroke",
+			"expected": "0 points in the open stroke",
+			"observed": "0",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "undo 1 (T)",
+			"expected": "4 nodes, 2 edges",
+			"observed": "4 nodes, 2 edges",
+			"pass": true,
+			"image": "10_m2_08_undo1.png"
+		},
+		{
+			"control": "undo 1: depth 2",
+			"expected": "undo depth 2",
+			"observed": "undo depth 2 (can undo 1, can redo 1)",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "undo 2 (S)",
+			"expected": "2 nodes, 1 edges",
+			"observed": "2 nodes, 1 edges",
+			"pass": true,
+			"image": "10_m2_09_undo2.png"
+		},
+		{
+			"control": "undo 2: depth 1",
+			"expected": "undo depth 1",
+			"observed": "undo depth 1 (can undo 1, can redo 1)",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "undo 2: road A is still drawn",
+			"expected": "road surface and marking meshes have vertices",
+			"observed": "surface 176 vertices, markings 244 vertices",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "undo 3 (A)",
+			"expected": "0 nodes, 0 edges",
+			"observed": "0 nodes, 0 edges",
+			"pass": true,
+			"image": "10_m2_10_undo3.png"
+		},
+		{
+			"control": "undo 3: depth 0 (exactly 3 commands were undone)",
+			"expected": "undo depth 0",
+			"observed": "undo depth 0 (can undo 0, can redo 1)",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "undo 3: the road meshes are gone",
+			"expected": "no road surface or marking vertices",
+			"observed": "surface 0 vertices, markings 0 vertices",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "a fourth Ctrl+Z on an empty stack changes nothing",
+			"expected": "undo depth 0",
+			"observed": "undo depth 0 (can undo 0, can redo 1)",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "redo 1 (A)",
+			"expected": "2 nodes, 1 edges",
+			"observed": "2 nodes, 1 edges",
+			"pass": true,
+			"image": "10_m2_11_redo1.png"
+		},
+		{
+			"control": "redo 1: road A is drawn again",
+			"expected": "road surface and marking meshes have vertices",
+			"observed": "surface 176 vertices, markings 244 vertices",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "redo 1: A is back with its control points",
+			"expected": "an edge with ends at (-80,0) and (80,0) within 0.5 m",
+			"observed": "closest edge end error 0.215 m",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "redo 2 (S)",
+			"expected": "4 nodes, 2 edges",
+			"observed": "4 nodes, 2 edges",
+			"pass": true,
+			"image": "10_m2_12_redo2.png"
+		},
+		{
+			"control": "redo 2: depth 2",
+			"expected": "undo depth 2",
+			"observed": "undo depth 2 (can undo 1, can redo 1)",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "redo 2: T is still redoable",
+			"expected": "redo available",
+			"observed": "redo available",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "new road after undo: counts",
+			"expected": "6 nodes, 3 edges",
+			"observed": "6 nodes, 3 edges",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "a new stroke clears the redo stack",
+			"expected": "redo stack empty",
+			"observed": "redo stack empty",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "undo of the new road",
+			"expected": "4 nodes, 2 edges",
+			"observed": "4 nodes, 2 edges",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "scenario reset: empty",
+			"expected": "0 nodes, 0 edges",
+			"observed": "0 nodes, 0 edges",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "scenario reset: depth 0",
+			"expected": "undo depth 0",
+			"observed": "undo depth 0 (can undo 0, can redo 1)",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "A and S redrawn for the next scenarios",
+			"expected": "4 nodes, 2 edges",
+			"observed": "4 nodes, 2 edges",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "right-click without a drag finishes the road",
+			"expected": "6 nodes, 3 edges",
+			"observed": "6 nodes, 3 edges",
+			"pass": true,
+			"image": "10_m2_13_right_click_finish.png"
+		},
+		{
+			"control": "right-click road: control points are the clicked points",
+			"expected": "an edge with ends at (-60,-40) and (60,-40) within 0.5 m",
+			"observed": "closest edge end error 0.282 m",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "right-drag rotates the camera and does not finish the road",
+			"expected": "6 nodes, 3 edges, the azimuth changed and the stroke is still open",
+			"observed": "6 nodes, 3 edges, azimuth moved 1.257 rad, 2 stroke points",
+			"pass": true,
+			"image": "10_m2_14_right_drag.png"
+		},
+		{
+			"control": "Esc cancels the open stroke (0 points left)",
+			"expected": "0 points in the open stroke",
+			"observed": "0",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "Cue: after Esc the cue offers a new road",
+			"expected": "contains Click to start a road",
+			"observed": "Click to start a road   |   1-4 road type   O one-way   PgUp/PgDn height   Ctrl+Z / Ctrl+Y undo / redo",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "Esc cancels without touching the graph",
+			"expected": "6 nodes, 3 edges",
+			"observed": "6 nodes, 3 edges",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "depth 3 before the stroke-undo scenario",
+			"expected": "undo depth 3",
+			"observed": "undo depth 3 (can undo 1, can redo 0)",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "open stroke: 2 points",
+			"expected": "2 points in the open stroke",
+			"observed": "2",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "Ctrl+Z with an open stroke removes its last point",
+			"expected": "1 points in the open stroke",
+			"observed": "1",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "Ctrl+Z with an open stroke leaves the finished roads alone (depth 3)",
+			"expected": "undo depth 3",
+			"observed": "undo depth 3 (can undo 1, can redo 0)",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "graph unchanged by the point undo",
+			"expected": "6 nodes, 3 edges",
+			"observed": "6 nodes, 3 edges",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "second Ctrl+Z cancels the stroke (0 points)",
+			"expected": "0 points in the open stroke",
+			"observed": "0",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "still depth 3",
+			"expected": "undo depth 3",
+			"observed": "undo depth 3 (can undo 1, can redo 0)",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "with no stroke open Ctrl+Z undoes the last finished road (depth 2)",
+			"expected": "undo depth 2",
+			"observed": "undo depth 2 (can undo 1, can redo 1)",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "the right-click road is gone",
+			"expected": "4 nodes, 2 edges",
+			"observed": "4 nodes, 2 edges",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "HUD: Ctrl+Y inside a stroke says why it did nothing",
+			"expected": "contains finish or cancel the stroke first",
+			"observed": "DRAW · Residential street · snap off | cursor z 34.8 m · snap: free | ✕ segment shorter than 4 m | Redo: finish or cancel the stroke first",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "Ctrl+Y with an open stroke does nothing to the stroke",
+			"expected": "1 points in the open stroke",
+			"observed": "1",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "Ctrl+Y with an open stroke is refused (depth stays 2)",
+			"expected": "undo depth 2",
+			"observed": "undo depth 2 (can undo 1, can redo 1)",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "the redo stack is kept for after the stroke",
+			"expected": "redo available",
+			"observed": "redo available",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "Ctrl+Y with no stroke redoes the road (depth 3)",
+			"expected": "undo depth 3",
+			"observed": "undo depth 3 (can undo 1, can redo 0)",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "graph back to 6 nodes, 3 edges",
+			"expected": "6 nodes, 3 edges",
+			"observed": "6 nodes, 3 edges",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "Backspace removes the last point",
+			"expected": "1 points in the open stroke",
+			"observed": "1",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "Backspace on the last point ends the stroke",
+			"expected": "0 points in the open stroke",
+			"observed": "0",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "one-point stroke: 1 point",
+			"expected": "1 points in the open stroke",
+			"observed": "1",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "HUD: Enter on a one-point stroke says why",
+			"expected": "contains a road needs at least two points",
+			"observed": "DRAW · Residential street · snap off | cursor z 34.8 m · snap: free | ✕ segment shorter than 4 m | ✕ refused: a road needs at least two points | Redo",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "Enter on one point keeps the stroke open",
+			"expected": "1 points in the open stroke",
+			"observed": "1",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "Enter on one point builds nothing",
+			"expected": "6 nodes, 3 edges",
+			"observed": "6 nodes, 3 edges",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "HUD: a click on the only point is the min-span error",
+			"expected": "contains segment shorter than 4 m",
+			"observed": "DRAW · Residential street · snap off | cursor z 34.8 m · snap: free | ✕ segment shorter than 4 m | Redo",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "a click inside the min span adds no point",
+			"expected": "1 points in the open stroke",
+			"observed": "1",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "the refused click builds nothing",
+			"expected": "6 nodes, 3 edges",
+			"observed": "6 nodes, 3 edges",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "right-click with one point cancels the stroke",
+			"expected": "0 points in the open stroke",
+			"observed": "0",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "before the final undo: 3 commands",
+			"expected": "undo depth 3",
+			"observed": "undo depth 3 (can undo 1, can redo 0)",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "final undo 1 of 3: depth 2",
+			"expected": "undo depth 2",
+			"observed": "undo depth 2 (can undo 1, can redo 1)",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "final undo 2 of 3: depth 1",
+			"expected": "undo depth 1",
+			"observed": "undo depth 1 (can undo 1, can redo 1)",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "final undo 3 of 3: depth 0",
+			"expected": "undo depth 0",
+			"observed": "undo depth 0 (can undo 0, can redo 1)",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "three undos empty the world",
+			"expected": "0 nodes, 0 edges",
+			"observed": "0 nodes, 0 edges",
+			"pass": true,
+			"image": ""
+		},
+		{
+			"control": "no road meshes after the last undo",
+			"expected": "no road surface or marking vertices",
+			"observed": "surface 0 vertices, markings 0 vertices",
+			"pass": true,
+			"image": ""
+		}
+	],
+	"metrics":
+	{
+		"frame_ms_mean_while_orbiting": 16.460657981300198,
+		"frame_ms_p95_while_orbiting": 14.091599732637405,
+		"frame_ms_max_while_orbiting": 332.32390135526657
+	},
+	"notes":
+	{
+		"viewport": "1600x900"
+	},
+	"screenshots": [
+		"00_start.png",
+		"01_rotate_before.png",
+		"01_rotate_after.png",
+		"02_pitch_overhead.png",
+		"02_pitch_horizon.png",
+		"02_near_ground.png",
+		"03_pan_after.png",
+		"04_zoom_before.png",
+		"04_zoom_after.png",
+		"04_zoom_min.png",
+		"04_zoom_max.png",
+		"05_edge.png",
+		"05_edge_horizon.png",
+		"06_pick_centre.png",
+		"06_hud.png",
+		"07_resized.png",
+		"20_st_s02_idle.png",
+		"20_st_s03_hover_free.png",
+		"20_st_s05_snap_end.png",
+		"20_st_s06_snap_road.png",
+		"20_st_s07_snap_extension_guide.png",
+		"20_st_s08_snap_offset_guide.png",
+		"20_st_s08b_snap_offset_guide_other.png",
+		"20_st_s09_hover_free_second.png",
+		"20_st_s04_midstroke.png",
+		"20_st_s10_snap_angle_length.png",
+		"20_st_s11_shift_snap_off.png",
+		"20_st_s12_error_min_span.png",
+		"20_st_s13_error_too_tight.png",
+		"20_st_s14_advisory_radius.png",
+		"20_st_s15_advisory_grade.png",
+		"20_st_s16_advisory_bridge.png",
+		"20_st_s17_advisory_tunnel.png",
+		"20_st_s18_type3_dual_ghost.png",
+		"20_st_s19_type4_motorway_ghost.png",
+		"20_st_s20_type3_single_carriageway_O.png",
+		"20_st_s21_type1_oneway.png",
+		"20_st_s22_type2_b_road_ghost.png",
+		"20_st_s26_stroke_3pts_before_finish.png",
+		"20_st_s27_finished_road_idle.png",
+		"20_st_s27b_finished_topdown.png",
+		"20_st_s27c_finished_low_oblique.png",
+		"20_st_s28_error_crossing_too_close.png",
+		"20_st_s28b_after_refused_click.png",
+		"20_st_n1_bridge_over_valley.png",
+		"20_st_n1b_bridge_over_valley_low.png",
+		"20_st_n2_tunnel_under_hill.png",
+		"20_st_n2b_tunnel_under_hill_low.png",
+		"20_st_n3_road_on_scarp.png",
+		"20_st_n3b_road_on_scarp_low.png",
+		"20_st_s29_shallow_15deg_refused.png",
+		"20_st_s29_shallow_28deg_refused.png",
+		"20_st_s30_shallow_20deg_joined.png",
+		"20_st_s30b_shallow_junction.png",
+		"10_m2_00_empty.png",
+		"10_m2_01_a_first_point.png",
+		"10_m2_02_a_ghost.png",
+		"10_m2_03_a_done.png",
+		"10_m2_04_s_ghost.png",
+		"10_m2_05_s_done.png",
+		"10_m2_06_t_snap_to_road.png",
+		"10_m2_07_t_done.png",
+		"10_m2_08_undo1.png",
+		"10_m2_09_undo2.png",
+		"10_m2_10_undo3.png",
+		"10_m2_11_redo1.png",
+		"10_m2_12_redo2.png",
+		"10_m2_13_right_click_finish.png",
+		"10_m2_14_right_drag.png",
+		"31_ctrl_y_in_stroke.png",
+		"30_one_point_enter.png"
+	]
+}

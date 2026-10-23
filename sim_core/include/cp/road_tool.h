@@ -16,6 +16,7 @@
 //
 // Units: metres, radians, doubles. x east, y north, z up. Driving-side agnostic: dual carriageways are laid
 // out from the region's driving side, everything else is symmetric.
+#include <functional>
 #include <optional>
 #include <string>
 #include <vector>
@@ -250,6 +251,9 @@ public:
     bool one_way() const { return one_way_; }
     const DrawParams& params() const { return params_; }
     DrawParams& params() { return params_; }
+    // The ground height the player sees (graded ground with the roads imprinted): used for the cursor height, snapping z, guide
+    // draping and the pointer pick. Without one the heightfield is used. Cut / fill analysis stays on the original ground.
+    void set_display_ground(std::function<double(double, double)> fn) { display_ground_ = std::move(fn); }
 
     // ---- stroke ----
     bool active() const { return !pts_.empty(); }
@@ -301,7 +305,10 @@ private:
     void build_geometry(DrawPreview& pv, const std::vector<Vec3>& pts, std::optional<double> he, bool has_hover);
     FinishResult finish_with(const std::vector<Vec3>& pts, std::optional<double> hs, std::optional<double> he);
     void ensure_index();
-    double ground_z(double x, double y) const { return ground_.height(x, y); }
+    // The ground the player sees (cursor height, snapping z, guide draping, pointer picking): the display ground when the host set
+    // one, else the heightfield. The ANALYSIS (cut / fill, bridges, tunnels) always reads the original ground (ground_).
+    double ground_z(double x, double y) const { return display_ground_ ? display_ground_(x, y) : ground_.height(x, y); }
+    std::function<double(double, double)> display_ground_;
 
     const RoadGraph& graph_;
     const Heightfield& ground_;

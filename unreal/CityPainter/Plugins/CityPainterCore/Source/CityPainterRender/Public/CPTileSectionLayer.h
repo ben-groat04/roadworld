@@ -21,6 +21,7 @@ public:
 
 	/** Number of tiles currently shown (for tests and logs). */
 	int32 NumTiles() const { return Tiles.Num(); }
+	virtual int64 NumVertices() const override;
 
 protected:
 	explicit FCPTileSectionLayer(const char* InSimLayer);
@@ -31,5 +32,10 @@ protected:
 private:
 	const FString SimLayer;
 	TWeakObjectPtr<AActor> Root;
-	TMap<FIntPoint, TUniquePtr<ICPTileMesh>> Tiles;
+	struct FTile
+	{
+		TUniquePtr<ICPTileMesh> Mesh;
+		int32 Vertices = 0;
+	};
+	TMap<FIntPoint, FTile> Tiles;
 };

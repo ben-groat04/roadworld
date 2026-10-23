@@ -19,6 +19,7 @@
 #include "cp/world_cache.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstring>
 #include <utility>
@@ -106,19 +107,35 @@ struct FootKey {
 
 class Footprints {
 public:
-    void clear() { m_.clear(); }
+    void clear() {
+        m_.clear();
+        rev_.clear();
+    }
     // Replaces the footprint of `k`; both the old and the new tiles are added to `dirty`.
     void set(FootKey k, const std::set<TileKey>& now, std::set<TileKey>& dirty) {
         const auto it = m_.find(k);
         if (it != m_.end()) {
             dirty.insert(it->second.begin(), it->second.end());
+            unlink(k, it->second);
             if (now.empty()) {
                 m_.erase(it);
                 return;
             }
         }
         dirty.insert(now.begin(), now.end());
-        if (!now.empty()) m_[k] = std::vector<TileKey>(now.begin(), now.end());
+        if (!now.empty()) {
+            m_[k] = std::vector<TileKey>(now.begin(), now.end());
+            for (const TileKey& t : now) rev_[t].insert(k);
+        }
+    }
+    // Keys whose footprint includes any of `tiles`, ascending (the objects a rebuild of those tiles needs).
+    std::set<FootKey> keys_touching(const std::set<TileKey>& tiles) const {
+        std::set<FootKey> out;
+        for (const TileKey& t : tiles) {
+            const auto it = rev_.find(t);
+            if (it != rev_.end()) out.insert(it->second.begin(), it->second.end());
+        }
+        return out;
     }
     template <class Pred>
     std::vector<FootKey> keys_where(int kind, Pred keep_out) const {
@@ -129,7 +146,16 @@ public:
     }
 
 private:
+    void unlink(FootKey k, const std::vector<TileKey>& tiles) {
+        for (const TileKey& t : tiles) {
+            const auto r = rev_.find(t);
+            if (r == rev_.end()) continue;
+            r->second.erase(k);
+            if (r->second.empty()) rev_.erase(r);
+        }
+    }
     std::map<FootKey, std::vector<TileKey>> m_;
+    std::map<TileKey, std::set<FootKey>> rev_;
 };
 
 // ------------------------------------------------------------------ equality
@@ -251,6 +277,7 @@ public:
         const RoadGraph& g = ctx.graph();
         const WorldCacheParams& P = ctx.params();
         foot_.clear();
+        objects_ = MeshObjectCache{};
         std::set<TileKey> ignored;
         for (const auto& [id, e] : g.edges()) foot_.set({kFootEdge, id.value}, edge_foot(e, P.mesh_footprint_margin, P.tile_size), ignored);
         for (const auto& [id, n] : g.nodes()) foot_.set({kFootJoint, id.value}, joint_foot(g, n, P.mesh, P.tile_size), ignored);
@@ -295,9 +322,31 @@ public:
             const auto it = by_first.find(n);
             foot_.set({kFootRoundabout, n.value}, it != by_first.end() ? roundabout_foot(*it->second, P.tile_size) : std::set<TileKey>{}, cand);
         }
+        // Report what was rebuilt (a superset of what changed), as ObjectChanges documents: edges (dirty, at dirty or rebuilt nodes,
+        // removed) and the nodes whose joints / junctions / roundabouts were rebuilt. Consumers that follow edges (the graded ground)
+        // read it; the tiles below are what the renderer reads.
+        out.objects.edges = edges;
+        out.objects.nodes = nodes;
+        for (EdgeId id : edges) objects_.edges.erase(id);
+        for (NodeId n : nodes) {
+            objects_.junctions.erase(n);
+            objects_.joints.erase(n);
+        }
+        objects_.roundabouts.clear();  // rare, and a ring is rebuilt when any of its nodes changes
         if (cand.empty()) return;
+        // The objects whose footprints reach the candidate tiles: a local edit builds a local set, not a scan of the whole graph.
+        MeshObjects subset;
+        subset.cache = &objects_;
+        for (const FootKey& k : foot_.keys_touching(cand)) {
+            switch (k.kind) {
+                case kFootEdge: subset.edges.insert(EdgeId{k.id}); break;
+                case kFootJoint: subset.joints.insert(NodeId{k.id}); break;
+                case kFootJunction: subset.junctions.insert(NodeId{k.id}); break;
+                default: subset.roundabouts.insert(NodeId{k.id}); break;
+            }
+        }
         std::map<TileKey, MeshChunk> chunks =
-            build_mesh_chunks(g, ctx.region(), js.junctions, &js.roundabouts.layouts, P.mesh, chunk_params(P), &cand);
+            build_mesh_chunks(g, ctx.region(), js.junctions, &js.roundabouts.layouts, P.mesh, chunk_params(P), &cand, nullptr, &subset);
         store_.commit(cand, chunks, ctx.world_version(), out, [](const MeshChunk& a, const MeshChunk& b) { return same_content(a, b); });
     }
 
@@ -309,6 +358,7 @@ private:
         return c;
     }
     TileStore<MeshChunk> store_;
+    MeshObjectCache objects_;
     Footprints foot_;
 };
 
@@ -728,6 +778,7 @@ ChangeList WorldCache::run(bool force) {
         LayerChanges lc;
         lc.layer = std::string(s.layer->name());
         const LayerContext ctx(*this);
+        const auto layer_t0 = std::chrono::steady_clock::now();
         if (force || !s.initialised) {
             s.layer->rebuild_all(ctx, lc);
             lc.objects = ObjectChanges{};
@@ -738,9 +789,37 @@ ChangeList WorldCache::run(bool force) {
         }
         s.last = lc.objects;
         s.ran_version = running_version_;
+        cl.layer_ms.emplace_back(lc.layer, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - layer_t0).count());
         if (!lc.tiles_empty() || !lc.objects.empty()) cl.layers.push_back(std::move(lc));
     }
     return cl;
+}
+
+ChangeList WorldCache::poll(bool wait) {
+    ChangeList cl;
+    cl.world_version = version_;
+    const std::uint64_t next = version_ + 1;
+    bool any = false;
+    for (Slot& s : slots_) {
+        LayerChanges lc;
+        lc.layer = std::string(s.layer->name());
+        s.layer->poll(next, lc, wait);
+        if (!lc.tiles_empty() || !lc.objects.empty()) {
+            any = true;
+            cl.layers.push_back(std::move(lc));
+        }
+    }
+    if (any) {
+        version_ = next;
+        cl.world_version = version_;
+    }
+    return cl;
+}
+
+bool WorldCache::busy() const {
+    for (const Slot& s : slots_)
+        if (s.layer->busy()) return true;
+    return false;
 }
 
 std::vector<std::string> WorldCache::layer_names() const {

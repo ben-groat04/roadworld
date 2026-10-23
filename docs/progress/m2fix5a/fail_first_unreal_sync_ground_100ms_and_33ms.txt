@@ -1,0 +1,9 @@
+247 checks, 8 failed, 87 s wall
+  [FAIL] Regrade after the edit: relief: 500 m road drawn: INLINE; 1 resampled, 3 tiles graded (3 delivered); edit call 46.4 ms (plan 0.4), worst frame 45.1 ms (apply 4.9 ms in all), worker 39.7 ms, ready 45.1 ms
+  [FAIL] Regrade after the edit: relief: undo of the 500 m road: INLINE; 0 resampled, 0 tiles graded (3 delivered); edit call 0.5 ms (plan 0.0), worst frame 0.3 ms (apply 0.3 ms in all), worker 0.0 ms, ready 0.3 ms
+  [FAIL] Every regrade of the run: states run: 12 edits: worst edit call 81.8 ms, worst ready 57.3 ms, worst apply frame 57.3 ms (Tick worst 0.0 ms, 0 over 33 ms)
+  [FAIL] Regrade after the edit: A drawn (first road): INLINE; 1 resampled, 4 tiles graded (4 delivered); edit call 66.3 ms (plan 0.2), worst frame 65.6 ms (apply 6.5 ms in all), worker 58.8 ms, ready 65.6 ms
+  [FAIL] Regrade after the edit: S drawn (second road, road A untouched): INLINE; 1 resampled, 4 tiles graded (2 delivered); edit call 123.6 ms (plan 5.0), worst frame 120.2 ms (apply 3.2 ms in all), worker 111.8 ms, ready 120.2 ms
+  [FAIL] Regrade after the edit: T drawn (joins A: A is split in two): INLINE; 3 resampled, 4 tiles graded (4 delivered); edit call 131.3 ms (plan 9.6), worst frame 124.7 ms (apply 6.4 ms in all), worker 108.6 ms, ready 124.7 ms
+  [FAIL] Regrade after the edit: undo of the last road: INLINE; 0 resampled, 0 tiles graded (4 delivered); edit call 0.6 ms (plan 0.0), worst frame 0.5 ms (apply 0.4 ms in all), worker 0.0 ms, ready 0.5 ms
+  [FAIL] Every regrade of the run: roads run: 32 edits: worst edit call 167.4 ms, worst ready 165.5 ms, worst apply frame 165.5 ms (Tick worst 0.0 ms, 0 over 33 ms)

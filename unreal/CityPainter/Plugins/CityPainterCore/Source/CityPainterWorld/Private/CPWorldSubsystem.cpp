@@ -7,6 +7,8 @@
 #include "Engine/World.h"
 #include "HAL/PlatformTime.h"
 #include "Misc/PackageName.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 
 namespace
 {
@@ -52,6 +54,8 @@ void UCPWorldSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	Config.SizeM = Settings->WorldSizeM;
 	Config.CellM = Settings->CellSizeM;
 	Config.bVegetationLayers = Settings->bRegisterVegetationLayers;
+	Config.bGradeGround = !FParse::Param(FCommandLine::Get(), TEXT("CPNoGrade"));
+	Config.bAsyncGround = !FParse::Param(FCommandLine::Get(), TEXT("CPSyncGround"));
 
 	const double T0 = FPlatformTime::Seconds();
 	std::string Error, Warning;
@@ -100,6 +104,20 @@ FCPEditResult UCPWorldSubsystem::Redo()
 	return Publish(TEXT("redo"), Sim ? Sim->Redo() : FCPEditResult{false, "no sim world", {}, {}, 0.0});
 }
 
+void UCPWorldSubsystem::CollectTimings()
+{
+	if (!Sim)
+	{
+		return;
+	}
+	for (const FCPGroundTimingRecord& T : Sim->TakeGroundTimings())
+	{
+		TimingHistory.Add(T);
+		UE_LOG(LogCPWorld, Log, TEXT("Ground edit finished (%s): game thread plan %.1f ms + apply %.1f ms (worst frame %.1f ms), worker %.1f ms, ready %.1f ms after the edit, %d tile(s)"),
+			T.bAsync ? TEXT("worker") : TEXT("inline"), T.PlanMs, T.ApplyMs, T.MaxApplySliceMs, T.ExecuteMs, T.ReadyMs, T.Tiles);
+	}
+}
+
 FCPEditResult UCPWorldSubsystem::Publish(const TCHAR* What, FCPEditResult Result)
 {
 	if (!Result.bOk)
@@ -107,16 +125,25 @@ FCPEditResult UCPWorldSubsystem::Publish(const TCHAR* What, FCPEditResult Result
 		UE_LOG(LogCPWorld, Warning, TEXT("Edit '%s' failed: %hs"), What, Result.Error.c_str());
 		return Result;
 	}
+	EditMs.Add(Result.UpdateMs - Result.CoverMs);
+	EditTotal.Add(Result.UpdateMs);
+	EditCover.Add(Result.CoverMs);
 	for (const std::string& Warning : Result.Changes.Warnings)
 	{
 		UE_LOG(LogCPWorld, Warning, TEXT("Edit '%s': %hs"), What, Warning.c_str());
 	}
-	UE_LOG(LogCPWorld, Log, TEXT("Edit '%s': world v%llu, %d nodes %d edges, road tiles +%d ~%d -%d, marking tiles +%d ~%d -%d, %.1f ms"), What,
+	UE_LOG(LogCPWorld, Log, TEXT("Edit '%s': world v%llu, %d nodes %d edges, road tiles +%d ~%d -%d, marking tiles +%d ~%d -%d, %.1f ms (command %.1f, cache %.1f, convert %.1f, grading plan %.1f; layers: %hs)"), What,
 		static_cast<unsigned long long>(Result.Changes.WorldVersion), static_cast<int32>(Result.Graph.Nodes), static_cast<int32>(Result.Graph.Edges),
 		static_cast<int32>(Result.Changes.Count(CPLayer::RoadMesh, ECPTileChange::Added)), static_cast<int32>(Result.Changes.Count(CPLayer::RoadMesh, ECPTileChange::Changed)),
 		static_cast<int32>(Result.Changes.Count(CPLayer::RoadMesh, ECPTileChange::Removed)), static_cast<int32>(Result.Changes.Count(CPLayer::Markings, ECPTileChange::Added)),
 		static_cast<int32>(Result.Changes.Count(CPLayer::Markings, ECPTileChange::Changed)), static_cast<int32>(Result.Changes.Count(CPLayer::Markings, ECPTileChange::Removed)),
-		Result.UpdateMs);
+		Result.UpdateMs, Result.CommandMs, Result.CacheMs, Result.ConvertMs, Result.GradingMs, Result.LayerMs.c_str());
+	if (Sim)
+	{
+		const FCPGradingStats G = Sim->LastGradingStats();
+		UE_LOG(LogCPWorld, Log, TEXT("Edit '%s': ground regrade %.1f ms (resample %.1f, prepare %.1f, grade %.1f, imprint %.1f); %d road(s) resampled, %d tiles graded, %d changed, %d back to natural"), What,
+			G.TotalMs, G.SampleMs, G.PrepareMs, G.GradeMs, G.ImprintMs, G.RoadsResampled, G.TilesGraded, G.TilesChanged, G.TilesRestored);
+	}
 	if (!Result.Changes.IsEmpty())
 	{
 		TilesChanged.Broadcast(Result.Changes);
@@ -132,7 +159,22 @@ void UCPWorldSubsystem::Deinitialize()
 
 void UCPWorldSubsystem::Tick(float DeltaTime)
 {
-	// Reserved: pumps results of the sim worker once edits exist (milestone M4). Nothing to do in M1.
+	// The ground regrade runs on a worker: apply what it finished, a few tiles per frame (10 ms of mesh work at most, at least one tile),
+	// and announce those tiles like any edit's.
+	if (!Sim)
+	{
+		return;
+	}
+	FCPChangeSet Ground;
+	const double T0 = FPlatformTime::Seconds();
+	if (Sim->PollGround(Ground, 10.0))
+	{
+		const double Ms = (FPlatformTime::Seconds() - T0) * 1000.0;
+		MaxTickApply = FMath::Max(MaxTickApply, Ms);
+		TickOver33 += Ms > 33.0 ? 1 : 0;
+		TilesChanged.Broadcast(Ground);
+	}
+	CollectTimings();
 }
 
 TStatId UCPWorldSubsystem::GetStatId() const
@@ -169,7 +211,7 @@ double UCPWorldSubsystem::GroundZCm(double XCm, double YCm) const
 		return 0.0;
 	}
 	const CPFrame::FD3 S = CPFrame::UEToSim({XCm, YCm, 0.0});
-	return CPFrame::SimToUE({S.X, S.Y, Sim->HeightM(S.X, S.Y)}).Z;
+	return CPFrame::SimToUE({S.X, S.Y, Sim->RenderedGroundHeightM(S.X, S.Y)}).Z;   // the ground the player sees (graded around roads)
 }
 
 FBox2D UCPWorldSubsystem::WorldBoundsCm() const

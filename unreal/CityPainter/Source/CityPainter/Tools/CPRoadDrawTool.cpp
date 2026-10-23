@@ -75,7 +75,6 @@ void UCPRoadDrawTool::OnHover(const FCPToolContext& Context)
 	Preview.MetresPerPixel = Context.MetresPerPixelPerMetre * FVector::Dist(Context.RayOriginCm, Preview.CursorCm) / 100.0;
 	Feedback.bHasPreview = Preview.bHasPick;
 	Feedback.bSnapOff = Context.bSnapOff;
-	Preview.bRefused = !Feedback.RefusalText.IsEmpty();
 	Feedback.Preview = MoveTemp(Preview);
 }
 
@@ -182,6 +181,38 @@ void UCPRoadDrawTool::OnKey(const FKey& Key, const FCPToolContext& Context)
 		S->AdjustHeight(-(Context.bSnapOff ? HeightStepShiftM : HeightStepM));
 		Touch();
 	}
+}
+
+bool UCPRoadDrawTool::OnUndo(const FCPToolContext& Context, FString& Status)
+{
+	FCPToolSession* S = Session(Context);
+	if (!S || !S->IsActive())
+	{
+		return false;   // no stroke: the manager undoes the last finished road
+	}
+	ClearRefusalOnAction();
+	const int32 Before = S->PointCount();
+	S->UndoPoint();
+	Touch();
+	Status = Before > 1 ? FString::Printf(TEXT("Undo: removed the last point (%d left)"), Before - 1) : FString(TEXT("Undo: stroke cancelled"));
+	return true;
+}
+
+bool UCPRoadDrawTool::OnRedo(const FCPToolContext& Context, FString& Status)
+{
+	FCPToolSession* S = Session(Context);
+	if (!S || !S->IsActive())
+	{
+		return false;
+	}
+	Status = TEXT("Redo: finish or cancel the stroke first");
+	return true;
+}
+
+int32 UCPRoadDrawTool::GetStrokePointCount(const FCPToolContext& Context) const
+{
+	const FCPToolSession* S = Session(Context);
+	return S ? S->PointCount() : 0;
 }
 
 void UCPRoadDrawTool::FinishStroke(const FCPToolContext& Context)

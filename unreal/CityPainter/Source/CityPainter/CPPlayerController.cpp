@@ -191,6 +191,21 @@ FString ACPPlayerController::GetToolHudText() const
 	return Tools ? Tools->GetHudText() : FString();
 }
 
+FString ACPPlayerController::GetToolCueText() const
+{
+	return Tools ? Tools->GetCueText() : FString();
+}
+
+const FCPToolFeedback* ACPPlayerController::GetToolFeedback() const
+{
+	return (Tools && Tools->GetActiveTool()) ? &Tools->GetActiveTool()->GetFeedback() : nullptr;
+}
+
+int32 ACPPlayerController::GetToolStrokePoints() const
+{
+	return Tools ? Tools->GetStrokePointCount() : 0;
+}
+
 bool ACPPlayerController::GetCursorPick(FCPUEGroundPick& Out) const
 {
 	if (bPickValid)

@@ -40,15 +40,14 @@ struct FCPUEToolPreview
 	FCPPreviewReadouts Readouts;            // metres / percent / degrees: frame independent
 	bool bWouldFinish = false;
 	bool bStrokeActive = false;
+	bool bRefusalActive = false;            // the sim holds a refused finish (also in Errors)
 	bool bOneWay = false;
 	double HeightOffsetM = 0;
 	FString RoadTypeName;
 	bool bRoadTypeDual = false;
 	double MetresPerPixel = 0;              // ground metres per screen pixel at the cursor (for constant-size overlay marks)
 
-	bool bRefused = false;                  // a refusal (finish rejected, click refused) is on screen: the ghost stays red like the prototype (28_error_crossing_too_close)
-
-	bool HasErrors() const { return Errors.Num() > 0 || bRefused; }
+	bool HasErrors() const { return Errors.Num() > 0; }   // red ghost = the preview reports an error (the sim keeps a refused finish in Errors while it is in force)
 };
 
 namespace CPToolBridge

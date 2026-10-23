@@ -29,6 +29,9 @@ struct FCPSimWorldConfig
 	std::uint64_t Seed = 1;
 	double SizeM = 2048.0;         // square test world centred on the sim origin
 	double CellM = 4.0;            // terrain heightfield cell size
+	int GroundTileCells = 64;      // heightfield cells per terrain mesh tile side (the render layer draws the terrain in tiles of this size)
+	bool bAsyncGround = true;      // the ground regrade runs on a worker thread and the tiles arrive through PollGround (a few per frame); false (-CPSyncGround) = inline in the edit, for the before/after timing
+	bool bGradeGround = true;      // false = the old behaviour (terrain stays natural under roads); command line -CPNoGrade, for before/after pictures and the failing-first check
 	bool bVegetationLayers = true; // register the world_cover / vegetation sim layers (not rendered yet)
 };
 
@@ -45,6 +48,31 @@ struct FCPGroundPick
 	double Distance = 0;       // metres along the ray
 	double HeightM = 0;        // == PointSim.Z
 	double SlopeRiseRun = 0;   // gradient magnitude at the point
+	bool bGraded = false;      // the point is on a graded ground tile (road earthworks), so HeightM is the graded ground, not the natural terrain
+};
+
+/** What one edit's regrade cost per thread (see FCPGroundEditTiming in the Sim module's private CPGradedGround.h), milliseconds. */
+struct FCPGroundTimingRecord
+{
+	double PlanMs = 0;           // game thread, inside the edit
+	double ExecuteMs = 0;        // worker thread (or inline when synchronous)
+	double ApplyMs = 0;          // game thread: meshing and applying tiles, over all frames
+	double MaxApplySliceMs = 0;  // longest single frame's share of ApplyMs
+	double ReadyMs = 0;          // wall time from the edit until its last tile was applied
+	int Tiles = 0;
+	bool bAsync = false;
+};
+
+/** What the last edit's re-grading spent, for the playtest log and the budget check (milliseconds). */
+struct FCPGradingStats
+{
+	double TotalMs = 0;        // grading, imprint and meshing of the changed tiles
+	double CoreMs = 0;         // sim_core part (resample, prepare, grade, imprint)
+	double SampleMs = 0, PrepareMs = 0, GradeMs = 0, ImprintMs = 0;
+	int TilesGraded = 0;       // tiles graded (some come out unchanged and are not re-meshed)
+	int TilesChanged = 0;      // tiles whose mesh changed
+	int TilesRestored = 0;     // tiles that went back to natural terrain
+	int RoadsResampled = 0;    // edges re-sampled (the edit's changed edges only)
 };
 
 struct FCPGraphStats
@@ -54,6 +82,16 @@ struct FCPGraphStats
 	bool bCanUndo = false, bCanRedo = false;
 };
 
+/** One road edge as the playtest and tools read it back: its end nodes and the clicked points between them (sim metres). */
+struct FCPEdgeSummary
+{
+	std::uint64_t Id = 0;
+	std::string RoadType;
+	bool bOneWay = false;
+	CPFrame::FD3 A, B;                       // end node positions
+	std::vector<CPFrame::FD3> Interior;      // clicked points between the ends
+};
+
 /** What one edit did: success, why not, the tiles it changed and the graph afterwards. */
 struct FCPEditResult
 {
@@ -61,7 +99,13 @@ struct FCPEditResult
 	std::string Error;
 	FCPChangeSet Changes;
 	FCPGraphStats Graph;
-	double UpdateMs = 0;       // wall time of the command and the cache update
+	double UpdateMs = 0;       // wall time of the command and the cache update (includes GradingMs)
+	double GradingMs = 0;      // the graded ground's share of UpdateMs
+	double CommandMs = 0;      // the command itself (graph edit)
+	double CacheMs = 0;        // cp cache update (road tiles, markings, snapshots)
+	double CoverMs = 0;        // the world_cover layer's share of CacheMs (trees, hedges, ground patches: its own system, not the ground)
+	std::string LayerMs;       // per cp layer wall time of the cache update ("name ms, ...")
+	double ConvertMs = 0;      // converting the change list for the render layers
 };
 
 class CITYPAINTERSIM_API FCPSimWorld
@@ -84,6 +128,30 @@ public:
 	// tiles join without lighting seams.
 	void BuildTerrainTile(int CellI0, int CellJ0, int Cells, FCPMeshSection& Out) const;
 
+	/** Terrain tiles are (GroundTileCells x GroundTileCells) cells; the renderer asks for tile (I, J) = cells [I*n, (I+1)*n]. */
+	int GroundTileCells() const { return GroundCells; }
+	/** The ground height the renderer SHOWS at (SimX, SimY): graded around roads (road formation, cut, fill, verge), natural elsewhere. */
+	double RenderedGroundHeightM(double SimX, double SimY) const;
+	/** The natural terrain MESH height (triangulated heightfield): what is drawn where no road reaches, and what undo must restore. */
+	double NaturalMeshHeightM(double SimX, double SimY) const;
+	bool IsGroundGraded(double SimX, double SimY) const;
+	std::size_t NumGradedGroundTiles() const;
+	/** Wall time and tile count of the last edit's re-grading (0 without roads). */
+	double LastGradingMs() const;
+	int LastGradingTiles() const;
+	FCPGradingStats LastGradingStats() const;
+	/** Worker mode: delivers the ground tiles the worker finished (meshing and applying until BudgetMs is spent, at least one tile) into Out.Ground.
+	 *  True when it delivered any. Call once per frame. A no-op in synchronous mode. */
+	bool PollGround(FCPChangeSet& Out, double BudgetMs);
+	/** True when every edit's ground tiles have been delivered (nothing queued or running). */
+	bool GroundIdle() const;
+	/** Waits for the worker and delivers everything into Out.Ground (tests, shutdown). */
+	void FlushGround(FCPChangeSet& Out);
+	/** The per-thread cost of the edits whose ground finished since the last call (oldest first). */
+	std::vector<FCPGroundTimingRecord> TakeGroundTimings();
+	/** The slope (rise over run) of the ground the renderer shows at a point: what the HUD reports. */
+	double RenderedGroundSlope(double SimX, double SimY) const;
+
 	// ---- roads ----
 	/** False when the region pack did not load; RoadsUnavailableReason() says why. */
 	bool HasRoads() const;
@@ -97,6 +165,10 @@ public:
 	FCPEditResult Redo();
 
 	FCPGraphStats GraphStats() const;
+	/** Every edge of the road graph (control points as committed), for tests and the playtest. */
+	std::vector<FCPEdgeSummary> EdgeSummaries() const;
+	/** The centreline of one edge as built (clothoid spans and vertical profile) every StepM metres, end to end (sim metres). Empty for an unknown id. */
+	std::vector<CPFrame::FD3> EdgeCentreline(std::uint64_t EdgeId, double StepM) const;
 	std::uint64_t WorldVersion() const;
 	/** Wall time of the first cache build done in Create (all layers on the empty graph). */
 	double PrimeMs() const { return PrimeMsValue; }
@@ -114,5 +186,6 @@ private:
 	std::unique_ptr<FImpl> Impl;
 	FCPTerrainGrid Grid;
 	std::string RoadsReason;
+	int GroundCells = 64;
 	double PrimeMsValue = 0;
 };

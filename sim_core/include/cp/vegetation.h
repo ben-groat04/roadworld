@@ -451,6 +451,13 @@ public:
     // Signed distance (m) to the corridor union: < 0 inside the area that is cleared of world cover, values above
     // `cap` (<= 64) are reported as cap. Lipschitz-1 (usable for adaptive subdivision).
     double signed_distance(Vec2 p, double cap = 64) const;
+    // The corridor pieces that can matter inside a square, for the adaptive quadtree: start from root_scope() of any
+    // point of the square's 64 m grid cell, narrow() for each child (keeps what is nearer than `reach` to the square),
+    // and ask signed_distance(scope, p, cap) with cap <= reach for points inside it. Exactly equal to the plain query.
+    struct Scope { std::vector<const void*> items; };
+    Scope root_scope(Vec2 p) const;
+    Scope narrow(const Scope& s, Vec2 lo, Vec2 hi, double reach) const;
+    double signed_distance(const Scope& s, Vec2 p, double cap) const;
     // Distance to PAVED surface only (cross-section, junction polygons, islands; no verge), skipping one edge.
     double paved_distance(Vec2 p, EdgeId exclude = {}, double cap = 64) const;
     bool in_sight_triangle(Vec2 p) const;
@@ -481,9 +488,13 @@ public:
     Aabb2 island_box(NodeId first) const;
 
     const Impl& impl() const { return *impl_; }
+    // A read-only view of the state as of now, safe to query from another thread while this model is updated (copy on write).
+    CorridorModel snapshot() const;
 
 private:
-    std::unique_ptr<Impl> impl_;
+    void detach();  // before a mutation: take a private copy if a snapshot shares the data
+    bool detached_ = false;
+    std::shared_ptr<Impl> impl_;
 };
 
 // ------------------------------------------------------------------ layers
@@ -501,6 +512,10 @@ struct VegetationParams {
     std::shared_ptr<const WorldCoverSource> cover;
     bool world_cover = true;  // register the world_cover layer
     bool road_edge = true;    // register the vegetation layer
+    // world_cover is built on a background thread: update() only queues the dirty tiles (with a shared snapshot of the corridor), and
+    // WorldCache::poll() commits finished tiles on the cache thread. Needs ground_height, grading_footprint (if any) and `cover` to be
+    // callable from another thread. Default off: the cache then stays fully synchronous (tests, tools).
+    bool async_cover = false;
     LeafState leaf_state = LeafState::Leaf;  // season, written on every tree instance
 };
 

@@ -9,6 +9,7 @@
 
 #include "../CPCameraPawn.h"
 #include "../CPPlayerController.h"
+#include "../CityPainterLog.h"
 #include "CPWorldSubsystem.h"
 
 #include "AssetCompilingManager.h"
@@ -16,6 +17,9 @@
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
+#include "Framework/Application/SlateApplication.h"
+#include "GenericPlatform/GenericWindow.h"
+#include "UnrealClient.h"
 #include "Internationalization/Regex.h"
 #include "Widgets/SWindow.h"
 #include "ShaderCompiler.h"
@@ -168,6 +172,72 @@ void ScenarioStartup(FBuilder& B)
 			C.PC->bShowMouseCursor && VC->GetMouseLockMode() == EMouseLockMode::DoNotLock);
 	});
 	B.Shot(TEXT("00_start"));
+}
+
+// ---------------------------------------------------------------------------------------------------------------- lost mouse input
+// The machine sometimes loses ALL synthetic mouse input for a run (about 4 runs in 11; observed 22 Oct: the window sits at screen
+// (0,0) with the operator's real cursor over it). Two guards: (1) a pointer probe before anything depends on the mouse: move the
+// pointer and read it back through the controller (no buttons, so it cannot disturb the camera); the focus and window state is
+// logged either way, so the next lost run shows what was different; (2) a verdict after the first camera block (rotate, pitch):
+// if three or more of those checks failed together the run is void: its checks are dropped, ONE failed check
+// "MOUSE INPUT LOST: rerun" is recorded with the focus state, the note mouse_input_lost=1 is set and the run stops.
+// Run-Playtest.ps1 then runs once more by itself.
+FString FocusReport(FC& C)
+{
+	UGameViewportClient* VC = C.PC->GetWorld()->GetGameViewport();
+	FSlateApplication& App = FSlateApplication::Get();
+	const TSharedPtr<SWindow> Win = VC ? VC->GetWindow() : nullptr;
+	const TSharedPtr<SWindow> Active = App.GetActiveTopLevelWindow();
+	const TSharedPtr<SWidget> Focus = App.GetUserFocusedWidget(0);
+	const FVector2D Cursor = App.GetCursorPos();
+	return FString::Printf(TEXT("appActive=%d gameWindowIsActiveTop=%d viewportHasFocus=%d viewportHasMouseCapture=%d userFocus=%s osCursor=(%.0f,%.0f) windowPos=(%.0f,%.0f) windowMinimized=%d"),
+		App.IsActive(), Win.IsValid() && Win == Active, VC && VC->Viewport && VC->Viewport->HasFocus(), VC && VC->Viewport && VC->Viewport->HasMouseCapture(),
+		Focus.IsValid() ? *Focus->GetTypeAsString() : TEXT("none"), Cursor.X, Cursor.Y, Win.IsValid() ? Win->GetPositionInScreen().X : -1.0, Win.IsValid() ? Win->GetPositionInScreen().Y : -1.0, Win.IsValid() && Win->IsWindowMinimized());
+}
+
+void ScenarioMouseProbe(FBuilder& B)
+{
+	// Cause found 22 Oct: -WinX/-WinY do not park the window (it sat at screen (0,0)); the controller then read the OPERATOR's real cursor
+	// (sent (480,540), read (0,115) = the OS cursor) instead of the synthetic pointer. Park it explicitly, as the resize step already did.
+	B.Do(TEXT("mouse probe: park window"), [](FC& C) { if (const TSharedPtr<SWindow> W = C.PC->GetWorld()->GetGameViewport()->GetWindow()) { W->MoveWindowTo(FVector2f(20000.f, 20000.f)); } });
+	B.Wait(30);
+	B.View(0, 0, 600, 0.6, 1.0);
+	B.Do(TEXT("mouse probe: pointer to a corner"), [](FC& C) { C.Input->MoveMouse(Px(C, 0.3, 0.6)); });
+	B.Wait(5);
+	B.Do(TEXT("mouse probe: read the pointer back"), [](FC& C)
+	{
+		double X = -1, Y = -1;
+		const bool bGot = C.PC->GetMousePosition(X, Y);
+		const FVector2D Want = Px(C, 0.3, 0.6);
+		// Test hook: -CPForceMouseLoss=probe reports a mismatch here (the probe path); =drags is handled in FCPPlaytestInput (the verdict path).
+		FString Force;
+		const bool bForced = FParse::Value(FCommandLine::Get(), TEXT("CPForceMouseLoss="), Force) && Force.Equals(TEXT("probe"), ESearchCase::IgnoreCase);
+		const bool bOk = !bForced && bGot && FMath::Abs(X - Want.X) < 2.0 && FMath::Abs(Y - Want.Y) < 2.0;
+		UE_LOG(LogCPGame, Display, TEXT("CPPlaytest mouse probe: pointer sent (%.0f,%.0f), controller reads (%.0f,%.0f) %s; %s"), Want.X, Want.Y, X, Y, bOk ? TEXT("OK") : TEXT("MISMATCH"), *FocusReport(C));
+		if (!bOk)
+		{
+			C.Results->AddCheck(TEXT("MOUSE INPUT LOST: rerun"), TEXT("the controller sees the synthetic pointer"), FString::Printf(TEXT("sent (%.0f,%.0f), controller read (%.0f,%.0f); %s"), Want.X, Want.Y, X, Y, *FocusReport(C)), false);
+			C.Results->SetNote(TEXT("mouse_input_lost"), TEXT("1"));
+			C.bAbort = true;
+		}
+	});
+}
+
+void ScenarioMouseVerdict(FBuilder& B, TSharedRef<int32> FirstCheck)
+{
+	B.Do(TEXT("mouse verdict"), [FirstCheck](FC& C)
+	{
+		const int32 Failed = C.Results->NumFailedSince(*FirstCheck);
+		if (Failed >= 3)
+		{
+			const FString State = FocusReport(C);
+			UE_LOG(LogCPGame, Error, TEXT("CPPlaytest: MOUSE INPUT LOST: %d of the first camera checks failed together; %s"), Failed, *State);
+			C.Results->TruncateChecks(*FirstCheck);
+			C.Results->AddCheck(TEXT("MOUSE INPUT LOST: rerun"), TEXT("the first camera checks (rotate, pitch) pass"), FString::Printf(TEXT("%d of them failed together (every synthetic mouse drag did nothing or was wrong); %s"), Failed, *State), false);
+			C.Results->SetNote(TEXT("mouse_input_lost"), TEXT("1"));
+			C.bAbort = true;
+		}
+	});
 }
 
 void ScenarioRotate(FBuilder& B)
@@ -523,10 +593,14 @@ void BuildCPPlaytestScript(TArray<FCPPlaytestStep>& Out)
 {
 	FBuilder B{Out};
 	ScenarioStartup(B);
+	ScenarioMouseProbe(B);   // stops the run with one clear failure when the machine lost all synthetic mouse input
 	// -CPPlaytestM2Only skips the milestone 1 camera / picking scenarios (faster iteration on the road tool).
 	if (!FParse::Param(FCommandLine::Get(), TEXT("CPPlaytestM2Only")))
 	{
+		TSharedRef<int32> FirstCheck = MakeShared<int32>(0);
+		B.Do(TEXT("remember check count"), [FirstCheck](FC& C) { *FirstCheck = C.Results->NumChecks(); });
 		ScenarioRotate(B);
+		ScenarioMouseVerdict(B, FirstCheck);
 		ScenarioPan(B);
 		ScenarioZoom(B);
 		ScenarioKeys(B);

@@ -89,7 +89,7 @@ bool fit_edge(const RoadGraph& g, const std::string& type, const std::vector<Vec
     return true;
 }
 
-std::vector<Vec3> drape(const std::vector<Vec2>& poly, const Heightfield& hf, double step, double lift) {
+std::vector<Vec3> drape(const std::vector<Vec2>& poly, const std::function<double(double, double)>& hf, double step, double lift) {
     std::vector<Vec3> out;
     if (poly.empty()) return out;
     for (std::size_t i = 0; i + 1 < poly.size(); ++i) {
@@ -97,11 +97,11 @@ std::vector<Vec3> drape(const std::vector<Vec2>& poly, const Heightfield& hf, do
         const int n = std::max(1, static_cast<int>(std::ceil(l / step)));
         for (int k = 0; k < n; ++k) {
             const Vec2 p = poly[i] + (poly[i + 1] - poly[i]) * (static_cast<double>(k) / n);
-            out.push_back({p.x, p.y, hf.height(p.x, p.y) + lift});
+            out.push_back({p.x, p.y, hf(p.x, p.y) + lift});
         }
     }
     const Vec2 e = poly.back();
-    out.push_back({e.x, e.y, hf.height(e.x, e.y) + lift});
+    out.push_back({e.x, e.y, hf(e.x, e.y) + lift});
     return out;
 }
 
@@ -554,7 +554,7 @@ DrawSession::Snap DrawSession::compute_snap(const Vec3& hit, double px, bool on_
             res.y = bg.y;
             res.kind = SnapKind::Guide;
             res.guide.type = SnapGuide::Type::Line;
-            res.guide.polyline = drape({{bg.x0, bg.y0}, {bg.x, bg.y}}, ground_, params_.guide_drape_step, params_.guide_lift);
+            res.guide.polyline = drape({{bg.x0, bg.y0}, {bg.x, bg.y}}, [this](double x, double y) { return ground_z(x, y); }, params_.guide_drape_step, params_.guide_lift);
         } else if (auto near = index_.nearest_point(m, params_.offset_search, hz, params_.level_tol)) {
             // 4. parallel to a nearby road, at a multiple of the lateral spacing that puts the two cross-sections side by side
             const Edge* ne = index_.edge(near->edge);
@@ -577,7 +577,7 @@ DrawSession::Snap DrawSession::compute_snap(const Vec3& hit, double px, bool on_
                         res.guide.offset = off * sg;
                         std::vector<Vec2> line;
                         for (const EdgeSample& es : sample_offset(*ne, off * sg).samples) line.push_back(es.pos.xy());
-                        res.guide.polyline = drape(line, ground_, params_.guide_drape_step, params_.guide_lift);
+                        res.guide.polyline = drape(line, [this](double x, double y) { return ground_z(x, y); }, params_.guide_drape_step, params_.guide_lift);
                         break;
                     }
                 }
@@ -601,7 +601,7 @@ DrawSession::Snap DrawSession::compute_snap(const Vec3& hit, double px, bool on_
             res.kind = SnapKind::Angle;
             res.guide.type = SnapGuide::Type::Line;
             res.guide.faint = true;
-            res.guide.polyline = drape({{last.x, last.y}, {res.x, res.y}}, ground_, params_.guide_drape_step, params_.guide_lift);
+            res.guide.polyline = drape({{last.x, last.y}, {res.x, res.y}}, [this](double x, double y) { return ground_z(x, y); }, params_.guide_drape_step, params_.guide_lift);
         }
     }
     if (res.kind == SnapKind::Free && on_surface) res.z = hz;  // clicked onto a bridge deck / road surface
@@ -740,7 +740,7 @@ DrawSession::Resolved DrawSession::resolve(const PointerInput& in, Modifiers mod
     ensure_index();
     GroundPickParams gpp;
     gpp.max_distance = params_.pick_max_distance;
-    const auto ground_hit = pick_ground(ground_, in.ray, gpp);
+    const auto ground_hit = pick_ground(ground_, display_ground_, in.ray, gpp);
     Vec3 hit;
     double dist = 0;
     bool on_surface = false;

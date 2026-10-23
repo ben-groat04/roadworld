@@ -68,6 +68,20 @@ public:
 	/** Fired after every edit that changed exported tiles; the change set is valid during the call. */
 	FCPOnTilesChanged& OnTilesChanged() { return TilesChanged; }
 
+	// ---- ground regrade worker (m2fix5a) ----
+	/** True when every edit's graded ground has been delivered to the listeners (the worker is idle and nothing waits to be applied). */
+	bool IsGroundIdle() const { return !Sim || Sim->GroundIdle(); }
+	/** Per-edit regrade timings, oldest first, since the session began: game-thread plan + apply and worker times, and the wall time to ready. */
+	const TArray<FCPGroundTimingRecord>& GroundTimings() const { return TimingHistory; }
+	/** The game-thread wall time of every successful edit so far (command, cache update, ground plan), oldest first; aligned with GroundTimings(). */
+	const TArray<double>& EditUpdateMs() const { return EditMs; }   // edit call minus the world_cover layer (the ground and road share, what this system owns)
+	const TArray<double>& EditTotalMs() const { return EditTotal; }   // the whole edit call
+	const TArray<double>& EditCoverMs() const { return EditCover; }
+	/** The longest single Tick's ground apply (meshing and putting tiles in place) so far, milliseconds: the frame cost of the swap-in. */
+	double MaxTickApplyMs() const { return MaxTickApply; }
+	/** Frames since the session began in which a Tick's apply exceeded 33 ms. */
+	int32 TickApplyOver33() const { return TickOver33; }
+
 	/** Terrain extent in Unreal centimetres (X north, Y east); an invalid box without a sim. */
 	FBox2D WorldBoundsCm() const;
 
@@ -75,6 +89,14 @@ private:
 	/** Logs the result of an edit and broadcasts its tiles. */
 	FCPEditResult Publish(const TCHAR* What, FCPEditResult Result);
 
+	void CollectTimings();
+
 	TUniquePtr<FCPSimWorld> Sim;
+	TArray<FCPGroundTimingRecord> TimingHistory;
+	TArray<double> EditMs;
+	TArray<double> EditTotal;
+	TArray<double> EditCover;
+	double MaxTickApply = 0;
+	int32 TickOver33 = 0;
 	FCPOnTilesChanged TilesChanged;
 };

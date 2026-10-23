@@ -1,5 +1,6 @@
 #include "CPRenderSubsystem.h"
 
+#include "CPGroundLayer.h"
 #include "CPOverlayComponent.h"
 #include "CPSettings.h"
 #include "CPSimWorld.h"
@@ -50,6 +51,30 @@ void UCPRenderSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 UCPOverlayComponent* UCPRenderSubsystem::GetOverlay() const
 {
 	return Overlay;
+}
+
+bool UCPRenderSubsystem::SampleDrawnGroundZCm(double XCm, double YCm, double& OutZCm) const
+{
+	for (const TUniquePtr<ICPRenderLayer>& Layer : Layers)
+	{
+		if (Layer->LayerName() == FCPGroundLayer::Name())
+		{
+			return static_cast<const FCPGroundLayer&>(*Layer).SampleDrawnHeightCm(XCm, YCm, OutZCm);
+		}
+	}
+	return false;
+}
+
+int64 UCPRenderSubsystem::GetLayerVertexCount(FName LayerName) const
+{
+	for (const TUniquePtr<ICPRenderLayer>& Layer : Layers)
+	{
+		if (Layer->LayerName() == LayerName)
+		{
+			return Layer->NumVertices();
+		}
+	}
+	return -1;
 }
 
 void UCPRenderSubsystem::HandleTilesChanged(const FCPChangeSet& Changes)

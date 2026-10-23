@@ -23,6 +23,8 @@ struct FCPPlaytestContext
 	TArray<double> FrameMs;
 	bool bSampleFrames = false;
 	int32 FrameIndex = 0;
+	/** A step sets this to stop the run now (results are still written). */
+	bool bAbort = false;
 };
 
 struct FCPPlaytestStep
