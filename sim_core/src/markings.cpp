@@ -3173,7 +3173,7 @@ MarkingSet generate_splitter_markings(const RoadGraph& graph, const RegionPack& 
                 for (const LaneRef& lr : arm->lanes)
                     if (lr.inbound) el = lr.lateral > 0, have = true, lane_w = lr.width;
                 if (est && !est->strands.empty() && have) {
-                    const double two_lanes = 2 * lane_w;  // below this the entry is one lane and needs no lane line
+                    const double two_lanes = 1.8 * lane_w;  // below this the entry is one lane and needs no lane line (aerial 64 north: the line is still there where the entry is 5.8 m = 1.8 lanes)
                     std::vector<Vec3> pl;
                     std::vector<double> cum{0.0};
                     const double kerb_side = el ? arm->kerb_left : arm->kerb_right;

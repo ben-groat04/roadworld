@@ -517,8 +517,8 @@ TEST_CASE("street lights: roundabout ring and island") {
         CHECK(ring.size() >= 3);
         CHECK(ring.size() <= 9);
         for (const StreetLight& l : ring) {
-            // Round the outside: outer footway line (half width 4.4 less the inset: one 6.5 m lane + footway on the outside only) outside the ring centreline.
-            CHECK(l.position.xy().length() == doctest::Approx(25 + 4.4 - 0.3).epsilon(0.01));
+            // Round the outside: outer footway line (kerb face + 0.15 m kerb + 2 m footway, less the 0.3 m inset: one lane + footway on the outside only) outside the ring centreline.
+            CHECK(l.position.xy().length() == doctest::Approx(25 + lay[0].ring_out_ext + 0.15 + 2.0 - 0.3).epsilon(0.01));
             CHECK_FALSE(in_carriageway(js, l.position.xy()));
             CHECK(std::cos(l.heading) * l.position.x + std::sin(l.heading) * l.position.y < 0);  // bracket points inward
         }

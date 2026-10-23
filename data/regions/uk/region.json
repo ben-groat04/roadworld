@@ -110,12 +110,12 @@
     "island_kerb_upstand_m": 0.125,
     "_size_classes": "Classes by ring centreline radius. Each class: entry and exit kerb fillet radii, the KERBED splitter island (a blunt triangle with a rounded tip, widest at the ring: splitter_width_m at the base, splitter_length_m long before the approach-speed factor), entry_width_m / exit_width_m (island kerb to outer kerb at the ring, kept along the island) and flare_length_m (the outer kerb tapers back to the arm width over this length from the ring outer kerb). Surfaces: splitter islands are paved with a kerb (aerial 64, 68, 72: pale paved islands), the central island is grass with a kerb; only the largest class has grass splitters; small rings get an over-run apron. Source and numbers: see _approach_shape. The splitter length is scaled by splitter_speed_factors (1.0 at the 40 mph B road of the fixture).",
     "size_classes": [
-      { "max_radius_m": 12,  "entry_corner_radius_m": 8,  "exit_corner_radius_m": 12, "splitter_length_m": 7,  "splitter_width_m": 4.0, "entry_width_m": 4.5, "exit_width_m": 4.0, "flare_length_m": 16, "apron_width_m": 1.5 },
-      { "max_radius_m": 22,  "entry_corner_radius_m": 16, "exit_corner_radius_m": 25, "splitter_length_m": 13, "splitter_width_m": 7.5, "entry_width_m": 7.0, "exit_width_m": 6.5, "flare_length_m": 36 },
-      { "max_radius_m": 50,  "entry_corner_radius_m": 18, "exit_corner_radius_m": 28, "splitter_length_m": 15, "splitter_width_m": 7.5, "entry_width_m": 7.2, "exit_width_m": 6.7, "flare_length_m": 44 },
-      {                      "entry_corner_radius_m": 22, "exit_corner_radius_m": 35, "splitter_length_m": 20, "splitter_width_m": 8.0, "entry_width_m": 7.5, "exit_width_m": 7.0, "flare_length_m": 55, "splitter_surface": "grass" }
+      { "max_radius_m": 12,   "entry_corner_radius_m": 8,  "exit_corner_radius_m": 12, "splitter_length_m": 7,  "splitter_width_m": 3.5, "entry_width_m": 4.5, "exit_width_m": 4.0, "flare_length_m": 16, "apron_width_m": 1.5 },
+      { "max_radius_m": 17.5, "entry_corner_radius_m": 10, "exit_corner_radius_m": 14, "splitter_length_m": 8,  "splitter_width_m": 3.8, "entry_width_m": 5.0, "exit_width_m": 5.0, "flare_length_m": 24 },
+      { "max_radius_m": 26,   "entry_corner_radius_m": 16, "exit_corner_radius_m": 25, "splitter_length_m": 11, "splitter_width_m": 6.1, "entry_width_m": 7.0, "exit_width_m": 6.5, "flare_length_m": 36 },
+      {                       "entry_corner_radius_m": 22, "exit_corner_radius_m": 35, "splitter_length_m": 15, "splitter_width_m": 7.0, "entry_width_m": 7.5, "exit_width_m": 7.0, "flare_length_m": 50, "splitter_surface": "grass" }
     ],
-    "_approach_shape": "Class 2 (ring radius 12-22 m: Bloxham A361 R 22 aerial 64, Bloxham north R 21 aerial 66, Winterbrook R 16 aerial 65). Measured by the round-3 builder on a 3x crop of aerial 64 north arm (re-fetched from the Oxfordshire 12.5 cm service, 24 px/m): island base 7.7 m, island 15 m from its tip to the ring edge (11 m before the 2.4 m pedestrian refuge strip); entry between island kerb and outer kerb 7.2 m at the island base, 7.1 m at 6 m, 6.4 m at 12 m, about 5 m at 20 m, with a lane dash down the middle (two lanes of 3.0-3.1 m); outer kerb diverging at about 0.125 (7 degrees) over the last 17 m, then an arc of about 18 m radius (15-18 m) into the ring; exit side 6-7 m. Flare length 36 m from the ring (aerial 68 note in MATCHED.md: about 35 m). Classes 1, 3, 4 are scaled from class 2 by ring size (estimates; only class 2 photos were opened). The round-2 audit read the island as 9.2 m: the crop shows 15 m tip to base, 11 m of triangle.",
+    "_approach_shape": "Classes by ring CENTRELINE radius (island kerb radius + 5.2 m on the one-lane ring type). Class 3 (17.5-26 m): Bloxham A361, aerial 64, centreline R 21.6 m, traced at 14-25 px/m on gridded crops (data/regions/uk/roundabout_traces/bloxham_a361.json). Islands of its four arms: N 7.9 x 15 m, E 5.3 x 9, S 4.5 x 9, W 6.9 x 11 (base width x length from the ring's outer kerb): the class default is their mean, 6.1 x 11 m. Lane beside the island (island edge to kerb): entry 5.4-7.2 m (mean 6.5), exit 6.5-8 m (mean 7.1); kerb corner arcs 18-22 m; the mouth widens over about 25-35 m from the ring. Class 2 (12-17.5 m): Bloxham north R 14.5 (aerial 66, 72, 73) and Winterbrook R 14.3 (aerial 65, 70, 71): islands 2.5-4.5 m wide and 5-10 m long (66 W arm 4.3 x 10; 70, 71, 72 about 3 x 5-7), ring 8.4 m (66) or 5.6 m (65); the arms there are two-lane flared roads, so only the island sizes are taken from them, not kerb lines. Classes 1 and 4 have no photo and are scaled from the neighbours." ,
     "splitter_speed_factors": [
       { "max_speed_kph": 50, "factor": 0.65 },
       { "max_speed_kph": 80, "factor": 1.0 },
@@ -126,6 +126,8 @@
     "splitter_flank_m": 0,
     "splitter_wedge_m": 4.5,
     "lane_shift_factor": 2.0,
+    "ring_type_small": "roundabout_ring_small",
+    "small_ring_max_radius_m": 12,
     "ring_type_one_lane": "roundabout_ring",
     "ring_type_two_lane": "roundabout_ring_2lane",
     "two_lane_min_radius_m": 25,

@@ -735,8 +735,9 @@ TEST_CASE("roundabout: polygons are valid, island inside the ring, splitters on 
         REQUIRE(lay.island.size() == 1);
         CHECK(area(lay.island[0]) > 0);
         CHECK(simple(lay.island[0]));
-        // Island radius: ring radius 20 minus the inner kerb face at 4.4 m (one 6.5 m lane, kerb on the island side, footway outside: aerial 64, 66).
-        CHECK(area(lay.island[0]) == doctest::Approx(kPi * 15.6 * 15.6).epsilon(0.03));
+        // Island radius: ring radius 20 minus the inner kerb face (the one-lane ring is 8.4 m kerb to kerb, island kerb at R - 5.2 m: aerial 64 island 16.4 m, ring outer 25 m).
+        CHECK(area(lay.island[0]) == doctest::Approx(kPi * (20 - lay.ring_in_ext) * (20 - lay.ring_in_ext)).epsilon(0.03));
+        CHECK(lay.ring_in_ext == doctest::Approx(5.2).epsilon(0.03));
         CHECK(lay.splitters.size() == 4);
         for (const SplitterIsland& s : lay.splitters) {
             CHECK(area(s.polygon) > 0);

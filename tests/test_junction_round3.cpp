@@ -55,7 +55,7 @@ struct Net {
         if (!centre.valid()) centre = outbound ? g.edge(last_edge())->a : g.edge(last_edge())->b;
     }
 
-    bool place(double radius) { return st.execute(make_place_roundabout({0, 0, 0}, radius, kRing, *region)); }
+    bool place(double radius) { return st.execute(make_place_roundabout({0, 0, 0}, radius, default_ring_road_type(*region, radius), *region)); }  // the ring type the tool would pick by radius (small rings get the narrow type)
 
     JunctionSet junctions(RoundaboutResult* rr = nullptr) const {
         JunctionSet js = build_plain_junctions(g, *region, {});
@@ -339,7 +339,7 @@ TEST_CASE("round3: splitter size follows the ring size class") {
             CHECK_MESSAGE(sp.length >= cls.splitter_length * f * 0.97, "R=" << R);  // longer only where the flare hold needs it (see above)
         }
         const double len = lay.splitters[0].length, wd = lay.splitters[0].width;
-        CHECK_MESSAGE(len > prev_len, "R=" << R);
+        CHECK_MESSAGE(len >= prev_len, "R=" << R);  // classes 4 and 3 (R 30 and 60) share their island length; the classes below are smaller
         CHECK_MESSAGE(wd >= prev_w, "R=" << R);
         prev_len = len;
         prev_w = wd;
@@ -494,7 +494,7 @@ TEST_CASE("round3: apron appears per the size-class and island-radius rules") {
         CHECK(area(lay.island[0]) < area(outer));
         // the apron's outer edge is the island kerb of the ring: it must not overlap the circulatory carriageway
         const Vec2 c = lay.group.centre;
-        const double ring_inner = lay.group.radius - 4.25;  // one 6.5 m lane + kerb, the ring node radius is the middle of lane+kerb+footway (aerial 64: single-lane ring 6.5-7 m)
+        const double ring_inner = lay.group.radius - lay.ring_in_ext;  // the small-ring type: one 6.5 m lane + kerb, the ring node radius is the middle of lane+kerb+footway
         for (const Vec2& p : outer) CHECK((p - c).length() <= ring_inner + 0.15);
         for (const Vec2& p : lay.island[0]) CHECK((p - c).length() <= ring_inner - apron_w + 0.15);
         CHECK(lay.apron_surface == uk_rules.apron_surface);
@@ -519,7 +519,7 @@ TEST_CASE("round3: apron appears per the size-class and island-radius rules") {
         REQUIRE_MESSAGE(lay.ok, lay.error);
         CHECK(lay.apron.empty());
         REQUIRE(lay.island.size() == 1);
-        CHECK(area(lay.island[0]) == doctest::Approx(kPi * 13.75 * 13.75).epsilon(0.03));
+        CHECK(area(lay.island[0]) == doctest::Approx(kPi * (18 - lay.ring_in_ext) * (18 - lay.ring_in_ext)).epsilon(0.03));
     }
     {  // rule off: apron_island_radius_max = 0
         RegionPack p = *uk_pack();

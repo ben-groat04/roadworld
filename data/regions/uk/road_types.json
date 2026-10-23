@@ -228,6 +228,27 @@
       "street_lights": { "lit": true, "spacing_m": 28, "arrangement": "single_side", "setback_m": 0.8, "footway_inset_m": 0.3, "mounting_height_m": 8, "outreach_m": 1.0, "style": "column_8m", "island_min_radius_m": 10 }
     },
     {
+      "id": "roundabout_ring_small",
+      "name": "Roundabout circulatory carriageway (single narrow lane, small rings)",
+      "_source": "no photo of a ring this small was opened in roundabout4: the 6.5 m lane the earlier rounds used (misread for the big rings, plausible for a ring of 8-12 m centreline radius where the island is 3-8 m); kept so the smallest rings still have an island",
+      "roundabout_ring": true,
+      "speed_limit": 20,
+      "design_speed_kph": 40,
+      "road_class": 60,
+      "corner_radius_m": 8,
+      "one_way_variant": [
+        { "lane": "kerb",     "width_m": 0.15 },
+        { "lane": "driving",  "width_m": 6.5, "dir": "forward" },
+        { "lane": "kerb",     "width_m": 0.15 },
+        { "lane": "pavement", "width_m": 2.0 }
+      ],
+      "vertical_k": { "crest": 10, "sag": 9 },
+      "min_radius_m": 12,
+      "advisory_max_grade_pct": 5,
+      "markings": "urban_single",
+      "street_lights": { "lit": true, "spacing_m": 28, "arrangement": "single_side", "setback_m": 0.8, "footway_inset_m": 0.3, "mounting_height_m": 8, "outreach_m": 1.0, "style": "column_8m", "island_min_radius_m": 10 }
+    },
+    {
       "id": "roundabout_ring_2lane",
       "name": "Roundabout circulatory carriageway (two lanes)",
       "_source": "two-lane ring for larger roundabouts (aerial 60, 66 show a lane line on a 7 m ring): lane dashes are drawn only on this type. No footway on the island side: aerial 65 and 66 show the central island's kerb directly against the carriageway (the round-2 build had a 2 m footway there, a grey apron round the island that no photo shows); the footway is on the outside only, as on the one-lane type",

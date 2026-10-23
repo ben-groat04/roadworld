@@ -365,6 +365,8 @@ void parse_roundabout_extras(const json& rb, RoundaboutRules& r, Err& err) {
     r.lane_shift_factor = opt_number(rb, "lane_shift_factor", r.lane_shift_factor, c, err);
     if (member(rb, "ring_type_one_lane")) r.ring_type_one_lane = get_string(rb, "ring_type_one_lane", c, err);
     if (member(rb, "ring_type_two_lane")) r.ring_type_two_lane = get_string(rb, "ring_type_two_lane", c, err);
+    if (member(rb, "ring_type_small")) r.ring_type_small = get_string(rb, "ring_type_small", c, err);
+    r.small_ring_max_radius = opt_number(rb, "small_ring_max_radius_m", r.small_ring_max_radius, c, err);
     r.two_lane_min_radius = opt_number(rb, "two_lane_min_radius_m", r.two_lane_min_radius, c, err);
     if (!err.failed() && r.two_lane_min_radius < 0) err.set(c + ": two_lane_min_radius_m must not be negative");
     if (!err.failed() && !(r.lane_shift_factor >= 1.0)) err.set(c + ": lane_shift_factor must be at least 1");

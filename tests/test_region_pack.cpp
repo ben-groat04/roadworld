@@ -27,7 +27,7 @@ TEST_CASE("UK region pack loads from the repo data dir") {
     CHECK(pack->driving_side == DrivingSide::Left);
     CHECK(pack->headroom_m == doctest::Approx(5.3));
     CHECK(pack->lane_types.size() == 8);  // + grass_bank (raised, grass: the bank behind the kerb of an edge-of-town approach)
-    CHECK(pack->road_types.size() == 11);  // + roundabout_ring_2lane, b_road_verge
+    CHECK(pack->road_types.size() == 12);  // + roundabout_ring_2lane, b_road_verge, roundabout_ring_small
 
     const RoadType* res = pack->road_type("residential");
     REQUIRE(res);
@@ -114,12 +114,12 @@ TEST_CASE("roundabout ring road type and tunables") {
         CHECK(!t.dual);
         CHECK(id.rfind("roundabout_ring", 0) == 0);
     }
-    CHECK(flagged == 2);  // the one-lane default and the two-lane variant
+    CHECK(flagged == 3);  // the one-lane default, the two-lane variant and the narrow small-ring type
     const RoadType* ring = pack->road_type("roundabout_ring");
     REQUIRE(ring);
     int driving = 0;
     for (const auto& s : ring->one_way_variant) driving += s.lane_type == "driving" ? 1 : 0;
-    CHECK(driving == 1);  // aerial 64: a single-lane ring, one 6.5 m lane, no lane line
+    CHECK(driving == 1);  // aerial 64: a single-lane ring, one 8.4 m lane, no lane line
     const RoadType* ring2 = pack->road_type("roundabout_ring_2lane");
     REQUIRE(ring2);
     int driving2 = 0;

@@ -29,6 +29,7 @@ std::string default_ring_road_type(const RegionPack& region, double radius) {
         const RoadType* t = id.empty() ? nullptr : region.road_type(id);
         return t && t->roundabout_ring;
     };
+    if (radius > 0 && rr.small_ring_max_radius > 0 && radius < rr.small_ring_max_radius && usable(rr.ring_type_small)) return rr.ring_type_small;
     if (radius > 0 && rr.two_lane_min_radius > 0 && radius >= rr.two_lane_min_radius && usable(rr.ring_type_two_lane)) return rr.ring_type_two_lane;
     if (radius > 0 && usable(rr.ring_type_one_lane)) return rr.ring_type_one_lane;
     for (const auto& [id, t] : region.road_types)
