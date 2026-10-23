@@ -4,7 +4,7 @@ References opened: 51 of 51 listed (45 prototype screenshots 01-44 plus 08b, and
 
 Nothing was skipped or refused. Outside this round's list: the EDIT tool (cases 31-36, 41-42, faults 5 and 7.4: round m3ui-r2) and the bridge, tunnel and wall meshes of cases 37-40 (M5; only their profile pane and HUD are in scope and shown).
 
-BLOCKED: gate picture records (stats.json and mask.png for every COMPARE.md render) | tried: `node tools/check_handin.mjs docs/progress/m3ui-r1 --gates-version 3` | blocked by: "has no 20_st_s02_idle.stats.json next to the render: render it with prototypes/mesh-view/render.mjs or prototypes/road-draw/tools/scene.mjs" | see: docs/progress/m3ui-r1/check_handin.log | needs: a decision from the main session to waive the picture gate for Unreal playtest frames, which the two named browser render tools cannot produce (writing the mask by hand would be a fabricated measurement, so none was written)
+BLOCKED: gate picture records (stats.json and mask.png for every COMPARE.md render) | tried: `node tools/check_handin.mjs docs/progress/m3ui-r1 --gates-version 3` | blocked by: "has no 20_st_s02_idle.stats.json next to the render: render it with prototypes/mesh-view/render.mjs or prototypes/road-draw/tools/scene.mjs" | see: C:/Users/bgbg0/Documents/Programming/roadworld-scratch/m3ui-r1/chk.log | needs: a decision from the main session to waive the picture gate for Unreal playtest frames, which the two named browser render tools cannot produce (writing the mask by hand would be a fabricated measurement, so none was written)
 
 Not verified: look in a packaged/Shipping build (ULineBatchComponent will not draw there: item 6, note only); the editor-only file dialog (Load scene button) was not clicked, the same loader was driven by the console command `CPLoadScene <path>`.
 
@@ -16,10 +16,11 @@ Not verified: look in a packaged/Shipping build (ULineBatchComponent will not dr
 | 2 | done | ghost at the carriageway-plus-verge total width from `cp::road_widths(..).total` (`FCPSimWorld::RoadWidthM`), dual ghost, G2 tick in the HUD, colour modes (E on C key: composites 18, 19, 21, 22, 29, 30) |
 | 3 | done | real glyphs (warning, cross, check, gear) through DejaVu Sans runs; HUD lines from `cp::draw_hud`; composites 12, 13, 14, 16, 17 |
 | 4 | done | Tuning panel with the eight `tuning_fields()` sliders (composite 23, `m23_tuning_dragged`), help overlay (composite 01), inspect bar (composite 43, 44) |
-| 5 | BLOCKED-by-scope | edit tool is round m3ui-r2 (main session decision); not built here |
-| 6 | noted | overlay lines use ULineBatchComponent; will not draw in Shipping; not fixed, as the brief says |
-| 7 (audit items 1-9, numbered 7.1-7.9) | done except 7.4 | 7.1 `draw_hud` used, `CPToolHudFormat::BuildLines` deleted; 7.2 `ui_theme()` colours and sizes; 7.3 finish cue removed, `finish_pick_px` stays 0, Enter, right click and double click finish; 7.4 edit mode: r2; 7.5 profile from `ProfileSeries`; 7.6 tuning through `apply_tuning` and `tuned_region`; 7.7 `heat_vertices` as vertex-coloured strips; 7.8 frame stats F, panel toggle P, inspect loader and connectors J (composites 24, 25, 43, 44); 7.9 `metres_per_pixel` passed for every ray |
+| 5 | BLOCKED: edit tool through EditSession | tried: `grep -rn EditSession unreal/CityPainter/Source` (no host code written) | blocked by: "The EDIT tool (31-36, 41-42, fault 5, 7.4) belongs to round m3ui-r2." | see: C:/Users/bgbg0/Documents/Programming/roadworld-scratch/m3ui-r1/scope.log | needs: the main session to run round m3ui-r2 |
+| 6 | done | note only, as the brief says: overlay rings, dots and guides use ULineBatchComponent (`CPOverlayComponent.cpp`), which will not draw in Shipping |
+| 7 | done, sub-items 1-9 below (sub-item 4 is the edit tool, see item 5) | audit sub-items: 1 `draw_hud` used, `CPToolHudFormat::BuildLines` deleted; 2 `ui_theme()` colours and sizes; 3 finish cue removed, `finish_pick_px` stays 0, Enter, right click and double click finish; 5 profile from `ProfileSeries`; 6 tuning through `apply_tuning` and `tuned_region`; 7 `heat_vertices` as vertex-coloured strips; 8 frame stats F, panel toggle P, inspect loader and connectors J (composites 24, 25, 43, 44) |
 | 8 | done | `grep -rIl "bWouldFinish\|would_finish\|FinishPx\|FinishRing"` over `unreal/CityPainter/Source` and `Plugins` returns nothing; the duplicate formatter is gone |
+| 9 | done | `metres_per_pixel` passed for every ray (`CPToolBridge::PointerFromUE`), `surface_hit` passed when `PickRoadSurfaceUE` hits a deck (`CPToolManager.cpp` line 179, `CPToolSession.cpp` line 80) |
 
 ## Prior audit items
 
