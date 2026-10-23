@@ -34,7 +34,6 @@ GradingParams GradingParams::from_rules(const GradingRules& r) {
     p.verge = r.verge;
     p.wall_thickness = r.wall_thickness;
     p.round_daylight = r.round_daylight;
-    p.round_hinge = r.round_hinge;
     p.toe_ditch_depth = r.toe_ditch_depth;
     p.toe_ditch_width = r.toe_ditch_width;
     p.wall_start = r.wall_start;
@@ -45,7 +44,6 @@ GradingParams GradingParams::from_rules(const GradingRules& r) {
     p.drop_barrier_h = r.drop_barrier_h;
     p.wall_cap = r.wall_cap;
     p.slope_max_ratio = r.slope_max_ratio;
-    p.slope_run_slack = r.slope_run_slack;
     p.rock_cut_batter = r.rock_cut_batter;
     p.rock_face_max = r.rock_face_max;
     p.rock_catch_ratio = r.rock_catch_ratio;

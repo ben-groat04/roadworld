@@ -34,13 +34,12 @@
     }
   },
   "grading": {
-    "_comment": "Ground grading and earthwork limits (cp::GradingRules), round 10 plan-first grading. Numbers are judgement checked against the reference photos (docs/progress/grade-r10/COMPARE.md), not a UK standard: wall_max_height 5.5 (photos 03, 46, 53, 55 show 2 to 4 m; photo 50 shows 6 to 8 m between two carriageways, built here as the shared wall up to wall_cap), wall_end_rate 0.3 (the largest rate whose corner keeps the crease at or below 0.3 on 2 m stations; photo 03 steps its end about 0.7 m per m, photo 46 one course in about 10 m; each wall run closes with a zero-height point one station on), rock_bench_height 9, rock_max_ledges 3 and rock_cut_batter 0.5 (photo 04 about 70 degrees). wall_cap_m is also the depth above which a road is a bridge or tunnel.",
+    "_comment": "Ground grading and earthwork limits (cp::GradingRules), round 11. Judgement checked against the reference photos and the drawings in docs/reference/technical/NUMBERS.md, not a UK standard. batter 2 and verge 1.5: Nottinghamshire SD/7/2 and SD/7/1A (1 in 2 typical maximum; the A83 scheme uses 1V:3H in cutting, which only holds where the hill is flatter than 1:3: on the 22 to 40 degree hills of the cases a 1:3 cut cannot daylight, so a wall or a steeper face takes the height). wall_max_height 5.5 (photos 03, 04, 05, 46, 55 show 2 to 3 m; FDOT drawing 06 about 5 m; photo 50 shows 6 to 8 m between two carriageways: the shared wall goes up to wall_cap); a stretch of fill that needs more than that is a tall wall up to wall_cap when shorter than 60 m (viaduct_min_len, a constant), otherwise a viaduct that lands 20 m before a free end. wall_end_rate 0.5 m of wall height per m (photo 03 steps its end about 0.7 m per m, photo 46 one course in about 10 m); the decay window past a free end and every wing wall use it. wall_parapet 1.0 and drop_barrier 1.0: a fill wall carries a solid parapet from 1 m of drop (photos 94, 97; bridge parapet_height). rock_cut_batter 0.5 (photo 04 about 70 degrees; Ireland N16 0.5H:1V steepened, TDOT 0.25H:1V); ONE continuous face, no ledges (photos 04, 98, 100, 94; TDOT drawing: no intermediate benches); rock_catch_ratio 0.5 with rock_catch_max 11: a catchment strip at the foot that widens with the face (TDOT: 6.4 m up to a 12 m cut, 8.5 m at 18 to 21 m, 11 m at 24 to 36 m). rock_face_max 36 m (no photo: a taller cut is a tunnel). wall_cap_m is also the depth above which a road is a bridge or tunnel.",
     "formation_drop_m": 0.15,
     "batter": 2.0,
     "verge_m": 1.5,
     "wall_thickness_m": 1.5,
     "round_daylight_m": 2.0,
-    "round_hinge_m": 1.0,
     "toe_ditch_depth_m": 0.4,
     "toe_ditch_width_m": 1.5,
     "wall_start_m": 12,
@@ -51,7 +50,6 @@
     "wall_end_rate": 0.5,
     "wall_cap_m": 12,
     "slope_max_ratio": 3.0,
-    "slope_run_slack_m": 2.0,
     "rock_cut_batter": 0.5,
     "rock_face_max_m": 36.0,
     "rock_catch_ratio": 0.5,

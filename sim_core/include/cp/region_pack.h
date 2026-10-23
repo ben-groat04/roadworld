@@ -227,9 +227,7 @@ struct GradingRules {
     double toe_ditch_width = 1.5;      // m
     double end_taper_batter = 4.0;     // horizontal : vertical of the run-out beyond a free road end
     double round_daylight = 2.0;       // m (horizontal), roll-over of slope tops / toes into natural ground
-    double round_hinge = 1.0;          // m (horizontal), parabolic verge -> slope hinge
-    double slope_max_ratio = 3.0;      // a slope daylights only if its run <= ratio * flat-ground run for the height it makes up + slope_run_slack, else the wall takes the height (no chasing a steep hillside)
-    double slope_run_slack = 2.0;      // m, added to that run (rounding, back-drain strip)
+    double slope_max_ratio = 3.0;      // a slope daylights only if its run <= ratio * flat-ground run for the height it makes up + 2 m of slack, else the wall takes the height (no chasing a steep hillside)
     double rock_cut_batter = 0.5;      // h per 1 v of an engineered rock-cut face
     double rock_face_max = 36.0;       // m, tallest rock face (one continuous face, no ledges); a taller cut is a tunnel
     double rock_catch_ratio = 0.5;     // m of catchment at the rock toe per m of face height (TDOT drawing 05, sense check)
