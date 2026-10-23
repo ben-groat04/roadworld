@@ -576,3 +576,32 @@ TEST_CASE("roundabout: the central island kerb is a clean circle with no slivers
         CHECK_MESSAGE(slivers == 0, scene, ": ", slivers, " sliver triangles in the kerb mesh");
     }
 }
+
+TEST_CASE("roundabout photos: an entering lane is deflected round the splitter island, not a straight radial run (street 90-92, aerial 64; round-2 audit item 3)") {
+    RbFixture f;
+    for (const RoundaboutArm& ra : f.lay().group.arms) {
+        const Junction& jn = f.lay().ring_junctions.at(f.lay().group.nodes[static_cast<std::size_t>(ra.ring_index)]);
+        const JunctionArm* arm = f.arm_of(ra);
+        REQUIRE(arm);
+        const int ai = static_cast<int>(arm - &jn.arms[0]);
+        const bool el = entry_on_left(*arm);
+        double lane_lat = 0;
+        for (const LaneRef& l : arm->lanes)
+            if (l.inbound) lane_lat = l.lateral;
+        double dev = 0;
+        int paths = 0;
+        for (const LaneConnector& c : jn.connectors) {
+            if (c.arm_from != ai) continue;
+            ++paths;
+            for (const Vec3& q : c.path) {
+                const auto [s, lat] = arm_frame(*arm, q.xy());
+                if (s < 3.0) continue;  // the part still on the approach
+                dev = std::max(dev, el ? lat - lane_lat : lane_lat - lat);
+            }
+        }
+        REQUIRE(paths >= 1);
+        // The lane swings out by the island's half width (3.75 m) over twice the island's length and back into the ring: 7 m between the
+        // lane and the exit lane's kerb on aerial 64 north means the entering path sits 3-4 m off the approach lane beside the island.
+        CHECK_MESSAGE(dev >= 2.5, "arm ", ra.edge.value, ": the entry lane path deviates only ", dev, " m from the approach lane");
+    }
+}
