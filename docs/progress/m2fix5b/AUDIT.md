@@ -1,0 +1,22 @@
+Auditor agent: aa34937271bdc3196
+Verdict: send back
+References opened: 14 of 36 (all 14 prototype screenshots 04,12-22,26,28 opened; audit brief's documents (old M2 AUDIT "next builder" section, STATUS/FAULTS/COMPARE of m2 run via the progress listing) only partly read; ui.js, input.js, parity doc, KNOWN_RISKS, hud_text.txt, results_m2states.json not opened because this round touched no HUD code. Compare composites not opened: none exist.)
+
+Audited commit: d86694f ("m2fix5b: hand-in documents", 22:39:49). HEAD and hand-in folder re-read after the 22:51 coordinator note: no newer commit, folder files unchanged (latest mtime 22:39); STATUS.md still has no clean-editor-build or MSVC line. If a later commit lands, it is not audited here.
+
+## Auditor's own fault list (from references, artefacts, code state, before reading STATUS)
+1. The audit brief describes the M2 road-tool UI items (HUD at held point, refused-crossing ghost, open-stroke undo, glyphs, grade readout, harness assertions, ghost-over-hill pictures). The m2fix5b diff touches none of them: no CPRoadDrawTool/CPToolSession/CPPlaytest*/HUD file changed (diff ef300f8..HEAD: sim_core grading/vegetation/render_mesh/world_cache/graded_ground, 3 Unreal sim files, tests). All 9 M2 items and the harness item stay open. There is no game picture of any prototype state (04,12-22,26,28) from this round.
+2. No render, picture or engine run exists in the hand-in; COMPARE.md only re-lists an m2fix5a render. Nothing visible can be accepted.
+3. Engine side untested: Unreal edits (CPSimWorld.cpp async cover flag/poll, CPGradedGround.cpp publish loop) are not shown compiled (no build line) and no playtest was run (unreal-mcp refused).
+
+## Faults in the builder's claims and tools, worst first
+1. Engine items D2-D7 all OPEN (STATUS first heading): no engine measurement at >=225 roads, no ready-time/frame/hitch numbers, no timing guard, no concurrency playtest with the real worker, no imprint before/after picture, no README line, no MSVC suite or clean Unreal build. Reasons given ("coordinator instruction", editor connection refused) are not reason a or b of contract item 17.
+2. Worker latency 1.1-2.0 s per edit at 228/932 roads (4.5 s before the long-road split) is stated as unfixed; a player sees ground lag of seconds. Edit still re-prepares a whole long road.
+3. Game-thread 100 ms target is met only on medians; single edits reach 101.9-127 ms (STATUS). Test asserts the median, so the guarantee is weaker than the target. The test also depends on machine load (builder's own FAULTS: 983 ms outlier) and takes ~2 min alone. I ran the full gcc Release suite myself (build rebuilt up to date, one run, 7 m 41 s, inside the 900 s limit): 462 cases passed, 1 skipped; 4306698 assertions, 2 failed = the 2 known pier assertions. The result matches STATUS, but those 2 failures are an accepted standing failure with no fix or lock; they should be fixed or owned by a test with a written rule.
+4. References opened 3 of 25 listed; the 22 unopened are excused by "scope fence", which is not a contract reason. Round brief and audit brief diverge (the builder worked a mechanics brief; the audit brief lists M2 UI cases): main session should reconcile which job this folder is for.
+5. Chunked neighbour pairing changes ground (finding: old rule shaped ground up to 24 m away; new rule 0.0000 m). Plausible and tested, but no picture shows it, and "2.91 m vs 0" is only in a doctest; expected value comes from "equals the lattice alone" (a written rule in the test, not a photo). The doctest expecting 24 of 25 roads re-prepared (barely any saving) pins correctness only; FAULTS.md admits the saving is small.
+6. Fail-first files exist for the 5 new tests (tile_seq x3, chunk neighbours, reprepare-all); I checked they exist and are consistent with the test names, but did not re-run mutations.
+
+## For the next builder
+- Fix every item above: engine measurement and playtest (225+ roads), timing guard, concurrency steps, imprint picture, README line, MSVC suite and clean Unreal build with the result lines in STATUS; reduce worker latency by re-preparing only samples near the edit; make single edits stay under 100 ms (assert the max or a high percentile, not only the median); resolve the 2 known pier assertion failures.
+- The 9 M2 UI items and the harness strengthening (old M2 AUDIT "For the next Unreal builder", items 1-9) remain entirely undone; they need their own round with the prototype screenshots opened.
