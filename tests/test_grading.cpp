@@ -257,6 +257,11 @@ TEST_CASE("grading plan: every station and side has a feasible type, a structure
         auto c = make_case(name);
         INFO("case " << std::string(name));
         const Tally t = tally(*c);
+        if (const char* dp = std::getenv("CP_DUMP_PLAN"))  // CP_DUMP_PLAN=case prints the plan record of every station
+            if (std::string(dp) == name)
+                for (std::size_t ri = 0; ri < c->roads.size(); ++ri)
+                    for (const RoadSample& s : c->roads[ri].samples)
+                        std::fprintf(stderr, "PLAN %zu s=%.1f x=%.1f y=%.1f z=%.2f br=%d tu=%d | L t=%d h=%.2f dl=%.1f ee=%.1f | R t=%d h=%.2f dl=%.1f ee=%.1f\n", ri, s.s, s.x, s.y, s.z, (int)s.br, (int)s.tu, (int)s.pl[0].type, s.pl[0].wall_h, s.pl[0].daylight_e, s.pl[0].e_end, (int)s.pl[1].type, s.pl[1].wall_h, s.pl[1].daylight_e, s.pl[1].e_end);
         if (verbose())
             std::fprintf(stderr, "[plan] %-26s stations %4d slope %4d wall %4d (max %.1f m) rock %4d structure %4d supported %3d median %3d refuse %d  br %d tu %d\n", name, t.stations, t.slope, t.wall,
                          t.max_wall, t.rock, t.structure, t.supported, t.median, t.refuse, t.bridges, t.tunnels);
