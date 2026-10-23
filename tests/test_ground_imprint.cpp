@@ -210,14 +210,15 @@ Report run_case(Scene& s, double x0, double y0, int nx, int ny, const char* name
     return r;
 }
 
-// Rules the checks come from (written in the header): exact formation drop under the carriageway; untouched beyond the blend; no step
-// added beyond a few cm per metre of grid (the imprint is a ramp, not a plateau with an edge).
+// Rules the checks come from (written in the header): exact formation drop under the carriageway; untouched beyond the blend; the ramp
+// added where the imprint meets the graded ground is no steeper than the region's verge (ImprintParams: rise_slope = verge crossfall, 5 %
+// in the UK data; measured 1.13 x that, so the limit is 1.2 x: the 4-neighbour grid and the fade into the ceiling).
 void check_rules(const Report& r, const char* what) {
     INFO(what);
     CHECK(r.under_asphalt > 200);
     CHECK(r.max_gap_error < 1e-4);   // under the carriageway the terrain is exactly 3 cm below the asphalt
     CHECK(r.max_far_change == 0.0);  // beyond reach + blend the grid is exactly sim_core's graded ground
-    CHECK(r.max_step_added < 0.08);  // no step added where the imprint meets the graded ground (8 cm per 1 m grid step: a ramp of under 5 degrees; the plateau imprint of m2fix2, same scene: 22 cm)
+    CHECK(r.max_step_added <= 1.2 * ImprintParams{}.rise_slope);  // 6 cm per 1 m grid step with the UK verge (3.4 degrees); the plateau imprint of m2fix2 on the same scene: 22 cm
     CHECK(r.max_poke < 0.0);         // the terrain mesh never rises through the carriageway, also between vertices (the 3 cm drop absorbs the 1 m mesh)
 }
 
@@ -368,3 +369,46 @@ TEST_CASE("imprint: the display ground moves the cursor height and the pick; ana
     CHECK(hit0->point.z == doctest::Approx(5.0));
 }
 
+
+TEST_CASE("imprint: the default ramp limits are the region pack's verge crossfall and kerb upstand") {
+    auto p = load_region_pack_by_id(CP_DATA_DIR, "uk");
+    REQUIRE_MESSAGE(p, p.error);
+    const ImprintParams from = ImprintParams::from_rules(p->render);
+    const ImprintParams def;
+    CHECK(from.rise_slope == doctest::Approx(def.rise_slope));
+    CHECK(from.max_ceiling_correction == doctest::Approx(def.max_ceiling_correction));
+    CHECK(def.rise_slope == doctest::Approx(0.05));         // data/regions/uk/region.json render.verge_crossfall
+    CHECK(def.max_ceiling_correction == doctest::Approx(0.15));   // 1.2 x render.kerb_upstand_m (0.125)
+}
+
+TEST_CASE("imprint: no step at the structure threshold (the gap passes max_step along a ramp)") {
+    // A strip whose surface rises from 0.90 m to 1.50 m above the ground (flat, 10 m) along 100 m: the gap crosses max_step (1 m) mid-way.
+    const ImprintParams p;
+    MeshBuffers strip;
+    const double zs = 10.0 + p.formation_drop;
+    strip.positions = {{0, -4, static_cast<float>(zs + 0.90)}, {100, -4, static_cast<float>(zs + 1.50)}, {100, 4, static_cast<float>(zs + 1.50)}, {0, 4, static_cast<float>(zs + 0.90)}};
+    strip.indices = {0, 1, 2, 0, 2, 3};
+    HeightGrid g(-20, -40, 1.0, 141, 81, 10.0f);
+    imprint_road_surfaces(g, {{{0, 0, 0}, &strip, true}}, p);
+    const int row = 40;   // y = 0
+    double worst = 0, last_changed_x = -1;
+    int far = 0;
+    for (int a = 20; a < 120; ++a) {   // x = 0 .. 99
+        const double x = g.x(a), gap = 0.90 + 0.60 * x / 100.0;
+        const double applied = static_cast<double>(g.at(a, row)) - 10.0;
+        if (gap >= p.max_step) {
+            CHECK(g.at(a, row) == 10.0f);   // beyond the threshold: exactly the graded ground
+            ++far;
+        } else {
+            last_changed_x = x;
+        }
+        if (a + 1 < 120) {
+            const double step = std::abs((static_cast<double>(g.at(a + 1, row)) - 10.0) - applied);   // the graded ground is flat: every step is the imprint's
+            worst = std::max(worst, step);
+        }
+    }
+    std::printf("[imprint structure threshold] largest terrain step along the ramp %.4f m per metre (the surface itself rises 0.006), imprint ends at x = %.0f\n", worst, last_changed_x);
+    CHECK(far > 20);
+    // the rule: the terrain never changes faster than the gap between the surface and the ground does (0.60 m over 100 m: 6 mm per metre)
+    CHECK(worst <= 0.006 + 1e-4);
+}

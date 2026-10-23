@@ -46,6 +46,7 @@ struct GradedGroundParams {
     int block_verts = 64;      // vertices graded per call (at half-metre texels: 129 x 129 plus the smoothing halo)
     int threads = 0;           // worker threads for grading and imprinting (0: up to 6, hardware permitting; 1: all on the calling thread)
     bool imprint = true;       // imprint the rendered road surface (false: the pure graded ground, for tests)
+    bool imprint_from_region = true;   // take the imprint's ramp limits from the region pack (ImprintParams::from_rules) instead of imprint_params
     ImprintParams imprint_params;
 };
 

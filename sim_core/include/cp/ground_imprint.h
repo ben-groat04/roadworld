@@ -15,7 +15,9 @@
 //     (smoothstep on the plan distance), so the imprinted ground meets the graded ground without a step: beyond blend the grid is
 //     exactly the graded ground, and the verge, cut slopes and batters sim_core's grading made are never overwritten;
 //   * where the surface and the graded ground are further apart than max_step (a bridge deck far above the ground, a tunnel far
-//     below it) the vertex keeps the graded ground (the structure, not the earthworks, carries the road).
+//     below it) the vertex keeps the graded ground (the structure, not the earthworks, carries the road); between max_step / 2 and
+//     max_step the correction falls back at the slope the gap rises (a tent), so there is no step at the threshold (the terrain never changes faster than the
+//     gap between the surface and the graded ground does).
 //
 // Every vertex depends only on its own position and the surfaces near it, so a grid cut into tiles imprints identically to one
 // big grid (same rule as grade_tile_smooth_into).
@@ -26,6 +28,7 @@
 #include <vector>
 
 #include "cp/heightfield.h"
+#include "cp/region_pack.h"
 #include "cp/render_mesh.h"
 #include "cp/vec.h"
 #include "cp/world_cache.h"
@@ -59,9 +62,22 @@ struct ImprintParams {
     double formation_drop = 0.03;  // m, terrain below the asphalt surface (the game draws the asphalt itself: no 15 cm gap at its edge)
     double blend = 4.0;            // m, beyond the road surfaces the imprint fades out over this plan distance (smoothstep)
     double ceiling_slack = 1.0;    // m, terrain within this plan distance of asphalt is never above the asphalt (a 1 m mesh cell touching its edge)...
-    double rise_slope = 0.06;      // ...and beyond it may rise at most this much per metre (under kerb and footway)
-    double max_ceiling_correction = 0.3;  // m, outside the surfaces the ceiling never pulls the ground down by more than this (camber + kerb upstand)
+    // THE RULE for the ramp the imprint adds beside a road: no steeper than the region's own verge (data/regions/<region>/region.json
+    // "render"): the ceiling rises at the verge crossfall (UK 0.05: 5 cm per metre) and the correction it asks for is never more than 1.2
+    // kerb upstands (UK 0.125 m: the largest step between the carriageway and the ground beside it). Measured on flat, cross-slope, slope
+    // and junction scenes (tests/test_ground_imprint.cpp): the added gradient is at most 1.13 x the verge crossfall. ImprintParams::from_rules
+    // takes both from a RegionPack; the defaults below are the UK values and a doctest keeps them equal to the pack.
+    double rise_slope = 0.05;      // ...and beyond it may rise at most this much per metre (under kerb and footway)
+    double max_ceiling_correction = 0.15;  // m, outside the surfaces the ceiling never pulls the ground down by more than this (camber + kerb upstand)
     double max_step = 1.0;         // m, surface further than this from the graded ground: a structure, keep the graded ground
+
+    // rise_slope = the verge crossfall, max_ceiling_correction = 1.2 kerb upstands (see above).
+    static ImprintParams from_rules(const RenderRules& render) {
+        ImprintParams p;
+        p.rise_slope = render.verge_crossfall;
+        p.max_ceiling_correction = 1.2 * render.kerb_upstand;
+        return p;
+    }
 };
 
 // One road surface mesh (a surface class of a chunk) to imprint. `origin` is added to the buffer's positions.

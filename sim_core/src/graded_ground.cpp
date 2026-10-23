@@ -90,6 +90,11 @@ GradedGround::GradedGround(const Heightfield& terrain, const RoadGraph& graph, G
                !hf_.empty() && hf_.nx() > 1 && hf_.ny() > 1;
     natural_ = ground_fn(hf_);
     if (graph_.region()) {
+        if (params_.imprint_from_region) {
+            const ImprintParams from = ImprintParams::from_rules(graph_.region()->render);
+            params_.imprint_params.rise_slope = from.rise_slope;
+            params_.imprint_params.max_ceiling_correction = from.max_ceiling_correction;
+        }
         gp_ = GradingParams::from_rules(graph_.region()->grading);
         gp_.formation_drop = params_.imprint_params.formation_drop;
     }

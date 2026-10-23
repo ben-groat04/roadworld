@@ -160,7 +160,13 @@ void imprint_road_surfaces(HeightGrid& grid, const std::vector<ImprintSurface>& 
         } else {
             continue;
         }
-        if (std::abs(delta) < p.max_step) grid.h[n] = static_cast<float>(g + w * delta);
+        // A structure keeps the graded ground. Between max_step / 2 and max_step the correction falls back to nothing (a tent), so the terrain meets a
+        // vertex the imprint leaves alone without a step (the imprint is 1-Lipschitz in the gap: the terrain never changes faster than the
+        // surface does, at every bridge or tunnel end and ramp).
+        const double gap = std::abs(delta);
+        if (gap >= p.max_step) continue;
+        const double applied = std::copysign(std::min(gap, p.max_step - gap), delta);   // a tent: follows the gap up to max_step / 2, then falls back at the same slope
+        grid.h[n] = static_cast<float>(g + w * applied);
     }
 }
 

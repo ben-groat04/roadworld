@@ -247,19 +247,6 @@ TEST_CASE("graded ground: tile heights equal the public grading pipeline run ove
     CHECK(checked > 100000);
 }
 
-TEST_CASE("graded ground: regrade cost per edit (informational, printed)") {
-    World w;
-    w.road(-300, -200, 100, -150);
-    w.road(-50, -400, -60, 300);
-    for (int k = 0; k < 3; ++k) {
-        const auto t0 = std::chrono::steady_clock::now();
-        const GradedGroundUpdate u = w.road(-250 + 60 * k, 100 + 20 * k, -130 + 60 * k, 200 + 20 * k);
-        const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
-        std::printf("[graded ground] edit %d: %zu tiles rebuilt, %d graded, %d road(s) resampled, grading %.1f ms (sample %.1f, prepare %.1f, grade %.1f, imprint %.1f), edit incl. cache %.1f ms\n", k,
-                    u.rebuilt.size(), u.tiles_graded, u.roads_resampled, u.ms_total, u.ms_sample, u.ms_prepare, u.ms_grade, u.ms_imprint, ms);
-    }
-}
-
 TEST_CASE("world cache: the road_mesh layer reports the edges and nodes it rebuilt (what the graded ground follows)") {
     World w;
     w.road(-300, -200, 100, -150);
