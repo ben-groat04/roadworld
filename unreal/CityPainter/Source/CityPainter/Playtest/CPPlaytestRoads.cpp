@@ -191,6 +191,9 @@ void ScenarioStrokeUndo(FBuilder& B)
 	B.CheckGraph(TEXT("the right-click road is gone"), 4, 2, TEXT(""));
 	B.Click(-60, -120);
 	B.Chord(EKeys::LeftControl, EKeys::Y);
+	B.Wait(3);
+	B.AssertHud(TEXT("Ctrl+Y inside a stroke says why it did nothing"), {TEXT("finish or cancel the stroke first")});
+	B.Shot(TEXT("31_ctrl_y_in_stroke"));
 	B.CheckStrokePoints(TEXT("Ctrl+Y with an open stroke does nothing to the stroke"), 1);
 	B.CheckUndoDepth(TEXT("Ctrl+Y with an open stroke is refused (depth stays 2)"), 2);
 	B.CheckCanRedo(TEXT("the redo stack is kept for after the stroke"), true);

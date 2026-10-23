@@ -362,7 +362,7 @@ FCPEditResult FCPSimWorld::RunCacheUpdate(double ExtraMs)
 	R.Changes = CPTile::ConvertChanges(*Impl->Cache, Changes);
 	if (Impl->Ground)
 	{
-		Impl->Ground->Update(R.Changes.Ground);   // the terrain meets the new road: graded ground around it
+		Impl->Ground->Update(*Impl->Cache, R.Changes.Ground);   // the terrain meets the new road: graded ground around it
 	}
 	R.Graph = GraphStats();
 	R.UpdateMs = ExtraMs + (NowMs() - T0);

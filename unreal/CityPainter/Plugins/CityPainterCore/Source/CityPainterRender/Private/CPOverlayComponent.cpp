@@ -164,6 +164,7 @@ bool UCPOverlayComponent::GhostDepthTestOff() const
 void UCPOverlayComponent::Clear()
 {
 	GhostVertices = 0;
+	GhostWorld.Reset();
 	bGhostRed = false;
 	if (Lines)
 	{
@@ -227,6 +228,11 @@ void UCPOverlayComponent::DrawRibbon(const FCPUEToolPreview& Preview)
 		// Red only for errors; advisories (amber) leave the ghost white (docs/unreal-ui-parity.md C.1, C.4).
 		bGhostRed = Preview.HasErrors();
 		GhostVertices = static_cast<int32>(M.Position.size());
+		GhostWorld.Reset();
+		for (const std::array<float, 3>& P : M.Position)
+		{
+			GhostWorld.Add(Origin + FVector(P[0], P[1], P[2]));
+		}
 		UMaterialInterface* Material = bGhostRed ? GhostError.Get() : GhostNormal.Get();
 		Ribbon->SetSection(0, M, Material);
 	}

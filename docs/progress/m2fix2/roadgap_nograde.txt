@@ -1,0 +1,14 @@
+LogCPGame: Display: CPPlaytest ROADGAP vertices [states: R0 (arched, over the flat valley floor)]: 320 vertices, gap min -0.371 max 0.085, sinking 298 floating 2
+LogCPGame: Display: CPPlaytest ROADGAP [states: R0 (arched, over the flat valley floor)]: 103 samples, gap min -0.236 max 0.087, sinking 69 floating 8 missing 0
+LogCPGame: Display: CPPlaytest ROADGAP vertices [states: R0 and the second road]: 500 vertices, gap min -0.371 max 0.256, sinking 408 floating 57
+LogCPGame: Display: CPPlaytest ROADGAP [states: R0 and the second road]: 205 samples, gap min -0.236 max 0.258, sinking 107 floating 52 missing 0
+LogCPGame: Display: CPPlaytest ROADGAP vertices [n3: all three roads, one of them down the scarp]: 912 vertices, gap min -4.616 max 5.375, sinking 699 floating 171
+LogCPGame: Display: CPPlaytest ROADGAP [n3: all three roads, one of them down the scarp]: 357 samples, gap min -3.196 max 4.877, sinking 202 floating 107 missing 0
+LogCPGame: Display: CPPlaytest ROADGAP vertices [s30: R0 and the street through the junction]: 1163 vertices, gap min -0.358 max 0.087, sinking 1143 floating 2
+LogCPGame: Display: CPPlaytest ROADGAP [s30: R0 and the street through the junction]: 170 samples, gap min -0.250 max 0.087, sinking 140 floating 8 missing 0
+LogCPGame: Display: CPPlaytest ROADGAP vertices [A (straight, world centre)]: 80 vertices, gap min -1.308 max 7.992, sinking 12 floating 64
+LogCPGame: Display: CPPlaytest ROADGAP [A (straight, world centre)]: 81 samples, gap min 0.000 max 7.797, sinking 0 floating 79 missing 0
+LogCPGame: Display: CPPlaytest ROADGAP vertices [A and S (4-point curve)]: 1526 vertices, gap min -1.308 max 7.992, sinking 933 floating 420
+LogCPGame: Display: CPPlaytest ROADGAP [A and S (4-point curve)]: 185 samples, gap min -0.031 max 7.797, sinking 27 floating 112 missing 0
+LogCPGame: Display: CPPlaytest ROADGAP vertices [A, S and T (T joins A: two split edges)]: 1919 vertices, gap min -1.582 max 7.992, sinking 937 floating 807
+LogCPGame: Display: CPPlaytest ROADGAP [A, S and T (T joins A: two split edges)]: 222 samples, gap min -0.031 max 7.797, sinking 27 floating 148 missing 0

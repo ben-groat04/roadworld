@@ -29,8 +29,9 @@ public:
 	/** False when the tile grid cannot be graded at 1 m (cell size not a whole number of metres): the ground stays natural. */
 	bool Enabled() const { return bEnabled; }
 
-	/** Re-grades after the graph changed: appends the tiles whose mesh changed (graded again, newly graded, or back to natural). */
-	void Update(std::vector<FCPGroundTile>& Changed);
+	/** Re-grades after the graph changed (Cache is already updated: its road meshes are imprinted into the ground so the terrain meets the
+	 *  rendered surface exactly, also inside junctions): appends the tiles whose mesh changed (graded again, newly graded, or back to natural). */
+	void Update(const cp::WorldCache& Cache, std::vector<FCPGroundTile>& Changed);
 
 	/** Every currently graded tile (a render layer that starts after edits exist). */
 	void AppendAll(std::vector<FCPGroundTile>& Out) const;
@@ -57,6 +58,8 @@ private:
 	bool TileExtent(int I, int J, double& X0, double& Y0, int& Nx, int& Ny) const;
 	double NaturalTri(double X, double Y) const;
 	void BuildTile(int I, int J, const std::vector<cp::GradingRoad>& Roads, const cp::GradingParams& P, const cp::GroundFn& Natural, cp::GradeWorkspace& Ws, FTile& Out) const;
+	void ImprintRoadSurfaces(const cp::WorldCache& Cache, FTile& T) const;
+	std::uint64_t RoadMeshSignature(const cp::WorldCache& Cache, double X0, double Y0, double X1, double Y1) const;
 	static double TriHeight(double H00, double H10, double H11, double H01, double Fx, double Fy);
 	void MakeMesh(int I, int J, const FTile& T, FCPMeshSection& Out) const;
 

@@ -211,6 +211,7 @@ void ScenarioStates(FBuilder& B)
 
 	// ---- natural terrain (survey: docs/progress/m2fix/INDEX.md). The ghost has to be seen THROUGH hills: its material has depth test off.
 	B.ShiftDown();
+	B.LowSun(true);   // review pictures only: a low raking sun so the relief reads (the sandbox sun is high)
 	// n1: a road from the plateau across the valley: the profile is far above the valley floor -> bridge advisory (the prototype's 16 over water; this world has no water).
 	B.View(1100.0, 0.0, Polar, 100.0, -100.0);
 	B.Click(-250, -100);
@@ -219,8 +220,13 @@ void ScenarioStates(FBuilder& B)
 	B.LogHud(TEXT("n1_bridge_over_valley"));
 	B.AssertHud(TEXT("n1_bridge_over_valley"), {TEXT("fill over 12 m wall cap: becomes a bridge"), TEXT("span")});
 	B.AssertGhost(TEXT("n1: ghost over the valley"), true, false);
+	B.AssertGhostVsGround(TEXT("n1: the bridge ghost runs above the valley floor"), true, false);
 	B.CheckGrades(TEXT("n1_bridge_over_valley"));
 	B.Shot(TEXT("20_st_n1_bridge_over_valley"));
+	B.View(520.0, 0.35, 1.15, 100.0, -100.0);
+	B.Pointer(450, -100);
+	B.Wait(4);
+	B.Shot(TEXT("20_st_n1b_bridge_over_valley_low"));
 	B.Press(EKeys::Escape);
 	// n2: a road through a spur: the profile is far BELOW the hilltop -> the ghost runs under the hill and must still be visible.
 	B.View(330.0, 0.0, Polar, -40.0, -240.0);
@@ -232,6 +238,7 @@ void ScenarioStates(FBuilder& B)
 	B.AssertGhost(TEXT("n2: ghost under the hill"), true, false);
 	B.AssertGhostDepthTestOff();
 	B.CheckGrades(TEXT("n2_tunnel_under_hill"));
+	B.AssertGhostVsGround(TEXT("n2: the tunnel ghost runs under the hill (and is drawn through it)"), false, true);
 	B.Shot(TEXT("20_st_n2_tunnel_under_hill"));
 	B.View(180.0, 0.9, 1.25, -40.0, -240.0);
 	B.Wait(4);
@@ -253,6 +260,7 @@ void ScenarioStates(FBuilder& B)
 	StateHere(B, TEXT("n3_road_on_scarp"), {Resi});
 	B.View(150.0, 0.7, 1.3, -150.0, 0.0);
 	StateHere(B, TEXT("n3b_road_on_scarp_low"), {Resi});
+	B.LowSun(false);
 }
 
 void ScenarioUndoAll(FBuilder& B)
@@ -265,6 +273,174 @@ void ScenarioUndoAll(FBuilder& B)
 	}
 	B.CheckUndoDepth(TEXT("states: exactly 3 undos empty the stack"), 0);
 	B.CheckGraph(TEXT("states: everything undone"), 0, 0, TEXT(""));
+}
+
+// ---- shallow-angle crossings (m2fix2). A street crosses R0 at 15, 20 and 28 degrees. The cursor height is tuned (through the tool session, as
+// PgUp/PgDn would, in fractions of a metre) so the height difference where the two cross is a chosen number; the expectation is computed by hand
+// from the live preview (the stroke's two points, the cursor, R0's centreline): a crossing under 1.0 m is joined (no error, white ghost, a junction when
+// finished), from 1.0 to 5.3 m it is refused (red ghost, the reason with the same metres on screen, nothing built).
+struct FCrossProbe
+{
+	bool bFound = false;
+	double Dz = 0;       // metres between the stroke and R0 where they cross in plan
+	double T = 0;        // fraction along the stroke segment
+	double ZStart = 0, ZCursor = 0, ZR0 = 0;
+};
+
+FCrossProbe ProbeCrossing(FC& C)
+{
+	FCrossProbe P;
+	const FCPToolFeedback* F = C.PC->GetToolFeedback();
+	const FCPSimWorld* Sim = C.Sim->GetSim();
+	if (!F || !F->bHasPreview || F->Preview.ClickedCm.Num() < 1 || Sim->EdgeSummaries().empty())
+	{
+		return P;
+	}
+	const FVector S = F->Preview.ClickedCm.Last(), E = F->Preview.CursorCm;   // UE cm: X = north, Y = east
+	const double Ax = S.Y / 100.0, Ay = S.X / 100.0, Bx = E.Y / 100.0, By = E.X / 100.0;
+	P.ZStart = S.Z / 100.0;
+	P.ZCursor = E.Z / 100.0;
+	const std::vector<CPFrame::FD3> R0 = Sim->EdgeCentreline(Sim->EdgeSummaries()[0].Id, 2.0);
+	for (size_t K = 1; K < R0.size(); ++K)
+	{
+		const double Cx = R0[K - 1].X, Cy = R0[K - 1].Y, Dx = R0[K].X, Dy = R0[K].Y;
+		const double Den = (Bx - Ax) * (Dy - Cy) - (By - Ay) * (Dx - Cx);
+		if (FMath::Abs(Den) < 1e-12) { continue; }
+		const double T = ((Cx - Ax) * (Dy - Cy) - (Cy - Ay) * (Dx - Cx)) / Den, U = ((Cx - Ax) * (By - Ay) - (Cy - Ay) * (Bx - Ax)) / Den;
+		if (T > 0.0 && T < 1.0 && U >= 0.0 && U <= 1.0)
+		{
+			P.bFound = true;
+			P.T = T;
+			P.ZR0 = R0[K - 1].Z + (R0[K].Z - R0[K - 1].Z) * U;
+			P.Dz = FMath::Abs(P.ZStart + T * (P.ZCursor - P.ZStart) - P.ZR0);
+			return P;
+		}
+	}
+	return P;
+}
+
+void ShallowCase(FBuilder& B, const FString& Name, double AngleDeg, double DzTarget, bool bExpectRefused)
+{
+	// The crossing point on R0 is near (15, 11.7) (R0 arches y = 12 - 0.0012 x^2); R0's tangent there is about -2 degrees.
+	const double Phi = FMath::DegreesToRadians(AngleDeg - 2.0);
+	const double Cx0 = 15.0, Cy0 = 11.7;
+	const double SE = Cx0 - 70.0 * FMath::Cos(Phi), SN = Cy0 - 70.0 * FMath::Sin(Phi);
+	const double EE = Cx0 + 55.0 * FMath::Cos(Phi), EN = Cy0 + 55.0 * FMath::Sin(Phi);
+	ViewHere(B, 190.0, 0.0, Polar, 8.0, 5.0);
+	Cl(B, SE, SN);
+	Pt(B, EE, EN);
+	// Two passes: the second removes what the first left (the preview follows the session on the next tick).
+	for (int32 Pass = 1; Pass <= 2; ++Pass)
+	{
+	B.Do(TEXT("tune the cursor height"), [=](FC& C)
+	{
+		const FCrossProbe P = ProbeCrossing(C);
+		if (!P.bFound || P.T < 0.2) { C.Results->AddCheck(Name + TEXT(": the stroke crosses R0 (pass ") + FString::FromInt(Pass) + TEXT(")"), TEXT("a plan crossing"), TEXT("none found"), false); return; }
+		// Stroke height at the crossing = start + T * (cursor - start): shift the cursor by Delta so it is DzTarget above R0 there.
+		const double Delta = (P.ZR0 + DzTarget - (P.ZStart + P.T * (P.ZCursor - P.ZStart))) / P.T;
+		C.Sim->GetSim()->ToolSession()->AdjustHeight(Delta);
+		C.Input->MoveMouse(C.Input->Pointer() + FVector2D(Pass == 1 ? 1.0 : -1.0, 0.0));   // the preview is recomputed when the pointer moves (not when the session changes under it)
+		UE_LOG(LogCPGame, Display, TEXT("CPPlaytest SHALLOW [%s]: crossing at t=%.2f, R0 z %.2f, stroke z %.2f -> cursor shifted %+.2f m for a %.1f m difference"), *Name, P.T, P.ZR0, P.ZStart + P.T * (P.ZCursor - P.ZStart), Delta, DzTarget);
+	});
+	B.Wait(5);
+	}
+
+	B.Do(TEXT("check the crossing verdict"), [=](FC& C)
+	{
+		const FCrossProbe P = ProbeCrossing(C);
+		const FString Hud = C.PC->GetToolHudText();
+		const bool bRefused = Hud.Contains(TEXT("crossing too close vertically"));
+		FString Observed = FString::Printf(TEXT("hand-computed difference %.2f m at t=%.2f (start z %.2f, cursor z %.2f, R0 z %.2f; join below 1.0, refuse below 5.3); HUD %s"), P.Dz, P.T, P.ZStart, P.ZCursor, P.ZR0, bRefused ? TEXT("refuses the crossing") : TEXT("shows no crossing error"));
+		bool bOk = P.bFound && bRefused == bExpectRefused;
+		if (bRefused)
+		{
+			// "crossing too close vertically (X.X m)": the printed metres are the hand-computed difference to 0.15 m.
+			const int32 At = Hud.Find(TEXT("vertically ("));
+			double Printed = -1;
+			if (At != INDEX_NONE) { Printed = FCString::Atod(*Hud.Mid(At + 12)); }
+			bOk = bOk && FMath::Abs(Printed - P.Dz) < 0.15;
+			Observed += FString::Printf(TEXT(", printed %.1f m"), Printed);
+		}
+		C.Results->AddCheck(Name + TEXT(": the HUD verdict matches the hand computation"), bExpectRefused ? TEXT("refused, with the metres the hand computation gives") : TEXT("joined: no crossing error"), Observed, bOk);
+	});
+	B.AssertGhost(Name + TEXT(": ghost colour follows the verdict"), true, bExpectRefused);
+	B.Shot(FString::Printf(TEXT("20_st_%s"), *Name));
+}
+
+void ScenarioShallowCrossing(FBuilder& B)
+{
+	ViewHere(B, 260.0, 0.0, Polar, 0.0, 0.0);
+	B.ShiftDown();
+	Cl(B, -100, 0);
+	Cl(B, 0, 12);
+	Cl(B, 100, 0);
+	B.Press(EKeys::Enter);
+	B.CheckGraph(TEXT("shallow: R0 drawn"), 2, 1, TEXT(""));
+	// Refused at 15 and 28 degrees, 1.5 m apart vertically: red ghost, the reason, nothing built, the click adds no point.
+	for (const double Angle : {15.0, 28.0})
+	{
+		const FString Name = FString::Printf(TEXT("s29_shallow_%.0fdeg_refused"), Angle);
+		ShallowCase(B, Name, Angle, 1.5, true);
+		B.AssertHudCount(Name + TEXT(": the reason is printed once"), TEXT("crossing too close vertically"), 1);
+		B.Do(TEXT("click the cursor point"), [](FC& C) { C.Input->MouseButton(EKeys::LeftMouseButton, true); });
+		B.Wait(1);
+		B.Do(TEXT("button up"), [](FC& C) { C.Input->MouseButton(EKeys::LeftMouseButton, false); });
+		B.Wait(4);
+		B.CheckStrokePoints(Name + TEXT(": the refused click adds no point"), 1);
+		B.CheckGraph(Name + TEXT(": nothing built"), 2, 1, TEXT(""));
+		B.CheckUndoDepth(Name + TEXT(": R0 only"), 1);
+		B.Do(TEXT("reset the height offset"), [](FC& C) { FCPToolSession* S = C.Sim->GetSim()->ToolSession(); S->AdjustHeight(-S->HeightOffsetM()); });
+		B.Press(EKeys::Escape);
+	}
+	// Joined at 20 degrees, same height (0.3 m): no error, white ghost; finishing makes a junction (R0 and the new road each split in two).
+	ShallowCase(B, TEXT("s30_shallow_20deg_joined"), 20.0, 0.3, false);
+	B.Do(TEXT("click the cursor point"), [](FC& C) { C.Input->MouseButton(EKeys::LeftMouseButton, true); });
+	B.Wait(1);
+	B.Do(TEXT("button up"), [](FC& C) { C.Input->MouseButton(EKeys::LeftMouseButton, false); });
+	B.Wait(4);
+	B.CheckStrokePoints(TEXT("s30: the joined crossing accepts the second point"), 2);
+	B.Press(EKeys::Enter);
+	B.CheckGraph(TEXT("s30: finishing makes a junction (5 nodes, 4 edges)"), 5, 4, TEXT(""));
+	B.AssertRoadsOnGround(TEXT("s30: R0 and the street through the junction"));
+	ViewHere(B, 120.0, 0.0, 0.95, 15.0, 11.7);
+	StateHere(B, TEXT("s30b_shallow_junction"), {TEXT("DRAW")});
+	B.Do(TEXT("reset the height offset"), [](FC& C) { FCPToolSession* S = C.Sim->GetSim()->ToolSession(); S->AdjustHeight(-S->HeightOffsetM()); });
+	B.ShiftUp();
+	// Back to the empty world for the counted scenarios that follow.
+	B.Chord(EKeys::LeftControl, EKeys::Z);
+	B.Chord(EKeys::LeftControl, EKeys::Z);
+	B.CheckUndoDepth(TEXT("shallow: two undos empty the stack"), 0);
+	B.CheckGraph(TEXT("shallow: everything undone"), 0, 0, TEXT(""));
+}
+
+// A long road over gentle relief (m2fix2): 500 m east along n = 650 where the natural ground climbs from 3.5 m to 16 m at grades up to 6.8%
+// (chosen from the 25 m terrain survey, docs/progress/m2fix/terrain_survey.txt). The terrain must meet the carriageway along the whole
+// length (cuts and fills graded), checked as numbers by AssertRoadsOnGround, and pictured top-down and from the driver's seat.
+void ScenarioRelief(FBuilder& B)
+{
+	B.ShiftDown();
+	B.View(560.0, 0.0, 0.5, 100.0, 650.0);
+	B.Click(-150, 650);
+	B.Click(50, 650);
+	B.Click(200, 650);
+	B.Click(350, 650);
+	B.Press(EKeys::Enter);
+	B.ShiftUp();
+	B.CheckGraph(TEXT("relief: a 500 m road drawn"), 2, 1, TEXT(""));
+	B.AssertRoadsOnGround(TEXT("relief: 500 m over gentle relief (grades to 6.8%)"), 200);
+	B.LowSun(true);
+	B.Pointer(300, 700);
+	StateHere(B, TEXT("s31_relief_topdown"), {TEXT("DRAW")});
+	B.View(110.0, 1.5708, 1.36, -120.0, 650.0);
+	B.Pointer(-100, 700);
+	StateHere(B, TEXT("s31b_relief_drivers_eye"), {TEXT("DRAW")});
+	B.View(260.0, 0.6, 1.2, 100.0, 650.0);
+	B.Pointer(100, 700);
+	StateHere(B, TEXT("s31c_relief_oblique"), {TEXT("DRAW")});
+	B.LowSun(false);
+	B.Chord(EKeys::LeftControl, EKeys::Z);
+	B.CheckUndoDepth(TEXT("relief: the road is undone"), 0);
+	B.CheckGraph(TEXT("relief: empty again"), 0, 0, TEXT(""));
 }
 
 void ScenarioSurvey(FBuilder& B)
@@ -291,4 +467,6 @@ void AppendCPPlaytestRoadStates(TArray<FCPPlaytestStep>& Out)
 	if (FParse::Param(FCommandLine::Get(), TEXT("CPPlaytestSurvey"))) { ScenarioSurvey(B); return; }
 	ScenarioStates(B);
 	ScenarioUndoAll(B);
+	ScenarioShallowCrossing(B);
+	ScenarioRelief(B);
 }

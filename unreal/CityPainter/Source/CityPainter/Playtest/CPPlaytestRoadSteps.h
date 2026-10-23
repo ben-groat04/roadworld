@@ -19,7 +19,9 @@
 #include "CPRoadSurfaceLayer.h"
 #include "Tools/CPTool.h"
 
+#include "Engine/DirectionalLight.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 
 namespace CPPlaytestRoadSteps
 {
@@ -308,6 +310,51 @@ struct FBuilder
 		});
 	}
 	/**
+	 * The ghost ribbon against the rendered terrain (m2fix2: "the ghost shows through hills" as a number, not only a picture):
+	 * vertices more than MarginM above the ground (a bridge) and more than MarginM below it (a tunnel) are counted; the expectation is
+	 * "some of each" as asked (at least 10% of the ribbon's vertices, at least 4).
+	 */
+	void AssertGhostVsGround(const FString& What, bool bExpectAbove, bool bExpectBelow, double MarginM = 3.0)
+	{
+		Do(TEXT("assert ghost against ground"), [=](FC& C)
+		{
+			const UCPRenderSubsystem* R = C.PC->GetWorld()->GetSubsystem<UCPRenderSubsystem>();
+			const UCPOverlayComponent* O = R ? R->GetOverlay() : nullptr;
+			int32 N = 0, Above = 0, Below = 0;
+			double MaxAbove = -1e9, MaxBelow = -1e9;
+			if (O)
+			{
+				for (const FVector& V : O->GetGhostWorldVertices())
+				{
+					const CPFrame::FD3 S = CPFrame::UEToSim({V.X, V.Y, V.Z});
+					const double Dz = S.Z - C.Sim->GetSim()->RenderedGroundHeightM(S.X, S.Y);
+					++N;
+					Above += Dz > MarginM ? 1 : 0;
+					Below += Dz < -MarginM ? 1 : 0;
+					MaxAbove = FMath::Max(MaxAbove, Dz);
+					MaxBelow = FMath::Max(MaxBelow, -Dz);
+				}
+			}
+			const int32 Need = FMath::Max(4, N / 10);
+			const bool bOk = N > 0 && (!bExpectAbove || Above >= Need) && (!bExpectBelow || Below >= Need);
+			C.Results->AddCheck(TEXT("Ghost against the terrain: ") + What,
+				FString::Printf(TEXT("%s%s the rendered ground by more than %.0f m (at least %d of the ribbon's vertices)"), bExpectAbove ? TEXT("above") : TEXT(""), bExpectBelow ? TEXT("below") : TEXT(""), MarginM, Need),
+				FString::Printf(TEXT("%d vertices: %d above (up to %.1f m), %d below (up to %.1f m)"), N, Above, MaxAbove, Below, MaxBelow), bOk);
+		});
+	}
+	/** Review pictures only: a low raking sun shows the terrain relief (the sandbox sun is high, so hills read as flat). Restores the sandbox sun when off. */
+	void LowSun(bool bOn)
+	{
+		Do(TEXT("sun for review pictures"), [=](FC& C)
+		{
+			for (TActorIterator<ADirectionalLight> It(C.PC->GetWorld()); It; ++It)
+			{
+				It->SetActorRotation(bOn ? FRotator(-22.0, 70.0, 0.0) : FRotator(-45.0, -30.0, 0.0));
+			}
+		});
+		Wait(bOn ? 45 : 120);   // the sky light recaptures over a few seconds: a picture right after a sun change is darker
+	}
+	/**
 	 * THE number for "the road is on the ground" (m2fix2): along the centreline of EVERY finished road, every 2 m, the height of
 	 * the rendered asphalt (a point query in the asphalt triangles the renderer was given) minus the height of the rendered terrain
 	 * (the graded mesh where roads are) must lie in [0, 5 cm]: below 0 the asphalt sinks into the ground, above 5 cm it floats.
@@ -343,6 +390,32 @@ struct FBuilder
 			const bool bOk = N >= MinSamples && Missing == 0 && Below == 0 && Above == 0;
 			C.Results->AddCheck(TEXT("Road on the ground: ") + What, TEXT("every 2 m along every road: asphalt 0 to 5 cm above the rendered terrain"),
 				FString::Printf(TEXT("%d samples, gap min %.3f m max %.3f m (%d sinking, %d floating, %d without asphalt); asphalt vs profile max %.3f m; lowest at (%.0f, %.0f)"), N, MinGap, MaxGap, Below, Above, Missing, MaxProfileErr, WorstE, WorstN), bOk);
+			// The same across the whole width: every vertex of every asphalt triangle (crossfall, junction blends and all), against the terrain under it.
+			{
+				int64 NV = 0, VBelow = 0, VAbove = 0;
+				double VMin = 1e9, VMax = -1e9;
+				for (const FCPLayerTile& T : Snap.Tiles)
+				{
+					if (T.Layer != CPLayer::RoadMesh) { continue; }
+					for (const FCPKeyedSection& S : T.Sections)
+					{
+						if (S.Key != "asphalt") { continue; }
+						for (const auto& P : S.Mesh.Position)
+						{
+							const CPFrame::FD3 Sim3 = CPFrame::UEToSim({S.Mesh.OriginUeCm[0] + P[0], S.Mesh.OriginUeCm[1] + P[1], S.Mesh.OriginUeCm[2] + P[2]});
+							const double Gap = Sim3.Z - Sim->RenderedGroundHeightM(Sim3.X, Sim3.Y);
+							++NV;
+							VMin = FMath::Min(VMin, Gap);
+							VMax = FMath::Max(VMax, Gap);
+							VBelow += Gap < -0.002 ? 1 : 0;
+							VAbove += Gap > 0.05 ? 1 : 0;
+						}
+					}
+				}
+				C.Results->AddCheck(TEXT("Asphalt across the whole width on the ground: ") + What, TEXT("every asphalt vertex 0 to 5 cm above the rendered terrain under it"),
+					FString::Printf(TEXT("%lld asphalt vertices, gap min %.3f m max %.3f m (%lld sinking, %lld floating)"), NV, VMin, VMax, VBelow, VAbove), NV > 0 && VBelow == 0 && VAbove == 0);
+				UE_LOG(LogCPGame, Display, TEXT("CPPlaytest ROADGAP vertices [%s]: %lld vertices, gap min %.3f max %.3f, sinking %lld floating %lld"), *What, NV, VMin, VMax, VBelow, VAbove);
+			}
 			UE_LOG(LogCPGame, Display, TEXT("CPPlaytest ROADGAP [%s]: %d samples, gap min %.3f max %.3f, sinking %d floating %d missing %d"), *What, N, MinGap, MaxGap, Below, Above, Missing);
 		});
 	}

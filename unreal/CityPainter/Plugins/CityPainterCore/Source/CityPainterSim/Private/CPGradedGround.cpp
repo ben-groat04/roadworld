@@ -18,6 +18,9 @@ constexpr double kFormationDropM = 0.03;
 // How far beyond a road's grading reach (GradingRoad::bbox) a tile still counts as touched: the smoothing pass reaches this far.
 constexpr double kReachMarginM = 16.0;
 constexpr int kBlockVerts = 64;     // vertices graded per call (at 0.5 m texels: 129 x 129)
+constexpr double kChunkTileM = 256.0;       // WorldCacheParams::tile_size (not overridden by FCPSimWorld)
+constexpr double kImprintMaxStepM = 1.0;    // road surface and graded ground further apart than this: a structure, keep the graded ground
+constexpr double kAsphaltReachM = 2.0;      // terrain vertices this close to an asphalt triangle take its plane height (a 1 m mesh cannot follow a 15 cm kerb step)
 
 std::uint64_t Mix(std::uint64_t H, double V)
 {
@@ -170,7 +173,123 @@ void FCPGradedGround::MakeMesh(int, int, const FTile& T, FCPMeshSection& Out) co
 	Out.bTangentFlipY = true;
 }
 
-void FCPGradedGround::Update(std::vector<FCPGroundTile>& Changed)
+std::uint64_t FCPGradedGround::RoadMeshSignature(const cp::WorldCache& Cache, double X0, double Y0, double X1, double Y1) const
+{
+	std::uint64_t Sig = 1469598103934665603ull;
+	const cp::TileKey A = cp::tile_of({X0, Y0}, kChunkTileM), B = cp::tile_of({X1, Y1}, kChunkTileM);
+	for (std::int64_t J = A.j; J <= B.j; ++J)
+	{
+		for (std::int64_t I = A.i; I <= B.i; ++I)
+		{
+			Sig = (Sig ^ Cache.tile_version(cp::kLayerRoadMesh, {I, J})) * 1099511628211ull;
+		}
+	}
+	return Sig;
+}
+
+namespace
+{
+// Plan distance from (Px, Py) to the triangle (0 inside) and the barycentric plane height at that point extrapolated from the triangle's plane.
+struct FTriHit
+{
+	double Dist = 1e30, Z = 0;
+};
+
+FTriHit TriangleHit(double Px, double Py, double X0, double Y0, double Z0, double X1, double Y1, double Z1, double X2, double Y2, double Z2, double Den)
+{
+	const double L0 = ((Y1 - Y2) * (Px - X2) + (X2 - X1) * (Py - Y2)) / Den, L1 = ((Y2 - Y0) * (Px - X2) + (X0 - X2) * (Py - Y2)) / Den, L2 = 1.0 - L0 - L1;
+	FTriHit H;
+	H.Z = L0 * Z0 + L1 * Z1 + L2 * Z2;   // the plane, extrapolated outside the triangle
+	if (L0 >= -1e-9 && L1 >= -1e-9 && L2 >= -1e-9)
+	{
+		H.Dist = 0;
+		return H;
+	}
+	auto Seg = [&](double Ax, double Ay, double Bx, double By)
+	{
+		const double Dx = Bx - Ax, Dy = By - Ay, Len2 = Dx * Dx + Dy * Dy;
+		const double U = Len2 > 0 ? std::clamp(((Px - Ax) * Dx + (Py - Ay) * Dy) / Len2, 0.0, 1.0) : 0.0;
+		return std::hypot(Px - (Ax + U * Dx), Py - (Ay + U * Dy));
+	};
+	H.Dist = std::min({Seg(X0, Y0, X1, Y1), Seg(X1, Y1, X2, Y2), Seg(X2, Y2, X0, Y0)});
+	return H;
+}
+}  // namespace
+
+void FCPGradedGround::ImprintRoadSurfaces(const cp::WorldCache& Cache, FTile& T) const
+{
+	// The terrain must meet the surface the renderer DRAWS, not an idealised profile: crossfall, kerbs and junction blends make the
+	// rendered road differ from the edge profile by centimetres (junctions: up to decimetres), and a 1 m terrain mesh cannot follow a 15 cm
+	// kerb step. So (1) every terrain vertex within kAsphaltReachM of an ASPHALT triangle gets that triangle's plane height (extrapolated
+	// outside it; the nearest triangle wins, the lowest where several cover the vertex) minus the formation drop: under the carriageway the
+	// terrain is exactly drop below the asphalt, and the kerb and footway above it sit on ground that ramps up beneath them; (2) a vertex
+	// further out but under another road surface (footway, kerb, island) gets the lowest covering surface minus the drop. Where the
+	// result is more than kImprintMaxStepM from the graded ground (a bridge deck far above the ground, a tunnel far below it) the graded ground is kept.
+	const int V = T.Nx + 3, W = T.Ny + 3;
+	const double Xmin = T.X0 - MeshRes, Ymin = T.Y0 - MeshRes, Xmax = T.X0 + (T.Nx + 1) * MeshRes, Ymax = T.Y0 + (T.Ny + 1) * MeshRes;
+	const cp::TileKey K0 = cp::tile_of({Xmin - kAsphaltReachM, Ymin - kAsphaltReachM}, kChunkTileM), K1 = cp::tile_of({Xmax + kAsphaltReachM, Ymax + kAsphaltReachM}, kChunkTileM);
+	std::vector<float> AsphaltDist(T.H.size(), 1e30f), AsphaltZ(T.H.size(), 0.0f), OtherZ(T.H.size(), 1e30f);
+	for (std::int64_t J = K0.j; J <= K1.j; ++J)
+	{
+		for (std::int64_t I = K0.i; I <= K1.i; ++I)
+		{
+			const std::shared_ptr<const cp::MeshChunk> Chunk = Cache.road_mesh({I, J});
+			if (!Chunk) { continue; }
+			for (const auto& [Class, Buf] : Chunk->surfaces)
+			{
+				const bool bAsphalt = Class == "asphalt";
+				const double Reach = bAsphalt ? kAsphaltReachM : 0.0;
+				for (std::size_t K = 0; K + 2 < Buf.indices.size(); K += 3)
+				{
+					const cp::Float3 &P0 = Buf.positions[Buf.indices[K]], &P1 = Buf.positions[Buf.indices[K + 1]], &P2 = Buf.positions[Buf.indices[K + 2]];
+					const double X0 = Chunk->origin.x + P0.x, Y0 = Chunk->origin.y + P0.y, Z0 = Chunk->origin.z + P0.z;
+					const double X1 = Chunk->origin.x + P1.x, Y1 = Chunk->origin.y + P1.y, Z1 = Chunk->origin.z + P1.z;
+					const double X2 = Chunk->origin.x + P2.x, Y2 = Chunk->origin.y + P2.y, Z2 = Chunk->origin.z + P2.z;
+					const double Den = (Y1 - Y2) * (X0 - X2) + (X2 - X1) * (Y0 - Y2);
+					if (std::abs(Den) < 1e-9) { continue; }   // vertical faces (kerb sides) have no plan area
+					const int A0 = std::max(0, static_cast<int>(std::ceil((std::min({X0, X1, X2}) - Reach - T.X0) / MeshRes)) + 1), A1 = std::min(V - 1, static_cast<int>(std::floor((std::max({X0, X1, X2}) + Reach - T.X0) / MeshRes)) + 1);
+					const int B0 = std::max(0, static_cast<int>(std::ceil((std::min({Y0, Y1, Y2}) - Reach - T.Y0) / MeshRes)) + 1), B1 = std::min(W - 1, static_cast<int>(std::floor((std::max({Y0, Y1, Y2}) + Reach - T.Y0) / MeshRes)) + 1);
+					for (int B = B0; B <= B1; ++B)
+					{
+						for (int A = A0; A <= A1; ++A)
+						{
+							const std::size_t N = static_cast<std::size_t>(B) * V + A;
+							const FTriHit H = TriangleHit(T.X0 + (A - 1) * MeshRes, T.Y0 + (B - 1) * MeshRes, X0, Y0, Z0, X1, Y1, Z1, X2, Y2, Z2, Den);
+							if (bAsphalt)
+							{
+								if (H.Dist > Reach) { continue; }
+								// nearest wins; where several cover the vertex (distance 0) the lowest, so the terrain is never above any covering asphalt
+								if (H.Dist < AsphaltDist[N] - 1e-9 || (H.Dist < 1e-9 && AsphaltDist[N] < 1e-9 && H.Z < AsphaltZ[N]))
+								{
+									AsphaltDist[N] = static_cast<float>(H.Dist);
+									AsphaltZ[N] = static_cast<float>(H.Z);
+								}
+							}
+							else if (H.Dist < 1e-9)
+							{
+								OtherZ[N] = std::min(OtherZ[N], static_cast<float>(H.Z));
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+	for (std::size_t N = 0; N < T.H.size(); ++N)
+	{
+		double Z;
+		if (AsphaltDist[N] < 1e29f) { Z = AsphaltZ[N]; }
+		else if (OtherZ[N] < 1e29f) { Z = OtherZ[N]; }
+		else { continue; }
+		const double Target = Z - kFormationDropM;
+		if (std::abs(Target - T.H[N]) < kImprintMaxStepM)
+		{
+			T.H[N] = static_cast<float>(Target);
+		}
+	}
+}
+
+void FCPGradedGround::Update(const cp::WorldCache& Cache, std::vector<FCPGroundTile>& Changed)
 {
 	LastMs = 0;
 	LastRebuilt = 0;
@@ -235,6 +354,7 @@ void FCPGradedGround::Update(std::vector<FCPGroundTile>& Changed)
 				Sig = Mix(Sig, S.wL + 4.0 * S.wR + 16.0 * S.br + 32.0 * S.tu);
 			}
 		}
+		Sig = Mix(Sig, static_cast<double>(RoadMeshSignature(Cache, X0 - 2, Y0 - 2, X0 + Nx * MeshRes + 2, Y0 + Ny * MeshRes + 2) & 0xFFFFFFFFFFFFull));
 		auto It = Tiles.find(Key);
 		if (It != Tiles.end() && It->second.Signature == Sig)
 		{
@@ -243,6 +363,7 @@ void FCPGradedGround::Update(std::vector<FCPGroundTile>& Changed)
 		FTile& T = Tiles[Key];
 		T.Signature = Sig;
 		BuildTile(Key.first, Key.second, Roads, P, Natural, Ws, T);
+		ImprintRoadSurfaces(Cache, T);
 		FCPGroundTile Out;
 		Out.I = Key.first;
 		Out.J = Key.second;
