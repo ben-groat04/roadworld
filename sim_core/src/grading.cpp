@@ -946,6 +946,36 @@ std::vector<GradingRoad> prepare_grading_roads(std::vector<SampledRoad>& roads, 
             for (int side = 0; side < 2; ++side)
                 if (t.rs->pl[side].type == SectionType::Refuse) ++rp.r->refused;
     }
+    // free ends: the section of the end station carries on past the end plane and decays to nothing over a length that lets the tallest wall of the end die at wall_end_rate
+    // (the smoothstep window is steepest at 1.5 times its mean slope) and the platform ease into the ground; no end at a structure (its abutment / portal is the end)
+    for (RoadPlan& rp : plans)
+        for (const int e : {0, 1}) {
+            const Stn& t = e == 0 ? rp.st.front() : rp.st.back();
+            rp.r->end_len[e] = 0;
+            if (t.br || t.tu) continue;
+            double H = std::abs(ground(t.x, t.y) - t.zf);
+            for (int side = 0; side < 2; ++side) H = std::max<double>(H, std::max(t.rs->pl[side].wall_h, t.rs->pl[side].height));
+            rp.r->end_len[e] = std::min(std::min(p.corridor_max, p.end_len_max), std::max(t.hw * std::max(1.0, p.end_taper_batter), 1.5 * H / std::max(0.05, p.wall_end_rate)));
+        }
+    // two roads that share a wall or flat ground at their ends end together: both take the longer window (the bench between them must not stop before the road on it does)
+    for (int pass = 0; pass < 2; ++pass)
+        for (RoadPlan& rp : plans)
+            for (const int e : {0, 1}) {
+                const Stn& t = e == 0 ? rp.st.front() : rp.st.back();
+                if (rp.r->end_len[e] <= 0) continue;
+                for (int side = 0; side < 2; ++side) {
+                    if (t.mode[side] == 0) continue;
+                    const int pb = t.P[side].cB;
+                    for (RoadPlan& q : plans) {
+                        if (q.self != pb) continue;
+                        const Stn &qa = q.st.front(), &qb = q.st.back();
+                        const int qe = std::hypot(qa.x - t.x, qa.y - t.y) <= std::hypot(qb.x - t.x, qb.y - t.y) ? 0 : 1;
+                        if (q.r->end_len[qe] <= 0) continue;
+                        const double len = std::max(rp.r->end_len[e], q.r->end_len[qe]);
+                        rp.r->end_len[e] = q.r->end_len[qe] = len;
+                    }
+                }
+            }
     // ribbons
     std::vector<GradingRoad> out;
     for (RoadPlan& rp : plans) {
@@ -974,16 +1004,11 @@ std::vector<GradingRoad> prepare_grading_roads(std::vector<SampledRoad>& roads, 
             g.stations.push_back(std::move(q));
         }
         g.reach = reach;
-        // free ends: the section of the end station carries on past the end plane and decays to nothing over a length that lets the tallest wall of the end die at wall_end_rate
-        // (the smoothstep window is steepest at 1.5 times its mean slope) and the platform ease into the ground; no end at a structure (its abutment / portal is the end)
-        for (const int e : {0, 1}) {
+        for (const int e : {0, 1}) {  // the decay window of a free end (computed above for all roads together)
             const Stn& t = e == 0 ? rp.st.front() : rp.st.back();
-            if (t.br || t.tu) continue;
-            double H = std::abs(ground(t.x, t.y) - t.zf);
-            for (int side = 0; side < 2; ++side) H = std::max<double>(H, std::max(t.rs->pl[side].wall_h, t.rs->pl[side].height));
-            g.end_len[e] = std::min(std::min(p.corridor_max, p.end_len_max), std::max(t.hw * std::max(1.0, p.end_taper_batter), 1.5 * H / std::max(0.05, p.wall_end_rate)));
-            rp.r->end_len[e] = g.end_len[e];
+            g.end_len[e] = r.end_len[e];
             const double m = g.end_len[e] + reach;
+            if (g.end_len[e] <= 0) continue;
             g.bbox.x0 = std::min(g.bbox.x0, t.x - m);
             g.bbox.x1 = std::max(g.bbox.x1, t.x + m);
             g.bbox.y0 = std::min(g.bbox.y0, t.y - m);
@@ -1389,13 +1414,15 @@ std::vector<WallRun> wall_runs(const SampledRoad& road, const GroundFn& ground, 
                 wp.h = E.h;
                 wp.nat = true;
                 if (pl.cut) {
+                    const double hs = w * pl.wall_h;  // the retained height the wall still has (its end: lower than kWallVisible, the natural cross-fall across the band is no wall)
+                    const double gb = b_b + w * ((pl.shared ? pl.wall_top : zfE + pl.wall_h) - b_b);  // ground at the back of the band
                     wp.zBot = pad;
-                    wp.zTop = std::max(pad, b_b + w * ((pl.shared ? pl.wall_top : zfE + pl.wall_h) - b_b));
-                    wp.top = wp.zTop + 0.4 + std::max(0.0, 0.5 - (wp.zTop - wp.zBot));
+                    wp.zTop = pad + hs;
+                    wp.top = std::max(wp.zTop + 0.4 + std::max(0.0, 0.5 - hs), gb + 0.7);
                 } else {
                     wp.zTop = pad;
-                    wp.zBot = std::min(pad, b_b + w * std::min(0.0, pl.wall_foot - b_b));
-                    wp.top = fill_top(pad, wp.zTop - wp.zBot);
+                    wp.zBot = pad - w * pl.wall_h;
+                    wp.top = fill_top(pad, w * pl.wall_h);
                 }
                 out.push_back(wp);
                 if (last) break;  // the end of the run: the wall is lower than kWallVisible here, the ground at its back is what the formula gives
