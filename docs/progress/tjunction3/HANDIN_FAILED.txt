@@ -1,0 +1,11 @@
+The hand-in check still failed after 3 refusals; the agent was allowed to stop (2026-10-22T21:21:09.586Z).
+
+HAND-IN CHECK FAILED (7) for C:\Users\bgbg0\Documents\Programming\roadworld-wt\tjunction3\docs\progress\tjunction3:
+ - STATUS.md: References opened 0 of 8: the Skipped section needs a "not opened" line naming each unopened file with a reason
+ - STATUS.md: no "Case: <name> | Opened: <file>, <file>, <file>" lines
+ - FAULTS.md: 1 "## Pass N" section(s), need at least 2
+ - COMPARE.md row "none": render not found: none
+ - COMPARE.md row "none": reference not found: missing
+ - COMPARE.md row "none": composite not found (expected under docs/reference/_compare/<topic>/): none
+ - COMPARE.md row "none": before image not found: none
+Send this list back to the agent unread; do not read the report.

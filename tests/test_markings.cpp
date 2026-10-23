@@ -1181,15 +1181,26 @@ TEST_CASE("markings: surface height callback: every mark follows it within 1 mm"
             p.surface_height = camber;
             const MarkingSet s = all_marks(n, js, p);
             check_well_formed(s);
-            int checked = 0;
+            int checked = 0, junction_checked = 0;
+            std::unique_ptr<JunctionSurface> surf;  // the T's one junction (roundabout rings are not checked here)
+            if (!roundabout)
+                for (const auto& [nid, jj] : js.junctions)
+                    if (jj.arms.size() >= 3) surf = std::make_unique<JunctionSurface>(n.g, *n.region, jj);
             for (const Marking& m : s.marks) {
                 if (m.category == MarkingCategory::Chevron || m.category == MarkingCategory::Hatching) continue;
-                // The give way line (along the major road's edge, tangent point to tangent point) and its triangle lie between the trim
-                // lines, where an edge profile does not apply: they follow the junction mesh blend (render_mesh.h, JunctionSurface).
-                // The minor road's centre-line stub (trim line to give way line, aerial 77, 80) is the same: inside the junction.
+                // The give way line (along the major road's edge, tangent point to tangent point), its triangle and the minor road's centre-line
+                // stub lie between the trim lines, where an edge profile does not apply: they follow the junction mesh's blend of the arms'
+                // profiles (render_mesh.h JunctionSurface, the surface the junction mesh is built from). Checked against that blend within 2 cm
+                // (the mesh is a triangulation of the blend, so a few mm of interpolation error is allowed; a mark that floats or sinks fails).
                 if (m.category == MarkingCategory::GiveWayLine || m.category == MarkingCategory::GiveWayTriangle ||
-                    (m.category == MarkingCategory::CentreLine && m.node.valid()))
+                    (m.category == MarkingCategory::CentreLine && m.node.valid())) {
+                    if (!surf) continue;
+                    for (const Vec3& v : s.points(m)) {
+                        CHECK_MESSAGE(std::fabs(v.z - surf->z(v.xy())) < 0.02, std::string(marking_category_name(m.category)), " floats ", v.z - surf->z(v.xy()), " m off the junction surface at ", v.x, ",", v.y);
+                        ++junction_checked;
+                    }
                     continue;
+                }
                 const Edge* e = n.g.edge(m.edge);
                 if (!e || m.category == MarkingCategory::EdgeLine || m.category == MarkingCategory::ParkingBay) {
                     if (!e || m.node.valid()) continue;
@@ -1208,6 +1219,7 @@ TEST_CASE("markings: surface height callback: every mark follows it within 1 mm"
                 }
             }
             CHECK(checked > 100);
+            if (!roundabout) CHECK(junction_checked > 50);  // the give way line, triangle and stub were measured, not skipped
         }
     }
 }
