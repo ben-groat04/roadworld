@@ -180,7 +180,11 @@
    "rf": 10,
    "rb": 3
   },
-  "dh": -0.5
+  "dh": -0.5,
+  "rfr": null,
+  "rbr": null,
+  "ds": 0,
+  "note": "lower corner: kerb trace doubtful (shadow); mask IoU (gamma 0.45) 0.848 default vs 0.641 with the traced tight corners, so the default sweep stays"
  },
  "89": {
   "photo": "aerial/89_oxon_ortho_lane_tjunction_single_track_c3_12cm.png",

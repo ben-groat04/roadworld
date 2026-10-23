@@ -41,3 +41,17 @@ Whole view: 77 0.932, 78 0.599, 79 0.526, 80 0.790, 81 0.608, 89 0.761, 90 0.468
 
 ## Registration (paint correlation, `autoreg.mjs`; dl along, dh across, metres)
 80: dl 2.2, dh 0.35 (previous registration put the far edge about 3 m into the hedge). 78, 79, 81, 89, 90, 91, 94 applied in spec.json. Residual line offsets after registration about 0.4 m or less for 77, 79, 80, 81, 89; 91 about 0.3 m.
+
+## Approach curvature (fit2 with kap free, clean mask: edge lines and kerb traces, not the hedge shadow; kap = degrees of heading change per 10 m, `node fit2.mjs <case> --free rf,rb,rfr,rbr,ds,minor_h,kap`)
+| photo | fit2 best kap | trace RMS at the fit | trace RMS as built, kap 0 | trace RMS as built, spec kap | verdict |
+|---|---|---|---|---|---|
+| 78 | 0 | 0.79 | 1.31 | 1.31 (kap 0) | straight: the fit keeps 0 |
+| 80 | +2.6 | 0.20 (0.20 at kap 0, same corners) | 0.45 | 0.45 (kap 0) | no gain from curvature (0.00 m): straight kept |
+| 81 | -0.75 | 1.22 | 3.59 (trace doubtful, see below) | 3.59 (kap 0) | straight kept |
+| 89 | -6.6 | 0.14 | 0.41 | 0.14 (kap -6.59) | curved: kept in spec.json |
+| 91 | -3.2 | 0.18 | 0.85 | 0.56 (kap -3.19) | curved: kept in spec.json |
+These are the clean-mask numbers asked for in prior audit item 11; reason (b) no longer applies, the answer is measured.
+
+## 81 lower corner (prior audit item 7)
+The traced lower kerb of 81 is doubtful (the photo's lower mouth is in shadow); fitting corners to the trace gives a tight 3 m corner (trace RMS 0.76 m) but the photo mask says otherwise. Box 140,230,260,380 at the default sweep (shared 14.5 / 11.0 row, no typed corner): IoU 0.501 plain, 0.849 with --gamma 0.45 (render-only 0.0 m2, photo-only 42.1 m2). With the traced tight corners the gamma IoU falls to 0.641. So the default sweep stays, per reason (b) with this number. The photo-only 42 m2 lies in the ghost-island hatching of the lower mouth (owned by the ghost-island round). Reproduce: `node go.mjs 81`, then `node iou.mjs <photo> <render_top.png> 308.05 237.69 --thr 6 --box 140,230,260,380 [--gamma 0.45]`.
+The whole-view trace RMS of 81 (3.59 m, lower corner 5.7 m signed) is therefore a trace artefact, not a render fault.
