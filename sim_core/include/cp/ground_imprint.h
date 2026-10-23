@@ -25,6 +25,7 @@
 // The terrain mesh the renderer draws splits each cell A(i,j) B(i+1,j) C(i+1,j+1) / A C D(i,j+1) (triangulated_height below is
 // that surface): the one definition shared by the engine side's terrain mesher, picking and the playtest's ground queries.
 #include <cstddef>
+#include <functional>
 #include <memory>
 #include <vector>
 
@@ -64,19 +65,19 @@ struct ImprintParams {
     double blend = 4.0;            // m, beyond the road surfaces the imprint fades out over this plan distance (smoothstep)
     double ceiling_slack = 1.0;    // m, terrain within this plan distance of asphalt is never above the asphalt (a 1 m mesh cell touching its edge)...
     // THE RULE for the ramp the imprint adds beside a road: no steeper than the region's own verge (data/regions/<region>/region.json
-    // "render"): the ceiling rises at the verge crossfall (UK 0.05: 5 cm per metre) and the correction it asks for is never more than 1.2
+    // "render"): the ceiling rises at the verge crossfall (UK 0.05: 5 cm per metre) and the correction it asks for is never more than one
     // kerb upstands (UK 0.125 m: the largest step between the carriageway and the ground beside it). Measured on flat, cross-slope, slope
-    // and junction scenes (tests/test_ground_imprint.cpp): the added gradient is at most 1.13 x the verge crossfall. ImprintParams::from_rules
+    // and junction scenes (tests/test_ground_imprint.cpp): the added gradient is 1.128 x the verge crossfall in every scene. ImprintParams::from_rules
     // takes both from a RegionPack; the defaults below are the UK values and a doctest keeps them equal to the pack.
     double rise_slope = 0.05;      // ...and beyond it may rise at most this much per metre (under kerb and footway)
-    double max_ceiling_correction = 0.15;  // m, outside the surfaces the ceiling never pulls the ground down by more than this (camber + kerb upstand)
+    double max_ceiling_correction = 0.125; // m, outside the surfaces the ceiling never pulls the ground down by more than this (camber + kerb upstand)
     double max_step = 1.0;         // m, surface further than this from the graded ground: a structure, keep the graded ground
 
-    // rise_slope = the verge crossfall, max_ceiling_correction = 1.2 kerb upstands (see above).
+    // rise_slope = the verge crossfall, max_ceiling_correction = one kerb upstand (see above).
     static ImprintParams from_rules(const RenderRules& render) {
         ImprintParams p;
         p.rise_slope = render.verge_crossfall;
-        p.max_ceiling_correction = 1.2 * render.kerb_upstand;
+        p.max_ceiling_correction = render.kerb_upstand;
         return p;
     }
 };
@@ -102,6 +103,8 @@ struct ImprintSources {
     std::vector<ImprintSurface> surfaces;   // point into `held`
 };
 ImprintSources collect_imprint_surfaces(const HeightGrid& grid, const WorldCache& cache, const ImprintParams& p = {});
+// The same from any lookup of the world cache's road-surface chunks (what a worker thread that keeps its own snapshot of them uses); `tile` is the cache's tile size.
+ImprintSources collect_imprint_surfaces(const HeightGrid& grid, double tile, const std::function<std::shared_ptr<const MeshChunk>(TileKey)>& road_mesh, const ImprintParams& p = {});
 void imprint_road_surfaces(HeightGrid& grid, const ImprintSources& sources, const ImprintParams& p = {});
 
 }  // namespace cp

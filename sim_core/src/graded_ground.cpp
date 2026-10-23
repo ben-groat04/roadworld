@@ -270,7 +270,7 @@ void GradedGround::prepare_batch(const std::vector<EdgeId>& members, GradedGroun
             roads.push_back(recs_.at(ids[k]).road);
             mask[k] = act.count(ids[k]) ? 1 : 0;
         }
-        std::vector<GradingRoad> out = prepare_grading_roads(roads, natural_, gp_, &mask);   // out follows the active roads in order
+        std::vector<GradingRoad> out = prepare_grading_roads(roads, natural_, gp_, &mask, exec_threads_);   // out follows the active roads in order
         graded.clear();
         sup.clear();
         std::size_t o = 0;
@@ -329,7 +329,7 @@ void GradedGround::prepare_batch(const std::vector<EdgeId>& members, GradedGroun
     stat.ms_prepare += ms_since(t0);
 }
 
-void GradedGround::make_job(const TileKey& key, const WorldCache& cache, Job& job) {
+void GradedGround::make_job(const TileKey& key, const GradingPlan& plan, Job& job) {
     double x0 = 0, y0 = 0;
     int nx = 0, ny = 0;
     tile_extent(static_cast<int>(key.i), static_cast<int>(key.j), x0, y0, nx, ny);
@@ -349,7 +349,8 @@ void GradedGround::make_job(const TileKey& key, const WorldCache& cache, Job& jo
     job.tile.nx = nx;
     job.tile.ny = ny;
     job.tile.grid = HeightGrid(x0 - res, y0 - res, res, nx + 3, ny + 3, 0.0f);
-    if (params_.imprint) job.sources = collect_imprint_surfaces(job.tile.grid, cache, params_.imprint_params);
+    if (params_.imprint)
+        job.sources = collect_imprint_surfaces(job.tile.grid, plan.mesh_tile_size, [this](TileKey k) { const auto it = mesh_.find(k); return it == mesh_.end() ? std::shared_ptr<const MeshChunk>() : it->second; }, params_.imprint_params);
     const int V = nx + 3, W = ny + 3;
     const int bv = std::max(8, params_.block_verts);
     for (int b0 = 0; b0 < W; b0 += bv)
@@ -402,6 +403,7 @@ GradedGroundUpdate GradedGround::update(const WorldCache& cache, const ChangeLis
     const auto t_all = Clock::now();
     const std::shared_ptr<GradingPlan> plan = plan_update(cache, changes);
     execute(*plan);
+    publish(*plan);
     out = plan->stat;
     for (std::size_t k = 0; k < plan->jobs.size(); ++k) apply_job(*plan, k, out);
     for (std::size_t k = 0; k < plan->restores.size(); ++k) apply_restore(*plan, k, out);
@@ -411,35 +413,66 @@ GradedGroundUpdate GradedGround::update(const WorldCache& cache, const ChangeLis
 
 std::shared_ptr<GradingPlan> GradedGround::plan_update(const WorldCache& cache, const ChangeList& changes) {
     auto plan = std::make_shared<GradingPlan>();
-    GradedGroundUpdate& stat = plan->stat;
     if (!enabled_) return plan;
-    const auto t_all = Clock::now();
     ++update_no_;
     plan->seq = ++plan_seq_;
     plan->threads = static_cast<int>(thread_count());
+    plan->mesh_tile_size = cache.params().tile_size;
     std::set<EdgeId> dirty;
     bool all = !initialised_;
     for (const LayerChanges& l : changes.layers) {
         if (l.objects.everything) all = true;
         dirty.insert(l.objects.edges.begin(), l.objects.edges.end());
     }
-    if (all) {
-        for (const auto& [id, e] : graph_.edges()) dirty.insert(id);
-        for (const auto& [id, r] : recs_) dirty.insert(id);
-    }
     initialised_ = true;
+    plan->all = all;
+    if (all) {
+        for (const auto& [id, e] : graph_.edges()) plan->edges.push_back({id, true, e});
+    } else {
+        for (const EdgeId& id : dirty) {
+            const Edge* e = graph_.edge(id);
+            if (e) plan->edges.push_back({id, true, *e});
+            else plan->edges.push_back({id, false, Edge{}});
+        }
+    }
+    // The road surfaces the imprint reads: everything on the first plan, else the chunks the cache rebuilt.
+    if (all) {
+        plan->mesh_reset = true;
+        for (const TileKey& k : cache.tiles(kLayerRoadMesh)) plan->mesh.emplace_back(k, cache.road_mesh(k));
+    } else if (const LayerChanges* mesh = changes.find(kLayerRoadMesh)) {
+        for (const TileVersion& v : mesh->added) plan->mesh.emplace_back(v.tile, cache.road_mesh(v.tile));
+        for (const TileVersion& v : mesh->changed) plan->mesh.emplace_back(v.tile, cache.road_mesh(v.tile));
+        for (const TileKey& k : mesh->removed) plan->mesh.emplace_back(k, std::shared_ptr<const MeshChunk>());
+        for (const auto& [k, c] : plan->mesh) plan->mesh_tiles.push_back(k);
+    }
+    return plan;
+}
+
+void GradedGround::plan_tiles(GradingPlan& plan) {
+    GradedGroundUpdate& stat = plan.stat;
+    const auto t_all = Clock::now();
+    exec_threads_ = std::max(1, plan.threads);
+    if (plan.mesh_reset) mesh_.clear();
+    for (const auto& [k, c] : plan.mesh) {
+        if (c) mesh_[k] = c;
+        else mesh_.erase(k);
+    }
+    std::set<EdgeId> dirty;
+    std::map<EdgeId, const Edge*> now;   // the edges as they are after this plan's edits
+    for (const GradingPlan::EdgeIn& in : plan.edges) {
+        dirty.insert(in.id);
+        if (in.present) now[in.id] = &in.edge;
+    }
+    if (plan.all)
+        for (const auto& [id, r] : recs_) dirty.insert(id);   // roads the graph no longer has
 
     std::set<TileKey> dirty_tiles;
     // The imprint follows the drawn road surfaces: the tiles the rebuilt road-surface chunks reach (a junction node's mesh, a kerb
     // line, anything the cache redrew) are regraded whether or not a road's grading changed.
-    if (const LayerChanges* mesh = changes.find(kLayerRoadMesh); mesh && !all) {
-        const double ts = cache.params().tile_size;
-        auto chunk = [&](const TileKey& k) {
+    if (!plan.all) {
+        const double ts = plan.mesh_tile_size;
+        for (const TileKey& k : plan.mesh_tiles)
             mark_box_tiles(Box2{k.i * ts - kImprintReachM, k.j * ts - kImprintReachM, (k.i + 1) * ts + kImprintReachM, (k.j + 1) * ts + kImprintReachM}, dirty_tiles);
-        };
-        for (const TileVersion& v : mesh->added) chunk(v.tile);
-        for (const TileVersion& v : mesh->changed) chunk(v.tile);
-        for (const TileKey& k : mesh->removed) chunk(k);
     }
     std::vector<Box2> changed_boxes;
     const auto t_sample = Clock::now();
@@ -454,9 +487,10 @@ std::shared_ptr<GradingPlan> GradedGround::plan_update(const WorldCache& cache, 
             index_remove(id, old->second.box);
             recs_.erase(old);
         }
-        if (const Edge* e = graph_.edge(id)) {
+        const auto e = now.find(id);
+        if (e != now.end()) {
             Rec r;
-            if (resample(*e, r)) {
+            if (resample(*e->second, r)) {
                 ++stat.roads_resampled;
                 for (const TileKey& k : r.footprint) {
                     dirty_tiles.insert(k);
@@ -496,20 +530,19 @@ std::shared_ptr<GradingPlan> GradedGround::plan_update(const WorldCache& cache, 
 
     // The dirty tiles a road still reaches are graded (with the roads that reach them); the others go back to the natural terrain.
     for (const TileKey& k : dirty_tiles) {
-        tile_seq_[k] = plan->seq;
         if (refs_.count(k)) {
-            plan->jobs.emplace_back();
-            make_job(k, cache, plan->jobs.back());
+            plan.jobs.emplace_back();
+            make_job(k, plan, plan.jobs.back());
         } else {
-            plan->restores.push_back(k);
+            plan.restores.push_back(k);
         }
     }
-    stat.ms_total = ms_since(t_all);
-    return plan;
+    stat.ms_plan = ms_since(t_all);
 }
 
 void GradedGround::execute(GradingPlan& plan) {
     if (!enabled_) return;
+    plan_tiles(plan);
     std::vector<Job>& jobs = plan.jobs;
     GradedGroundUpdate& stat = plan.stat;
     const std::size_t nthreads = static_cast<std::size_t>(std::max(1, plan.threads));
@@ -531,11 +564,16 @@ void GradedGround::execute(GradingPlan& plan) {
     stat.tiles_graded = static_cast<int>(jobs.size());
 }
 
+void GradedGround::publish(const GradingPlan& plan) {
+    for (const Job& j : plan.jobs) tile_seq_[j.tile.key] = plan.seq;
+    for (const TileKey& k : plan.restores) tile_seq_[k] = plan.seq;
+}
+
 bool GradedGround::apply_job(GradingPlan& plan, std::size_t k, GradedGroundUpdate& out) {
     Job& job = plan.jobs.at(k);
     const TileKey key = job.tile.key;
     const auto seq = tile_seq_.find(key);
-    if (seq == tile_seq_.end() || seq->second != plan.seq) return false;   // a later plan regrades or restores this tile
+    if (seq != tile_seq_.end() && seq->second > plan.seq) return false;   // a later published plan regrades or restores this tile
     const auto old = tiles_.find(key);
     if (old != tiles_.end() && old->second.grid.h == job.tile.grid.h) return false;
     tiles_[key] = std::move(job.tile);
@@ -546,7 +584,7 @@ bool GradedGround::apply_job(GradingPlan& plan, std::size_t k, GradedGroundUpdat
 bool GradedGround::apply_restore(GradingPlan& plan, std::size_t k, GradedGroundUpdate& out) {
     const TileKey key = plan.restores.at(k);
     const auto seq = tile_seq_.find(key);
-    if (seq == tile_seq_.end() || seq->second != plan.seq) return false;
+    if (seq != tile_seq_.end() && seq->second > plan.seq) return false;
     if (tiles_.erase(key) == 0) return false;
     out.restored.push_back(key);
     return true;

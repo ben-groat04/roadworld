@@ -1585,42 +1585,64 @@ std::map<TileKey, MeshChunk> build_mesh_chunks(const RoadGraph& graph, const Reg
                                                const JunctionSet& junctions,
                                                const std::vector<RoundaboutLayout>* roundabouts,
                                                const RenderMeshParams& params, const ChunkParams& chunk,
-                                               const std::set<TileKey>* only, SurfaceTable* table_out) {
+                                               const std::set<TileKey>* only, SurfaceTable* table_out,
+                                               const MeshObjects* subset) {
     std::map<TileKey, MeshChunk> chunks;
     const SurfaceTable table = make_surface_table(region, params);
     if (table_out) *table_out = table;
-    for (const auto& [id, e] : graph.edges()) {
-        if (only) {
+    const bool listed = only && subset;  // the caller named the objects: no scan, no box test
+    auto edge_one = [&](EdgeId id, const Edge& e) {
+        if (only && !listed) {
             Box b;
             for (const EdgeSample& s : sample_centreline(e, {0.5, 0.3, 50.0})) b.add(s.pos.xy());
             b.grow(30);
-            if (!touches(b, only, chunk.tile_size)) continue;
+            if (!touches(b, only, chunk.tile_size)) return;
         }
         distribute(chunks, build_edge_mesh(graph, region, id, junctions, params), chunk, only, table);
+    };
+    if (listed) {
+        for (EdgeId id : subset->edges)
+            if (const Edge* e = graph.edge(id)) edge_one(id, *e);
+    } else {
+        for (const auto& [id, e] : graph.edges()) edge_one(id, e);
     }
-    for (const auto& [node, j] : junctions.junctions) {
-        if (only) {
+    auto junction_one = [&](const Junction& j) {
+        if (only && !listed) {
             Box b;
             for (const auto& poly : {&j.carriageway, &j.pavements})
                 for (const auto& r : *poly)
                     for (const Vec2& p : r) b.add(p);
             b.grow(2);
-            if (!touches(b, only, chunk.tile_size)) continue;
+            if (!touches(b, only, chunk.tile_size)) return;
         }
         distribute(chunks, build_junction_mesh(graph, region, j, params), chunk, only, table);
+    };
+    if (listed) {
+        for (NodeId n : subset->junctions)
+            if (const Junction* j = junctions.find(n)) junction_one(*j);
+    } else {
+        for (const auto& [node, j] : junctions.junctions) junction_one(j);
     }
-    for (const auto& [nid, nd] : graph.nodes()) {
-        if (only) {
+    auto joint_one = [&](NodeId nid, const Node& nd) {
+        if (only && !listed) {
             Box b;
             b.add(nd.pos.xy());
             b.grow(params.joint_length + 15);
-            if (!touches(b, only, chunk.tile_size)) continue;
+            if (!touches(b, only, chunk.tile_size)) return;
         }
         distribute(chunks, build_joint_mesh(graph, region, nid, params), chunk, only, table);
+    };
+    if (listed) {
+        for (NodeId n : subset->joints)
+            if (const Node* nd = graph.node(n)) joint_one(n, *nd);
+    } else {
+        for (const auto& [nid, nd] : graph.nodes()) joint_one(nid, nd);
     }
     if (roundabouts) {
         for (const RoundaboutLayout& l : *roundabouts) {
-            if (only) {
+            if (listed) {
+                if (l.group.nodes.empty() || !subset->roundabouts.count(l.group.nodes.front())) continue;
+            } else if (only) {
                 Box b;
                 for (const auto& r : l.island)
                     for (const Vec2& p : r) b.add(p);

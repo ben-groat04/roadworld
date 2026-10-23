@@ -26,7 +26,9 @@
 #include "cp/grading.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
+#include <thread>
 #include <utility>
 
 #include "cp/lanes.h"
@@ -172,38 +174,90 @@ double end_reach_cap(double hw, const GradingParams& p) {
 // above it, a fill slope at or below it. Otherwise the neighbour sits on a bench the slope would
 // pass under (and carve the hillside beyond), so it does not fit and the wall stays.
 struct NeighbourGround {
+    // Segments per culling box: nearest() skips a run of segments whose box cannot hold a closer point than the best found.
+    static constexpr std::size_t kRun = 8;
     struct Q {
         const SampledRoad* r;
         Box2 box;
+        std::vector<Box2> runs;   // runs[c]: box of the points of segments [c * kRun, (c + 1) * kRun)
     };
     std::vector<Q> near;
     const GroundFn* terrain = nullptr;
     const GradingParams* p = nullptr;
 
-    // lateral distance beyond the neighbour's footprint edge and its formation level there
+    static Q make(const SampledRoad* r, const Box2& box) {
+        Q q{r, box, {}};
+        const std::vector<RoadSample>& S = r->samples;
+        for (std::size_t i = 0; i + 1 < S.size(); i += kRun) {
+            Box2 b{1e18, 1e18, -1e18, -1e18};
+            for (std::size_t k = i; k <= std::min(i + kRun, S.size() - 1); ++k) {
+                b.x0 = std::min(b.x0, S[k].x);
+                b.x1 = std::max(b.x1, S[k].x);
+                b.y0 = std::min(b.y0, S[k].y);
+                b.y1 = std::max(b.y1, S[k].y);
+            }
+            q.runs.push_back(b);
+        }
+        return q;
+    }
+
+    // lateral distance beyond the neighbour's footprint edge and its formation level there. The nearest segment is the one with the least
+    // squared distance, the lowest index among equals (what a scan of every segment in order picks); runs of segments whose box is
+    // farther than the best so far are skipped, so the result is the same as the full scan.
     static bool nearest(const Q& q, double x, double y, double& e, double& bz_out, const GradingParams& p, double* dir = nullptr) {
         if (x < q.box.x0 || x > q.box.x1 || y < q.box.y0 || y > q.box.y1) return false;
         const std::vector<RoadSample>& S = q.r->samples;
-        double bd = 1e18, bz = 0, ux = 1, uy = 0;
-        for (std::size_t i = 0; i + 1 < S.size(); ++i) {
-            const RoadSample &A = S[i], &B = S[i + 1];
-            if (A.br || A.tu || B.br || B.tu) continue;
-            const double dx = B.x - A.x, dy = B.y - A.y, L2 = dx * dx + dy * dy, px = x - A.x, py = y - A.y;
-            double u = L2 > 1e-12 ? (px * dx + py * dy) / L2 : 0.0;
-            u = u < 0 ? 0 : u > 1 ? 1 : u;
-            const double ex = px - u * dx, ey = py - u * dy, d2 = ex * ex + ey * ey;
-            if (d2 < bd) {
-                bd = d2;
-                bz = A.z + u * (B.z - A.z) - p.formation_drop;
-                const double Ln = std::sqrt(L2);
-                ux = dx / (Ln != 0 ? Ln : 1.0);
-                uy = dy / (Ln != 0 ? Ln : 1.0);
+        double bd = 1e18;
+        std::size_t bi = S.size();
+        double bu = 0;
+        // runs by increasing box distance (insertion sort: a road has a handful of runs)
+        const std::size_t nr = q.runs.size();
+        struct RD { double d2; std::size_t c; };
+        RD small[32];
+        std::vector<RD> big;
+        RD* rd = small;
+        if (nr > 32) {
+            big.resize(nr);
+            rd = big.data();
+        }
+        for (std::size_t c = 0; c < nr; ++c) {
+            const Box2& b = q.runs[c];
+            const double dx = x < b.x0 ? b.x0 - x : x > b.x1 ? x - b.x1 : 0.0, dy = y < b.y0 ? b.y0 - y : y > b.y1 ? y - b.y1 : 0.0;
+            RD v{dx * dx + dy * dy, c};
+            std::size_t k = c;
+            while (k > 0 && (rd[k - 1].d2 > v.d2 || (rd[k - 1].d2 == v.d2 && rd[k - 1].c > v.c))) {
+                rd[k] = rd[k - 1];
+                --k;
+            }
+            rd[k] = v;
+        }
+        for (std::size_t r = 0; r < nr; ++r) {
+            if (rd[r].d2 > bd) break;
+            const std::size_t i0 = rd[r].c * kRun, i1 = std::min(i0 + kRun, S.size() - 1);
+            for (std::size_t i = i0; i < i1; ++i) {
+                const RoadSample &A = S[i], &B = S[i + 1];
+                if (A.br || A.tu || B.br || B.tu) continue;
+                const double dx = B.x - A.x, dy = B.y - A.y, L2 = dx * dx + dy * dy, px = x - A.x, py = y - A.y;
+                double u = L2 > 1e-12 ? (px * dx + py * dy) / L2 : 0.0;
+                u = u < 0 ? 0 : u > 1 ? 1 : u;
+                const double ex = px - u * dx, ey = py - u * dy, d2 = ex * ex + ey * ey;
+                if (d2 < bd || (d2 == bd && i < bi)) {
+                    bd = d2;
+                    bi = i;
+                    bu = u;
+                }
             }
         }
         if (bd > 1e17) return false;
+        const RoadSample &A = S[bi], &B = S[bi + 1];
+        const double dx = B.x - A.x, dy = B.y - A.y, L2 = dx * dx + dy * dy;
+        bz_out = A.z + bu * (B.z - A.z) - p.formation_drop;
+        const double Ln = std::sqrt(L2);
+        if (dir) {
+            dir[0] = dx / (Ln != 0 ? Ln : 1.0);
+            dir[1] = dy / (Ln != 0 ? Ln : 1.0);
+        }
         e = std::sqrt(bd) - q.r->half_width;
-        bz_out = bz;
-        if (dir) { dir[0] = ux; dir[1] = uy; }
         return true;
     }
     double operator()(double x, double y) const {
@@ -648,7 +702,7 @@ void classify_walls(SampledRoad& road, const GroundFn& ground, const GradingPara
     NeighbourGround ng;
     ng.terrain = &ground;
     ng.p = &p;
-    for (std::size_t k = 0; k < near_roads.size(); ++k) ng.near.push_back({near_roads[k], near_boxes ? (*near_boxes)[k] : road_box(*near_roads[k], p)});
+    for (std::size_t k = 0; k < near_roads.size(); ++k) ng.near.push_back(NeighbourGround::make(near_roads[k], near_boxes ? (*near_boxes)[k] : road_box(*near_roads[k], p)));
     // Walls only where the batter slope (after the verge) cannot daylight within wall_start of
     // height. Per side: wall type per sample (1 cut, 2 fill), gaps bridged, runs grown, never
     // into bridge / tunnel samples, so no short stubs. Plans: see plan_side.
@@ -1057,7 +1111,7 @@ double slope_reach(const SampledRoad& road, const GroundFn& ground, const Gradin
 }
 
 std::vector<GradingRoad> prepare_grading_roads(std::vector<SampledRoad>& roads, const GroundFn& ground,
-                                               const GradingParams& p, const std::vector<char>* active) {
+                                               const GradingParams& p, const std::vector<char>* active, int threads) {
     auto on = [&](std::size_t i) { return !active || (*active)[i]; };
     // Every neighbour test below (walls, medians, shared structures) pairs roads by the box each road has BEFORE any road is classified
     // with its neighbours. A road's result is then a function of its own samples and its neighbours' sampled geometry only: not of the
@@ -1073,8 +1127,12 @@ std::vector<GradingRoad> prepare_grading_roads(std::vector<SampledRoad>& roads, 
                 rs.push_back(&roads[i]);
                 orig.push_back(i);
             }
-        for (std::size_t a = 0; a < rs.size(); ++a) {
-            if (!on(orig[a])) continue;
+        std::vector<std::size_t> todo;
+        for (std::size_t a = 0; a < rs.size(); ++a)
+            if (on(orig[a])) todo.push_back(a);
+        // Each classification reads the neighbours' x, y, z and bridge / tunnel flags (never written by a classification) and writes its own road.
+        auto classify_one = [&](std::size_t t) {
+            const std::size_t a = todo[t];
             std::vector<const SampledRoad*> near_roads;
             std::vector<Box2> near_boxes;
             for (std::size_t b = 0; b < rs.size(); ++b) {
@@ -1085,6 +1143,19 @@ std::vector<GradingRoad> prepare_grading_roads(std::vector<SampledRoad>& roads, 
                 near_boxes.push_back(y);
             }
             classify_walls(*rs[a], ground, p, near_roads, &near_boxes);
+        };
+        const std::size_t nth = std::min<std::size_t>(static_cast<std::size_t>(std::max(1, threads)), todo.size());
+        if (nth <= 1) {
+            for (std::size_t t = 0; t < todo.size(); ++t) classify_one(t);
+        } else {
+            std::atomic<std::size_t> next{0};
+            auto work = [&] {
+                for (std::size_t t = next.fetch_add(1); t < todo.size(); t = next.fetch_add(1)) classify_one(t);
+            };
+            std::vector<std::thread> pool;
+            for (std::size_t k = 1; k < nth; ++k) pool.emplace_back(work);
+            work();
+            for (std::thread& th : pool) th.join();
         }
     }
     mark_medians(roads, p, active, &snap);

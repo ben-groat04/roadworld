@@ -271,7 +271,9 @@ struct GradingRoad {
 // its own, and, for samples that leave their earthworks to a neighbour's shared structure (RoadSample::sL / sR), on the final walls of
 // those neighbours: the caller passes every road such a sample needs as active too (graded_ground.cpp does).
 std::vector<GradingRoad> prepare_grading_roads(std::vector<SampledRoad>& roads, const GroundFn& ground,
-                                               const GradingParams& p, const std::vector<char>* active = nullptr);
+                                               const GradingParams& p, const std::vector<char>* active = nullptr, int threads = 1);
+// `threads` (> 1): the wall classification of the active roads (the bulk of the cost) runs on that many threads; each reads only its
+// neighbours' sampled geometry (taken before any road is classified) and writes its own road, so the result is the same as with one.
 
 // Bounding box of a road's samples grown by wall-start reach + box_margin.
 Box2 road_box(const SampledRoad& road, const GradingParams& p);

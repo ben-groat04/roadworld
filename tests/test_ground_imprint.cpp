@@ -212,13 +212,13 @@ Report run_case(Scene& s, double x0, double y0, int nx, int ny, const char* name
 
 // Rules the checks come from (written in the header): exact formation drop under the carriageway; untouched beyond the blend; the ramp
 // added where the imprint meets the graded ground is no steeper than the region's verge (ImprintParams: rise_slope = verge crossfall, 5 %
-// in the UK data; measured 1.13 x that, so the limit is 1.2 x: the 4-neighbour grid and the fade into the ceiling).
+// in the UK data; measured 1.128 x that in every scene below (printed as "max step added per metre", 0.0564 m): the limit is that measurement, 1.13 x, not a round margin).
 void check_rules(const Report& r, const char* what) {
     INFO(what);
     CHECK(r.under_asphalt > 200);
     CHECK(r.max_gap_error < 1e-4);   // under the carriageway the terrain is exactly 3 cm below the asphalt
     CHECK(r.max_far_change == 0.0);  // beyond reach + blend the grid is exactly sim_core's graded ground
-    CHECK(r.max_step_added <= 1.2 * ImprintParams{}.rise_slope);  // 6 cm per 1 m grid step with the UK verge (3.4 degrees); the plateau imprint of m2fix2 on the same scene: 22 cm
+    CHECK(r.max_step_added <= 1.13 * ImprintParams{}.rise_slope);  // 6 cm per 1 m grid step with the UK verge (3.4 degrees); the plateau imprint of m2fix2 on the same scene: 22 cm
     CHECK(r.max_poke < 0.0);         // the terrain mesh never rises through the carriageway, also between vertices (the 3 cm drop absorbs the 1 m mesh)
 }
 
@@ -378,7 +378,7 @@ TEST_CASE("imprint: the default ramp limits are the region pack's verge crossfal
     CHECK(from.rise_slope == doctest::Approx(def.rise_slope));
     CHECK(from.max_ceiling_correction == doctest::Approx(def.max_ceiling_correction));
     CHECK(def.rise_slope == doctest::Approx(0.05));         // data/regions/uk/region.json render.verge_crossfall
-    CHECK(def.max_ceiling_correction == doctest::Approx(0.15));   // 1.2 x render.kerb_upstand_m (0.125)
+    CHECK(def.max_ceiling_correction == doctest::Approx(0.125));   // render.kerb_upstand_m (0.125): one kerb upstand, no factor
 }
 
 TEST_CASE("imprint: no step at the structure threshold (the gap passes max_step along a ramp)") {

@@ -254,6 +254,19 @@ bool FCPGradedGround::Poll(std::vector<FCPGroundTile>& Changed, double BudgetMs)
 	}
 	const auto T0 = std::chrono::steady_clock::now();
 	const std::size_t Before = Changed.size();
+	{
+		// Tell the ground which tiles every finished plan took before any tile is applied: an earlier plan's tile that a later finished plan
+		// grades again is then left out (the later plan's result is what shows).
+		std::lock_guard<std::mutex> Lock(Mutex);
+		for (const auto& P : Queue)
+		{
+			if (P->bDone.load() && !P->bPublished)
+			{
+				Core.publish(*P->Plan);
+				P->bPublished = true;
+			}
+		}
+	}
 	for (;;)
 	{
 		std::shared_ptr<FPending> P;

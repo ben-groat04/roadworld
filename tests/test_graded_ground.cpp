@@ -487,6 +487,7 @@ TEST_CASE("graded ground: plans made before any is executed, applied in order, e
     CHECK(w.gg->num_tiles() == 0);
     // the worker executes them later, one at a time, in plan order
     for (auto& p : plans) w.gg->execute(*p);
+    for (auto& p : plans) w.gg->publish(*p);   // the owner learns which tiles each executed plan took
     // apply in plan order; a tile a later plan also touches is taken from the later plan only
     int skipped = 0, taken = 0;
     for (auto& p : plans) {
@@ -507,6 +508,8 @@ TEST_CASE("graded ground: a plan whose road was undone before it is applied leav
     auto p2 = w.gg->plan_update(*w.cache, w.cache->update());
     w.gg->execute(*p1);
     w.gg->execute(*p2);
+    w.gg->publish(*p1);
+    w.gg->publish(*p2);
     for (std::size_t k = 0; k < p1->jobs.size(); ++k) w.gg->apply_job(*p1, k, applied);   // superseded by the restore of plan 2
     for (std::size_t k = 0; k < p2->restores.size(); ++k) w.gg->apply_restore(*p2, k, applied);
     CHECK(w.gg->num_tiles() == 0);

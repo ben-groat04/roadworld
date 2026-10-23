@@ -92,6 +92,7 @@ private:
 	{
 		std::shared_ptr<cp::GradingPlan> Plan;
 		std::atomic<bool> bStarted{false}, bDone{false};
+		bool bPublished = false;   // game thread: Core.publish was called (the tiles this plan took are known to the apply order)
 		std::size_t NextJob = 0, NextRestore = 0;
 		FCPGroundEditTiming Timing;
 		std::chrono::steady_clock::time_point Enqueued;
