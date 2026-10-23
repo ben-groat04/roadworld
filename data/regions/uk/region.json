@@ -51,7 +51,7 @@
     "wall_cap_m": 12,
     "slope_max_ratio": 4.0,
     "rock_cut_batter": 0.5,
-    "rock_face_max_m": 36.6,
+    "rock_face_max_m": 12,
     "corridor_max_m": 60,
     "tunnel_clear_height_m": 5.5
   },

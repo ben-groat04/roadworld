@@ -569,9 +569,8 @@ TEST_CASE("grading invariants: wall height cap, ground hidden by walls, no bare 
                         for (const SampledRoad& rr : c->roads)
                             for (const RoadSample& q : rr.samples)
                                 if ((q.br || q.tu) && std::hypot(q.x - p.x, q.y - p.y) < 2 * c->params.wall_cap / c->params.wall_end_rate + rr.half_width + 6) { near_struct = true; break; }
-                        // a wall taller than wall_max_height stands only beside a structure, as the one shared wall, or where a wall up to wall_cap replaces a viaduct on a stretch shorter than viaduct_min_len (plus the decay of its ends)
-                        const bool short_tall = run.over;  // a fill wall up to wall_cap carries the road wherever no cut shelf can (the viaduct is only for more than wall_cap)
-                        const double lim = near_struct || run.shared || short_tall ? c->params.wall_cap + 0.5 : c->params.wall_max_height + 1e-6;
+                        // owner answer B (23 Oct): a free-standing wall is at most wall_max_height (3 m); taller only beside a structure (rule A wing) or as the shared wall (photo 50), at most wall_cap, no allowance
+                        const double lim = near_struct || run.shared ? c->params.wall_cap + 1e-6 : c->params.wall_max_height + 1e-6;
                         if (p.zTop - p.zBot > lim) cap.bad(p.zTop - p.zBot, "wall at " + std::to_string(p.x));
                     }
                     wall_grid[key(static_cast<long long>(std::floor(p.x / WC)), static_cast<long long>(std::floor(p.y / WC)))].push_back({p, sg, run.lo, run.hi});
@@ -741,41 +740,23 @@ TEST_CASE("grading case 1: a realistic side hill (0.4) gets slopes or ONE wall p
     CHECK(t.bridges == 0);
 }
 
-TEST_CASE("grading case 2: the 0.85 stress hill (40 degrees) is a shelf: a rock cut uphill, a fill wall downhill, no viaduct, never a debug slab") {
+TEST_CASE("grading case 2: the 0.85 stress hill (40 degrees) is a tunnel: no rock face over rock_face_max, no wall over wall_max_height, never a debug slab") {
+    // owner answer B (23 Oct): rock face at most 12 m, a free-standing wall at most 3 m; a hillside needing more is carried by a structure (here a cut over 12 m: a tunnel)
     auto c = make_case("stress_gradient_085");
     const Tally t = tally(*c);
     CHECK(t.refuse == 0);
-    CHECK(t.rock > 50);
-    // STRUCTURE-CHOICE RULE (main session, 23 Oct): a road at grade on a hillside is carried on a shelf cut into the hill: a rock cut uphill and a fill wall (up to wall_cap) downhill.
-    // A viaduct is chosen only where neither a cut shelf nor a wall up to wall_cap can carry the road; a viaduct along a slope a cut can carry is a fault.
     CHECK(t.bridges == 0);
-    CHECK(t.wall > 50);
-    CHECK(required_structures(c->roads[0], c->ground, c->params).empty());
-    bool rock_run = false;
-    for (const SurfaceRun& r : surface_runs(c->roads[0])) rock_run = rock_run || (r.rock_cut && r.cut);
-    CHECK(rock_run);
-    // the rock face is graded at the rock batter: one steep surface well above the formation, starting at the toe of the face (after the verge and the ditch)
-    const RoadSample& s = c->roads[0].samples[c->roads[0].samples.size() / 2];
-    const Graded g = grade_region(*c);
-    const double hw = c->roads[0].half_width, zf = s.z - c->params.formation_drop;
-    const SidePlan& sp = s.pl[0];
-    REQUIRE(sp.type == SectionType::RockFace);
-    int fi = 1;
-    while (fi < sp.n && sp.seg[fi] != 2) ++fi;
-    REQUIRE(fi < sp.n);
-    const double e0 = sp.e[fi - 1], z0 = sp.z[fi - 1];
-    const double d = 2.0;  // 2 m up the face: 2 / rock_cut_batter metres of height
-    CHECK(g.at(s.x, s.y + hw + e0 + d) - z0 == doctest::Approx(d / c->params.rock_cut_batter).epsilon(0.1));
-    CHECK(e0 >= c->params.verge + c->params.toe_ditch_width);  // the face springs from the roadside strip (photos 04, 98, 100: no catchment shelf)
-    // one continuous face (photos 04, 98, 100, 94; TDOT drawing 05: no intermediate benches): the face segments of a rock section all rise at the rock batter,
-    // no segment is a flat berm, and no face is taller than rock_face_max
-    for (const RoadSample& q : c->roads[0].samples) {
-        const SidePlan& pl = q.pl[0];
-        if (pl.type != SectionType::RockFace) continue;
-        CHECK(pl.height <= c->params.rock_face_max + 1e-3);
-        for (int i = 1; i < pl.n; ++i)
-            if (pl.seg[i] == 2) CHECK((pl.z[i] - pl.z[i - 1]) / (pl.e[i] - pl.e[i - 1]) == doctest::Approx(1.0 / c->params.rock_cut_batter).epsilon(0.02));
-    }
+    CHECK(t.tunnels > 100);
+    CHECK(t.rock == 0);
+    CHECK(t.wall == 0);
+    const auto req = required_structures(c->roads[0], c->ground, c->params);
+    REQUIRE(req.size() == 1);
+    CHECK(req[0].kind == StructureKind::Tunnel);
+    CHECK(c->roads[0].portals.size() >= 2);
+    // the 40 degree hill is cut: a rock face that does exist anywhere is at most rock_face_max
+    for (const RoadSample& q : c->roads[0].samples)
+        for (const SidePlan& pl : q.pl)
+            if (pl.type == SectionType::RockFace) CHECK(pl.height <= c->params.rock_face_max + 1e-3);
 }
 
 TEST_CASE("grading case 2: a cliff (gradient 1.6, 58 degrees) becomes a tunnel with portals, never stacked walls or a bare cliff") {
@@ -891,9 +872,11 @@ TEST_CASE("grading: Auto structure rule reports required bridge and tunnel spans
     CHECK(tu == t[0].last - t[0].first + 1);
     auto flat = make_case("straight_crossfall");
     CHECK(required_structures(flat->roads[0], flat->ground, flat->params).empty());
-    // a 40 degree side hill is carried by a cut shelf and a wall: no structure is proposed (the structure-choice rule)
+    // a 40 degree side hill needs a rock face over 12 m (rock_face_max, answer B): it is a tunnel
     auto steep = make_case("stress_gradient_085");
-    CHECK(required_structures(steep->roads[0], steep->ground, steep->params).empty());
+    const auto st = required_structures(steep->roads[0], steep->ground, steep->params);
+    REQUIRE(st.size() == 1);
+    CHECK(st[0].kind == StructureKind::Tunnel);
     CHECK(refused_stretches(steep->roads[0], steep->ground, steep->params).empty());
 }
 
@@ -993,11 +976,13 @@ TEST_CASE("grading: a slope that meets a neighbouring road's earthworks needs no
     auto c = make_case("steep_pair");  // level roads at y = 0 and y = 15 cut into a 0.52 hillside
     int inner0 = 0, outer0 = 0, inner1 = 0, outer1 = 0;
     auto holds = [](const SidePlan& pl) { return pl.type == SectionType::WallSlope || pl.type == SectionType::RockFace; };  // a wall or (on the steepest stretch) a rock face
-    for (const RoadSample& s : c->roads[0].samples) { inner0 += holds(s.pl[0]); outer0 += holds(s.pl[1]); }
-    for (const RoadSample& s : c->roads[1].samples) { inner1 += holds(s.pl[1]); outer1 += holds(s.pl[0]); }
+    // the neighbour earthwork exists only where neither road is on a structure there (a tunnel / bridge leaves the other road alone with its hillside: 3 m wall limit, answer B)
+    auto bare = [&](std::size_t i) { for (int r = 0; r < 2; ++r) { const std::size_t a = i > 8 ? i - 8 : 0, b = std::min(i + 8, c->roads[static_cast<std::size_t>(r)].samples.size() - 1); for (std::size_t k = a; k <= b; ++k) if (c->roads[static_cast<std::size_t>(r)].samples[k].br || c->roads[static_cast<std::size_t>(r)].samples[k].tu) return false; } return true; };
+    for (std::size_t i = 0; i < c->roads[0].samples.size(); ++i) { const RoadSample& s = c->roads[0].samples[i]; if (bare(i)) inner0 += holds(s.pl[0]); outer0 += holds(s.pl[1]); }
+    for (std::size_t i = 0; i < c->roads[1].samples.size(); ++i) { const RoadSample& s = c->roads[1].samples[i]; if (bare(i)) inner1 += holds(s.pl[1]); outer1 += holds(s.pl[0]); }
     CHECK(inner0 == 0);
     CHECK(inner1 == 0);
-    CHECK(outer0 > 30);
+    CHECK(outer0 > 15);  // a fill wall is at most 3 m now (answer B): the downhill side of the lower road holds a wall only where the 3 m wall plus slope daylights
     CHECK(outer1 > 30);
 }
 
@@ -1281,7 +1266,7 @@ TEST_CASE("grading: region pack carries and validates the round 10 grading rules
     CHECK(g.wall_max_height == doctest::Approx(3.0));  // photos 46, 05, 03, 53: 2 to 3 m
     CHECK(g.wall_min_height == doctest::Approx(1.0));
     CHECK(g.wall_end_rate == doctest::Approx(0.5));
-    CHECK(g.rock_face_max == doctest::Approx(36.6));
+    CHECK(g.rock_face_max == doctest::Approx(12.0));  // owner answer B: photos 04, 98, 100 show 9 to 12 m
     CHECK(g.toe_ditch_depth == doctest::Approx(0.4));
     const GradingParams p = GradingParams::from_rules(g);
     CHECK(p.wall_max_height == doctest::Approx(3.0));

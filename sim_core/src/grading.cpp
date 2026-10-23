@@ -360,7 +360,7 @@ struct Cand {
     double r_h = 0;                // height of the rock face at its daylight (the size of the step if the type changes here)
 };
 
-void make_cand(const Probe& P, const GradingParams& p, Cand& c, bool tall_wall = true) {
+void make_cand(const Probe& P, const GradingParams& p, Cand& c) {
     c = Cand{};
     c.cut = P.cut;
     const double sg = P.cut ? 1.0 : -1.0;
@@ -375,7 +375,6 @@ void make_cand(const Probe& P, const GradingParams& p, Cand& c, bool tall_wall =
         } else {
             const Built W = build_soil(P, p, p.wall_max_height, false);
             if (W.ok && (P.cut || W.eff)) { c.w_ok = true; c.w_h = p.wall_max_height; }  // cut: a low wall with a soil slope above that daylights within wall_start always beats a rock face; fill: only where the slope below is not a long chase of the hillside
-            else if (tall_wall && !P.cut && c.HT <= p.wall_cap) { c.w_ok = c.w_nat = true; c.w_h = c.HT; }  // a stretch too short for a viaduct (classify_structures left it unflagged): a tall wall up to wall_cap
         }
     }
     if (P.cut) {
@@ -392,7 +391,7 @@ double pick_cost(const Cand& c, int pk) {
         case PSlope: return c.s_ok ? (c.s_eff ? 0.0 : 3.0) : kInf;
         case PWall: return c.w_ok ? (c.w_nat ? 1.0 : 2.0) : kInf;
         case PRock: return c.r_ok ? 3.5 : kInf;  // a rock face only where no soil slope and no wall with a soil slope above it can daylight (photos 46, 05, 53: a low wall under a vegetated bank; rock faces: 04, 98, 100)
-        default: return 20.0;
+        default: return c.cut && (c.s_ok || c.w_ok || c.r_ok) ? kInf : 20.0;  // the open side of a structure is never a cut that something else can hold (a cliff beside the deck)
     }
 }
 
@@ -740,7 +739,6 @@ namespace {
 // Per station: does a side need a structure? Cut side: no slope, wall or rock face daylights (tunnel); fill side: no slope or wall does (bridge).
 struct StructNeed {
     bool bridge = false, tunnel = false;
-    bool tall_ok = true;  // every side that needs the bridge could be held by a wall of at most wall_cap (the fallback for a stretch too short to be worth a viaduct)
 };
 
 std::vector<StructNeed> structure_needs(const SampledRoad& r, const GroundFn& ground, const GradingParams& p) {
@@ -757,39 +755,35 @@ std::vector<StructNeed> structure_needs(const SampledRoad& r, const GroundFn& gr
         t.hw = hw;
         const double dz = s.z - ground(s.x, s.y);
         bool tun = dz < -p.wall_cap, bri = dz > p.wall_cap;
-        bool tall = !bri;
         for (int side = 0; side < 2; ++side) {
             probe_side(t, side, ground, p, nullptr, -1);
             Cand c;
-            make_cand(t.P[side], p, c, true);
+            make_cand(t.P[side], p, c);
             const bool fits = c.s_ok || c.w_ok || (c.cut && c.r_ok);
             if (!fits) {
                 (c.cut ? tun : bri) = true;
-                if (!c.cut && c.HT > p.wall_cap) tall = false;
             }
             // the depth rule of the first port stays: ground more than wall_cap above (below) the formation at the wall line is a tunnel (bridge)
             const double d0 = static_cast<double>(t.P[side].N[0]) - t.zf;
             if (d0 > p.wall_cap) tun = true;
-            else if (-d0 > p.wall_cap) { bri = true; tall = false; }
+            else if (-d0 > p.wall_cap) bri = true;
         }
         out[i].tunnel = tun;
         out[i].bridge = bri && !tun;
-        out[i].tall_ok = tall;
     }
     return out;
 }
 
-// Bridge / tunnel flags from the plan's own rule (structure_needs: no slope, wall or rock face fits, or the ground at the wall line is more than wall_cap away from the formation), then gaps closed, a stretch too short for a viaduct left to a tall wall, and a landing kept before each free end of the road.
+// Bridge / tunnel flags from the plan's own rule (structure_needs: no slope, wall or rock face fits, or the ground at the wall line is more than wall_cap away from the formation), then gaps closed.
 void structure_flags(const SampledRoad& r, const GroundFn& ground, const GradingParams& p, Flags& br, Flags& tu) {
     const std::size_t n = r.samples.size();
     const std::vector<StructNeed> need = structure_needs(r, ground, p);
     br.assign(n, 0);
     tu.assign(n, 0);
-    Flags mb(n, 0), mt(n, 0), tall(n, 1);
+    Flags mb(n, 0), mt(n, 0);
     for (std::size_t i = 0; i < n; ++i) {
         mb[i] = need[i].bridge;
         mt[i] = need[i].tunnel;
-        tall[i] = need[i].tall_ok;
         br[i] = mb[i];
         tu[i] = mt[i];
     }

@@ -67,7 +67,7 @@ struct GradingParams {
     double wall_cap = 12.0;        // m, tallest wall of all: a wing beside a structure, or the one shared wall between two roads
     double slope_max_ratio = 4.0;  // a slope is only used if its run <= ratio * (flat-ground run for the height it starts above / below the ground) + slack (no chasing a hillside)
     double rock_cut_batter = 0.5;  // h per 1 v of an engineered rock-cut face
-    double rock_face_max = 36.6;   // m, tallest rock face: 120 ft, the last row of TDOT drawing 05 (its table runs to 200 ft); photos 04, 98, 100 show 9 to 12 m; a taller cut is a tunnel
+    double rock_face_max = 12.0;   // m, tallest rock face (owner answer B, 23 Oct): photos 04, 98, 100 show 9 to 12 m; a taller cut is a tunnel
     // ---- ends, structures ----
     double under_deck = 1.0;       // m, ground is cleared this far below the formation under a bridge deck
     double corridor_max = 60.0;    // m beyond the footprint edge: the plan never looks (or builds) farther
