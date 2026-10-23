@@ -36,4 +36,5 @@ private:
 	FVector2D PointerPx = FVector2D::ZeroVector;
 	TSet<FKey> HeldButtons;
 	TSet<FKey> HeldKeys;
+	int32 MismatchLogs = 0;
 };

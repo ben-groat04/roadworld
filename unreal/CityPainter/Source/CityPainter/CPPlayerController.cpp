@@ -12,10 +12,51 @@
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
 #include "InputActionValue.h"
+#include "Engine/GameViewportClient.h"
+#include "Framework/Application/SlateApplication.h"
+#include "GenericPlatform/GenericApplication.h"
+#include "Widgets/SWindow.h"
+#if PLATFORM_WINDOWS
+#include "Windows/AllowWindowsPlatformTypes.h"
+#include <windows.h>
+#include "Windows/HideWindowsPlatformTypes.h"
+#endif
 
 namespace
 {
 constexpr double TwoPi = 6.283185307179586;
+}
+
+// One line with everything that decides whether GetMousePosition works (see UGameViewportClient::GetMousePosition: a mouse must be attached
+// and the viewport's cached cursor must be >= 0) and who owns the OS foreground. Logged when the pointer state changes, for the mouse-loss hunt.
+FString ACPPlayerController::DescribePointerState() const
+{
+	FString S;
+	FSlateApplication& Slate = FSlateApplication::Get();
+	const FVector2D Cursor = Slate.GetCursorPos();
+	S += FString::Printf(TEXT("slate cursor=(%.0f,%.0f) mouseAttached=%d"), Cursor.X, Cursor.Y, Slate.IsMouseAttached() ? 1 : 0);
+	if (const ULocalPlayer* LP = GetLocalPlayer())
+	{
+		if (UGameViewportClient* VC = LP->ViewportClient)
+		{
+			if (FViewport* Vp = VC->Viewport)
+			{
+				S += FString::Printf(TEXT(" viewport mouse=(%d,%d) focus=%d capture=%d size=(%d,%d)"), Vp->GetMouseX(), Vp->GetMouseY(), Vp->HasFocus() ? 1 : 0, Vp->HasMouseCapture() ? 1 : 0, Vp->GetSizeXY().X, Vp->GetSizeXY().Y);
+			}
+			if (TSharedPtr<SWindow> W = VC->GetWindow())
+			{
+				const FVector2D Pos = W->GetPositionInScreen(), Size = W->GetSizeInScreen();
+				S += FString::Printf(TEXT(" window=(%.0f,%.0f %.0fx%.0f) minimised=%d activeWindow=%d"), Pos.X, Pos.Y, Size.X, Size.Y, W->IsWindowMinimized() ? 1 : 0, W->HasFocusedDescendants() || W->IsActive() ? 1 : 0);
+			}
+		}
+	}
+	S += FString::Printf(TEXT(" slateActive=%d"), Slate.IsActive() ? 1 : 0);
+#if PLATFORM_WINDOWS
+	POINT Pt{};
+	GetCursorPos(&Pt);
+	S += FString::Printf(TEXT(" osCursor=(%ld,%ld) fgWindow=%p mousePresent=%d"), Pt.x, Pt.y, static_cast<void*>(GetForegroundWindow()), GetSystemMetrics(SM_MOUSEPRESENT));
+#endif
+	return S;
 }
 
 ACPPlayerController::ACPPlayerController()
@@ -92,7 +133,11 @@ void ACPPlayerController::SetupInputComponent()
 void ACPPlayerController::OnRotateHold(const FInputActionValue& V)
 {
 	bRotating = V.Get<bool>();
-	GetMousePosition(MouseLast.X, MouseLast.Y);
+	const bool bOk = GetMousePosition(MouseLast.X, MouseLast.Y);
+	if (HoldLogs++ < 6)
+	{
+		UE_LOG(LogCPGame, Display, TEXT("Pointer: rotate hold %d, GetMousePosition %s (%.0f,%.0f); %s"), bRotating ? 1 : 0, bOk ? TEXT("OK") : TEXT("FAILED"), MouseLast.X, MouseLast.Y, *DescribePointerState());
+	}
 }
 
 void ACPPlayerController::OnPanHold(const FInputActionValue& V)
@@ -141,7 +186,14 @@ void ACPPlayerController::PlayerTick(float DeltaTime)
 
 	// Mouse drags: deltas of the cursor position while a button is held (keeps the cursor visible and independent of capture).
 	double Mx = 0, My = 0;
-	if (GetMousePosition(Mx, My))
+	const bool bMouseOk = GetMousePosition(Mx, My);
+	if (bMouseOk != bMouseWasOk || MouseStateLogs < 3)
+	{
+		bMouseWasOk = bMouseOk;
+		++MouseStateLogs;
+		UE_LOG(LogCPGame, Display, TEXT("Pointer: GetMousePosition %s at (%.0f,%.0f); %s"), bMouseOk ? TEXT("OK") : TEXT("FAILED"), Mx, My, *DescribePointerState());
+	}
+	if (bMouseOk)
 	{
 		const FVector2D Now(Mx, My);
 		const FVector2D Delta = Now - MouseLast;

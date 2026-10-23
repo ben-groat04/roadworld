@@ -71,6 +71,9 @@ private:
 
 	bool bRotating = false, bPanning = false, bFast = false;
 	FVector2D MouseLast = FVector2D::ZeroVector;
+	bool bMouseWasOk = true;
+	int32 MouseStateLogs = 0, HoldLogs = 0;
+	FString DescribePointerState() const;
 	FVector2D KeyMove = FVector2D::ZeroVector;
 	double KeyRotate = 0;
 	bool bPickValid = false;
