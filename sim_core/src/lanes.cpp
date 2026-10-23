@@ -40,16 +40,18 @@ std::vector<Lane> centred(const std::vector<CrossSectionSlot>& slots, DrivingSid
 }
 
 // Half cross-section (centre -> nearside) for forward travel, mirrored for backward.
-std::vector<Lane> two_way(const std::vector<CrossSectionSlot>& half, DrivingSide side) {
+std::vector<Lane> two_way(const std::vector<CrossSectionSlot>& half, const std::vector<CrossSectionSlot>& far, DrivingSide side) {
     std::vector<Lane> out;
-    double d = 0;
+    double d = 0, d_far = 0;
     for (std::size_t i = 0; i < half.size(); ++i) {
         const double centre = d + half[i].width / 2;
         const int src = static_cast<int>(i);
         const double sgn = nearside_sign(side);
         out.push_back(make_lane(half[i], src, sgn * centre, half[i].dir));
-        out.push_back(make_lane(half[i], src, -sgn * centre, flip(half[i].dir)));
+        const CrossSectionSlot& fs = far.size() == half.size() ? far[i] : half[i];
+        out.push_back(make_lane(fs, src, -sgn * (d_far + fs.width / 2), flip(fs.dir)));
         d += half[i].width;
+        d_far += fs.width;
     }
     return out;
 }
@@ -59,7 +61,7 @@ std::vector<Lane> two_way(const std::vector<CrossSectionSlot>& half, DrivingSide
 std::vector<Lane> instantiate_lanes(const Edge& e, const RoadType& type, DrivingSide side) {
     std::vector<Lane> lanes;
     if (type.dual) lanes = centred(type.carriageway, side);
-    else if (type.two_way && !e.one_way) lanes = two_way(type.half, side);
+    else if (type.two_way && !e.one_way) lanes = two_way(type.half, type.half_far, side);
     else lanes = centred(type.one_way_variant, side);
     std::stable_sort(lanes.begin(), lanes.end(),
                      [](const Lane& a, const Lane& b) { return a.offset > b.offset; });

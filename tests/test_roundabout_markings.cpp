@@ -473,7 +473,7 @@ TEST_CASE("roundabout photos: entry and exit beside the island are about two lan
             // Owner, 22 Oct: "real roundabouts have similar lane width around the island", the kerb smooth, not a wiggle of sudden lane
             // widening: the photo's lane narrows by 1.5 m over the island (mean of four arms; single arms up to 4 m); here it only ever
             // narrows from the ring to the nose (no widening again) and by no more than 2 m.
-            CHECK_MESSAGE(hi - lo <= 2.0, "arm ", sp.arm, std::string(entry ? " entry" : " exit"), " lane band varies ", hi - lo, " m beside the island");
+            CHECK_MESSAGE(hi - lo <= 0.8, "arm ", sp.arm, std::string(entry ? " entry" : " exit"), " lane band varies ", hi - lo, " m beside the island");
             double prev = 1e9;
             for (double s : {s_a, s_b, s_c}) {
                 const double w = beside_island_width(*arm, sp, s, left);
@@ -638,7 +638,7 @@ TEST_CASE("roundabout photos: the two-lane entry has a dashed lane line down its
         std::sort(spans.begin(), spans.end());
         REQUIRE_MESSAGE(spans.size() >= 3, "arm ", sp.arm, ": ", spans.size(), " entry lane dashes");
         for (const auto& [a, b] : spans) CHECK_MESSAGE((b - a >= 3.3 && b - a <= 4.8), "dash ", b - a, " m long (aerial 64 north: about 4 m)");
-        for (std::size_t k = 1; k < spans.size(); ++k) CHECK_MESSAGE((spans[k].first - spans[k - 1].second >= 1.0 && spans[k].first - spans[k - 1].second <= 3.2), "gap ", spans[k].first - spans[k - 1].second, " m (about 2 m)");
+        for (std::size_t k = 1; k < spans.size(); ++k) CHECK_MESSAGE((spans[k].first - spans[k - 1].second >= 1.3 && spans[k].first - spans[k - 1].second <= 3.2), "gap ", spans[k].first - spans[k - 1].second, " m (about 2 m)");
         CHECK_MESSAGE((spans.back().second - spans.front().first >= 10.0 && spans.back().second - spans.front().first <= 24.0), "the entry lane line is ", spans.back().second - spans.front().first, " m long");
     }
 }

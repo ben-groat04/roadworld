@@ -1362,7 +1362,7 @@ double road_height_at(const std::vector<RoadRef>& refs, Vec2 p) {
 
 // Raised polygon (top + kerb faces) over a base height function.
 void add_raised_polygon(WorldMeshSet& out, const PolygonSet& poly, const std::string& top_surface,
-                        const std::function<double(Vec2)>& base_z, double H, const RenderMeshParams& P) {
+                        const std::function<double(Vec2)>& base_z, double H, const RenderMeshParams& P, double mound = 0.0) {
     std::vector<Vec2> pts;
     std::vector<std::vector<u32>> idx;
     std::vector<std::vector<Vec2>> rings;
@@ -1384,10 +1384,30 @@ void add_raised_polygon(WorldMeshSet& out, const PolygonSet& poly, const std::st
     flip_delaunay(pts, tris);
     WorldMesh& top = out[top_surface];
     std::vector<u32> vmap(pts.size(), 0xFFFFFFFFu);
+    // A mound: the top rises smoothly from the kerb line to `mound` m at the middle (distance to the edge over the island's inradius)
+    const auto edge_dist = [&](Vec2 p) {
+        double d = 1e18;
+        for (const auto& r : rings)
+            for (std::size_t k = 0; k < r.size(); ++k) {
+                const Vec2 a = r[k], b = r[(k + 1) % r.size()], ab = b - a;
+                const double L2 = ab.dot(ab);
+                const double t = L2 > 1e-12 ? std::clamp((p - a).dot(ab) / L2, 0.0, 1.0) : 0.0;
+                d = std::min(d, (p - (a + ab * t)).length());
+            }
+        return d;
+    };
+    double inradius = 0;
+    if (mound > 0)
+        for (const Vec2& p : pts) inradius = std::max(inradius, edge_dist(p));
+    const auto rise = [&](Vec2 p) {
+        if (!(mound > 0) || !(inradius > 1e-6)) return 0.0;
+        const double u = std::clamp(edge_dist(p) / (0.8 * inradius), 0.0, 1.0);
+        return mound * u * u * (3.0 - 2.0 * u);
+    };
     const auto vert = [&](u32 i) {
         if (vmap[i] == 0xFFFFFFFFu) {
             Attr a;
-            a.p = {pts[i].x, pts[i].y, base_z(pts[i]) + H};
+            a.p = {pts[i].x, pts[i].y, base_z(pts[i]) + H + rise(pts[i])};
             a.uv = pts[i];
             a.col = colour(0, 0, 0.5);
             a.tan = {1, 0, 0};
@@ -1474,9 +1494,13 @@ WorldMeshSet build_roundabout_mesh(const RoadGraph& graph, const RegionPack& reg
         RoadRef r = make_ref(id);
         if (r.e && !r.prof.segs.empty()) ring.push_back(std::move(r));
     }
+    // The over-run apron: a low paved collar round the central island (street 90-93: a pale paved band at the island's foot)
+    if (!layout.apron.empty() && !ring.empty())
+        add_raised_polygon(out, layout.apron, layout.apron_surface.empty() ? rules.apron_surface : layout.apron_surface,
+                           [&](Vec2 p) { return road_height_at(ring, p); }, std::min(H, 0.06), P);
     if (!layout.island.empty() && !ring.empty())
         add_raised_polygon(out, layout.island, rules.central_island_surface,
-                           [&](Vec2 p) { return road_height_at(ring, p); }, H, P);
+                           [&](Vec2 p) { return road_height_at(ring, p); }, H, P, rules.central_island_mound);
     for (const SplitterIsland& sp : layout.splitters) {
         if (sp.arm < 0 || static_cast<std::size_t>(sp.arm) >= layout.group.arms.size() || sp.polygon.size() < 3) continue;
         RoadRef r = make_ref(layout.group.arms[static_cast<std::size_t>(sp.arm)].edge);

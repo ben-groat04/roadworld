@@ -81,6 +81,9 @@ struct RoadType {
     // half: centre -> nearside, one direction (two-way types).
     // one_way_variant, carriageway: offside -> nearside, whole cross-section.
     std::vector<CrossSectionSlot> half;
+    // Optional ("half_far"): the other side of a two-way road (the offside of travel a -> b) when it is not a mirror of `half`, e.g. a
+    // footway on one side and a grass bank on the other. Empty = mirror of `half`. The driving lanes must match `half` (same count, widths).
+    std::vector<CrossSectionSlot> half_far;
     std::vector<CrossSectionSlot> one_way_variant;
     std::vector<CrossSectionSlot> carriageway;
     double vertical_k_crest = 0;   // m per % grade change
@@ -109,6 +112,7 @@ struct RoundaboutSizeClass {
     double splitter_length = 12.0;       // m, base splitter island length before the approach-speed factor
     double splitter_width = 1.8;         // m, island width at the ring end (each side's kerb spreads out by half of it)
     double apron_width = 0.0;            // m, over-run apron collar round the central island (0 = none)
+    bool apron_any_size = false;         // the apron is added whatever the island's size (aerial 64 / street 90-93: a pale paved collar on a 16 m island)
     // Approach shape (photos aerial 64, 68): the entry (island to outer kerb at the ring) and the exit are wider than the
     // arm's lane beside the island and keep that width along the island, then the kerb tapers back to the arm's own width
     // over `flare_length` metres from the ring's outer kerb. 0 = no widening (the lane keeps its width).
@@ -153,6 +157,7 @@ struct RoundaboutRules {
     std::string central_island_surface = "grass";  // planted central island
     std::string splitter_surface = "asphalt";      // splitter islands on the approaches (a size class may override it)
     double island_kerb_upstand = 0;                // m; 0 = the render default
+    double central_island_mound = 0;               // m; the planted central island rises this much above its kerb at its middle (street 90-93)
     // Size classes (entry/exit radii, splitter and apron by ring radius). Empty = one class made from the
     // scalar fields above (entry_corner_radius, exit_corner_radius, splitter_length, splitter_width).
     std::vector<RoundaboutSizeClass> size_classes;

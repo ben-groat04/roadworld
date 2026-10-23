@@ -251,6 +251,15 @@ RoadType parse_road_type(const json& e, double speed_to_mps, const LaneTypeTable
     } else {
         if (rt.two_way)
             rt.half = parse_slots(require(e, "half", ctx, err), ctx + ".half", lane_types, err);
+        if (rt.two_way && member(e, "half_far")) {
+            rt.half_far = parse_slots(require(e, "half_far", ctx, err), ctx + ".half_far", lane_types, err);
+            if (!err.failed() && rt.half_far.size() != rt.half.size()) err.set(ctx + ": half_far must have as many slots as half");
+            if (!err.failed())
+                for (std::size_t i = 0; i < rt.half.size(); ++i)
+                    if ((rt.half[i].lane_type == "driving") != (rt.half_far[i].lane_type == "driving") ||
+                        (rt.half[i].lane_type == "driving" && std::fabs(rt.half[i].width - rt.half_far[i].width) > 1e-9))
+                        err.set(ctx + ": half_far must have the same driving lanes as half");
+        }
         rt.one_way_variant = parse_slots(require(e, "one_way_variant", ctx, err),
                                          ctx + ".one_way_variant", lane_types, err);
     }
@@ -337,6 +346,7 @@ void parse_roundabout_extras(const json& rb, RoundaboutRules& r, Err& err) {
             k.splitter_length = opt_number(row, "splitter_length_m", k.splitter_length, rctx, err);
             k.splitter_width = opt_number(row, "splitter_width_m", k.splitter_width, rctx, err);
             k.apron_width = opt_number(row, "apron_width_m", k.apron_width, rctx, err);
+            if (member(row, "apron_any_size")) k.apron_any_size = get_bool(row, "apron_any_size", false, rctx, err);
             k.entry_width = opt_number(row, "entry_width_m", k.entry_width, rctx, err);
             k.exit_width = opt_number(row, "exit_width_m", k.exit_width, rctx, err);
             k.entry_tip_width = opt_number(row, "entry_tip_width_m", k.entry_tip_width, rctx, err);
@@ -537,6 +547,8 @@ RegionPack do_parse_region(const LaneTypeTable& lane_types, const std::string& r
         if (member(*rb, "central_island_surface")) r.central_island_surface = get_string(*rb, "central_island_surface", c, err);
         if (member(*rb, "splitter_surface")) r.splitter_surface = get_string(*rb, "splitter_surface", c, err);
         r.island_kerb_upstand = opt_number(*rb, "island_kerb_upstand_m", r.island_kerb_upstand, c, err);
+        r.central_island_mound = opt_number(*rb, "central_island_mound_m", r.central_island_mound, c, err);
+        if (r.central_island_mound < 0) err.set(c + ": central_island_mound_m must not be negative");
         if (r.island_kerb_upstand < 0) err.set(c + ": island_kerb_upstand_m must not be negative");
         if (!err.failed() && (!(r.max_arc > 0.1) || !(r.min_tool_radius > 0) || r.max_tool_radius < r.min_tool_radius ||
                               r.max_ring_edges < 4 || r.min_edge_length < 0 || r.min_island_radius < 0 ||

@@ -43,6 +43,8 @@ struct Scene {
 struct PhotoArm {
     std::string name;
     std::vector<Vec2> centreline, island;
+    // Footway beside the arm's kerb, per side looking outward along the arm (photo 64: a pale footway only where it shows, grass verge to the kerb elsewhere).
+    bool footway_left = true, footway_right = true;
 };
 struct PhotoRoundabout {
     std::string id, photo;

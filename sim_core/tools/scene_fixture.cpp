@@ -253,7 +253,11 @@ bool build_photo_roundabout_fixture(Scene& sc, const PhotoRoundabout& tr, std::s
         }
         interior.push_back({a.centreline[0].x, a.centreline[0].y, 0});
         const Vec2 far = a.centreline.back();
-        b.draw({far.x, far.y, 0}, std::nullopt, interior, {inner.x, inner.y, 0}, std::nullopt, "b_road", false, false, false);
+        // the arm is drawn inbound: the nearside of travel is the arm's right looking outward when traffic keeps left
+        const bool near_is_left = sc.region->driving_side == DrivingSide::Left;
+        const bool foot_near = near_is_left ? a.footway_right : a.footway_left, foot_far = near_is_left ? a.footway_left : a.footway_right;
+        const char* arm_type = foot_near && foot_far ? "b_road" : foot_near ? "b_road_foot_nearside" : foot_far ? "b_road_foot_offside" : "b_road_verge";
+        b.draw({far.x, far.y, 0}, std::nullopt, interior, {inner.x, inner.y, 0}, std::nullopt, arm_type, false, false, false);
     }
     if (!b.err.empty()) {
         error = b.err;
@@ -556,6 +560,8 @@ std::optional<PhotoRoundabout> load_photo_roundabout(const std::string& data_dir
             a.name = it.key();
             a.centreline = pts(it.value().value("centreline", nlohmann::json::array()));
             a.island = pts(it.value().value("island", nlohmann::json::array()));
+            a.footway_left = it.value().value("footway_left", true);
+            a.footway_right = it.value().value("footway_right", true);
             t.arms.push_back(std::move(a));
         }
     if (j.contains("kerbs") && j["kerbs"].is_object())

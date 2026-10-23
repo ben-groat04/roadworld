@@ -1,5 +1,7 @@
 #include "doctest/doctest.h"
+#include "cp/lanes.h"
 #include "cp/region_pack.h"
+#include "cp/road_graph.h"
 #include "cp/units.h"
 
 using namespace cp;
@@ -27,7 +29,7 @@ TEST_CASE("UK region pack loads from the repo data dir") {
     CHECK(pack->driving_side == DrivingSide::Left);
     CHECK(pack->headroom_m == doctest::Approx(5.3));
     CHECK(pack->lane_types.size() == 8);  // + grass_bank (raised, grass: the bank behind the kerb of an edge-of-town approach)
-    CHECK(pack->road_types.size() == 12);  // + roundabout_ring_2lane, b_road_verge, roundabout_ring_small
+    CHECK(pack->road_types.size() == 14);  // + roundabout_ring_2lane, b_road_verge, roundabout_ring_small, b_road_foot_nearside, b_road_foot_offside
 
     const RoadType* res = pack->road_type("residential");
     REQUIRE(res);
@@ -193,7 +195,7 @@ TEST_CASE("roundabout island surfaces come from the region pack with defaults") 
     auto uk_pack = load_region_pack_by_id(CP_DATA_DIR, "uk");
     REQUIRE_MESSAGE(uk_pack, uk_pack.error);
     CHECK(uk_pack->roundabout.central_island_surface == "grass");
-    CHECK(uk_pack->roundabout.splitter_surface == "asphalt");  // aerial 64/68: the island paving is close to the road in tone; kerb strip and tactile slabs are the pale parts
+    CHECK(uk_pack->roundabout.splitter_surface == "paving");  // aerial 64/68, street 90-93: pale paved splitter islands
     CHECK(uk_pack->roundabout.island_kerb_upstand == doctest::Approx(0.125));
     auto lt = parse_lane_types(kLaneTypes);
     REQUIRE(lt);
@@ -386,4 +388,30 @@ TEST_CASE("render, merge, default corner radius, turn-pocket defaults and splitt
     CHECK(uk->junction.turn_pockets.default_storage == doctest::Approx(20));
     CHECK(uk->junction.turn_pockets.default_taper_ratio == doctest::Approx(15));
     CHECK(uk->roundabout.splitter_min_taper == doctest::Approx(4));
+}
+
+TEST_CASE("round5: a two-way road type with half_far has a footway on one side and a grass bank on the other") {
+    auto pack = load_region_pack_by_id(CP_DATA_DIR, "uk");
+    REQUIRE(pack);
+    for (const char* id : {"b_road_foot_nearside", "b_road_foot_offside"}) {
+        const RoadType* t = pack->road_type(id);
+        REQUIRE(t);
+        REQUIRE(t->half_far.size() == t->half.size());
+        Edge e;
+        e.road_type = id;
+        const std::vector<Lane> lanes = instantiate_lanes(e, *t, DrivingSide::Left);
+        double pav_left = 0, pav_right = 0, bank_left = 0, bank_right = 0;
+        for (const Lane& l : lanes) {
+            if (l.lane_type == "pavement") (l.offset > 0 ? pav_left : pav_right) += l.width;
+            if (l.lane_type == "grass_bank") (l.offset > 0 ? bank_left : bank_right) += l.width;
+        }
+        // exactly one side has the footway and the other side the bank
+        CHECK(((pav_left > 0) != (pav_right > 0)));
+        CHECK(((bank_left > 0) != (bank_right > 0)));
+        CHECK(((pav_left > 0) == (bank_right > 0)));
+    }
+    // a type with no half_far is a mirror: pavement on both sides
+    const RoadType* b = pack->road_type("b_road");
+    REQUIRE(b);
+    CHECK(b->half_far.empty());
 }

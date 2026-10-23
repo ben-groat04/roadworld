@@ -859,9 +859,9 @@ RoundaboutLayout build_roundabout(const JunctionGroup& group, const RoadGraph& g
     if (island.size() < 3) return fail(lay, "the island outline is empty (ring too tight or too irregular)");
     // Over-run apron: a low paved collar round a small island (the raised island shrinks inside it).
     lay.island.push_back(island);
-    if (cls.apron_width > 0 && prm.apron_island_radius_max > 0) {
+    if (cls.apron_width > 0 && (prm.apron_island_radius_max > 0 || cls.apron_any_size)) {
         const double island_r = std::sqrt(std::fabs(signed_area(island)) / kPi);
-        if (island_r < prm.apron_island_radius_max) {
+        if (cls.apron_any_size || island_r < prm.apron_island_radius_max) {
             const Ring inner = inflate_ring(island, -cls.apron_width);
             if (inner.size() >= 3 && std::fabs(signed_area(inner)) > 1.0) {
                 Ring hole = inner;
@@ -1033,6 +1033,12 @@ RoundaboutLayout build_roundabout(const JunctionGroup& group, const RoadGraph& g
                     sp.tactile.push_back(std::move(slab));
                 }
             }
+        }
+        // ---- the keep-left bollard position (content round places the mesh): on the island's own axis just inside the nose
+        if (s_nose - sp.ring_s >= 4.0) {
+            const double sb = s_nose - 0.9;
+            sp.bollard = arm_point(*ja, sb, 0.5 * (half_l(sb) - half_r(sb))).pos.xy();
+            sp.has_bollard = true;
         }
         lay.splitters.push_back(std::move(sp));
     }

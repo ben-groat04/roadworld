@@ -1877,7 +1877,28 @@ struct EdgeGen {
                         return edge_surface_z(params, e, cs[qi], lat0 + side * hw);
                     };
                     std::vector<Vec3> ring;
-                    if (stroke_ring(c, sd.width, ring, &zf)) b.add(br.category, *sg.style, ring, true, bl.k);
+                    if (stroke_ring(c, sd.width, ring, &zf)) {
+                        // A dash cut at a joint to the neighbouring edge ends square to the chord of its last offset-curve segment, which on a
+                        // curve is up to a degree or two off the tangent: the halves of one dash overlapped by a millimetre. Both ends of the
+                        // cut take the edge's own heading at the joint, so the two caps are parallel and meet flush.
+                        const std::size_t half_n = ring.size() / 2;
+                        const bool cut_lo = me.flip ? (chain.self + 1 < chain.els.size() && La + d.s1 > cj + lj + 1e-9) : (chain.self > 0 && La + d.s0 < cj - 1e-9);
+                        const bool cut_hi = me.flip ? (chain.self > 0 && La + d.s0 < cj - 1e-9) : (chain.self + 1 < chain.els.size() && La + d.s1 > cj + lj + 1e-9);
+                        const auto square_cap = [&](std::size_t qi, std::size_t r_left, std::size_t r_right) {
+                            const double h = edge_heading(e, cs[qi]);
+                            Vec2 nt{-std::sin(h), std::cos(h)};
+                            const Vec2 toward = ring[r_right].xy() - ring[r_left].xy();
+                            if (toward.dot(nt) < 0) nt = nt * -1.0;
+                            const Vec2 mid = (ring[r_left].xy() + ring[r_right].xy()) * 0.5;
+                            ring[r_left].x = mid.x - nt.x * hw, ring[r_left].y = mid.y - nt.y * hw;
+                            ring[r_right].x = mid.x + nt.x * hw, ring[r_right].y = mid.y + nt.y * hw;
+                        };
+                        if (half_n >= 2 && half_n == c.size() && (cut_lo || cut_hi)) {
+                            if (cut_lo) square_cap(0, 0, ring.size() - 1);
+                            if (cut_hi) square_cap(half_n - 1, half_n - 1, half_n);
+                        }
+                        b.add(br.category, *sg.style, ring, true, bl.k);
+                    }
                 }
             }
         }
@@ -3202,8 +3223,21 @@ MarkingSet generate_splitter_markings(const RoadGraph& graph, const RegionPack& 
                         const double fr = std::clamp((t - cum[k - 1]) / std::max(cum[k] - cum[k - 1], 1e-9), 0.0, 1.0);
                         return Vec3{pl[k - 1].x + (pl[k].x - pl[k - 1].x) * fr, pl[k - 1].y + (pl[k].y - pl[k - 1].y) * fr, pl[k - 1].z + (pl[k].z - pl[k - 1].z) * fr};
                     };
+                    // Flush dashes shrink the gap to half of the style's; here a gap under 0.65 of it reads as a run-together line (aerial 64
+                    // north: gaps about 2 m), so the marks take up the slack instead (never more than 15% off the style's mark length).
+                    std::vector<DashSpan> dashes = layout_flush(cum.back(), sd.mark, sd.gap, min_mark);
+                    if (dashes.size() >= 2 && sd.gap > 0) {
+                        const double n = static_cast<double>(dashes.size());
+                        const double g0 = dashes[1].s0 - dashes[0].s1;
+                        const double mk = (cum.back() - (n - 1) * 0.85 * sd.gap) / n;
+                        if (g0 < 0.65 * sd.gap && mk >= 0.85 * sd.mark && mk <= 1.15 * sd.mark) {
+                            dashes.clear();
+                            for (int i = 0; i < static_cast<int>(n); ++i) dashes.push_back({i * (mk + 0.85 * sd.gap), i * (mk + 0.85 * sd.gap) + mk});
+                            dashes.back().s1 = cum.back();
+                        }
+                    }
                     if (pl.size() >= 2 && cum.back() > 1.0)
-                        for (const DashSpan& d : layout_flush(cum.back(), sd.mark, sd.gap, min_mark)) {
+                        for (const DashSpan& d : dashes) {
                             std::vector<Vec3> seg{at(d.s0)};
                             for (std::size_t k = 0; k < pl.size(); ++k)
                                 if (cum[k] > d.s0 + 1e-6 && cum[k] < d.s1 - 1e-6) seg.push_back(pl[k]);

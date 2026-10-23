@@ -122,6 +122,9 @@ struct SplitterIsland {
     bool entry_arrows = false;   // a two-lane entry: lane arrows
     // Tactile paving: strips across the island (the refuge crossing), CCW polygons on the island's top; empty = none.
     std::vector<std::vector<Vec2>> tactile;
+    // Position of the island's bollard (a keep-left sign post on the island's axis just inside the nose); the mesh is a content item.
+    Vec2 bollard{};
+    bool has_bollard = false;
 };
 
 // Which connectors of a ring node give way, and to what. Priority data only (no lane choice or

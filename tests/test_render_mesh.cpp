@@ -763,6 +763,10 @@ TEST_CASE("render mesh: roundabout islands take their surfaces from the region p
             REQUIRE(m.count(top));
             double a = 0;
             for (const auto& s : l.splitters) a += polygon_set_area(PolygonSet{s.polygon});
+            // the tactile slabs share the paving mesh when the island is paved
+            if (top == "paving")
+                for (const auto& s : l.splitters)
+                    for (const auto& slab : s.tactile) a += polygon_set_area(PolygonSet{slab});
             // (a splitter surface equal to the central island's, e.g. grass, shares one mesh with it)
             const double expect = top == "grass" ? a + polygon_set_area(l.island) : a;
             CHECK(plan_area(m.at(top)) == doctest::Approx(expect).epsilon(0.05));
