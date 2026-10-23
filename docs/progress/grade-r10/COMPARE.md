@@ -6,15 +6,15 @@ Sheets (`sheets/<scene>_sections.png`, `_plan.png`, `_profile.png`) read BOTH th
 
 | case | render | reference | composite | before-same-camera |
 |---|---|---|---|---|
-| 1 side hill, wall along | s4b_side_hill_realistic_aerial.png | street/46_wall-gabion-retaining-end.jpg | case1_aerial_vs46.png | s4b_side_hill_realistic_aerial.png (r9) |
-| 1 wall seen along | s4b_side_hill_realistic_street.png | street/55_wall-bhutan-chelela-paro-145.jpg | case1_street_vs55.png | s4b_side_hill_realistic_street.png (r9) |
-| 1 wall end / bridge | s4b_side_hill_realistic_end.png | street/95_axenstrasse-old-road-on-cliff-oblique.jpg | case1_end_vs95.png | s4b_side_hill_realistic_end.png (r9) |
-| 2 hillside 0.85, aerial | s4_retaining_wall_run_aerial.png | street/94_axenstrasse-parapet-wall-netted-overhang.jpg | case2_aerial_vs94.png | s4_retaining_wall_run_aerial.png (r9) |
-| 2 street | s4_retaining_wall_run_street.png | street/98_a82-pulpit-rock-steep-rock-cut-soil-nails.jpg | case2_street_vs98.png | s4_retaining_wall_run_street.png (r9) |
-| 2 end | s4_retaining_wall_run_end.png | street/100_a82-pulpit-rock-netted-rock-face.jpg | case2_end_vs100.png | s4_retaining_wall_run_end.png (r9) |
-| 3 split level, end | s7_adjacent_levels_end.png | street/50_split-level-m5-gordano-valley.jpg | case3_end_vs50.png | s7_adjacent_levels_end.png (r9) |
-| 3 aerial | s7_adjacent_levels_aerial.png | street/99_split-level-m5-naish-hill.jpg | case3_aerial_vs99.png | s7_adjacent_levels_aerial.png (r9) |
-| 3 between the roads | s7_adjacent_levels_between.png | street/50_split-level-m5-gordano-valley.jpg | case3_between_vs50.png | s7_adjacent_levels_alongA.png (r9, not opened; the camera differs) |
+| 1 side hill, wall along | s4b_side_hill_realistic_aerial.png | street/46_wall-gabion-retaining-end.jpg | grade-r10/case1_aerial_vs46.png | C:/Users/bgbg0/Documents/Programming/roadworld-wt-grade-r9/docs/progress/2026-10-11-structures-r9/s4b_side_hill_realistic_aerial.png |
+| 1 wall seen along | s4b_side_hill_realistic_street.png | street/55_wall-bhutan-chelela-paro-145.jpg | grade-r10/case1_street_vs55.png | C:/Users/bgbg0/Documents/Programming/roadworld-wt-grade-r9/docs/progress/2026-10-11-structures-r9/s4b_side_hill_realistic_street.png |
+| 1 wall end / bridge | s4b_side_hill_realistic_end.png | street/95_axenstrasse-old-road-on-cliff-oblique.jpg | grade-r10/case1_end_vs95.png | C:/Users/bgbg0/Documents/Programming/roadworld-wt-grade-r9/docs/progress/2026-10-11-structures-r9/s4b_side_hill_realistic_end.png |
+| 2 hillside 0.85, aerial | s4_retaining_wall_run_aerial.png | street/94_axenstrasse-parapet-wall-netted-overhang.jpg | grade-r10/case2_aerial_vs94.png | C:/Users/bgbg0/Documents/Programming/roadworld-wt-grade-r9/docs/progress/2026-10-11-structures-r9/s4_retaining_wall_run_aerial.png |
+| 2 street | s4_retaining_wall_run_street.png | street/98_a82-pulpit-rock-steep-rock-cut-soil-nails.jpg | grade-r10/case2_street_vs98.png | C:/Users/bgbg0/Documents/Programming/roadworld-wt-grade-r9/docs/progress/2026-10-11-structures-r9/s4_retaining_wall_run_street.png |
+| 2 end | s4_retaining_wall_run_end.png | street/100_a82-pulpit-rock-netted-rock-face.jpg | grade-r10/case2_end_vs100.png | C:/Users/bgbg0/Documents/Programming/roadworld-wt-grade-r9/docs/progress/2026-10-11-structures-r9/s4_retaining_wall_run_end.png |
+| 3 split level, end | s7_adjacent_levels_end.png | street/50_split-level-m5-gordano-valley.jpg | grade-r10/case3_end_vs50.png | C:/Users/bgbg0/Documents/Programming/roadworld-wt-grade-r9/docs/progress/2026-10-11-structures-r9/s7_adjacent_levels_end.png |
+| 3 aerial | s7_adjacent_levels_aerial.png | street/99_split-level-m5-naish-hill.jpg | grade-r10/case3_aerial_vs99.png | C:/Users/bgbg0/Documents/Programming/roadworld-wt-grade-r9/docs/progress/2026-10-11-structures-r9/s7_adjacent_levels_aerial.png |
+| 3 between the roads | s7_adjacent_levels_between.png | street/50_split-level-m5-gordano-valley.jpg | grade-r10/case3_between_vs50.png | C:/Users/bgbg0/Documents/Programming/roadworld-wt-grade-r9/docs/progress/2026-10-11-structures-r9/s7_adjacent_levels_end.png |
 
 Verdicts (each against the named photo; layout scored apart from look):
 - case 1 vs 46 and 55: layout matches (wall along the cut side, top raking with the hill, bank above untouched, wall ends buried; fill side a low parapet wall). Look does not: pink brick-like panel against dark stone or gabion. Before had a floating second ribbon and a pale slab at the end; both gone.
