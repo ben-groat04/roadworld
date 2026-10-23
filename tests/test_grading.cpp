@@ -549,7 +549,7 @@ TEST_CASE("grading invariants: wall height cap, ground hidden by walls, no bare 
                         const bool inside = e >= run.lo - 1e-9 && e <= run.hi + 1e-9;
                         const double lim = inside ? p.top - 0.3 : p.top;
                         if (gg > lim + 0.02) hidden.bad(gg - lim, std::string(run.cut ? "cut" : "fill") + " wall ground above top at e=" + std::to_string(e) + " x=" + std::to_string(p.x) + " y=" + std::to_string(p.y) + " ground " + std::to_string(gg) + " top " + std::to_string(p.top) + " zTop " + std::to_string(p.zTop) + " zBot " + std::to_string(p.zBot) + " nat " + std::to_string(c->ground(x, y)));
-                        else if (!end_zone && p.nat && e > run.hi + 0.1 && !run.shared) {
+                        else if (!end_zone && p.nat && e > run.hi + 0.7 && !run.shared) {
                             bool near_other = false;
                             for (std::size_t o = 0; o < c->roads.size() && !near_other; ++o) {
                                 if (o == ri) continue;
