@@ -252,25 +252,25 @@ TEST_CASE("tjunction6: no road type in the region pack is named after a photo") 
     }
 }
 
-// PHOTO aerials 80 and 94: the hatched centre is drawn in whole boxes, no stray stub (a short rail with one bar, a hook) at the ends.
-// A rail shorter than one rung pitch (3.0 m) is a stub.
+// PHOTO aerials 80 and 94: the hatched centre is drawn in whole boxes, no stray stub (a short rail piece or half a bar, a hook) at the ends.
+// Every mark of a ladder style is a rail (at least one rung pitch, 3.0 m, long) or a whole rung (its style's own length: twice the hypotenuse of
+// the half span and its skew, GEOMETRY of the style).
 TEST_CASE("tjunction6: ladder centres have no stub fragments (aerials 80, 94)") {
     for (const char* n : {"80", "94"}) {
         PhotoCase p(n, std::string(n) == "80" ? "rural_minor_5m5" : "rural_apron_concrete_6m");
         int rails = 0, rungs = 0;
         for (const Marking& m : p.s.marks) {
             if (m.category != MarkingCategory::CentreLine) continue;
-            if (p.s.style_id(m).rfind("ladder", 0) != 0) continue;
+            const std::string& id = p.s.style_id(m);
+            if (id.rfind("ladder", 0) != 0) continue;
+            const Rungs& rg = rules6().styles.at(id).rungs;
+            const double rung_len = rg.pitch > 0 ? 2 * std::hypot(rg.half_span, rg.half_span * std::tan(rg.angle_deg * kDeg6)) : 1e9;
             Vec2 u;
-            const auto pts = p.s.points(m);
-            const double d = diameter(pts, u);
-            INFO("aerial " << n << " ladder mark of length " << d);
-            if (std::fabs(u.cross(p.axis)) < 0.2) {  // along the road: a rail
-                ++rails;
-                CHECK(d >= 3.0);  // no stub
-            } else {
-                ++rungs;
-            }
+            const double d = diameter(p.s.points(m), u);
+            INFO("aerial " << std::string(n) << " style " << id << " mark of length " << d);
+            if (d >= 3.0) ++rails;
+            else if (std::fabs(d - rung_len) <= 0.1) ++rungs;
+            else CHECK_MESSAGE(false, "a stub fragment: neither a rail nor a whole rung");
         }
         CHECK(rails >= 4);
         CHECK(rungs >= 3);

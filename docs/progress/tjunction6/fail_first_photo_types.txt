@@ -1,0 +1,30 @@
+TEST CASE:  tjunction6: no road type in the region pack is named after a photo
+C:\Users\bgbg0\Documents\Programming\roadworld-wt\tjunction6\tests\test_tjunction6.cpp(250): ERROR: CHECK( t.name.find("aerial") == std::string::npos ) is NOT correct!
+  values: CHECK( 51 == 18446744073709551615 )
+  logged: road type a_road_rural_hatched
+C:\Users\bgbg0\Documents\Programming\roadworld-wt\tjunction6\tests\test_tjunction6.cpp(250): ERROR: CHECK( t.name.find("aerial") == std::string::npos ) is NOT correct!
+  values: CHECK( 92 == 18446744073709551615 )
+  logged: road type a_road_rural_pocket
+C:\Users\bgbg0\Documents\Programming\roadworld-wt\tjunction6\tests\test_tjunction6.cpp(250): ERROR: CHECK( t.name.find("aerial") == std::string::npos ) is NOT correct!
+  values: CHECK( 87 == 18446744073709551615 )
+  logged: road type a_road_rural_wide
+C:\Users\bgbg0\Documents\Programming\roadworld-wt\tjunction6\tests\test_tjunction6.cpp(250): ERROR: CHECK( t.name.find("aerial") == std::string::npos ) is NOT correct!
+  values: CHECK( 89 == 18446744073709551615 )
+  logged: road type a_road_rural_wide_dashed
+C:\Users\bgbg0\Documents\Programming\roadworld-wt\tjunction6\tests\test_tjunction6.cpp(250): ERROR: CHECK( t.name.find("aerial") == std::string::npos ) is NOT correct!
+  values: CHECK( 76 == 18446744073709551615 )
+  logged: road type b_road_rural_hatched
+C:\Users\bgbg0\Documents\Programming\roadworld-wt\tjunction6\tests\test_tjunction6.cpp(250): ERROR: CHECK( t.name.find("aerial") == std::string::npos ) is NOT correct!
+  values: CHECK( 48 == 18446744073709551615 )
+  logged: road type b_road_rural_main
+C:\Users\bgbg0\Documents\Programming\roadworld-wt\tjunction6\tests\test_tjunction6.cpp(250): ERROR: CHECK( t.name.find("aerial") == std::string::npos ) is NOT correct!
+  values: CHECK( 53 == 18446744073709551615 )
+  logged: road type rural_access_9m
+C:\Users\bgbg0\Documents\Programming\roadworld-wt\tjunction6\tests\test_tjunction6.cpp(250): ERROR: CHECK( t.name.find("aerial") == std::string::npos ) is NOT correct!
+  values: CHECK( 54 == 18446744073709551615 )
+  logged: road type rural_apron_9m
+C:\Users\bgbg0\Documents\Programming\roadworld-wt\tjunction6\tests\test_tjunction6.cpp(250): ERROR: CHECK( t.name.find("aerial") == std::string::npos ) is NOT correct!
+  values: CHECK( 75 == 18446744073709551615 )
+  logged: road type rural_apron_concrete_6m
+C:\Users\bgbg0\Documents\Programming\roadworld-wt\tjunction6\tests\test_tjunction6.cpp(250): ERROR: CHECK( t.name.find("aerial") == std::string::npos ) is NOT correct!
+  values: CHECK( 63 == 18446744073709551615 )

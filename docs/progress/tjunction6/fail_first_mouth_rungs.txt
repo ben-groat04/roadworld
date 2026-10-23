@@ -1,0 +1,5 @@
+TEST CASE:  tjunction6: rung boxes continue opposite the mouth of aerial 80
+C:\Users\bgbg0\Documents\Programming\roadworld-wt\tjunction6\tests\test_tjunction6.cpp(307): ERROR: CHECK( inside >= 2 ) is NOT correct!
+  values: CHECK( 0 >= 2 )
+[doctest] test cases: 1 | 0 passed | 1 failed | 469 skipped
+[doctest] assertions: 6 | 5 passed | 1 failed |

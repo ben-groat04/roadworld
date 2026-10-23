@@ -1,0 +1,12 @@
+TEST CASE:  tjunction6: a default rural T junction has no solid centre line and no one-sided hard strip
+C:\Users\bgbg0\Documents\Programming\roadworld-wt\tjunction6\tests\test_tjunction6.cpp(229): ERROR: CHECK( id != "centre_solid_bold" ) is NOT correct!
+  values: CHECK( centre_solid_bold != centre_solid_bold )
+  logged: centre-line style centre_solid_bold
+C:\Users\bgbg0\Documents\Programming\roadworld-wt\tjunction6\tests\test_tjunction6.cpp(229): ERROR: CHECK( id != "centre_solid_bold" ) is NOT correct!
+  values: CHECK( centre_solid_bold != centre_solid_bold )
+  logged: centre-line style centre_solid_bold
+C:\Users\bgbg0\Documents\Programming\roadworld-wt\tjunction6\tests\test_tjunction6.cpp(229): ERROR: CHECK( id != "centre_solid_bold" ) is NOT correct!
+  values: CHECK( centre_solid_bold != centre_solid_bold )
+  logged: centre-line style centre_solid_bold
+[doctest] test cases:  1 |  0 passed | 1 failed | 469 skipped
+[doctest] assertions: 50 | 47 passed | 3 failed |

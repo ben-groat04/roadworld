@@ -1,0 +1,5 @@
+TEST CASE:  tjunction6: the give way triangle is a bold solid mark of the photo size
+C:\Users\bgbg0\Documents\Programming\roadworld-wt\tjunction6\tests\test_tjunction6.cpp(203): ERROR: CHECK( gw.triangle_stroke_m >= 0.3 - 1e-9 ) is NOT correct!
+  values: CHECK( 0.2 >= 0.3 )
+[doctest] test cases:  1 |  0 passed | 1 failed | 469 skipped
+[doctest] assertions: 11 | 10 passed | 1 failed |
