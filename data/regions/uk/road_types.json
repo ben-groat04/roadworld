@@ -68,6 +68,34 @@
       "street_lights": { "lit": true, "spacing_m": 35, "arrangement": "staggered", "setback_m": 1.0, "footway_inset_m": 0.3, "mounting_height_m": 10, "outreach_m": 1.5, "style": "column_10m" }
     },
     {
+      "id": "b_road_verge",
+      "name": "B road at the edge of a town (kerb, then a grass bank, no footway)",
+      "_source": "street 90, 91, 92 and 93 (KartaView, Banbury roundabout approaches): the approach has a kerb with a grass bank directly behind it, no footway, lamp columns on the bank; lanes and speed as b_road",
+      "two_way": true,
+      "speed_limit": 40,
+      "design_speed_kph": 70,
+      "road_class": 70,
+      "corner_radius_m": 10,
+      "half": [
+        { "lane": "driving",  "width_m": 3.25 },
+        { "lane": "kerb",     "width_m": 0.15 },
+        { "lane": "grass_bank", "width_m": 3.0 }
+      ],
+      "one_way_variant": [
+        { "lane": "grass_bank", "width_m": 3.0 },
+        { "lane": "kerb",     "width_m": 0.15 },
+        { "lane": "driving",  "width_m": 3.25, "dir": "forward" },
+        { "lane": "driving",  "width_m": 3.25, "dir": "forward" },
+        { "lane": "kerb",     "width_m": 0.15 },
+        { "lane": "grass_bank", "width_m": 3.0 }
+      ],
+      "vertical_k": { "crest": 30, "sag": 20 },
+      "min_radius_m": 180,
+      "advisory_max_grade_pct": 8,
+      "markings": "rural_single",
+      "street_lights": { "lit": true, "spacing_m": 35, "arrangement": "staggered", "setback_m": 1.0, "footway_inset_m": 0.3, "mounting_height_m": 10, "outreach_m": 1.5, "style": "column_10m" }
+    },
+    {
       "id": "main_street",
       "name": "Urban main street (A/B road through a town)",
       "crossfall": 0.025,

@@ -413,7 +413,6 @@ TEST_CASE("roundabout photos: the entry and exit lanes keep their kerb-side line
     }
 }
 
-
 // ============================================================ round 3: entry and exit widths, smooth outer kerb, kerb radii
 // Fixture note: the default `roundabout` scene (ring radius 18 m, outer kerb 20.25 m) is a little smaller than aerial 64 (outer
 // diameter about 44 m); the width and radius figures below hold on it because the corner solver may place the fillet tangent point

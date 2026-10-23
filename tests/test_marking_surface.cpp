@@ -121,7 +121,7 @@ SinkReport sink_report(const std::string& scene) {
 }  // namespace
 
 TEST_CASE("markings sit on the surface: no triangle more than 5 mm below the asphalt (interchange, roundabout)") {
-    for (const std::string scene : {"interchange", "roundabout", "roundabout_small", "roundabout3"}) {
+    for (const std::string scene : {"interchange", "roundabout", "roundabout_small", "roundabout3", "roundabout_r20", "roundabout_verge", "roundabout_2lane", "roundabout5"}) {
         const SinkReport r = sink_report(scene);
         CHECK_MESSAGE(r.checked > 100, scene);
         for (const auto& [cat, n] : r.sunk) CHECK_MESSAGE(n == 0, scene, ": ", n, " ", cat, " triangles sink up to ", r.worst.at(cat), " m, worst near (", r.where.at(cat).x, ", ", r.where.at(cat).y, ") ", r.who.at(cat));

@@ -395,6 +395,11 @@
           "width_m": 0
         }
       },
+      "b_road_verge": {
+        "verge": {
+          "width_m": 0
+        }
+      },
       "b_road": {
         "verge": {
           "width_m": 2.5,

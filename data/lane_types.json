@@ -8,6 +8,7 @@
     { "id": "hard_strip",        "users": [],             "may_park": false, "connects_at_junctions": false, "surface": "asphalt" },
     { "id": "kerb",              "users": [],             "may_park": false, "connects_at_junctions": false, "surface": "kerb",    "profile": "kerb" },
     { "id": "pavement",          "users": ["pedestrian"], "may_park": false, "connects_at_junctions": true,  "surface": "paving",  "profile": "raised" },
+    { "id": "grass_bank",        "users": [],             "may_park": false, "connects_at_junctions": false, "surface": "grass",   "profile": "raised" },
     { "id": "verge",             "users": [],             "may_park": false, "connects_at_junctions": false, "surface": "grass",   "profile": "verge" }
   ]
 }

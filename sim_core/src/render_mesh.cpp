@@ -80,7 +80,7 @@ struct Profile {
     std::vector<ProfileVert> verts;
     double d_left = 0, d_right = 0;
     double cw_lo = 0, cw_hi = 0;
-    std::string cw_surface, raised_surface, kerb_surface;
+    std::string cw_surface, raised_surface, kerb_surface, verge_surface;
 
     // The strip at lateral d among the (non-face) strips of one class; ties at a step go to the class
     // asked for. `dist` is how far d lies outside it (0 inside).
@@ -263,6 +263,7 @@ Profile build_profile(const Edge& e, const RoadType& rt, const RegionPack& regio
         }
         if (l.role == Role::Carriageway && pr.cw_surface.empty()) pr.cw_surface = l.surface;
         if (l.role == Role::Raised && pr.raised_surface.empty()) pr.raised_surface = l.surface;
+        if (l.role == Role::Verge && pr.verge_surface.empty()) pr.verge_surface = l.surface;
         if (l.role == Role::Kerb && pr.kerb_surface.empty()) pr.kerb_surface = l.surface;
     }
 
@@ -1090,8 +1091,25 @@ WorldMeshSet build_junction_mesh(const RoadGraph& graph, const RegionPack& regio
     std::string cw_surface = P.default_surface, band_surface, kerb_surface = P.island_kerb_surface;
     for (const ArmCtx& a : arms)
         if (!a.prof.cw_surface.empty()) { cw_surface = a.prof.cw_surface; break; }
-    for (const ArmCtx& a : arms)
-        if (!a.prof.raised_surface.empty()) { band_surface = a.prof.raised_surface; break; }
+    // The band outside the kerbs: the footway (or verge) of the approach roads, not the ring's footway (a roundabout node: street
+    // photos 90-93 show a grass bank beside the approach where the ring road type has a footway).
+    const auto ring_arm = [&](const ArmCtx& a) {
+        const Edge* e = graph.edge(j.arms[static_cast<std::size_t>(a.index)].edge);
+        const RoadType* t = e ? region.road_type(e->road_type) : nullptr;
+        return t && t->roundabout_ring;
+    };
+    bool any_ring = false;
+    for (const ArmCtx& a : arms) any_ring = any_ring || ring_arm(a);
+    if (any_ring) {
+        for (const ArmCtx& a : arms)
+            if (!ring_arm(a) && !a.prof.raised_surface.empty()) { band_surface = a.prof.raised_surface; break; }
+        if (band_surface.empty())
+            for (const ArmCtx& a : arms)
+                if (!ring_arm(a) && !a.prof.verge_surface.empty()) { band_surface = a.prof.verge_surface; break; }
+    }
+    if (band_surface.empty())
+        for (const ArmCtx& a : arms)
+            if (!a.prof.raised_surface.empty()) { band_surface = a.prof.raised_surface; break; }
     for (const ArmCtx& a : arms)
         if (!a.prof.kerb_surface.empty()) { kerb_surface = a.prof.kerb_surface; break; }
     if (band_surface.empty()) band_surface = cw_surface;

@@ -697,7 +697,7 @@ void parse_junction(const json& root, double unit, MarkingRules& r, Err& err) {
     }
     if (const json* g = member(*jn, "splitter")) {
         check_keys(*g, {"outline_style", "outline_gap_m", "hatch_style", "hatch_length_m", "hatch_width_m", "stripe_width_m", "pitch_m",
-                        "angle_deg", "ladder_pitch_m", "taper_length_m", "taper_max_island_ratio", "ring_lane_style", "entry_lane_style", "entry_lane_length_m", "source"}, "splitter", err);
+                        "angle_deg", "ladder_pitch_m", "taper_length_m", "taper_max_island_ratio", "ring_lane_style", "entry_lane_style", "entry_lane_length_m", "edge_inset_m", "source"}, "splitter", err);
         SplitterRule& s = r.splitter;
         s.enabled = true;
         s.outline_style = parse_style_sel(member(*g, "outline_style"), unit, "splitter", err);
@@ -714,6 +714,7 @@ void parse_junction(const json& root, double unit, MarkingRules& r, Err& err) {
         s.ring_lane_style = str(*g, "ring_lane_style", "", "splitter", err);
         if (member(*g, "entry_lane_style")) s.entry_lane_style = parse_style_sel(member(*g, "entry_lane_style"), unit, "splitter entry_lane_style", err);
         s.entry_lane_length_m = num(*g, "entry_lane_length_m", 0, "splitter", err);
+        s.edge_inset_m = num(*g, "edge_inset_m", 0.225, "splitter", err);
         s.source = str(*g, "source", "", "splitter", err);
         if (!(s.ladder_pitch_m > s.stripe_width_m)) err.set("splitter: need ladder_pitch_m > stripe_width_m");
         if (!(s.pitch_m > s.stripe_width_m) || !(s.stripe_width_m > 0)) err.set("splitter: need 0 < stripe_width_m < pitch_m");
@@ -3135,7 +3136,8 @@ MarkingSet generate_splitter_markings(const RoadGraph& graph, const RegionPack& 
                     const double kerb = side == 0 ? arm->kerb_left : arm->kerb_right;
                     std::vector<Vec3> pts;
                     // ... and on up the approach (an edge line does not start where the flare ends): 40 m beyond it.
-                    const double s_line_end = std::min(s_end + 40.0, arm->edge_length - 1.0);
+                    const double s_trim_here = static_cast<std::size_t>(arm - &jn->arms[0]) < jn->trims.size() ? jn->trims[static_cast<std::size_t>(arm - &jn->arms[0])] : s_end;
+                    const double s_line_end = std::min(std::max(s_end, s_trim_here) + 40.0, arm->edge_length - 1.0);
                     // The line starts where this side's corner fillet leaves the arm's kerb (the ring_markings code carries it on
                     // round the fillet into the ring); with no fillet it starts at the ring.
                     double s_start = sp.ring_s;
@@ -3149,7 +3151,7 @@ MarkingSet generate_splitter_markings(const RoadGraph& graph, const RegionPack& 
                         }
                     }
                     for (double sx = s_start; sx < s_line_end + 1e-9; sx += 0.5) {
-                        const double lat = sg * (kerb + flare_kerb_spread(*arm, sx, side == 0) - 0.3 - w / 2);
+                        const double lat = sg * (kerb + flare_kerb_spread(*arm, sx, side == 0) - sr.edge_inset_m - w / 2);
                         const ArmPoint ap = arm_point(*arm, std::min(sx, s_line_end), lat);
                         const Vec2 q = ap.pos.xy();
                         if ((q - layout.group.centre).length() < layout.group.radius + layout.ring_out_ext) continue;  // on the ring

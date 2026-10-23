@@ -311,6 +311,7 @@ struct SplitterRule {
     bool enabled = false;
     StyleSel outline_style;       // continuous line just outside the island
     StyleSel entry_lane_style;    // dashed lane line down the middle of a widened (two-lane) roundabout entry; empty = none (aerial 64 north: 4 m marks, 2 m gaps)
+    double edge_inset_m = 0.225;  // kerb-side edge line of a splitter arm: stroke edge this far in from the kerb, as the arm road rule's own edge line (no jog where they meet)
     double entry_lane_length_m = 0;  // m beyond the ring's outer kerb that line runs, 0 = until the entry is narrower than two lanes
     double outline_gap_m = 0.15;  // island edge -> outline near edge
     std::string hatch_style;      // fill style of the bars; "" = no hatching

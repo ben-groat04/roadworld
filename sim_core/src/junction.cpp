@@ -234,7 +234,12 @@ double flare_kerb_spread(const JunctionArm& arm, double s, bool left) {
     if (s <= f.kerb_knee) return lane + extra;
     const double span = f.kerb_length - f.kerb_knee;
     if (span < 1e-9) return lane;
-    return lane + extra * (1 - (s - f.kerb_knee) / span);
+    // Past the island: a straight run of slope m, then an ease-out parabola over the last half of the span that ends parallel to
+    // the arm's own kerb (no corner where the widening runs out). Convex throughout: one sign of curvature.
+    const double u = s - f.kerb_knee, ease = 0.5 * span, m = extra / (span - 0.5 * ease);
+    if (u <= span - ease) return lane + extra - m * u;
+    const double t = span - u;
+    return lane + m * t * t / (2 * ease);
 }
 
 double flared_kerb(const JunctionArm& arm, double s, double lateral) {
