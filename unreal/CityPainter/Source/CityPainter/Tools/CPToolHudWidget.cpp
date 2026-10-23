@@ -40,7 +40,7 @@ bool HasGlyphs(const FString& S)
 {
 	for (TCHAR C : S)
 	{
-		if (C == 0x26A0 || C == 0x2715 || C == 0x2713 || C == 0x2699 || C == 0x2717)
+		if (C == 0x221E || C == 0x26A0 || C == 0x2715 || C == 0x2713 || C == 0x2699 || C == 0x2717)
 		{
 			return true;
 		}
@@ -215,11 +215,28 @@ void UCPToolHudWidget::BuildHudWidgets()
 	HudBox->ClearChildren();
 	for (const FCPHudLine& Line : Shown)
 	{
+		if (bHelpOpen && Line.Text().rfind("cursor z", 0) == 0)
+		{
+			continue;   // prototype frame 01 shows no cursor line under the help sheet
+		}
 		TSharedRef<SHorizontalBox> Row = SNew(SHorizontalBox);
 		for (const FCPHudRun& Run : Line.Runs)
 		{
+			// One text size on every line: the glyph characters (infinity, tick, cross) come from the glyph font, which draws larger at the same
+			// size, so they are split out into their own segment at 12 while the rest stays at 14.
 			const FString Text = Utf8(Run.Text);
-			Row->AddSlot().AutoWidth()[SNew(STextBlock).Text(FText::FromString(Text)).Font(MakeFont(Run.bBold, 14, HasGlyphs(Text))).ColorAndOpacity(ToneColour(Run.Tone))];
+			int32 Start = 0;
+			while (Start < Text.Len())
+			{
+				const bool bGlyph = HasGlyphs(Text.Mid(Start, 1));
+				int32 End = Start + 1;
+				while (End < Text.Len() && HasGlyphs(Text.Mid(End, 1)) == bGlyph)
+				{
+					++End;
+				}
+				Row->AddSlot().AutoWidth().VAlign(VAlign_Bottom)[SNew(STextBlock).Text(FText::FromString(Text.Mid(Start, End - Start))).Font(MakeFont(Run.bBold, bGlyph ? 12 : 14, bGlyph)).ColorAndOpacity(ToneColour(Run.Tone))];
+				Start = End;
+			}
 		}
 		HudBox->AddSlot().AutoHeight()[Row];
 	}
@@ -386,7 +403,14 @@ void UCPToolHudWidget::BuildHelpBody()
 
 void UCPToolHudWidget::SetInspectText(const FString& Text) { InspectText = Text; }
 void UCPToolHudWidget::SetPerfText(const FString& Text) { PerfText = Text; }
-void UCPToolHudWidget::SetHelpOpen(bool bOpen) { bHelpOpen = bOpen; }
+void UCPToolHudWidget::SetHelpOpen(bool bOpen)
+{
+	if (bHelpOpen != bOpen)
+	{
+		bHelpOpen = bOpen;
+		BuildHudWidgets();   // the cursor line is not shown while help is open (prototype frame 01)
+	}
+}
 void UCPToolHudWidget::SetProfileShown(bool bShown) { bProfileShown = bShown; }
 void UCPToolHudWidget::SetPerfShown(bool bShown) { bPerfShown = bShown; }
 float UCPToolHudWidget::TuningFraction(int32 Index, bool bRest) const

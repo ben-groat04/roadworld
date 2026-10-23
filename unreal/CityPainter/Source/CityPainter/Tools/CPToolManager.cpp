@@ -104,7 +104,11 @@ void UCPToolManager::Begin()
 						{
 							if (T.Id == TCHAR_TO_UTF8(*Id))
 							{
-								Names.push_back(T.Name);
+								// Help wording as the prototype: the part of the name before " / ", "street" dropped, dual types read "Dual carriageway".
+								std::string Short = T.Name.substr(0, T.Name.find(" / "));
+								const size_t StreetAt = Short.rfind(" street");
+								if (StreetAt != std::string::npos) { Short.erase(StreetAt); }
+								Names.push_back(T.bDual ? std::string("Dual carriageway") : Short);
 							}
 						}
 					}
