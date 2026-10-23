@@ -1,0 +1,1 @@
+gabion courses: the test 'walls: a free-standing wall face carries gabion courses' needs StructureParams::wall_course_height, which r12 code does not have: it fails to compile there (no member). With the field absent the face is smooth: no WallJoint element exists when wall_joint_width_m is 0.

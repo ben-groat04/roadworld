@@ -535,50 +535,33 @@ RegionPack do_parse_region(const LaneTypeTable& lane_types, const std::string& r
         const std::string c = "region.grading";
         g.formation_drop = opt_number(*gr, "formation_drop_m", g.formation_drop, c, err);
         g.batter = opt_number(*gr, "batter", g.batter, c, err);
+        g.wall_batter = opt_number(*gr, "wall_batter", g.wall_batter, c, err);
         g.verge = opt_number(*gr, "verge_m", g.verge, c, err);
         g.wall_thickness = opt_number(*gr, "wall_thickness_m", g.wall_thickness, c, err);
         g.wall_start = opt_number(*gr, "wall_start_m", g.wall_start, c, err);
         g.wall_cap = opt_number(*gr, "wall_cap_m", g.wall_cap, c, err);
-        g.wall_slack = opt_number(*gr, "wall_slack_m", g.wall_slack, c, err);
         g.tunnel_clear_height = opt_number(*gr, "tunnel_clear_height_m", g.tunnel_clear_height, c, err);
         g.wall_max_height = opt_number(*gr, "wall_max_height_m", g.wall_max_height, c, err);
-        g.bench_min_width = opt_number(*gr, "bench_min_width_m", g.bench_min_width, c, err);
-        g.wall_min_length = opt_number(*gr, "wall_min_length_m", g.wall_min_length, c, err);
+        g.wall_min_height = opt_number(*gr, "wall_min_height_m", g.wall_min_height, c, err);
+        g.wall_end_rate = opt_number(*gr, "wall_end_rate", g.wall_end_rate, c, err);
+        g.wall_parapet = opt_number(*gr, "wall_parapet_m", g.wall_parapet, c, err);
+        g.drop_barrier_h = opt_number(*gr, "drop_barrier_m", g.drop_barrier_h, c, err);
         g.toe_ditch_depth = opt_number(*gr, "toe_ditch_depth_m", g.toe_ditch_depth, c, err);
         g.toe_ditch_width = opt_number(*gr, "toe_ditch_width_m", g.toe_ditch_width, c, err);
-        g.end_taper_batter = opt_number(*gr, "end_taper_batter", g.end_taper_batter, c, err);
-        g.wing_max = opt_number(*gr, "wing_max_m", g.wing_max, c, err);
-        g.wing_ratio = opt_number(*gr, "wing_ratio", g.wing_ratio, c, err);
-        g.wing_min_height = opt_number(*gr, "wing_min_height_m", g.wing_min_height, c, err);
         g.round_daylight = opt_number(*gr, "round_daylight_m", g.round_daylight, c, err);
-        g.round_hinge = opt_number(*gr, "round_hinge_m", g.round_hinge, c, err);
-        g.max_tiers = static_cast<int>(opt_number(*gr, "max_tiers", g.max_tiers, c, err));
-        g.wall_slope_extra = opt_number(*gr, "wall_slope_extra_m", g.wall_slope_extra, c, err);
         g.slope_max_ratio = opt_number(*gr, "slope_max_ratio", g.slope_max_ratio, c, err);
-        g.slope_run_slack = opt_number(*gr, "slope_run_slack_m", g.slope_run_slack, c, err);
-        g.slope_max_run = opt_number(*gr, "slope_max_run_m", g.slope_max_run, c, err);
-        g.berm_slope = opt_number(*gr, "berm_slope", g.berm_slope, c, err);
-        g.wall_hard_max = opt_number(*gr, "wall_hard_max_m", g.wall_hard_max, c, err);
         g.rock_cut_batter = opt_number(*gr, "rock_cut_batter", g.rock_cut_batter, c, err);
-        g.rock_berm_width = opt_number(*gr, "rock_berm_width_m", g.rock_berm_width, c, err);
-        g.rock_bench_height = opt_number(*gr, "rock_bench_height_m", g.rock_bench_height, c, err);
-        g.fill_steep_batter = opt_number(*gr, "fill_steep_batter", g.fill_steep_batter, c, err);
+        g.rock_face_max = opt_number(*gr, "rock_face_max_m", g.rock_face_max, c, err);
         g.corridor_max = opt_number(*gr, "corridor_max_m", g.corridor_max, c, err);
-        g.wall_vis_min = opt_number(*gr, "wall_vis_min_m", g.wall_vis_min, c, err);
-        g.reach_fade = opt_number(*gr, "reach_fade_m", g.reach_fade, c, err);
-        g.relax_iterations = static_cast<int>(opt_number(*gr, "relax_iterations", g.relax_iterations, c, err));
-        g.relax_strength = opt_number(*gr, "relax_strength", g.relax_strength, c, err);
-        g.relax_margin = opt_number(*gr, "relax_margin_m", g.relax_margin, c, err);
-        g.relax_max_delta = opt_number(*gr, "relax_max_delta_m", g.relax_max_delta, c, err);
-        if (!err.failed() && (g.max_tiers < 1 || g.max_tiers > 2 || g.berm_slope < 0 || !(g.wall_hard_max >= g.wall_max_height) || !(g.rock_cut_batter > 0.05) ||
-                              g.rock_berm_width < 0 || !(g.rock_bench_height > 0.5) || !(g.fill_steep_batter > 0.5) || !(g.corridor_max > 5) || g.wall_vis_min < 0 || g.reach_fade < 0 || g.relax_iterations < 0 || g.relax_iterations > 64 || !(g.relax_strength >= 0 && g.relax_strength <= 1) || g.relax_margin < 0 || g.relax_max_delta < 0))
+        if (!err.failed() && (!(g.rock_cut_batter > 0.05) || !(g.rock_face_max > 1) ||
+                              !(g.corridor_max > 10) || !(g.wall_end_rate > 0) || g.wall_min_height < 0 || !(g.wall_max_height >= g.wall_min_height)))
             err.set(c + ": a steep-ground value is out of range");
-        if (!err.failed() && (g.wall_max_height < 0.3 || g.bench_min_width < 0 || g.wall_min_length < 0 || g.toe_ditch_depth < 0 ||
-                              g.toe_ditch_width < 0 || g.end_taper_batter < 0.1 || g.wing_max < 0 || g.wing_ratio < 0 ||
-                              g.wing_min_height < 0 || g.round_daylight < 0 || g.round_hinge < 0))
+        if (!err.failed() && (g.wall_parapet < 0.3 || g.drop_barrier_h < 0 || g.wall_max_height < 0.3 || g.toe_ditch_depth < 0 ||
+                              g.toe_ditch_width < 0 ||
+                              g.round_daylight < 0))
             err.set(c + ": a value is out of range");
-        if (!err.failed() && (!(g.batter > 0.1) || g.formation_drop < 0 || g.verge < 0 || !(g.wall_thickness > 0) ||
-                              !(g.wall_start > 0) || !(g.wall_cap > 0) || g.wall_slack < 0 || !(g.tunnel_clear_height > 0)))
+        if (!err.failed() && (!(g.batter > 0.1) || !(g.wall_batter > 0.1) || g.formation_drop < 0 || g.verge < 0 || !(g.wall_thickness > 0) ||
+                              !(g.wall_start > 0) || !(g.wall_cap > 0) || !(g.tunnel_clear_height > 0)))
             err.set(c + ": a value is out of range");
     }
     if (const json* sr = member(rj, "structures")) {
@@ -594,6 +577,7 @@ RegionPack do_parse_region(const LaneTypeTable& lane_types, const std::string& r
         s.coping_overhang = opt_number(*sr, "coping_overhang_m", s.coping_overhang, c, err);
         s.wall_face_thickness = opt_number(*sr, "wall_face_thickness_m", s.wall_face_thickness, c, err);
         s.wall_joint_width = opt_number(*sr, "wall_joint_width_m", s.wall_joint_width, c, err);
+        s.wall_course_height = opt_number(*sr, "wall_course_height_m", s.wall_course_height, c, err);
         s.wall_joint_proud = opt_number(*sr, "wall_joint_proud_m", s.wall_joint_proud, c, err);
         s.wall_top_smooth = opt_number(*sr, "wall_top_smooth_m", s.wall_top_smooth, c, err);
         s.wall_close_gap = opt_number(*sr, "wall_close_gap_m", s.wall_close_gap, c, err);

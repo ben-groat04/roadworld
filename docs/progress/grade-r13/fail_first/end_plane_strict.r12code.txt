@@ -1,0 +1,17 @@
+ninja: Entering directory `build'
+ninja: no work to do.
+[doctest] doctest version is "2.4.11"
+[doctest] run with "--help" for options
+===============================================================================
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/grade-r13/tests/test_grading.cpp:1544:
+TEST CASE:  grading case 3: no wall, headwall or wing runs past a free road end plane (strict, round 13: the end is a 1:2 batter, nothing stands past the plane)
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/grade-r13/tests/test_grading.cpp:1568: ERROR: CHECK( worst <= 0.0 ) is NOT correct!
+  values: CHECK( 14 <= 0 )
+  logged: case adjacent_levels
+          0x7ff6e92f5858: adjacent_levels road 0 wall point 14.000000 m past the end plane at -14.000000,5.400000
+
+===============================================================================
+[doctest] test cases:  1 |  0 passed | 1 failed | 434 skipped
+[doctest] assertions: 55 | 54 passed | 1 failed |
+[doctest] Status: FAILURE!

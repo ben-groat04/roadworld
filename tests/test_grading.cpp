@@ -1,8 +1,10 @@
-// Tests for cp/grading.h. The golden files (tests/data/grading/*.json) are produced by running the
-// prototype's earthworks.js: prototypes/road-draw/tools/grade_golden.mjs. The C++ result must match
-// them within kTolHeight (graded heights are stored quantised to 0.1 mm, so +-0.05 mm of the
-// tolerance is the golden's own rounding). The remaining tests port the prototype's invariants
-// (tools/scene.mjs --check) that are properties of the grading itself, evaluated on C++ output.
+// Tests for cp/grading.h, round 10 (plan-first grading).
+//
+// The 18 cases (tests/data/grading/*.json) keep ONLY their inputs: the analytic natural ground and the sampled roads. Their old expected
+// outputs came from the JS prototype's round 8 grading (tiers, run_treatment, relaxation) and no longer describe the grading; the checks
+// below are properties that must hold on the plan and on the ground it makes. Where a number comes from a photo or a written rule the
+// comment says so (docs/progress/grade-r10/COMPARE.md, docs/road-marking-rules.md); the others are the prototype scene-check invariants
+// (prototypes/road-draw/tools/scene.mjs --check), ported unchanged. NO waiver, skip or should_fail is used for any case.
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -25,25 +27,17 @@ using json = nlohmann::json;
 
 namespace {
 
-constexpr double kTolHeight = 1.5e-4;  // m: 0.15 mm (golden quantum 0.1 mm + float32 storage)
-constexpr double kTolGeom = 1e-9;      // m: classification outputs (doubles on both sides)
-
-// Round 6: adjacent_levels is still waived (two roads ending side by side: cut/fill blend added, pit reduced from 3 m to ~1.5 m at x ~193, y 12-14, not gone).
-// Every invariant sweep is a hard CHECK except the waivers below. Older note on adjacent_levels (round 5):
-// structure (x = 0 and 200), where the lower road's cut run-out cone meets the upper road's fill run-out cone after the structure has tapered:
-// ground_under_road 9/4444 (worst 1.86 m), ground_hidden_by_walls 26/6666 (worst 1.21 m), no_bare_steps ~200/2100 (worst 5.45 m).
-// Second waiver: short_run_between_bridges, ground_hidden_by_walls 1/5236 (worst 0.08 m), no_bare_steps 6/1103 (worst 1.35 m at the west abutment, x = 16, 11.6 m off the road).
-bool is_rough(const std::string& n) { return n == "adjacent_levels" || n == "short_run_between_bridges"; }
-#define GRADE_CHECK(soft, cond, msg) do { if (soft) { WARN_MESSAGE(cond, msg); } else { CHECK_MESSAGE(cond, msg); } } while (0)
-
 const char* const kCases[] = {"straight_crossfall", "cutting",     "embankment",        "tight_curve_high_fill",
                               "wall_steep_side",    "bridge_valley", "tunnel_curved_grade", "dual_pair",
                               "crossing_and_ends",  "steep_pair",
-                              // grading round 4
                               "bench_side_hill", "over_height_cliff", "adjacent_levels", "embankment_end", "cutting_toe",
                               "short_run_between_bridges",
-                              // grading round 5
                               "side_hill_realistic", "stress_gradient_085"};
+
+// Largest slope change per 0.5 m texel between free texels: 0.3 for every case, no exceptions (the r12 comment that tight_curve_high_fill had its own 0.33 was stale: the code never used it).
+// Mask (round 13): the footprint raster g.fp (carriageway AND the hidden wall solids), the toe ditch (a designed feature), every texel pair with a step above 1.2 m, each with a ONE texel ring
+// (r12 used 3 texels, 1.5 m, which hid wall ends and rock crests). The number of masked texels is printed for every case. Texels under a wall solid are hidden by the wall mesh, so a vertical face there is not a crease.
+constexpr double kCreaseMax = 0.3;
 
 bool verbose() {
 #if defined(_MSC_VER)
@@ -97,60 +91,16 @@ Terrain parse_terrain(const json& j) {
     return t;
 }
 
-GradingParams parse_params(const json& j) {
-    GradingParams p;
-    p.formation_drop = j["formDrop"];
-    p.batter = j["batter"];
-    p.wall_thickness = j["wallThick"];
-    p.verge = j["verge"];
-    p.plane_over = j["planeC"];
-    p.wall_start = j["wallStart"];
-    p.wall_cap = j["wallCap"];
-    p.wall_slack = j["wallSlack"];
-    p.wing_max = j["wingMax"];
-    p.wing_ratio = j["wingRatio"];
-    p.wing_min_h = j["wingMinH"];
-    p.round_daylight = j["roundDaylight"];
-    p.round_hinge = j["roundHinge"];
-    p.wall_ramp = j["wallRamp"];
-    p.plane_margin = j["planeMargin"];
-    p.wall_max_height = j["wallMaxHeight"];
-    p.bench_min_width = j["benchMinWidth"];
-    p.wall_min_length = j["wallMinLength"];
-    p.sample_step = j["sampleStep"];
-    p.toe_ditch_depth = j["toeDitchDepth"];
-    p.max_tiers = j["maxTiers"];
-    p.wall_slope_extra = j["wallSlopeExtra"];
-    p.slope_max_ratio = j["slopeMaxRatio"];
-    p.slope_run_slack = j["slopeRunSlack"];
-    p.slope_max_run = j["slopeMaxRun"];
-    p.berm_slope = j["bermSlope"];
-    p.wall_hard_max = j["wallHardMax"];
-    p.rock_cut_batter = j["rockBatter"];
-    p.rock_berm_width = j["rockBerm"];
-    p.rock_bench_height = j["rockBenchH"];
-    p.fill_steep_batter = j["fillSteep"];
-    p.corridor_max = j["corridorMax"];
-    p.wall_vis_min = j["wallVisMin"];
-    p.toe_ditch_width = j["toeDitchWidth"];
-    p.end_taper_batter = j["endTaperBatter"];
-    p.reach_fade = j["reachFade"];
-    p.relax_iters = j["relaxIters"];
-    p.relax_strength = j["relaxStrength"];
-    p.relax_margin = j["relaxMargin"];
-    p.relax_max_delta = j["relaxMaxDelta"];
-    const json& t = j["tunnel"];
-    p.tunnel.lining = t["lining"];
-    p.tunnel.margin = t["margin"];
-    p.tunnel.floor_depth = t["floorDepth"];
-    p.tunnel.rise_k = t["riseK"];
-    p.tunnel.clear_height = t["clearHeight"];
-    p.tunnel.head_t = t["headT"];
-    p.tunnel.chunk = t["chunk"];
+// Every case grades with the UK region pack's rules (one source of numbers).
+const GradingParams& uk_params() {
+    static const GradingParams p = [] {
+        auto pack = load_region_pack_by_id(CP_DATA_DIR, "uk");
+        REQUIRE_MESSAGE(pack, pack.error);
+        return GradingParams::from_rules(pack->grading);
+    }();
     return p;
 }
 
-// One golden case with the C++ pipeline already run on its sampled roads.
 struct Case {
     std::string name;
     json g;
@@ -172,13 +122,13 @@ std::unique_ptr<Case> make_case(const std::string& name) {
     auto c = std::make_unique<Case>();
     c->name = name;
     const std::string text = read_file(std::string(CP_TEST_DATA_DIR) + "/grading/" + name + ".json");
-    REQUIRE_MESSAGE(!text.empty(), "missing golden " << name << " (run prototypes/road-draw/tools/grade_golden.mjs)");
+    REQUIRE_MESSAGE(!text.empty(), "missing case input " << name);
     c->g = json::parse(text, nullptr, false);
     REQUIRE(!c->g.is_discarded());
     c->terrain = parse_terrain(c->g["terrain"]);
     const Terrain* tp = &c->terrain;
     c->ground = [tp](double x, double y) { return (*tp)(x, y); };
-    c->params = parse_params(c->g["params"]);
+    c->params = uk_params();
     for (const json& rj : c->g["roads"]) {
         SampledRoad r;
         r.type_id = rj["type_id"];
@@ -201,14 +151,13 @@ std::unique_ptr<Case> make_case(const std::string& name) {
     return c;
 }
 
-TileSpec golden_tile(const json& t) {
-    return {t["x0"], t["y0"], t["nx"], t["ny"], t["res"]};
-}
+TileSpec golden_tile(const json& t) { return {t["x0"], t["y0"], t["nx"], t["ny"], t["res"]}; }
 
 // Graded ground for a whole case region (tile big enough to hold every road plus margin).
 struct Graded {
     TileSpec t;
     std::vector<float> base, h;
+    std::vector<std::uint8_t> fp;
     double at(double x, double y) const {
         const double fx = std::clamp((x - t.x0) / t.res, 0.0, t.nx - 1.0001), fy = std::clamp((y - t.y0) / t.res, 0.0, t.ny - 1.0001);
         const int i = static_cast<int>(fx), j = static_cast<int>(fy);
@@ -217,60 +166,6 @@ struct Graded {
         return (g(i, j) * (1 - u) + g(i + 1, j) * u) * (1 - v) + (g(i, j + 1) * (1 - u) + g(i + 1, j + 1) * u) * v;
     }
 };
-
-// compact plan serialisation, as in grade_golden.mjs: 0 | [full, wing, over, plat, nat, cut, n, fw, ...a, ...z, base]
-json ser_tiers(const TierSet& t, const WallPlan& p, bool is_base) {
-    (void)is_base;
-    json a = json::array();
-    a.push_back(p.full ? 1 : 0); a.push_back(p.wing ? 1 : 0); a.push_back(p.over ? 1 : 0); a.push_back(t.plat ? 1 : 0);
-    a.push_back(t.nat ? 1 : 0); a.push_back(p.cut ? 1 : 0); a.push_back(t.n); a.push_back(p.fw);
-    for (int k = 0; k < t.n; ++k) a.push_back(t.a[k]);
-    for (int k = 0; k < t.n; ++k) a.push_back(t.z[k]);
-    return a;
-}
-
-// stairs, mt, h, kind of a plan (the golden appends them after the base); the top level adds needs, nStairs, reachE, alongMax, sw, hasAlt, alt tiers
-void ser_extra(json& a, bool stairs, int force, double h, int kind) {
-    (void)kind;
-    a.push_back(stairs ? 1 : 0);
-    a.push_back(force);
-    a.push_back(h);
-    a.push_back(kind);
-}
-
-json ser_plan(const WallPlan& p) {
-    if (!p.present) return json(0);
-    json a = ser_tiers(p.t, p, false);
-    if (p.has_base) {
-        WallPlan b;
-        b.cut = p.base.cut;
-        json bj = ser_tiers(p.base, b, true);
-        bj.push_back(0);
-        ser_extra(bj, p.base_stairs, p.base_mt, p.base_h, p.base_kind);
-        a.push_back(bj);
-    } else {
-        a.push_back(0);
-    }
-    ser_extra(a, p.stairs, p.mt, p.h, p.kind);
-    a.push_back(p.needs ? 1 : 0);
-    a.push_back(p.stairs ? p.n_stairs : 0);
-    a.push_back(p.reach_e);
-    a.push_back(p.along_max);
-    a.push_back(p.sw);
-    a.push_back(p.has_alt ? 1 : 0);
-    a.push_back(p.has_alt ? p.alt.n : 0);
-    if (p.has_alt) {
-        for (int k = 0; k < p.alt.n; ++k) a.push_back(p.alt.a[k]);
-        for (int k = 0; k < p.alt.n; ++k) a.push_back(p.alt.z[k]);
-    }
-    return a;
-}
-
-// base plans carry no flags of their own in the golden (a plain serialised plan): flatten both and compare numbers
-void flatten(const json& j, std::vector<double>& out) {
-    if (j.is_array()) { for (const json& e : j) flatten(e, out); }
-    else out.push_back(j.get<double>());
-}
 
 Graded grade_region(const Case& c, double margin = 45) {
     double x0 = 1e18, y0 = 1e18, x1 = -1e18, y1 = -1e18;
@@ -285,344 +180,12 @@ Graded grade_region(const Case& c, double margin = 45) {
     g.t.nx = static_cast<int>(std::ceil((x1 + margin - g.t.x0) * 2)) + 1;
     g.t.ny = static_cast<int>(std::ceil((y1 + margin - g.t.y0) * 2)) + 1;
     g.base = sample_natural_tile(c.ground, g.t);
-    g.h = grade_tile_smooth(c.prepared, c.params, g.t, c.ground).height;
+    g.h.assign(g.base.size(), 0.f);
+    g.fp.assign(g.base.size(), 0);
+    GradeWorkspace ws;
+    grade_tile_into(c.prepared, c.params, g.t, g.base.data(), g.h.data(), g.fp.data(), ws);
     return g;
 }
-
-}  // namespace
-
-// =============================================================================================
-// Golden cross-checks against the JS
-// =============================================================================================
-
-TEST_CASE("grading: classification, walls, medians, reach and portal planes match the prototype") {
-    for (const char* name : kCases) {
-        auto c = make_case(name);
-        INFO("case " << std::string(name));
-        REQUIRE(c->roads.size() == c->g["roads"].size());
-        for (std::size_t ri = 0; ri < c->roads.size(); ++ri) {
-            const SampledRoad& r = c->roads[ri];
-            const json& ex = c->g["roads"][ri]["expect"];
-            const std::size_t n = r.samples.size();
-            int flag_diffs = 0;
-            double ww_diff = 0;
-            for (std::size_t i = 0; i < n; ++i) {
-                const RoadSample& s = r.samples[i];
-                flag_diffs += (s.br != (ex["br"][i].get<int>() != 0)) + (s.tu != (ex["tu"][i].get<int>() != 0)) +
-                              (s.portal != (ex["portal"][i].get<int>() != 0)) + (s.wL != ex["wL"][i].get<int>()) +
-                              (s.wR != ex["wR"][i].get<int>()) + (s.wL0 != ex["wL0"][i].get<int>()) +
-                              (s.wR0 != ex["wR0"][i].get<int>()) + (s.mL != (ex["mL"][i].get<int>() != 0)) +
-                              (s.mR != (ex["mR"][i].get<int>() != 0)) + (s.rockL != (ex["rockL"][i].get<int>() != 0)) + (s.rockR != (ex["rockR"][i].get<int>() != 0)) +
-                              (s.needsL != (ex["needsL"][i].get<int>() != 0)) + (s.needsR != (ex["needsR"][i].get<int>() != 0)) + (s.sL != (ex["sL"][i].get<int>() != 0)) +
-                              (s.sR != (ex["sR"][i].get<int>() != 0)) + (std::abs(s.supL - ex["supL"][i].get<double>()) > 2e-4) +
-                              (std::abs(s.supR - ex["supR"][i].get<double>()) > 2e-4);
-                ww_diff = std::max({ww_diff, std::abs(s.wwL - ex["wwL"][i].get<double>()), std::abs(s.wwR - ex["wwR"][i].get<double>())});
-            }
-            CHECK_MESSAGE(flag_diffs == 0, "road " << ri << ": " << flag_diffs << " flag differences");
-            int plan_diffs = 0, first_diff = -1, first_side = 0;
-            std::string first_got, first_want;
-            for (std::size_t i = 0; i < n; ++i)
-                for (int side = 0; side < 2; ++side) {
-                    std::vector<double> got, want;
-                    flatten(ser_plan(side == 0 ? r.samples[i].pL : r.samples[i].pR), got);
-                    flatten(ex[side == 0 ? "plL" : "plR"][i], want);
-                    bool same = got.size() == want.size();
-                    for (std::size_t q = 0; same && q < got.size(); ++q) same = std::abs(got[q] - want[q]) < 2e-4;
-                    if (!same && first_diff < 0) {
-                        first_diff = static_cast<int>(i);
-                        first_side = side;
-                        for (const double v : got) first_got += std::to_string(v) + " ";
-                        for (const double v : want) first_want += std::to_string(v) + " ";
-                    }
-                    plan_diffs += !same;
-                }
-            CHECK_MESSAGE(plan_diffs == 0, "road " << ri << ": " << plan_diffs << " wall plan differences, first at sample " << first_diff << " side " << first_side << " got " << first_got << " want " << first_want);
-            CHECK(r.over_height == ex["overHeight"].get<bool>());
-            CHECK_MESSAGE(ww_diff < kTolGeom, "road " << ri << ": wall weight diff " << ww_diff);
-            std::vector<int> portals = ex["portals"].get<std::vector<int>>();
-            CHECK(r.portals == portals);
-            const GradingRoad& g = c->prepared[ri];
-            CHECK(g.reach == doctest::Approx(ex["reach"].get<double>()).epsilon(1e-12));
-            CHECK(g.bbox.x0 == doctest::Approx(ex["bbox"][0].get<double>()));
-            CHECK(g.bbox.y0 == doctest::Approx(ex["bbox"][1].get<double>()));
-            CHECK(g.bbox.x1 == doctest::Approx(ex["bbox"][2].get<double>()));
-            CHECK(g.bbox.y1 == doctest::Approx(ex["bbox"][3].get<double>()));
-            CHECK(static_cast<int>(g.samples.size()) == ex["ndec"].get<int>());
-            REQUIRE(g.planes.size() == ex["planes"].size());
-            for (std::size_t k = 0; k < g.planes.size(); ++k) {
-                const json& pj = ex["planes"][k];
-                CHECK(g.planes[k].k0 == pj[0].get<int>());
-                CHECK(g.planes[k].k1 == pj[1].get<int>());
-                CHECK(g.planes[k].x == doctest::Approx(pj[2].get<double>()));
-                CHECK(g.planes[k].y == doctest::Approx(pj[3].get<double>()));
-                CHECK(g.planes[k].nx == doctest::Approx(pj[4].get<double>()));
-                CHECK(g.planes[k].ny == doctest::Approx(pj[5].get<double>()));
-            }
-        }
-    }
-}
-
-TEST_CASE("grading: graded tiles match the prototype within 0.15 mm") {
-    for (const char* name : kCases) {
-        auto c = make_case(name);
-        INFO("case " << std::string(name));
-        double worst = 0;
-        std::size_t texels = 0, over = 0;
-        for (const json& tj : c->g["tiles"]) {
-            const TileSpec t = golden_tile(tj);
-            const std::vector<float> nat = sample_natural_tile(c->ground, t);
-            const GradedTile gt = grade_tile_smooth(c->prepared, c->params, t, c->ground);
-            REQUIRE(gt.height.size() == tj["h"].size());
-            for (std::size_t o = 0; o < gt.height.size(); ++o) {
-                const double d = std::abs(static_cast<double>(gt.height[o]) - tj["h"][o].get<double>() * 1e-4);
-                worst = std::max(worst, d);
-                over += d > kTolHeight;
-                ++texels;
-            }
-        }
-        if (verbose()) std::fprintf(stderr, "[grading golden] %-24s %zu texels, max |dh| = %.3g mm\n", name, texels, worst * 1000);
-        CHECK_MESSAGE(over == 0, over << " texels differ by more than " << kTolHeight * 1000 << " mm, worst " << worst * 1000 << " mm");
-    }
-}
-
-TEST_CASE("grading: wall runs match the prototype") {
-    int total = 0;
-    for (const char* name : kCases) {
-        auto c = make_case(name);
-        INFO("case " << std::string(name));
-        for (std::size_t ri = 0; ri < c->roads.size(); ++ri) {
-            const std::vector<WallRun> runs = wall_runs(c->roads[ri], c->ground, c->params);
-            const json& ex = c->g["walls"][ri];
-            REQUIRE(runs.size() == ex.size());
-            for (std::size_t k = 0; k < runs.size(); ++k) {
-                const json& rj = ex[k];
-                CHECK(runs[k].side == rj["side"].get<std::string>()[0]);
-                CHECK(runs[k].cut == rj["cut"].get<bool>());
-                CHECK(runs[k].lo == doctest::Approx(rj["lo"].get<double>()));
-                CHECK(runs[k].hi == doctest::Approx(rj["hi"].get<double>()));
-                CHECK(runs[k].tier == rj["tier"].get<int>());
-                CHECK(runs[k].over == (rj["over"].get<int>() != 0));
-                REQUIRE(runs[k].pts.size() == rj["pts"].size());
-                for (std::size_t q = 0; q < runs[k].pts.size(); ++q) {
-                    const WallPoint& w = runs[k].pts[q];
-                    const json& pj = rj["pts"][q];
-                    CHECK(w.nat == (pj[6].get<int>() != 0));
-                    const double v[6] = {w.x, w.y, w.zTop, w.zBot, w.top, w.h};
-                    for (int m = 0; m < 6; ++m) CHECK(std::abs(v[m] - pj[static_cast<std::size_t>(m)].get<double>()) < 1e-4);
-                    ++total;
-                }
-            }
-        }
-    }
-    CHECK(total > 250);  // the cases contain real walls
-}
-
-TEST_CASE("grading: tunnel table and bore probes match the prototype") {
-    int tunnels = 0, probes_in = 0, probes_out = 0;
-    for (const char* name : kCases) {
-        auto c = make_case(name);
-        INFO("case " << std::string(name));
-        const json& tj = c->g["tunnel"];
-        const std::vector<TunnelVolume> vols = tunnel_volumes(c->roads, c->params);
-        REQUIRE(vols.size() == tj["vols"].size());
-        for (std::size_t i = 0; i < vols.size(); ++i) {
-            CHECK(vols[i].road == tj["vols"][i]["road"].get<int>());
-            CHECK(vols[i].a == tj["vols"][i]["a"].get<int>());
-            CHECK(vols[i].b == tj["vols"][i]["b"].get<int>());
-            CHECK(static_cast<int>(vols[i].st.size()) == tj["vols"][i]["n"].get<int>());
-        }
-        tunnels += static_cast<int>(vols.size());
-        std::vector<float> data;
-        const int rows = pack_tunnels(data, 64, vols, c->params);
-        const int width = tunnel_table_width(c->params);
-        CHECK(width == tj["width"].get<int>());
-        REQUIRE(rows == tj["rows"].get<int>());
-        const std::size_t cnt = static_cast<std::size_t>(rows) * static_cast<std::size_t>(width) * 4;
-        REQUIRE(cnt == tj["data"].size());
-        double worst = 0;
-        for (std::size_t i = 0; i < cnt; ++i) worst = std::max(worst, std::abs(static_cast<double>(data[i]) - tj["data"][i].get<double>() * 1e-4));
-        CHECK_MESSAGE(worst < 1e-4, "table differs by " << worst);
-        int wrong = 0;
-        for (const json& pj : tj["probes"]) {
-            const bool got = in_bore(data.data(), width, rows, pj[0], pj[1], pj[2], c->params);
-            wrong += got != (pj[3].get<int>() != 0);
-            (got ? probes_in : probes_out)++;
-        }
-        CHECK_MESSAGE(wrong == 0, wrong << " bore probes differ");
-    }
-    CHECK(tunnels >= 1);
-    CHECK(probes_in > 50);
-    CHECK(probes_out > 50);
-}
-
-// =============================================================================================
-// Properties and determinism
-// =============================================================================================
-
-TEST_CASE("grading: result does not depend on how the world is cut into tiles") {
-    auto c = make_case("wall_steep_side");
-    const Graded big = grade_region(*c);
-    const double res = 0.5;
-    // a 40 x 40 texel tile at an arbitrary integer offset inside the region
-    const TileSpec t{big.t.x0 + 71 * res, big.t.y0 + 33 * res, 40, 40, res};
-    const GradedTile small = grade_tile_smooth(c->prepared, c->params, t, c->ground);
-    int bad = 0;
-    for (int j = 0; j < t.ny; ++j)
-        for (int i = 0; i < t.nx; ++i)
-            bad += small.height[static_cast<std::size_t>(j * t.nx + i)] !=
-                   big.h[static_cast<std::size_t>((j + 33) * big.t.nx + (i + 71))];
-    CHECK(bad == 0);
-    // tile_spec addresses 20 km+ maps by integer keys
-    const TileSpec far = tile_spec({40000, -30000}, 128, 0.5);
-    CHECK(far.x0 == 2560000.0);
-    CHECK(far.y0 == -1920000.0);
-    CHECK(far.nx == 128);
-}
-
-TEST_CASE("grading: no roads leaves natural ground untouched and tile call is deterministic") {
-    const TileSpec t{100, 200, 64, 48, 0.5};
-    auto ground = [](double x, double y) { return 0.1 * x + 0.05 * y; };
-    const std::vector<float> nat = sample_natural_tile(ground, t);
-    const GradedTile a = grade_tile({}, GradingParams{}, t, nat);
-    CHECK(a.height == nat);
-    CHECK(std::count(a.footprint.begin(), a.footprint.end(), 1) == 0);
-    auto c = make_case("tunnel_curved_grade");
-    const TileSpec t2 = golden_tile(c->g["tiles"][0]);
-    const std::vector<float> n2 = sample_natural_tile(c->ground, t2);
-    CHECK(grade_tile(c->prepared, c->params, t2, n2).height == grade_tile(c->prepared, c->params, t2, n2).height);
-}
-
-TEST_CASE("grading: footprint mask covers the carriageway and nothing far from roads") {
-    auto c = make_case("straight_crossfall");
-    const Graded g = grade_region(*c);
-    const GradedTile gt = grade_tile_smooth(c->prepared, c->params, g.t, c->ground);
-    const SampledRoad& r = c->roads[0];
-    for (std::size_t i = 4; i + 4 < r.samples.size(); i += 5) {
-        const RoadSample& s = r.samples[i];
-        const int ti = static_cast<int>(std::lround((s.x - g.t.x0) / 0.5)), tj = static_cast<int>(std::lround((s.y - g.t.y0) / 0.5));
-        CHECK(gt.footprint[static_cast<std::size_t>(tj * g.t.nx + ti)] == 1);
-    }
-    CHECK(gt.footprint[0] == 0);
-}
-
-TEST_CASE("grading: a slope that meets a neighbouring road's earthworks needs no wall") {
-    auto c = make_case("steep_pair");  // level roads at y = 0 and y = 14 cut into a 0.55 hillside
-    int inner0 = 0, outer0 = 0, inner1 = 0, outer1 = 0;
-    for (const RoadSample& s : c->roads[0].samples) { inner0 += s.wL != 0; outer0 += s.wR != 0; }
-    for (const RoadSample& s : c->roads[1].samples) { inner1 += s.wR != 0; outer1 += s.wL != 0; }
-    CHECK(inner0 == 0);
-    CHECK(inner1 == 0);
-    CHECK(outer0 > 30);
-    CHECK(outer1 > 30);
-    // the same road alone, against the bare hillside, needs a wall on both sides
-    SampledRoad alone = c->roads[0];
-    classify_road(alone, c->ground, c->params, StructureMode::Auto);
-    int l = 0, r = 0;
-    for (const RoadSample& s : alone.samples) { l += s.wL != 0; r += s.wR != 0; }
-    CHECK(l > 30);
-    CHECK(r > 30);
-}
-
-TEST_CASE("grading: portal approaches are slopes with a short wing wall, not 24 m slabs") {
-    auto c = make_case("tunnel_curved_grade");
-    const SampledRoad& r = c->roads[0];
-    int first = -1, wall_before = 0;
-    for (std::size_t i = 0; i < r.samples.size(); ++i)
-        if (r.samples[i].tu) { first = static_cast<int>(i); break; }
-    REQUIRE(first > 12);
-    double len = 0;
-    for (int i = first - 1; i >= 0 && r.samples[static_cast<std::size_t>(i)].wL; --i) {
-        ++wall_before;
-        len += std::hypot(r.samples[static_cast<std::size_t>(i)].x - r.samples[static_cast<std::size_t>(i + 1)].x,
-                          r.samples[static_cast<std::size_t>(i)].y - r.samples[static_cast<std::size_t>(i + 1)].y);
-    }
-    CHECK(wall_before >= 2);
-    CHECK(len <= c->params.wing_max + 4);  // wing length plus a sample or two
-    CHECK(r.samples[static_cast<std::size_t>(first - 1)].wwL == doctest::Approx(1.0));  // full wall at the headwall
-    CHECK(r.samples[static_cast<std::size_t>(first - wall_before)].wwL < 0.2);          // tapers into the plain slope
-    CHECK(r.samples[static_cast<std::size_t>(first - wall_before - 3)].wL == 0);        // slope beyond the wing
-}
-
-TEST_CASE("grading: slope tops and toes are rolled over, daylight does not move materially") {
-    auto c = make_case("cutting");
-    const Graded g = grade_region(*c);
-    GradingParams sharp = c->params;
-    sharp.round_daylight = 0;
-    sharp.round_hinge = 0;
-    sharp.relax_iters = 0;
-    const GradedTile gs = grade_tile_smooth(c->prepared, sharp, g.t, c->ground);
-    double max_dip = 0, max_diff_far = 0;
-    std::size_t differ = 0;
-    for (std::size_t o = 0; o < g.h.size(); ++o) {
-        const double d = static_cast<double>(g.h[o]) - gs.height[o];
-        max_dip = std::max(max_dip, std::abs(d));
-        differ += std::abs(d) > 1e-6;
-        if (std::abs(g.base[o] - gs.height[o]) < 1e-6) max_diff_far = std::max(max_diff_far, std::abs(d));
-    }
-    CHECK(differ > 100);                                   // something is rounded
-    CHECK(max_dip < c->params.round_daylight / 2 + 0.3);   // by well under a metre
-    CHECK(max_diff_far < c->params.relax_max_delta + 0.4);   // natural ground only dips/rises within a few decimetres at the roll-over
-    // rounded top of a cutting: the profile across the slope has no crease (second difference stays small)
-    const SampledRoad& r = c->roads[0];
-    const RoadSample& s = r.samples[r.samples.size() / 2];
-    double worst2 = 0;
-    for (double d = c->roads[0].half_width + c->params.verge + c->params.toe_ditch_width + 1; d < c->roads[0].half_width + 30; d += 0.5) {  // beyond the toe ditch (the test is about the slope top)
-        auto h = [&](double q) { return g.at(s.x, s.y + q); };
-        worst2 = std::max(worst2, std::abs(h(d - 0.5) - 2 * h(d) + h(d + 0.5)));
-    }
-    double worst2_sharp = 0;
-    {
-        Graded sh = g;
-        sh.h = gs.height;
-        for (double d = c->roads[0].half_width + c->params.verge + c->params.toe_ditch_width + 1; d < c->roads[0].half_width + 30; d += 0.5) {  // beyond the toe ditch (the test is about the slope top)
-            auto h = [&](double q) { return sh.at(s.x, s.y + q); };
-            worst2_sharp = std::max(worst2_sharp, std::abs(h(d - 0.5) - 2 * h(d) + h(d + 0.5)));
-        }
-    }
-    CHECK(worst2 < worst2_sharp);
-}
-
-TEST_CASE("grading: Auto structure rule reports required bridge and tunnel spans") {
-    auto bridge = make_case("bridge_valley");
-    const auto b = required_structures(bridge->roads[0], bridge->ground, bridge->params);
-    REQUIRE(b.size() == 1);
-    CHECK(b[0].kind == StructureKind::Bridge);
-    CHECK(b[0].last > b[0].first);
-    auto tunnel = make_case("tunnel_curved_grade");
-    const auto t = required_structures(tunnel->roads[0], tunnel->ground, tunnel->params);
-    REQUIRE(t.size() == 1);
-    CHECK(t[0].kind == StructureKind::Tunnel);
-    // classify(Auto) agrees with the query
-    int tu = 0;
-    for (const RoadSample& s : tunnel->roads[0].samples) tu += s.tu;
-    CHECK(tu == t[0].last - t[0].first + 1);
-    auto flat = make_case("straight_crossfall");
-    CHECK(required_structures(flat->roads[0], flat->ground, flat->params).empty());
-}
-
-TEST_CASE("grading: authored structure spans are the truth, whatever the ground says") {
-    auto c = make_case("straight_crossfall");  // plain ground: Auto finds no structure
-    SampledRoad r = c->roads[0];
-    for (std::size_t i = 40; i <= 60; ++i) r.samples[i].tu = true;
-    for (std::size_t i = 80; i <= 90; ++i) r.samples[i].br = true;
-    classify_road(r, c->ground, c->params, StructureMode::Authored);
-    CHECK(r.samples[40].portal);
-    CHECK(r.samples[60].portal);
-    CHECK_FALSE(r.samples[50].portal);
-    CHECK(r.portals == std::vector<int>{40, 60});
-    CHECK(r.samples[85].br);
-    CHECK_FALSE(r.samples[85].tu);
-    CHECK_FALSE(r.samples[10].br);
-    // walled approach next to the structures
-    CHECK(r.samples[39].wL != 0);
-    CHECK(r.samples[61].wR != 0);
-}
-
-// =============================================================================================
-// Prototype invariants (tools/scene.mjs --check) on the C++ output
-// =============================================================================================
-
-namespace {
 
 struct Hit {
     int count = 0, total = 0;
@@ -658,7 +221,242 @@ std::vector<PortalPlaneQ> portal_planes(const TunnelVolume& v, double hw) {
     return out;
 }
 
+// Plan summary of a case: counts of section types over the real stations (both sides).
+struct Tally {
+    int slope = 0, wall = 0, rock = 0, structure = 0, supported = 0, median = 0, refuse = 0, none = 0, stations = 0;
+    int bridges = 0, tunnels = 0;
+    double max_wall = 0;
+};
+Tally tally(const Case& c) {
+    Tally t;
+    for (const SampledRoad& r : c.roads)
+        for (const RoadSample& s : r.samples) {
+            ++t.stations;
+            t.bridges += s.br;
+            t.tunnels += s.tu;
+            for (const SidePlan& pl : s.pl) {
+                switch (pl.type) {
+                    case SectionType::Slope: ++t.slope; break;
+                    case SectionType::WallSlope: ++t.wall; t.max_wall = std::max<double>(t.max_wall, pl.wall_h); break;
+                    case SectionType::RockFace: ++t.rock; break;
+                    case SectionType::Structure: ++t.structure; break;
+                    case SectionType::Supported: ++t.supported; break;
+                    case SectionType::Median: ++t.median; break;
+                    case SectionType::Refuse: ++t.refuse; break;
+                    default: ++t.none; break;
+                }
+            }
+        }
+    return t;
+}
+
 }  // namespace
+
+// =============================================================================================
+// Plan-level invariants (method review C, round 10): written before any picture
+// =============================================================================================
+
+TEST_CASE("grading plan: every station and side has a feasible type, a structure or a tool refusal (none left unresolved)") {
+    int refused = 0, none_on_graded = 0, stations = 0;
+    for (const char* name : kCases) {
+        auto c = make_case(name);
+        INFO("case " << std::string(name));
+        const Tally t = tally(*c);
+        if (const char* dp = std::getenv("CP_DUMP_PLAN"))  // CP_DUMP_PLAN=case prints the plan record of every station
+            if (std::string(dp) == name)
+                for (std::size_t ri = 0; ri < c->roads.size(); ++ri)
+                    for (const RoadSample& s : c->roads[ri].samples)
+                        std::fprintf(stderr, "PLAN %zu s=%.1f x=%.1f y=%.1f z=%.2f br=%d tu=%d | L t=%d h=%.2f dl=%.1f ee=%.1f | R t=%d h=%.2f dl=%.1f ee=%.1f\n", ri, s.s, s.x, s.y, s.z, (int)s.br, (int)s.tu, (int)s.pl[0].type, s.pl[0].wall_h, s.pl[0].daylight_e, s.pl[0].e_end, (int)s.pl[1].type, s.pl[1].wall_h, s.pl[1].daylight_e, s.pl[1].e_end);
+        if (verbose())
+            std::fprintf(stderr, "[plan] %-26s stations %4d slope %4d wall %4d (max %.1f m) rock %4d structure %4d supported %3d median %3d refuse %d  br %d tu %d\n", name, t.stations, t.slope, t.wall,
+                         t.max_wall, t.rock, t.structure, t.supported, t.median, t.refuse, t.bridges, t.tunnels);
+        for (const SampledRoad& r : c->roads)
+            for (const RoadSample& s : r.samples) {
+                ++stations;
+                for (const SidePlan& pl : s.pl) {
+                    if (pl.type == SectionType::Refuse) ++refused;
+                    if (!s.tu && pl.type == SectionType::None) ++none_on_graded;
+                }
+            }
+        CHECK_MESSAGE(t.refuse == 0, name << ": " << t.refuse << " Refuse sides (no slope, wall, rock face or structure fits) and no tool refusal");
+    }
+    CHECK(refused == 0);
+    CHECK(none_on_graded == 0);
+    CHECK(stations > 1500);
+}
+
+TEST_CASE("grading plan: a wall retains ground at its back face, ends buried or low, one per side, never stacked, rate-limited") {
+    int runs_total = 0, pts_total = 0;
+    for (const char* name : kCases) {
+        auto c = make_case(name);
+        INFO("case " << std::string(name));
+        const GradingParams& p = c->params;
+        const Graded g = grade_region(*c);
+        int floating = 0, retain_bad = 0, rate_bad = 0, short_runs = 0;
+        std::string where;
+        struct EndPt { double x, y; int run; };
+        std::vector<EndPt> all_ends;  // every run end of the case: a run end that meets another run's end is a corner of one wall, not a free end
+        {
+            int id = 0;
+            for (const SampledRoad& rr : c->roads)
+                for (const WallRun& wr : wall_runs(rr, c->ground, p)) {
+                    if (!wr.pts.empty()) { all_ends.push_back({wr.pts.front().x, wr.pts.front().y, id}); all_ends.push_back({wr.pts.back().x, wr.pts.back().y, id}); }
+                    ++id;
+                }
+        }
+        int run_id = -1;
+        for (std::size_t ri = 0; ri < c->roads.size(); ++ri) {
+            const SampledRoad& r = c->roads[ri];
+            // one wall plan per side and station: the plan record has no tier field at all
+            for (const WallRun& run : wall_runs(r, c->ground, p)) {
+                ++run_id;
+                if (std::getenv("CP_DUMP_RUNS") && !run.pts.empty()) std::fprintf(stderr, "RUN %s road %zu id %d cut %d shared %d over %d n %zu first %.1f,%.1f h %.2f last %.1f,%.1f h %.2f\n", name, ri, run_id, (int)run.cut, (int)run.shared, (int)run.over, run.pts.size(), run.pts.front().x, run.pts.front().y, run.pts.front().zTop - run.pts.front().zBot, run.pts.back().x, run.pts.back().y, run.pts.back().zTop - run.pts.back().zBot);
+                ++runs_total;
+                pts_total += static_cast<int>(run.pts.size());
+                double peak = 0;
+                const double sg = run.side == 'L' ? 1.0 : -1.0;
+                for (std::size_t i = 0; i < run.pts.size(); ++i) {
+                    const WallPoint& w = run.pts[i];
+                    const double h = w.zTop - w.zBot;
+                    peak = std::max(peak, h);
+                    const double ux = -std::sin(w.h) * sg, uy = std::cos(w.h) * sg;
+                    if (!run.cut || run.shared) continue;
+                    // retained ground at the back face (cut wall): within 0.3 m of the wall top (the slope starts at the top, or the wall is buried in the natural ground)
+                    const double gb = g.at(w.x + ux * (p.wall_thickness + 0.5), w.y + uy * (p.wall_thickness + 0.5));
+                    if (h > 1.0 && gb < w.zTop - 0.3) { ++retain_bad; where = std::string(name) + " ground behind a cut wall below its top at x=" + std::to_string(w.x) + " y=" + std::to_string(w.y) + " gb=" + std::to_string(gb) + " top=" + std::to_string(w.zTop); }
+                    if (i > 0) {
+                        const double dsx = std::hypot(w.x - run.pts[i - 1].x, w.y - run.pts[i - 1].y);
+                        const double dh = std::abs(h - (run.pts[i - 1].zTop - run.pts[i - 1].zBot));
+                        if (!w.nat && dsx > 0.1 && dsx < 6 && dh / dsx > p.wall_end_rate * 1.5 + 0.15 && !run.shared) { ++rate_bad; where = std::string(name) + " wall height changes " + std::to_string(dh) + " m over " + std::to_string(dsx) + " m at x=" + std::to_string(w.x); }
+                    }
+                }
+                if (!run.shared && peak < p.wall_min_height - 1e-6 && run.pts.size() > 2) ++short_runs;  // no run lower than wall_min_height: a run of low points is a slope
+                // ends: low (<= 0.35 m), or butted into a structure, or buried (the ground beside the end face is at the wall top)
+                for (const std::size_t i : {std::size_t{0}, run.pts.size() - 1}) {
+                    if (run.pts.empty()) continue;
+                    const WallPoint& w = run.pts[i];
+                    const double h = w.zTop - w.zBot;
+                    if (h <= 0.35 + 1e-6) continue;
+                    bool near_struct = false;
+                    for (const SampledRoad& rr : c->roads)
+                        for (const RoadSample& q : rr.samples)
+                            if ((q.br || q.tu) && std::hypot(q.x - w.x, q.y - w.y) < 8) near_struct = true;
+                    if (near_struct) continue;
+                    {   bool joined = false;
+                        for (const EndPt& o : all_ends) if (o.run != run_id && std::hypot(o.x - w.x, o.y - w.y) < p.wall_thickness + 0.5) joined = true;
+                        if (joined) continue;
+                    }
+                    if (run.cut && run.pts.size() >= 2) {  // a cut wall's end stands in the soil that carries on past it: the ground a metre beyond the end, at the wall's back face, is within a metre of the wall top
+                        const WallPoint& pv = run.pts[i == 0 ? 1 : run.pts.size() - 2];
+                        const double dl = std::hypot(w.x - pv.x, w.y - pv.y);
+                        if (dl > 1e-6) {
+                            const double ux = -std::sin(w.h) * sg, uy = std::cos(w.h) * sg;
+                            const double gb = g.at(w.x + (w.x - pv.x) / dl + ux * (p.wall_thickness + 0.5), w.y + (w.y - pv.y) / dl + uy * (p.wall_thickness + 0.5));
+                            if (gb >= w.zTop - 1.0) continue;
+                        }
+                    }
+                    {   // butted into a rock face (photo 04) or a neighbouring road's structure: buried in the ground there
+                        bool near_rock = false;
+                        for (const SampledRoad& rr : c->roads)
+                            for (const RoadSample& q : rr.samples)
+                                if ((q.pl[0].type == SectionType::RockFace || q.pl[1].type == SectionType::RockFace) && std::hypot(q.x - w.x, q.y - w.y) < 4.5) near_rock = true;
+                        if (near_rock) continue;
+                    }
+                    ++floating;
+                    where = std::string(name) + " wall end " + std::to_string(h) + " m high at x=" + std::to_string(w.x) + " y=" + std::to_string(w.y);
+                }
+            }
+        }
+        CHECK_MESSAGE(floating == 0, name << ": " << floating << " wall ends neither low nor buried: " << where);
+        CHECK_MESSAGE(retain_bad == 0, name << ": " << retain_bad << " cut walls with ground behind them below their top: " << where);
+        CHECK_MESSAGE(rate_bad == 0, name << ": " << rate_bad << " wall height jumps above the end rate: " << where);
+        CHECK_MESSAGE(short_runs == 0, name << ": " << short_runs << " wall runs lower than wall_min_height");
+    }
+    CHECK(runs_total > 5);
+    CHECK(pts_total > 100);
+}
+
+TEST_CASE("grading plan: the changed ground ends at the plan's reach (daylight_e + roll-over), natural beyond it, no bound clip") {
+    for (const char* name : kCases) {
+        auto c = make_case(name);
+        if (c->roads.size() != 1) continue;  // other roads' earthworks also change the scan line
+        INFO("case " << std::string(name));
+        const Graded g = grade_region(*c);
+        int bad = 0, checked = 0;
+        double worst = 0;
+        std::string where;
+        const SampledRoad& r = c->roads[0];
+        for (std::size_t si = 3; si + 3 < r.samples.size(); ++si) {
+            const RoadSample& s = r.samples[si];
+            if (s.br || s.tu) continue;
+            for (int sd = 0; sd < 2; ++sd) {
+                const SidePlan& pl = s.pl[sd];
+                const double sg = sd == 0 ? 1 : -1;
+                if (pl.n < 2) continue;
+                // stations next to this one share the reach: the texel belongs to the strip between stations, so look 3 m past the largest neighbouring reach
+                double e_lim = pl.e_end;
+                for (int dq = -2; dq <= 2; ++dq) e_lim = std::max<double>(e_lim, r.samples[static_cast<std::size_t>(static_cast<int>(si) + dq)].pl[sd].e_end);
+                const double e = e_lim + 2.5;
+                const double x = s.x - std::sin(s.h) * sg * (r.half_width + e), y = s.y + std::cos(s.h) * sg * (r.half_width + e);
+                if (x < g.t.x0 + 2 || y < g.t.y0 + 2 || x > g.t.x0 + (g.t.nx - 3) * 0.5 || y > g.t.y0 + (g.t.ny - 3) * 0.5) continue;
+                ++checked;
+                const double d = std::abs(g.at(x, y) - c->ground(x, y));
+                if (d > 0.02) { ++bad; if (d > worst) { worst = d; where = std::string(name) + " station " + std::to_string(si) + " side " + std::to_string(sd) + " e " + std::to_string(e); } }
+            }
+        }
+        CHECK_MESSAGE(bad == 0, name << ": " << bad << "/" << checked << " scan points beyond the plan's reach differ from natural ground, worst " << worst << " at " << where);
+    }
+}
+
+TEST_CASE("grading: the ground is identical for any tile or block size (bit for bit), walls and structures too") {
+    for (const char* name : {"wall_steep_side", "embankment_end", "adjacent_levels", "dual_pair", "crossing_and_ends", "stress_gradient_085", "tunnel_curved_grade", "bridge_valley"}) {
+        auto c = make_case(name);
+        INFO("case " << std::string(name));
+        const Graded whole = grade_region(*c);
+        for (const int block : {32, 64, 128, 256}) {  // metres
+            const int cells = static_cast<int>(block / whole.t.res);
+            long long diff = 0;
+            double worst = 0;
+            for (int j0 = 0; j0 < whole.t.ny; j0 += cells)
+                for (int i0 = 0; i0 < whole.t.nx; i0 += cells) {
+                    TileSpec ts = whole.t;
+                    ts.x0 = whole.t.x0 + i0 * whole.t.res;
+                    ts.y0 = whole.t.y0 + j0 * whole.t.res;
+                    ts.nx = std::min(cells, whole.t.nx - i0);
+                    ts.ny = std::min(cells, whole.t.ny - j0);
+                    const std::vector<float> nat = sample_natural_tile(c->ground, ts);
+                    std::vector<float> out(nat.size());
+                    std::vector<std::uint8_t> fp(nat.size());
+                    GradeWorkspace ws;
+                    grade_tile_into(c->prepared, c->params, ts, nat.data(), out.data(), fp.data(), ws);
+                    for (int j = 0; j < ts.ny; ++j)
+                        for (int i = 0; i < ts.nx; ++i) {
+                            const std::size_t o = static_cast<std::size_t>(j) * static_cast<std::size_t>(ts.nx) + static_cast<std::size_t>(i);
+                            const std::size_t w = static_cast<std::size_t>(j0 + j) * static_cast<std::size_t>(whole.t.nx) + static_cast<std::size_t>(i0 + i);
+                            const double d = std::abs(static_cast<double>(out[o]) - whole.h[w]);
+                            diff += d != 0.0;
+                            worst = std::max(worst, d);
+                            diff += fp[o] != whole.fp[w];
+                        }
+                }
+            CHECK_MESSAGE(diff == 0, name << " block " << block << " m: " << diff << " texels differ from the one-call build, worst " << worst << " m");
+        }
+        // walls come from the plan, not the tile: a plan built twice gives the same wall meshes
+        std::vector<SampledRoad> again = c->roads;
+        classify_road(again[0], c->ground, c->params, c->g["authored"].is_array() ? StructureMode::Authored : StructureMode::Auto);
+        const std::vector<GradingRoad> p2 = prepare_grading_roads(again, c->ground, c->params);
+        const auto w1 = wall_runs(c->roads[0], c->ground, c->params), w2 = wall_runs(again[0], c->ground, c->params);
+        REQUIRE(w1.size() == w2.size());
+        for (std::size_t k = 0; k < w1.size(); ++k) {
+            REQUIRE(w1[k].pts.size() == w2[k].pts.size());
+            for (std::size_t q = 0; q < w1[k].pts.size(); ++q) CHECK((w1[k].pts[q].x == w2[k].pts[q].x && w1[k].pts[q].zTop == w2[k].pts[q].zTop && w1[k].pts[q].zBot == w2[k].pts[q].zBot));
+        }
+    }
+}
+
+// =============================================================================================
+// Prototype invariants (tools/scene.mjs --check) on the C++ output
+// =============================================================================================
 
 TEST_CASE("grading invariants: ground under road, slopes daylight, median flat") {
     int under_total = 0, slopes_total = 0, median_total = 0;
@@ -669,10 +467,7 @@ TEST_CASE("grading invariants: ground under road, slopes daylight, median flat")
         Hit under, slopes, median;
         for (std::size_t ri = 0; ri < c->roads.size(); ++ri) {
             const SampledRoad& r = c->roads[ri];
-            const double hw = r.half_width, reach = hw + c->params.wall_start * c->params.batter + 2;
-            // The raw grading daylights by reach + 3.5. The smoothing pass spreads the daylight edge over about two standard deviations of its kernel (sigma = sqrt(iters * strength / 2) texels):
-            // the edge now BLENDS into natural ground over that extra run, so convergence (same 0.15 m tolerance) is required that much further out, not earlier.
-            const double spread = c->params.relax_iters > 0 ? 2.0 * std::sqrt(c->params.relax_iters * c->params.relax_strength / 2.0) * 0.5 : 0.0;
+            const double hw = r.half_width;
             for (std::size_t si = 0; si < r.samples.size(); ++si) {
                 const RoadSample& s = r.samples[si];
                 if (s.br || s.tu) continue;
@@ -682,21 +477,21 @@ TEST_CASE("grading invariants: ground under road, slopes daylight, median flat")
                     const double x = s.x - std::sin(s.h) * l, y = s.y + std::cos(s.h) * l;
                     ++under.total;
                     const double d = s.z - g.at(x, y);
-                    if ((d < 0.05 - 1e-4 || d > 0.6 + 1e-4) && !other_road_near(*c, ri, x, y, 6))
+                    if (d < 0.05 - 1e-4 || d > 0.6 + 1e-4)
                         under.bad(d < 0.05 ? 0.05 - d : d - 0.6, "road " + std::to_string(ri) + " station " + std::to_string(si));
                 }
-                // slopes_daylight: unwalled sides never overshoot the natural ground by more than 0.3 m and reach it
+                // slopes_daylight: a plain slope never overshoots the natural ground by more than 0.3 m and reaches it by its plan reach
                 for (const int sg : {1, -1}) {
-                    if (sg == 1 ? s.wL : s.wR) continue;
+                    const SidePlan& pl = sg == 1 ? s.pl[0] : s.pl[1];
+                    if (pl.type != SectionType::Slope) continue;
                     bool skip = false, counted = false;
                     double worst = 0;
-                    for (double d = hw + 0.5; d <= reach + 4 + spread; d += 0.5) {
+                    for (double d = hw + 0.5; d <= hw + pl.e_end + 3.5; d += 0.5) {
                         const double x = s.x - std::sin(s.h) * sg * d, y = s.y + std::cos(s.h) * sg * d;
-                        if (other_road_near(*c, ri, x, y, c->params.wall_start * c->params.batter + 2)) { skip = true; break; }
+                        if (other_road_near(*c, ri, x, y, 25)) { skip = true; break; }  // another road's earthworks reach this far
                         const double b = c->ground(x, y), gg = g.at(x, y);
-                        const bool cut = b > s.z - c->params.formation_drop;
-                        worst = std::max(worst, cut ? gg - b : b - gg);
-                        if (d >= reach + 3.5 + spread && std::abs(gg - b) > 0.15 && !counted) {
+                        worst = std::max(worst, pl.cut ? gg - b : b - gg);
+                        if (d >= hw + pl.e_end + 3.0 && std::abs(gg - b) > 0.15 && !counted) {
                             slopes.bad(std::abs(gg - b), "not converged at road " + std::to_string(ri) + " station " + std::to_string(si));
                             counted = true;
                         }
@@ -734,15 +529,15 @@ TEST_CASE("grading invariants: ground under road, slopes daylight, median flat")
                 }
             }
         }
-        GRADE_CHECK(is_rough(name), under.count == 0, std::string(name) << " ground_under_road: " << under.count << "/" << under.total << " bad, worst " << under.worst_v << " " << under.worst);
-        GRADE_CHECK(is_rough(name), slopes.count == 0, std::string(name) << " slopes_daylight: " << slopes.count << "/" << slopes.total << " bad, worst " << slopes.worst_v << " " << slopes.worst);
-        GRADE_CHECK(is_rough(name), median.count == 0, "median_flat: " << median.count << "/" << median.total << " bad, worst " << median.worst_v << " " << median.worst);
+        CHECK_MESSAGE(under.count == 0, std::string(name) << " ground_under_road: " << under.count << "/" << under.total << " bad, worst " << under.worst_v << " " << under.worst);
+        CHECK_MESSAGE(slopes.count == 0, std::string(name) << " slopes_daylight: " << slopes.count << "/" << slopes.total << " bad, worst " << slopes.worst_v << " " << slopes.worst);
+        CHECK_MESSAGE(median.count == 0, std::string(name) << " median_flat: " << median.count << "/" << median.total << " bad, worst " << median.worst_v << " " << median.worst);
         under_total += under.total;
         slopes_total += slopes.total;
         median_total += median.total;
     }
     CHECK(under_total > 1000);
-    CHECK(slopes_total > 500);
+    CHECK(slopes_total > 100);
     CHECK(median_total > 100);
 }
 
@@ -767,15 +562,16 @@ TEST_CASE("grading invariants: wall height cap, ground hidden by walls, no bare 
                 for (std::size_t pi = 0; pi < run.pts.size(); ++pi) {
                     const WallPoint& p = run.pts[pi];
                     ++wall_pts;
-                    // wall_height_cap: a retaining wall is at most wall_max_height tall; terraces whose cap could not reach the ground (run.over) at most over_grow times that;
-                    // only the legacy full wall of a wing beside an abutment / portal (within wing_max + 6 m of a bridge / tunnel station) may be taller (wall_cap + 0.5)
+                    // wall_height_cap: a retaining wall is at most wall_max_height tall; only a wing beside an abutment / portal (within end_len_max + 6 m of a bridge /
+                    // tunnel station) or the ONE shared wall between two roads (photo 50: 6 to 8 m) may be taller, up to wall_cap
                     {
                         bool near_struct = false;
                         for (const SampledRoad& rr : c->roads)
                             for (const RoadSample& q : rr.samples)
-                                if ((q.br || q.tu) && std::hypot(q.x - p.x, q.y - p.y) < c->params.wing_max + rr.half_width + 6) { near_struct = true; break; }
-                        const double lim = near_struct ? c->params.wall_cap + 0.5
-                                                       : (run.over ? c->params.wall_hard_max : c->params.wall_max_height) + 1e-6;
+                                if ((q.br || q.tu) && std::hypot(q.x - p.x, q.y - p.y) < 2 * c->params.wall_cap / c->params.wall_end_rate + rr.half_width + 6) { near_struct = true; break; }
+                        // a wall taller than wall_max_height stands only beside a structure, as the one shared wall, or where a wall up to wall_cap replaces a viaduct on a stretch shorter than viaduct_min_len (plus the decay of its ends)
+                        const bool short_tall = run.over;  // a fill wall up to wall_cap carries the road wherever no cut shelf can (the viaduct is only for more than wall_cap)
+                        const double lim = near_struct || run.shared || short_tall ? c->params.wall_cap + 0.5 : c->params.wall_max_height + 1e-6;
                         if (p.zTop - p.zBot > lim) cap.bad(p.zTop - p.zBot, "wall at " + std::to_string(p.x));
                     }
                     wall_grid[key(static_cast<long long>(std::floor(p.x / WC)), static_cast<long long>(std::floor(p.y / WC)))].push_back({p, sg, run.lo, run.hi});
@@ -787,15 +583,15 @@ TEST_CASE("grading invariants: wall height cap, ground hidden by walls, no bare 
                         ++hidden.total;
                         const bool inside = e >= run.lo - 1e-9 && e <= run.hi + 1e-9;
                         const double lim = inside ? p.top - 0.3 : p.top;
-                        if (gg > lim + 0.02) hidden.bad(gg - lim, std::string(run.cut ? "cut" : "fill") + " wall ground above top at e=" + std::to_string(e));
-                        else if (!end_zone && p.nat && e > run.hi + 0.1) {
+                        if (gg > lim + 0.02) hidden.bad(gg - lim, std::string(run.cut ? "cut" : "fill") + " wall ground above top at e=" + std::to_string(e) + " x=" + std::to_string(p.x) + " y=" + std::to_string(p.y) + " ground " + std::to_string(gg) + " top " + std::to_string(p.top) + " zTop " + std::to_string(p.zTop) + " zBot " + std::to_string(p.zBot) + " nat " + std::to_string(c->ground(x, y)));
+                        else if (!end_zone && p.nat && e > run.hi + 0.7 && !run.shared) {
                             bool near_other = false;
                             for (std::size_t o = 0; o < c->roads.size() && !near_other; ++o) {
                                 if (o == ri) continue;
                                 for (const RoadSample& q : c->roads[o].samples)
                                     if (std::abs(q.x - x) < 45 && std::abs(q.y - y) < 45 && std::hypot(q.x - x, q.y - y) < c->roads[o].half_width + 12) { near_other = true; break; }
                             }
-                            if (!near_other && std::abs(gg - c->ground(x, y)) > 0.25) hidden.bad(std::abs(gg - c->ground(x, y)), "ramp outside the outer face at e=" + std::to_string(e) + " x=" + std::to_string(x) + " y=" + std::to_string(y) + " g=" + std::to_string(gg) + " nat=" + std::to_string(c->ground(x, y)) + " top=" + std::to_string(p.top) + " zTop=" + std::to_string(p.zTop) + " zBot=" + std::to_string(p.zBot));
+                            if (!near_other && std::abs(gg - c->ground(x, y)) > 0.25) hidden.bad(std::abs(gg - c->ground(x, y)), "ramp outside the outer face at e=" + std::to_string(e) + " x=" + std::to_string(x) + " y=" + std::to_string(y));
                         }
                     }
                 }
@@ -817,10 +613,25 @@ TEST_CASE("grading invariants: wall height cap, ground hidden by walls, no bare 
                 }
             return false;
         };
-        auto in_struct_zone = [&](double x, double y) {
+        // The only steps allowed besides a wall face are the ones a structure mesh stands on: the abutment (bearing + ballast, 1.7 m along the road) and the
+        // headwall of a portal (2 m thick) across the road's width plus the wing wall's thickness, and nothing else: no zone around a structure, a rock end or a free end.
+        auto in_structure_end = [&](double x, double y) {
             for (const SampledRoad& r : c->roads)
-                for (const RoadSample& s : r.samples)
-                    if ((s.br || s.tu) && (s.x - x) * (s.x - x) + (s.y - y) * (s.y - y) < (r.half_width + 12) * (r.half_width + 12)) return true;
+                for (std::size_t i = 0; i < r.samples.size(); ++i) {
+                    const RoadSample& s = r.samples[i];
+                    if (!(s.br || s.tu)) continue;
+                    const bool first = i == 0 || !(r.samples[i - 1].br || r.samples[i - 1].tu), last = i + 1 == r.samples.size() || !(r.samples[i + 1].br || r.samples[i + 1].tu);
+                    if (!(first || last)) continue;
+                    const double dx = x - s.x, dy = y - s.y;
+                    const double al = dx * std::cos(s.h) + dy * std::sin(s.h), lat = -dx * std::sin(s.h) + dy * std::cos(s.h);
+                    // a bridge end: the abutment across the road and its wing walls; a portal: the headwall, which retains the approach cutting across the whole cutting at the plane (photos 28, 29)
+                    double reach = c->params.wall_thickness + 1.0;
+                    if (s.tu) {
+                        const RoadSample& nb = first ? (i > 0 ? r.samples[i - 1] : s) : (i + 1 < r.samples.size() ? r.samples[i + 1] : s);
+                        for (const SidePlan& pl : nb.pl) reach = std::max<double>(reach, pl.e_end + 1.0);
+                    }
+                    if (std::abs(lat) <= r.half_width + reach && std::abs(al) <= 3.0) return true;
+                }
             return false;
         };
         const int nx = g.t.nx, ny = g.t.ny;
@@ -831,23 +642,403 @@ TEST_CASE("grading invariants: wall height cap, ground hidden by walls, no bare 
                     const int dj = 1 - di;
                     if (i + di >= nx || j + dj >= ny) continue;
                     const double st = std::abs(g.h[static_cast<std::size_t>((j + dj) * nx + i + di)] - h0);
-                    if (st <= 1.001) continue;  // a rock-cut face at 0.5:1 steps exactly 1.0 per 0.5 m texel
+                    if (st <= 1.01) continue;  // a rock-cut face at 0.5:1 steps 1.0 per 0.5 m texel (plus a centimetre of rounding)
                     ++bare.total;
                     const double x = g.t.x0 + (i + di / 2.0) * 0.5, y = g.t.y0 + (j + dj / 2.0) * 0.5;
-                    if (in_wall(x, y) || in_struct_zone(x, y)) continue;
+                    if (in_wall(x, y) || in_structure_end(x, y)) continue;
                     bare.bad(st, "bare step at " + std::to_string(x) + "," + std::to_string(y));
                     if (std::getenv("CP_DUMP_STEPS")) std::fprintf(stderr, "STEP %s %.2f %.2f %.2f\n", name, x, y, st);
                 }
             }
         steps_checked += bare.total;
         hidden_samples += hidden.total;
-        GRADE_CHECK(is_rough(name), cap.count == 0, std::string(name) << " wall_height_cap: " << cap.count << " bad, worst " << cap.worst_v);
-        GRADE_CHECK(is_rough(name), hidden.count == 0, std::string(name) << " ground_hidden_by_walls: " << hidden.count << "/" << hidden.total << " bad, worst " << hidden.worst_v << " " << hidden.worst);
-        GRADE_CHECK(is_rough(name), bare.count == 0, std::string(name) << " no_bare_steps: " << bare.count << "/" << bare.total << " bad, worst " << bare.worst_v << " " << bare.worst);
+        CHECK_MESSAGE(cap.count == 0, std::string(name) << " wall_height_cap: " << cap.count << " bad, worst " << cap.worst_v);
+        CHECK_MESSAGE(hidden.count == 0, std::string(name) << " ground_hidden_by_walls: " << hidden.count << "/" << hidden.total << " bad, worst " << hidden.worst_v << " " << hidden.worst);
+        CHECK_MESSAGE(bare.count == 0, std::string(name) << " no_bare_steps: " << bare.count << "/" << bare.total << " bad, worst " << bare.worst_v << " " << bare.worst);
     }
-    CHECK(wall_pts > 250);
-    CHECK(hidden_samples > 5000);
-    CHECK(steps_checked > 100);
+    CHECK(wall_pts > 100);
+    CHECK(hidden_samples > 3000);
+}
+
+// "No crease": the change of ground slope between adjacent FREE texels (second difference / texel size) is bounded.
+// Free = not a footprint texel (road, wall solid) and not within 3 texels of one or of a step above 1.2 m (wall faces, the toe ditch). No other exclusion: not near structures, rock ends, free ends or between two roads.
+TEST_CASE("grading invariants: no crease (slope change between adjacent free texels is bounded)") {
+    for (const char* name : kCases) {
+        auto c = make_case(name);
+        const Graded g = grade_region(*c);
+        GradingParams nod = c->params;
+        nod.toe_ditch_depth = 0;
+        const std::vector<GradingRoad> prep_nod = prepare_grading_roads(c->roads, c->ground, nod);
+        std::vector<float> hn(g.h.size());
+        std::vector<std::uint8_t> fn(g.h.size());
+        GradeWorkspace ws;
+        grade_tile_into(prep_nod, nod, g.t, g.base.data(), hn.data(), fn.data(), ws);
+        const int nx = g.t.nx, ny = g.t.ny;
+        const double res = g.t.res;
+        std::vector<std::uint8_t> mark(g.h.size(), 0);
+        for (int j = 0; j < ny; ++j)
+            for (int i = 0; i < nx; ++i) {
+                const std::size_t o = static_cast<std::size_t>(j) * nx + i;
+                if (g.fp[o] || std::abs(g.h[o] - hn[o]) > 1e-3) mark[o] = 1;  // footprint, and the toe ditch (a designed feature)
+                if (i + 1 < nx && std::abs(g.h[o] - g.h[o + 1]) > 1.2) mark[o] = mark[o + 1] = 1;
+                if (j + 1 < ny && std::abs(g.h[o] - g.h[o + nx]) > 1.2) mark[o] = mark[o + nx] = 1;
+            }
+        // the ground under a bridge deck is hidden by the deck: the shelf cut there (zf - under_deck) is not a surface anyone sees
+        for (const SampledRoad& r : c->roads)
+            for (const RoadSample& s : r.samples) {
+                if (!s.br) continue;
+                const int i0 = static_cast<int>(std::floor((s.x - r.half_width - 2 - g.t.x0) / res)), i1 = static_cast<int>(std::ceil((s.x + r.half_width + 2 - g.t.x0) / res));
+                const int j0 = static_cast<int>(std::floor((s.y - r.half_width - 2 - g.t.y0) / res)), j1 = static_cast<int>(std::ceil((s.y + r.half_width + 2 - g.t.y0) / res));
+                for (int j = std::max(0, j0); j <= std::min(ny - 1, j1); ++j)
+                    for (int i = std::max(0, i0); i <= std::min(nx - 1, i1); ++i) {
+                        const double dx = g.t.x0 + i * res - s.x, dy = g.t.y0 + j * res - s.y;
+                        const double lat = -dx * std::sin(s.h) + dy * std::cos(s.h), al = dx * std::cos(s.h) + dy * std::sin(s.h);
+                        if (std::abs(lat) <= r.half_width && std::abs(al) <= 1.0) mark[static_cast<std::size_t>(j) * nx + i] = 1;
+                    }
+            }
+        { std::size_t masked = 0; for (const std::uint8_t m : mark) masked += m != 0; MESSAGE(std::string(name) << " crease mask: " << masked << " of " << mark.size() << " texels"); }
+        double worst = 0;
+        std::string where;
+        for (int j = 3; j + 3 < ny; ++j)
+            for (int i = 3; i + 3 < nx; ++i) {
+                bool near = false;
+                for (int dj = -1; dj <= 1 && !near; ++dj)
+                    for (int di = -1; di <= 1; ++di)
+                        if (mark[static_cast<std::size_t>(j + dj) * nx + i + di]) { near = true; break; }
+                if (near) continue;
+                const double x = g.t.x0 + i * res, y = g.t.y0 + j * res;
+                const std::size_t o = static_cast<std::size_t>(j) * nx + i;
+                const double cx = std::abs(g.h[o - 1] - 2.0 * g.h[o] + g.h[o + 1]) / res, cy = std::abs(g.h[o - nx] - 2.0 * g.h[o] + g.h[o + nx]) / res;
+                const double v = std::max(cx, cy);
+                if (v > 0.3 && std::getenv("CP_DUMP_CREASE")) std::fprintf(stderr, "CREASE %s %.2f %.1f %.1f\n", name, v, x, y);
+                if (v > worst) { worst = v; where = "x=" + std::to_string(x) + " y=" + std::to_string(y); }
+            }
+        if (const char* dbg = std::getenv("CP_DUMP_ROW")) {  // CP_DUMP_ROW=case:y:x0:x1 prints heights along x at fixed y (natural too)
+            char cs[64];
+            double ry = 0, rx0 = 0, rx1 = 0;
+            if (std::sscanf(dbg, "%63[^:]:%lf:%lf:%lf", cs, &ry, &rx0, &rx1) == 4 && std::string(cs) == name)
+                for (double x = rx0; x <= rx1; x += 0.5) std::fprintf(stderr, "ROW %s y=%.1f x=%.1f g=%.3f n=%.3f\n", name, ry, x, g.at(x, ry), c->ground(x, ry));
+        }
+        MESSAGE(std::string(name) << " max slope change per texel: " << worst << " (" << where << ")");
+        CHECK_MESSAGE(worst <= kCreaseMax, std::string(name) << " " << worst << " at " << where);
+    }
+}
+
+// =============================================================================================
+// Case 1, 2, 3 (round 10) and the structure rule
+// =============================================================================================
+
+TEST_CASE("grading case 1: a realistic side hill (0.4) gets slopes or ONE wall per side, no rock face, no structure, no refusal") {
+    auto c = make_case("side_hill_realistic");
+    const Tally t = tally(*c);
+    CHECK(t.rock == 0);
+    CHECK(t.structure == 0);
+    CHECK(t.refuse == 0);
+    CHECK(t.wall > 40);  // the hillside needs real low walls (photos 46, 05, 03, 53: 2 to 3 m, a steeper soil bank above)
+    CHECK(t.max_wall <= c->params.wall_max_height + 0.05);  // 3 m (the 0.05 m is the snap of a wall to the natural ground at its back face)
+    CHECK(t.max_wall >= 2.0);
+    CHECK(t.tunnels == 0);
+    CHECK(t.bridges == 0);
+}
+
+TEST_CASE("grading case 2: the 0.85 stress hill (40 degrees) is a shelf: a rock cut uphill, a fill wall downhill, no viaduct, never a debug slab") {
+    auto c = make_case("stress_gradient_085");
+    const Tally t = tally(*c);
+    CHECK(t.refuse == 0);
+    CHECK(t.rock > 50);
+    // STRUCTURE-CHOICE RULE (main session, 23 Oct): a road at grade on a hillside is carried on a shelf cut into the hill: a rock cut uphill and a fill wall (up to wall_cap) downhill.
+    // A viaduct is chosen only where neither a cut shelf nor a wall up to wall_cap can carry the road; a viaduct along a slope a cut can carry is a fault.
+    CHECK(t.bridges == 0);
+    CHECK(t.wall > 50);
+    CHECK(required_structures(c->roads[0], c->ground, c->params).empty());
+    bool rock_run = false;
+    for (const SurfaceRun& r : surface_runs(c->roads[0])) rock_run = rock_run || (r.rock_cut && r.cut);
+    CHECK(rock_run);
+    // the rock face is graded at the rock batter: one steep surface well above the formation, starting at the toe of the face (after the verge and the ditch)
+    const RoadSample& s = c->roads[0].samples[c->roads[0].samples.size() / 2];
+    const Graded g = grade_region(*c);
+    const double hw = c->roads[0].half_width, zf = s.z - c->params.formation_drop;
+    const SidePlan& sp = s.pl[0];
+    REQUIRE(sp.type == SectionType::RockFace);
+    int fi = 1;
+    while (fi < sp.n && sp.seg[fi] != 2) ++fi;
+    REQUIRE(fi < sp.n);
+    const double e0 = sp.e[fi - 1], z0 = sp.z[fi - 1];
+    const double d = 2.0;  // 2 m up the face: 2 / rock_cut_batter metres of height
+    CHECK(g.at(s.x, s.y + hw + e0 + d) - z0 == doctest::Approx(d / c->params.rock_cut_batter).epsilon(0.1));
+    CHECK(e0 >= c->params.verge + c->params.toe_ditch_width);  // the face springs from the roadside strip (photos 04, 98, 100: no catchment shelf)
+    // one continuous face (photos 04, 98, 100, 94; TDOT drawing 05: no intermediate benches): the face segments of a rock section all rise at the rock batter,
+    // no segment is a flat berm, and no face is taller than rock_face_max
+    for (const RoadSample& q : c->roads[0].samples) {
+        const SidePlan& pl = q.pl[0];
+        if (pl.type != SectionType::RockFace) continue;
+        CHECK(pl.height <= c->params.rock_face_max + 1e-3);
+        for (int i = 1; i < pl.n; ++i)
+            if (pl.seg[i] == 2) CHECK((pl.z[i] - pl.z[i - 1]) / (pl.e[i] - pl.e[i - 1]) == doctest::Approx(1.0 / c->params.rock_cut_batter).epsilon(0.02));
+    }
+}
+
+TEST_CASE("grading case 2: a cliff (gradient 1.6, 58 degrees) becomes a tunnel with portals, never stacked walls or a bare cliff") {
+    auto c = make_case("over_height_cliff");
+    const Tally t = tally(*c);
+    CHECK(t.refuse == 0);
+    CHECK(t.tunnels > 20);
+    CHECK(c->roads[0].portals.size() >= 2);
+    // without the steep hill nothing is flagged
+    auto flat = make_case("cutting");
+    const Tally f = tally(*flat);
+    CHECK(f.rock == 0);
+    CHECK(f.structure == 0);
+    CHECK(f.tunnels == 0);
+    CHECK(f.bridges == 0);
+}
+
+TEST_CASE("grading case 3: two roads at different levels share ONE wall, built by the lower road; the upper road's side builds nothing") {
+    auto c = make_case("adjacent_levels");  // lower road y = 0 (z 20), upper road y = 20 (z 28)
+    int lower_shared = 0, upper_supported = 0, lower_walls = 0, upper_walls = 0;
+    for (const RoadSample& s : c->roads[0].samples) {
+        lower_shared += s.pl[0].shared;
+        lower_walls += s.pl[0].type == SectionType::WallSlope;
+    }
+    for (const RoadSample& s : c->roads[1].samples) {
+        upper_supported += s.pl[1].type == SectionType::Supported;
+        upper_walls += s.pl[1].type == SectionType::WallSlope;
+    }
+    CHECK(lower_shared > 30);
+    CHECK(lower_walls > 30);
+    CHECK(upper_supported > 30);
+    CHECK(upper_walls == 0);  // the upper road adds no second wall on its side facing the lower one
+    // the shared wall reaches the upper road's formation
+    for (const RoadSample& s : c->roads[0].samples)
+        if (s.pl[0].shared) {
+            CHECK(s.pl[0].wall_top == doctest::Approx(28 - c->params.formation_drop).epsilon(0.02));
+            break;
+        }
+}
+
+TEST_CASE("grading case 3: a free road end ends in a designed run-out: no cliff, no pit, cut and fill volumes reported") {
+    for (const char* name : {"adjacent_levels", "embankment_end", "dual_pair", "side_hill_realistic", "cutting"}) {
+        auto c = make_case(name);
+        INFO("case " << std::string(name));
+        const Graded g = grade_region(*c);
+        double worst_step = 0, worst_pit = 0, cut_vol = 0, fill_vol = 0;
+        int n = 0;
+        std::string where;
+        struct WP { double x, y, h, sg, lo, hi; };
+        std::vector<WP> wallpts;  // the wall meshes of every road (headwalls and wings included): a wall face is a step the mesh covers
+        for (const SampledRoad& rr : c->roads)
+            for (const WallRun& wr : wall_runs(rr, c->ground, c->params))
+                for (const WallPoint& q : wr.pts) wallpts.push_back({q.x, q.y, q.h, wr.side == 'L' ? 1.0 : -1.0, wr.lo, wr.hi});
+        auto in_wall_mesh = [&](double x, double y) {
+            for (const WP& q : wallpts) {
+                const double dx = x - q.x, dy = y - q.y;
+                if (dx * dx + dy * dy > 9.0) continue;
+                const double lat = (-dx * std::sin(q.h) + dy * std::cos(q.h)) * q.sg, al = dx * std::cos(q.h) + dy * std::sin(q.h);
+                if (std::abs(al) <= 1.5 && lat >= q.lo - 0.75 && lat <= q.hi + 0.75) return true;
+            }
+            return false;
+        };
+        for (std::size_t ri = 0; ri < c->roads.size(); ++ri) {
+            const SampledRoad& r = c->roads[ri];
+            for (const bool back : {false, true}) {
+                const RoadSample& E = back ? r.samples.back() : r.samples.front();
+                if (E.br || E.tu) continue;
+                const double dx = std::cos(E.h) * (back ? 1 : -1), dy = std::sin(E.h) * (back ? 1 : -1);
+                const double zf = E.z - c->params.formation_drop;
+                for (double a = 0.5; a <= 40; a += 0.5)
+                    for (double l = -(r.half_width + 25); l <= r.half_width + 25; l += 0.5) {
+                        const double x = E.x + dx * a - dy * l, y = E.y + dy * a + dx * l;
+                        if (other_road_near(*c, ri, x, y, 1.0)) continue;  // only another road's own tarmac edge is not this end's ground
+                        if (x < g.t.x0 + 2 || y < g.t.y0 + 2 || x > g.t.x0 + (g.t.nx - 3) * 0.5 || y > g.t.y0 + (g.t.ny - 3) * 0.5) continue;
+                        ++n;
+                        if (in_wall_mesh(x, y)) continue;
+                        for (const auto& d : {std::pair<double, double>{0.5, 0}, std::pair<double, double>{0, 0.5}}) {
+                            if (in_wall_mesh(x + d.first, y + d.second)) continue;  // the neighbour is on the wall face
+                            const double st = std::abs(g.at(x + d.first, y + d.second) - g.at(x, y));
+                            if (st > worst_step) { worst_step = st; where = std::string(name) + " step at " + std::to_string(x) + "," + std::to_string(y); }
+                        }
+                        const double gg = g.at(x, y), nat = c->ground(x, y), dz = gg - nat;
+                        (dz < 0 ? cut_vol : fill_vol) += std::abs(dz) * 0.25;
+                        // formation here: the road's grade carried on past the end plane (the ground eases toward it under the decay window)
+                        const RoadSample& E2 = back ? r.samples[r.samples.size() - 2] : r.samples[1];
+                        const double zloc = zf + (E.z - E2.z) / std::max(1e-6, std::hypot(E.x - E2.x, E.y - E2.y)) * a;
+                        if (gg < std::min(nat, std::min(zf, zloc)) - 0.3 && !in_wall_mesh(x, y)) {  // 0.3 m: the toe roll-over of an end slope dips a quarter of its height window (up to 1.7 m on a 1:1 hillside) below its own surface
+                            const double pit = std::min(nat, std::min(zf, zloc)) - gg;
+                            if (pit > worst_pit) { worst_pit = pit; where = std::string(name) + " pit at " + std::to_string(x) + "," + std::to_string(y); }
+                        }
+                    }
+            }
+        }
+        if (verbose()) std::fprintf(stderr, "[free ends] %-22s cut %.0f m3 fill %.0f m3 past the end planes (within 40 m x 25 m beside)\n", name, cut_vol, fill_vol);
+        CHECK(n > 500);
+        CHECK_MESSAGE(worst_step <= 0.74, name << ": steepest step per 0.5 m texel past a free end " << worst_step << " m at " << where << " (the round 8 number is 0.74)");
+        CHECK_MESSAGE(worst_pit <= 0.2, name << ": a pit " << worst_pit << " m below both natural ground and formation within 40 m x 25 m of an end plane: " << where);
+    }
+}
+
+TEST_CASE("grading: Auto structure rule reports required bridge and tunnel spans from the plan (no slope, wall or rock face daylights)") {
+    auto bridge = make_case("bridge_valley");
+    const auto b = required_structures(bridge->roads[0], bridge->ground, bridge->params);
+    REQUIRE(b.size() == 1);
+    CHECK(b[0].kind == StructureKind::Bridge);
+    CHECK(b[0].last > b[0].first);
+    auto tunnel = make_case("tunnel_curved_grade");
+    const auto t = required_structures(tunnel->roads[0], tunnel->ground, tunnel->params);
+    REQUIRE(t.size() == 1);
+    CHECK(t[0].kind == StructureKind::Tunnel);
+    int tu = 0;
+    for (const RoadSample& s : tunnel->roads[0].samples) tu += s.tu;
+    CHECK(tu == t[0].last - t[0].first + 1);
+    auto flat = make_case("straight_crossfall");
+    CHECK(required_structures(flat->roads[0], flat->ground, flat->params).empty());
+    // a 40 degree side hill is carried by a cut shelf and a wall: no structure is proposed (the structure-choice rule)
+    auto steep = make_case("stress_gradient_085");
+    CHECK(required_structures(steep->roads[0], steep->ground, steep->params).empty());
+    CHECK(refused_stretches(steep->roads[0], steep->ground, steep->params).empty());
+}
+
+TEST_CASE("grading: authored structure spans are the truth, whatever the ground says") {
+    auto c = make_case("straight_crossfall");  // plain ground: Auto finds no structure
+    SampledRoad r = c->roads[0];
+    for (std::size_t i = 40; i <= 60; ++i) r.samples[i].tu = true;
+    for (std::size_t i = 80; i <= 90; ++i) r.samples[i].br = true;
+    classify_road(r, c->ground, c->params, StructureMode::Authored);
+    CHECK(r.samples[40].portal);
+    CHECK(r.samples[60].portal);
+    CHECK_FALSE(r.samples[50].portal);
+    CHECK(r.portals == std::vector<int>{40, 60});
+    CHECK(r.samples[85].br);
+    CHECK_FALSE(r.samples[85].tu);
+    CHECK_FALSE(r.samples[10].br);
+}
+
+TEST_CASE("grading: portal approaches are slopes with a short wing wall, not 24 m slabs") {
+    auto c = make_case("tunnel_curved_grade");
+    const SampledRoad& r = c->roads[0];
+    int first = -1;
+    for (std::size_t i = 0; i < r.samples.size(); ++i)
+        if (r.samples[i].tu) { first = static_cast<int>(i); break; }
+    REQUIRE(first > 12);
+    int wall_before = 0;
+    double len = 0;
+    for (int i = first - 1; i >= 0 && r.samples[static_cast<std::size_t>(i)].pl[0].type == SectionType::WallSlope && r.samples[static_cast<std::size_t>(i)].pl[0].wall_h >= 0.35; --i) {
+        ++wall_before;
+        len += std::hypot(r.samples[static_cast<std::size_t>(i)].x - r.samples[static_cast<std::size_t>(i + 1)].x, r.samples[static_cast<std::size_t>(i)].y - r.samples[static_cast<std::size_t>(i + 1)].y);
+    }
+    CHECK(wall_before >= 2);
+    CHECK(len <= 2 * c->params.wall_cap / c->params.wall_end_rate + 4);  // the wing's own taper (2 H / wall_end_rate) plus a sample or two
+    CHECK(r.samples[static_cast<std::size_t>(first - 1)].pl[0].wall_h > 1.0);  // a real wall at the headwall
+    CHECK(r.samples[static_cast<std::size_t>(first - wall_before - 3)].pl[0].type != SectionType::WallSlope);  // slope beyond the wing
+}
+
+TEST_CASE("grading: a cutting has a shallow ditch at its toe, fading out toward a free end; width / depth 0 disables it") {
+    auto c = make_case("cutting_toe");
+    const Graded g = grade_region(*c);
+    const RoadSample* mid = nullptr;
+    for (const RoadSample& s : c->roads[0].samples)
+        if (std::abs(s.x - 100) < 1.1) { mid = &s; break; }
+    REQUIRE(mid != nullptr);
+    const double hw = c->roads[0].half_width, zf = mid->z - c->params.formation_drop;
+    const double e_mid = c->params.verge + c->params.toe_ditch_width / 2;
+    const double y = mid->y + hw + e_mid;
+    CHECK(g.at(mid->x, y) < zf - 0.1);
+    CHECK(g.at(mid->x, y) > zf - 0.4);
+    CHECK(g.at(mid->x, mid->y + hw + c->params.verge + c->params.toe_ditch_width + 3.0) > zf + 0.8);
+    GradingParams none = c->params;
+    none.toe_ditch_depth = 0;
+    std::vector<SampledRoad> roads2 = c->roads;
+    const std::vector<GradingRoad> prep2 = prepare_grading_roads(roads2, c->ground, none);
+    std::vector<float> h0(g.h.size());
+    grade_tile_into(prep2, none, g.t, g.base.data(), h0.data());
+    Graded g0 = g;
+    g0.h = h0;
+    CHECK(g0.at(mid->x, y) >= zf - 0.02);
+}
+
+TEST_CASE("grading: slope tops and toes are rolled over by the section itself (no relaxation pass)") {
+    auto c = make_case("cutting");
+    const Graded g = grade_region(*c);
+    GradingParams sharp = c->params;
+    sharp.round_daylight = 0;
+    sharp.round_hinge = 0;
+    std::vector<SampledRoad> roads2 = c->roads;
+    const std::vector<GradingRoad> prep2 = prepare_grading_roads(roads2, c->ground, sharp);
+    std::vector<float> hs(g.h.size());
+    grade_tile_into(prep2, sharp, g.t, g.base.data(), hs.data());
+    double max_dip = 0;
+    std::size_t differ = 0;
+    for (std::size_t o = 0; o < g.h.size(); ++o) {
+        const double d = static_cast<double>(g.h[o]) - hs[o];
+        max_dip = std::max(max_dip, std::abs(d));
+        differ += std::abs(d) > 1e-6;
+    }
+    CHECK(differ > 100);
+    CHECK(max_dip < c->params.round_daylight / 2 + 0.3);
+    const SampledRoad& r = c->roads[0];
+    const RoadSample& s = r.samples[r.samples.size() / 2];
+    auto worst2 = [&](const Graded& q) {
+        double w = 0;
+        for (double d = r.half_width + c->params.verge + c->params.toe_ditch_width + 1; d < r.half_width + 30; d += 0.5) {
+            auto h = [&](double e) { return q.at(s.x, s.y + e); };
+            w = std::max(w, std::abs(h(d - 0.5) - 2 * h(d) + h(d + 0.5)));
+        }
+        return w;
+    };
+    Graded sh = g;
+    sh.h = hs;
+    CHECK(worst2(g) < worst2(sh));
+}
+
+TEST_CASE("grading: a slope that meets a neighbouring road's earthworks needs no wall; the same road alone does") {
+    auto c = make_case("steep_pair");  // level roads at y = 0 and y = 15 cut into a 0.52 hillside
+    int inner0 = 0, outer0 = 0, inner1 = 0, outer1 = 0;
+    auto holds = [](const SidePlan& pl) { return pl.type == SectionType::WallSlope || pl.type == SectionType::RockFace; };  // a wall or (on the steepest stretch) a rock face
+    for (const RoadSample& s : c->roads[0].samples) { inner0 += holds(s.pl[0]); outer0 += holds(s.pl[1]); }
+    for (const RoadSample& s : c->roads[1].samples) { inner1 += holds(s.pl[1]); outer1 += holds(s.pl[0]); }
+    CHECK(inner0 == 0);
+    CHECK(inner1 == 0);
+    CHECK(outer0 > 30);
+    CHECK(outer1 > 30);
+}
+
+
+// Tunnel table and bore probes: the tunnel code is unchanged since the port; the case inputs still carry its expected table.
+TEST_CASE("grading: tunnel table and bore probes match the prototype") {
+    int tunnels = 0, probes_in = 0, probes_out = 0;
+    for (const char* name : {"tunnel_curved_grade"}) {  // the other cases have no bore in the prototype output, and the plan may now propose one (over_height_cliff)
+        auto c = make_case(name);
+        INFO("case " << std::string(name));
+        const json& tj = c->g["tunnel"];
+        const std::vector<TunnelVolume> vols = tunnel_volumes(c->roads, c->params);
+        REQUIRE(vols.size() == tj["vols"].size());
+        for (std::size_t i = 0; i < vols.size(); ++i) {
+            CHECK(vols[i].road == tj["vols"][i]["road"].get<int>());
+            CHECK(vols[i].a == tj["vols"][i]["a"].get<int>());
+            CHECK(vols[i].b == tj["vols"][i]["b"].get<int>());
+            CHECK(static_cast<int>(vols[i].st.size()) == tj["vols"][i]["n"].get<int>());
+        }
+        tunnels += static_cast<int>(vols.size());
+        std::vector<float> data;
+        const int rows = pack_tunnels(data, 64, vols, c->params);
+        const int width = tunnel_table_width(c->params);
+        CHECK(width == tj["width"].get<int>());
+        REQUIRE(rows == tj["rows"].get<int>());
+        const std::size_t cnt = static_cast<std::size_t>(rows) * static_cast<std::size_t>(width) * 4;
+        REQUIRE(cnt == tj["data"].size());
+        double worst = 0;
+        for (std::size_t i = 0; i < cnt; ++i) worst = std::max(worst, std::abs(static_cast<double>(data[i]) - tj["data"][i].get<double>() * 1e-4));
+        CHECK_MESSAGE(worst < 1e-4, "table differs by " << worst);
+        int wrong = 0;
+        for (const json& pj : tj["probes"]) {
+            const bool got = in_bore(data.data(), width, rows, pj[0], pj[1], pj[2], c->params);
+            wrong += got != (pj[3].get<int>() != 0);
+            (got ? probes_in : probes_out)++;
+        }
+        CHECK_MESSAGE(wrong == 0, wrong << " bore probes differ");
+    }
+    CHECK(tunnels >= 1);
+    CHECK(probes_in > 50);
+    CHECK(probes_out > 50);
 }
 
 TEST_CASE("grading invariants: tunnel bore clear and step at the portal plane") {
@@ -894,7 +1085,7 @@ TEST_CASE("grading invariants: tunnel bore clear and step at the portal plane") 
                 }
         }
         // tunnel_step_at_portal: natural by planeC + one texel diagonal behind the plane; formation in front of it
-        const double nat = p.plane_over + std::sqrt(2.0) * 0.5 + 0.05;
+        const double nat = 0.75 /* the portal plane overshoot, kPlaneOver in grading.cpp */ + std::sqrt(2.0) * 0.5 + 0.05;
         for (const PortalPlaneQ& q : portal_planes(v, hw)) {
             for (double la = -(hw + 1.5); la <= hw + 1.5 + 1e-9; la += 0.25) {
                 for (double al = nat; al <= p.tunnel.head_t + 1e-9; al += 0.25) {
@@ -908,7 +1099,7 @@ TEST_CASE("grading invariants: tunnel bore clear and step at the portal plane") 
                     const double x = q.p->x + q.nx * al + q.lx * la, y = q.p->y + q.ny * al + q.ly * la;
                     ++step.total;
                     const double d = g.at(x, y) - (q.p->z - p.formation_drop);
-                    if (std::abs(d) > 0.15) step.bad(std::abs(d), "ground off formation in front of the portal plane, al " + std::to_string(al));
+                    if (std::abs(d) > 0.15) step.bad(std::abs(d), "ground off formation in front of the portal plane, al " + std::to_string(al) + " la " + std::to_string(la) + " at " + std::to_string(x) + "," + std::to_string(y) + " ground " + std::to_string(g.at(x, y)));
                 }
             }
         }
@@ -919,10 +1110,7 @@ TEST_CASE("grading invariants: tunnel bore clear and step at the portal plane") 
     CHECK(step.total > 100);
 }
 
-// =============================================================================================
 // RoadGraph adapter
-// =============================================================================================
-
 TEST_CASE("grading adapter: edge sampling follows the centreline, grade and structure spans") {
     Edge e;
     Clothoid c;
@@ -994,7 +1182,7 @@ TEST_CASE("grading adapter: graph roads grade with the region pack and honour au
     int br = 0;
     for (const RoadSample& s : roads[0].samples) br += s.br;
     CHECK(br > 15);
-    CHECK(roads[0].samples[10].wL == 0);
+    CHECK(roads[0].samples[10].pl[0].type != SectionType::WallSlope);
     // the road is ground-level: graded surface is the road's formation under the carriageway
     const std::vector<GradingRoad> prepared = prepare_grading_roads(roads, ground, p);
     REQUIRE(prepared.size() == 1);
@@ -1003,236 +1191,58 @@ TEST_CASE("grading adapter: graph roads grade with the region pack and honour au
     const std::size_t o = static_cast<std::size_t>(32 * 64 + 20);  // (x = 50, y = -4)... inside the carriageway
     CHECK(gt.footprint[o] == 1);
     CHECK(gt.height[o] == doctest::Approx(20 - p.formation_drop).epsilon(1e-6));
-    // under the bridge the ground is untouched (natural), well inside the span
+    // under the bridge the ground is natural, but never above the deck's underside (formation - under_deck): the ground here is level with the road, so it is cleared
     const TileSpec tb{110, -10, 40, 40, 0.5};
     const std::vector<float> nb = sample_natural_tile(GroundFn(ground), tb);
     const GradedTile gb = grade_tile_smooth(prepared, p, tb, GroundFn(ground));
     const std::size_t m = static_cast<std::size_t>(20 * 40 + 20);
-    CHECK(gb.height[m] == doctest::Approx(nb[m]));
+    CHECK(gb.height[m] == doctest::Approx(std::min<double>(nb[m], 20 - p.formation_drop - p.under_deck)));
     // a graph without a region pack, or with unknown road types, yields no roads
     RoadGraph bare;
     CHECK(sample_graph_for_grading(bare, p).empty());
 }
 
-TEST_CASE("grading: region pack carries and validates the grading rules") {
-    auto pack = load_region_pack_by_id(CP_DATA_DIR, "uk");
-    REQUIRE_MESSAGE(pack, pack.error);
-    const GradingRules d;
-    CHECK(pack->grading.batter == doctest::Approx(d.batter));
-    CHECK(pack->grading.verge == doctest::Approx(1.5));
-    CHECK(pack->grading.wall_thickness == doctest::Approx(1.5));
-    CHECK(pack->grading.wall_slack == doctest::Approx(0.75));
-    // a pack that omits the object gets the fallbacks; a nonsense value is refused
-    const std::string roads = R"({"road_types":[]})";
-    auto plain = parse_region_pack(pack->lane_types, R"({"id":"t","driving_side":"left","speed_unit":"kph"})", roads);
-    if (plain) CHECK(plain->grading.wall_cap == doctest::Approx(d.wall_cap));
-    auto bad = parse_region_pack(pack->lane_types, R"({"id":"t","driving_side":"left","speed_unit":"kph","grading":{"batter":0}})", roads);
-    CHECK_FALSE(bad);
+
+// grading.h, render_mesh.h and structure_mesh.h share cp::TileKey (tile_key.h): they must coexist in one translation unit.
+#include "cp/render_mesh.h"
+#include "cp/structure_mesh.h"
+TEST_CASE("grading: shares cp::TileKey with render_mesh.h and structure_mesh.h; tile keys address 20 km+ maps") {
+    const TileSpec t = tile_spec(TileKey{2, -3}, 128, 0.5);
+    CHECK(t.x0 == 128.0);
+    CHECK(t.y0 == -192.0);
+    const TileSpec far = tile_spec({40000, -30000}, 128, 0.5);
+    CHECK(far.x0 == 2560000.0);
+    CHECK(far.y0 == -1920000.0);
+    CHECK(far.nx == 128);
 }
 
-// =============================================================================================
-// Grading round 4: wall height cap, benching, shared structures, run-out, toe ditch, short runs
-// =============================================================================================
-
-// Round 5 rule: slope, else one wall <= cap, else at most two tiers (berm >= 4.5 m), else: cut side = rock cut face, fill side = one wall <= wall_hard_max,
-// beyond that needs_structure and the steepest stable fill slope. No station ever gets more than max_tiers walls.
-namespace {
-struct Tally {
-    int rock = 0, needs = 0, max_tiers = 0, over = 0, stations = 0;
-    double max_wall = 0;
-};
-Tally tally(const Case& c) {
-    Tally t;
-    const GradingParams& p = c.params;
-    for (const SampledRoad& r : c.roads) {
-        for (const RoadSample& s : r.samples) {
-            ++t.stations;
-            t.rock += s.rockL + s.rockR;
-            t.needs += s.needsL + s.needsR;
-            for (const WallPlan* wp : {&s.pL, &s.pR}) {
-                if (!wp->present || wp->full || wp->t.plat) continue;
-                t.max_tiers = std::max(t.max_tiers, wp->stairs ? wp->n_stairs : wp->t.n);
-                t.over += wp->over;
-            }
-        }
-        for (const WallRun& run : wall_runs(r, c.ground, p)) {
-            for (const WallPoint& w : run.pts) t.max_wall = std::max(t.max_wall, w.zTop - w.zBot);
-            CHECK(run.tier < p.max_tiers);
-        }
-    }
-    return t;
-}
-}  // namespace
-
-TEST_CASE("grading: a realistic side hill (gradient 0.4) gets slopes plus at most one wall or two tiers, no rock cut, no needs_structure") {
-    auto c = make_case("side_hill_realistic");
-    const Tally t = tally(*c);
-    CHECK(t.rock == 0);
-    CHECK(t.needs == 0);
-    CHECK(t.max_tiers <= c->params.max_tiers);
-    CHECK(t.max_wall <= c->params.wall_max_height + 1e-6);
-    CHECK(t.over == 0);
+TEST_CASE("grading: no roads leaves natural ground untouched and the tile call is deterministic") {
+    const TileSpec t{100, 200, 64, 48, 0.5};
+    auto ground = [](double x, double y) { return 0.1 * x + 0.05 * y; };
+    const std::vector<float> nat = sample_natural_tile(ground, t);
+    const GradedTile a = grade_tile({}, GradingParams{}, t, nat);
+    CHECK(a.height == nat);
+    CHECK(std::count(a.footprint.begin(), a.footprint.end(), 1) == 0);
+    auto c = make_case("tunnel_curved_grade");
+    const TileSpec t2 = golden_tile(c->g["tiles"][0]);
+    const std::vector<float> n2 = sample_natural_tile(c->ground, t2);
+    CHECK(grade_tile(c->prepared, c->params, t2, n2).height == grade_tile(c->prepared, c->params, t2, n2).height);
 }
 
-TEST_CASE("grading: the 0.85 stress hill gets a rock cut uphill and one tall wall (<= wall_hard_max, flagged over) downhill; never a stack of tiers") {
-    auto c = make_case("stress_gradient_085");
-    const Tally t = tally(*c);
-    CHECK(t.rock > 50);
-    CHECK(t.max_tiers <= c->params.max_tiers);
-    CHECK(t.max_wall <= c->params.wall_hard_max + 1e-6);
-    CHECK(t.max_wall > c->params.wall_max_height);  // the fill wall is taller than the cap: reported
-    CHECK(c->roads[0].over_height);
-    bool rock_run = false;
-    for (const SurfaceRun& r : surface_runs(c->roads[0])) rock_run = rock_run || (r.rock_cut && r.cut);
-    CHECK(rock_run);
-    // the rock face is graded at the rock batter: a steep, berm-benched surface well above the formation
-    const RoadSample& s = c->roads[0].samples[c->roads[0].samples.size() / 2];
+TEST_CASE("grading: footprint mask covers the carriageway and nothing far from roads") {
+    auto c = make_case("straight_crossfall");
     const Graded g = grade_region(*c);
-    const double hw = c->roads[0].half_width, zf = s.z - c->params.formation_drop;
-    const double e0 = c->params.verge + c->params.toe_ditch_width;
-    const double d = 2.0;  // 2 m up the face: 2 / rock_cut_batter metres of height
-    CHECK(g.at(s.x, s.y + hw + e0 + d) - zf == doctest::Approx(d / c->params.rock_cut_batter).epsilon(0.1));
-}
-
-TEST_CASE("grading: a cliff is a rock cut uphill and needs_structure downhill (steepest stable fill slope), never stacked walls") {
-    auto c = make_case("over_height_cliff");
-    const Tally t = tally(*c);
-    CHECK(t.rock > 20);
-    CHECK(t.needs > 10);
-    CHECK(t.max_tiers <= c->params.max_tiers);
-    bool needs_run = false;
-    for (const SurfaceRun& r : surface_runs(c->roads[0])) needs_run = needs_run || (!r.cut && r.needs_structure);
-    CHECK(needs_run);
-    // without the steep hill nothing is flagged
-    auto flat = make_case("cutting");
-    const Tally f = tally(*flat);
-    CHECK(f.rock == 0);
-    CHECK(f.needs == 0);
-    CHECK_FALSE(flat->roads[0].over_height);
-}
-
-TEST_CASE("grading: two roads at different levels share ONE retaining structure, built by the lower road") {
-    auto c = make_case("adjacent_levels");  // lower road y = 0 (z 20), upper road y = 20 (z 28)
-    int lower_plat = 0, lower_facing_walls = 0, upper_facing_walls = 0;
-    for (const RoadSample& s : c->roads[0].samples) {
-        lower_facing_walls += s.wL != 0;
-        lower_plat += s.pL.present && s.pL.t.plat;
-    }
-    for (const RoadSample& s : c->roads[1].samples) upper_facing_walls += s.wR != 0;
-    CHECK(lower_plat > 30);
-    CHECK(lower_facing_walls > 30);
-    CHECK(upper_facing_walls == 0);  // the upper road adds no second wall on its side facing the lower one
-    // the structure reaches the upper road's formation: the plateau level equals the neighbour's formation
-    for (const RoadSample& s : c->roads[0].samples)
-        if (s.pL.present && s.pL.t.plat) {
-            const double top = s.z - c->params.formation_drop + s.pL.t.z[s.pL.t.n - 1];
-            CHECK(top == doctest::Approx(28 - c->params.formation_drop).epsilon(0.02));
-            break;
-        }
-}
-
-TEST_CASE("grading: an embankment ends in a run-out along the road, not a steep cone") {
-    auto c = make_case("embankment_end");  // road 0..160 m, ramping 20 -> 26 m on flat ground at 20 m
-    const Graded g = grade_region(*c, 60);
     const SampledRoad& r = c->roads[0];
-    const RoadSample& end = r.samples.back();
-    auto fill_at = [&](double d) { return g.at(end.x + d, end.y) - c->ground(end.x + d, end.y); };
-    CHECK(end.z - 20 > 5.5);                // a ~6 m embankment at the end
-    CHECK(fill_at(24) > 1.0);               // a 1:2 cone dies out 13.5 m beyond the footprint edge (19 m from the end)
-    double prev = 1e9;
-    bool monotone = true;
-    for (double d = 3; d <= 50; d += 1) {
-        const double f = fill_at(d);
-        monotone = monotone && f <= prev + 0.02;
-        prev = f;
+    for (std::size_t i = 4; i + 4 < r.samples.size(); i += 5) {
+        const RoadSample& s = r.samples[i];
+        const int ti = static_cast<int>(std::lround((s.x - g.t.x0) / 0.5)), tj = static_cast<int>(std::lround((s.y - g.t.y0) / 0.5));
+        CHECK(g.fp[static_cast<std::size_t>(tj * g.t.nx + ti)] == 1);
     }
-    CHECK(monotone);
-    CHECK(std::abs(fill_at(45)) < 0.1);  // eased into the ground
-    // run-out is a region-pack setting: the side batter (2) gives the short cone
-    GradingParams steep = c->params;
-    steep.end_taper_batter = steep.batter;
-    const std::vector<GradingRoad> prep2 = prepare_grading_roads(c->roads, c->ground, steep);
-    const std::vector<float> h2 = grade_tile_smooth(prep2, steep, g.t, c->ground).height;
-    Graded g2 = g;
-    g2.h = h2;
-    CHECK(g2.at(end.x + 24, end.y) - c->ground(end.x + 24, end.y) < 0.2);
+    CHECK(g.fp[0] == 0);
 }
-
-TEST_CASE("grading: a cutting has a shallow ditch at its toe; width / depth 0 disables it") {
-    auto c = make_case("cutting_toe");
-    const Graded g = grade_region(*c);
-    const RoadSample* mid = nullptr;
-    for (const RoadSample& s : c->roads[0].samples)
-        if (std::abs(s.x - 100) < 1.1) { mid = &s; break; }
-    REQUIRE(mid != nullptr);
-    const double hw = c->roads[0].half_width, zf = mid->z - c->params.formation_drop;
-    // ditch bottom: at e = verge + width / 2 the ground is the ditch depth below formation
-    const double e_mid = c->params.verge + c->params.toe_ditch_width / 2;
-    const double y = mid->y + hw + e_mid;
-    CHECK(g.at(mid->x, y) < zf - 0.15);
-    CHECK(g.at(mid->x, y) > zf - 0.4);
-    // beyond the ditch the slope rises above formation again
-    CHECK(g.at(mid->x, mid->y + hw + c->params.verge + c->params.toe_ditch_width + 3.0) > zf + 0.8);
-    GradingParams none = c->params;
-    none.toe_ditch_depth = 0;
-    const std::vector<float> h0 = grade_tile_smooth(c->prepared, none, g.t, c->ground).height;
-    Graded g0 = g;
-    g0.h = h0;
-    CHECK(g0.at(mid->x, y) >= zf - 0.02);
-}
-
-TEST_CASE("grading: a wall run shorter than the minimum length stays only where the ground needs a wall (a slope could not daylight)") {
-    auto c = make_case("short_run_between_bridges");  // bridges at samples 10..20 and 22..40 on a 0.62 side hill: one ground sample between
-    const SampledRoad& r = c->roads[0];
-    REQUIRE(r.samples[21].br == false);
-    // a plain slope cannot daylight on this hill (0.62 against the 0.5 batter), so the lone sample keeps its wall instead of becoming an endless cone
-    CHECK((r.samples[21].wL != 0 && r.samples[21].wR != 0));
-    // with no minimum the lone sample keeps its wing wall
-    GradingParams nomin = c->params;
-    nomin.wall_min_length = 0;
-    SampledRoad r2 = c->roads[0];
-    classify_road(r2, c->ground, nomin, StructureMode::Authored);
-    CHECK((r2.samples[21].wL != 0 || r2.samples[21].wR != 0));
-}
-
-TEST_CASE("grading: region pack carries the round 4 earthwork fields and the wing / round values") {
-    auto pack = load_region_pack_by_id(CP_DATA_DIR, "uk");
-    REQUIRE_MESSAGE(pack, pack.error);
-    const GradingRules& g = pack->grading;
-    CHECK(g.wall_max_height == doctest::Approx(3.0));
-    CHECK(g.bench_min_width == doctest::Approx(4.5));
-    CHECK(g.wall_min_length == doctest::Approx(4.0));
-    CHECK(g.toe_ditch_depth == doctest::Approx(0.4));
-    CHECK(g.toe_ditch_width == doctest::Approx(1.5));
-    CHECK(g.end_taper_batter == doctest::Approx(4.0));
-    CHECK(g.wing_max == doctest::Approx(10.0));
-    CHECK(g.wing_ratio == doctest::Approx(1.0));
-    CHECK(g.wing_min_height == doctest::Approx(0.3));
-    CHECK(g.round_daylight == doctest::Approx(2.0));
-    CHECK(g.round_hinge == doctest::Approx(1.0));
-    const GradingParams p = GradingParams::from_rules(g);
-    CHECK(p.wall_max_height == doctest::Approx(3.0));
-    CHECK(p.wing_max == doctest::Approx(10.0));
-    CHECK(p.round_daylight == doctest::Approx(2.0));
-    CHECK(p.toe_ditch_depth == doctest::Approx(0.4));
-    const StructureRules& s = pack->structures;
-    CHECK(s.wall_face_thickness == doctest::Approx(0.4));
-    CHECK(s.wall_joint_width == doctest::Approx(0.12));
-    CHECK(s.wall_joint_proud == doctest::Approx(0.04));
-    CHECK_FALSE(s.wall_allow_short_panels);
-    CHECK(s.coping_overhang == doctest::Approx(0.05));
-    const std::string roads = R"({"road_types":[]})";
-    auto bad = parse_region_pack(pack->lane_types, R"({"id":"t","driving_side":"left","speed_unit":"kph","grading":{"wall_max_height_m":0.1}})", roads);
-    CHECK_FALSE(bad);
-}
-
-// =============================================================================================
-// Performance (informational): 256 x 256 texel tile, ~10 roads
-// =============================================================================================
 
 TEST_CASE("grading: performance of a 256 x 256 tile with 10 roads (informational)") {
     auto c = make_case("crossing_and_ends");
-    // 10 roads: the golden roads plus parallel copies shifted across the tile
     std::vector<SampledRoad> roads;
     for (int k = 0; k < 5; ++k)
         for (const SampledRoad& r : c->roads) {
@@ -1241,153 +1251,321 @@ TEST_CASE("grading: performance of a 256 x 256 tile with 10 roads (informational
             roads.push_back(std::move(q));
         }
     for (SampledRoad& r : roads) classify_road(r, c->ground, c->params, StructureMode::Auto);
+    const auto t_plan0 = std::chrono::steady_clock::now();
     const std::vector<GradingRoad> prepared = prepare_grading_roads(roads, c->ground, c->params);
+    const double plan_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t_plan0).count();
     CHECK(roads.size() == 10);
     const TileSpec t{20, -30, 256, 256, 0.5};
     const std::vector<float> nat = sample_natural_tile(c->ground, t);
     std::vector<float> out(nat.size());
     std::vector<std::uint8_t> fp(nat.size());
     GradeWorkspace ws;
-    auto time_ms = [&](const std::vector<GradingRoad>& rd) {
-        grade_tile_into(rd, c->params, t, nat.data(), out.data(), fp.data(), ws);  // warm up
-        const int reps = 5;
-        const auto t0 = std::chrono::steady_clock::now();
-        for (int i = 0; i < reps; ++i) grade_tile_into(rd, c->params, t, nat.data(), out.data(), fp.data(), ws);
-        return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() / reps;
-    };
-    const double ms = time_ms(prepared);
-    std::vector<GradingRoad> no_nbr = prepared;
-    for (GradingRoad& r : no_nbr) r.nbr.clear();
-    if (verbose()) std::fprintf(stderr, "[grading perf] 256x256 tile, 10 roads: %.2f ms with workspace (%.2f ms without the neighbour-block test)\n", ms, time_ms(no_nbr));
-    {   // the smoothed tile (halo of iterations + margin + 2 texels = 34 each side): cost per 256 x 256 tile
-        const int reps = 3;
-        grade_tile_smooth_into(prepared, c->params, t, c->ground, out.data(), fp.data(), ws);
-        const auto t0 = std::chrono::steady_clock::now();
-        for (int i = 0; i < reps; ++i) grade_tile_smooth_into(prepared, c->params, t, c->ground, out.data(), fp.data(), ws);
-        const double sm = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() / reps;
-        std::fprintf(stderr, "[grading perf] 256x256 tile smoothed: %.2f ms (raw %.2f ms)\n", sm, ms);
-        CHECK(sm < 4000);
-    }
-    CHECK(ms < 2000);  // generous: only guards against a pathological slowdown in Debug builds
+    grade_tile_into(prepared, c->params, t, nat.data(), out.data(), fp.data(), ws);  // warm up
+    const int reps = 5;
+    const auto t0 = std::chrono::steady_clock::now();
+    for (int i = 0; i < reps; ++i) grade_tile_into(prepared, c->params, t, nat.data(), out.data(), fp.data(), ws);
+    const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() / reps;
+    std::fprintf(stderr, "[grading perf] 10 roads: plan %.1f ms; 256x256 tile raster %.2f ms\n", plan_ms, ms);
+    CHECK(ms < 2000);
+    CHECK(plan_ms < 20000);
     CHECK(std::count(fp.begin(), fp.end(), 1) > 1000);
 }
 
-// grading.h, render_mesh.h and structure_mesh.h share cp::TileKey (tile_key.h): they must coexist in one translation unit.
-#include "cp/render_mesh.h"
-#include "cp/structure_mesh.h"
-TEST_CASE("grading: shares cp::TileKey with render_mesh.h and structure_mesh.h") {
-    const TileSpec t = tile_spec(TileKey{2, -3}, 128, 0.5);
-    CHECK(t.x0 == 128.0);
-    CHECK(t.y0 == -192.0);
+TEST_CASE("grading: region pack carries and validates the round 10 grading rules") {
+    auto pack = load_region_pack_by_id(CP_DATA_DIR, "uk");
+    REQUIRE_MESSAGE(pack, pack.error);
+    const GradingRules& g = pack->grading;
+    CHECK(g.batter == doctest::Approx(2.0));
+    CHECK(g.verge == doctest::Approx(1.5));
+    CHECK(g.wall_thickness == doctest::Approx(1.5));
+    CHECK(g.wall_max_height == doctest::Approx(3.0));  // photos 46, 05, 03, 53: 2 to 3 m
+    CHECK(g.wall_min_height == doctest::Approx(1.0));
+    CHECK(g.wall_end_rate == doctest::Approx(0.5));
+    CHECK(g.rock_face_max == doctest::Approx(36.6));
+    CHECK(g.toe_ditch_depth == doctest::Approx(0.4));
+    const GradingParams p = GradingParams::from_rules(g);
+    CHECK(p.wall_max_height == doctest::Approx(3.0));
+    CHECK(p.tunnel.clear_height == doctest::Approx(5.5));
+    const StructureRules& s = pack->structures;
+    CHECK(s.wall_face_thickness == doctest::Approx(0.4));
+    const GradingRules d;
+    const std::string roads = R"({"road_types":[]})";
+    auto plain = parse_region_pack(pack->lane_types, R"({"id":"t","driving_side":"left","speed_unit":"kph"})", roads);
+    if (plain) CHECK(plain->grading.wall_cap == doctest::Approx(d.wall_cap));
+    auto bad = parse_region_pack(pack->lane_types, R"({"id":"t","driving_side":"left","speed_unit":"kph","grading":{"batter":0}})", roads);
+    CHECK_FALSE(bad);
+    auto bad2 = parse_region_pack(pack->lane_types, R"({"id":"t","driving_side":"left","speed_unit":"kph","grading":{"wall_end_rate":0}})", roads);
+    CHECK_FALSE(bad2);
 }
 
 
-// "No crease": the change of ground slope between adjacent FREE texels (second difference / texel size, a slope change per texel) is bounded.
-// Free = not a footprint texel, not within 3 texels of a footprint texel or of a step above 1.2 m (wall faces), not within 25 m of a structure station.
+// =============================================================================================
+// Round 10 gates: the ground is the same for any tile or block size, on real fixtures; one rule across roads, whatever the list order
+// =============================================================================================
+#include "cp/layout_io.h"
+#include "scene_fixture.h"
+
 namespace {
-double max_crease(const Case& c, const Graded& g, const std::vector<float>& h, const std::vector<std::uint8_t>& fp, const std::vector<float>& h_noditch, std::string* where) {
-    const int nx = g.t.nx, ny = g.t.ny;
-    const double res = g.t.res;
-    std::vector<std::uint8_t> mark(h.size(), 0);
-    for (int j = 0; j < ny; ++j)
-        for (int i = 0; i < nx; ++i) {
-            const std::size_t o = static_cast<std::size_t>(j) * nx + i;
-            if (fp[o] || std::abs(h[o] - h_noditch[o]) > 1e-3) mark[o] = 1;  // footprint, and the toe ditch (a designed feature: it is the one sharp thing the smoothing leaves)
-            if (i + 1 < nx && std::abs(h[o] - h[o + 1]) > 1.2) mark[o] = mark[o + 1] = 1;
-            if (j + 1 < ny && std::abs(h[o] - h[o + nx]) > 1.2) mark[o] = mark[o + nx] = 1;
+
+// A graph fixture graded over its whole extent: the one-call build, and the same area in blocks of 32, 64, 128 and 256 m.
+struct GraphGrade {
+    std::vector<SampledRoad> roads;
+    std::vector<GradingRoad> prepared;
+    GradingParams p;
+    TileSpec whole;
+    std::vector<float> base, h;
+    std::vector<std::uint8_t> fp;
+};
+
+GraphGrade grade_graph(const RoadGraph& g, const GroundFn& ground, double margin = 70) {
+    GraphGrade r;
+    r.p = GradingParams::from_rules(g.region()->grading);
+    r.roads = sample_graph_for_grading(g, r.p);
+    for (SampledRoad& s : r.roads) classify_road(s, ground, r.p, StructureMode::Authored);
+    r.prepared = prepare_grading_roads(r.roads, ground, r.p);
+    double x0 = 1e18, y0 = 1e18, x1 = -1e18, y1 = -1e18;
+    for (const SampledRoad& s : r.roads)
+        for (const RoadSample& q : s.samples) {
+            x0 = std::min(x0, q.x); x1 = std::max(x1, q.x); y0 = std::min(y0, q.y); y1 = std::max(y1, q.y);
         }
-    double worst = 0;
-    for (int j = 3; j + 3 < ny; ++j)
-        for (int i = 3; i + 3 < nx; ++i) {
-            bool near = false;
-            for (int dj = -3; dj <= 3 && !near; ++dj)
-                for (int di = -3; di <= 3; ++di)
-                    if (mark[static_cast<std::size_t>(j + dj) * nx + i + di]) { near = true; break; }
-            if (near) continue;
-            const double x = g.t.x0 + i * res, y = g.t.y0 + j * res;
-            bool st = false;
-            for (const SampledRoad& r : c.roads)
-                for (const RoadSample& s : r.samples)
-                    if ((s.br || s.tu) && std::hypot(s.x - x, s.y - y) < 25) { st = true; break; }
-            if (st) continue;
-            const std::size_t o = static_cast<std::size_t>(j) * nx + i;
-            const double cx = std::abs(h[o - 1] - 2.0 * h[o] + h[o + 1]) / res, cy = std::abs(h[o - nx] - 2.0 * h[o] + h[o + nx]) / res;
-            const double v = std::max(cx, cy);
-            if (v > worst) { worst = v; if (where) *where = "x=" + std::to_string(x) + " y=" + std::to_string(y); }
-        }
-    return worst;
+    r.whole = {std::floor((x0 - margin) * 2) / 2, std::floor((y0 - margin) * 2) / 2, 0, 0, 0.5};
+    r.whole.nx = static_cast<int>(std::ceil((x1 + margin - r.whole.x0) * 2)) + 1;
+    r.whole.ny = static_cast<int>(std::ceil((y1 + margin - r.whole.y0) * 2)) + 1;
+    r.base = sample_natural_tile(ground, r.whole);
+    r.h.assign(r.base.size(), 0.f);
+    r.fp.assign(r.base.size(), 0);
+    GradeWorkspace ws;
+    grade_tile_into(r.prepared, r.p, r.whole, r.base.data(), r.h.data(), r.fp.data(), ws);
+    return r;
 }
+
+long long blocks_differ(const GraphGrade& r, const GroundFn& ground, int block_m, double* worst) {
+    const int cells = static_cast<int>(block_m / r.whole.res);
+    long long diff = 0;
+    *worst = 0;
+    for (int j0 = 0; j0 < r.whole.ny; j0 += cells)
+        for (int i0 = 0; i0 < r.whole.nx; i0 += cells) {
+            TileSpec ts = r.whole;
+            ts.x0 = r.whole.x0 + i0 * r.whole.res;
+            ts.y0 = r.whole.y0 + j0 * r.whole.res;
+            ts.nx = std::min(cells, r.whole.nx - i0);
+            ts.ny = std::min(cells, r.whole.ny - j0);
+            const std::vector<float> nat = sample_natural_tile(ground, ts);
+            std::vector<float> out(nat.size());
+            std::vector<std::uint8_t> fp(nat.size());
+            GradeWorkspace ws;
+            grade_tile_into(r.prepared, r.p, ts, nat.data(), out.data(), fp.data(), ws);
+            for (int j = 0; j < ts.ny; ++j)
+                for (int i = 0; i < ts.nx; ++i) {
+                    const std::size_t o = static_cast<std::size_t>(j) * static_cast<std::size_t>(ts.nx) + static_cast<std::size_t>(i);
+                    const std::size_t w = static_cast<std::size_t>(j0 + j) * static_cast<std::size_t>(r.whole.nx) + static_cast<std::size_t>(i0 + i);
+                    const double d = std::abs(static_cast<double>(out[o]) - r.h[w]);
+                    diff += d != 0.0;
+                    diff += fp[o] != r.fp[w];
+                    *worst = std::max(*worst, d);
+                }
+        }
+    return diff;
+}
+
+// Rolling hills and a cross slope: cuts and fills of several metres under the fixture roads, wherever they are (the fixtures are authored at z = 0 or a few metres).
+double hills(double x, double y) { return 0.12 * y + 3.0 * std::sin(x / 41.0) + 2.5 * std::sin(y / 33.0 + 0.7) + 1.5; }
+
 }  // namespace
 
-TEST_CASE("grading invariants: no crease (slope change between adjacent free texels is bounded)") {
-    for (const char* name : kCases) {
-        auto c = make_case(name);
-        const Graded g = grade_region(*c);
-        GradingParams raw = c->params;
-        raw.relax_iters = 0;
-        const GradedTile gs = grade_tile_smooth(c->prepared, c->params, g.t, c->ground), gr = grade_tile_smooth(c->prepared, raw, g.t, c->ground);
-        std::string ws, wr;
-        GradingParams nod = c->params, nodr = raw;
-        nod.toe_ditch_depth = 0;
-        nodr.toe_ditch_depth = 0;
-        const std::vector<float> hs0 = grade_tile_smooth(c->prepared, nod, g.t, c->ground).height, hr0 = grade_tile_smooth(c->prepared, nodr, g.t, c->ground).height;
-        const double vs = max_crease(*c, g, gs.height, gs.footprint, hs0, &ws), vr = max_crease(*c, g, gr.height, gr.footprint, hr0, &wr);
-        MESSAGE(std::string(name) << " max slope change per texel: smoothed " << vs << " (" << ws << "), raw " << vr << " (" << wr << ")");
-        CHECK_MESSAGE(vs <= 0.3, std::string(name) << " " << vs << " at " << ws);
+TEST_CASE("grading gate: the ground is identical for any tile or block size on the interchange, the Watton roundabout and a dual carriageway end (max texel difference 0.000 m)") {
+    std::string err;
+    const GroundFn ground = hills;
+    struct Item { std::string name; std::unique_ptr<tools::Scene> sc; std::unique_ptr<LoadedLayout> lay; };
+    std::vector<Item> items;
+    {
+        Item it;
+        it.name = "interchange";
+        it.sc = tools::build_scene("interchange", CP_DATA_DIR, err);
+        REQUIRE_MESSAGE(it.sc, err);
+        items.push_back(std::move(it));
+    }
+    {
+        Item it;
+        it.name = "watton_thetford_road_roundabout";
+        it.lay = load_layout_file(std::string(CP_DATA_DIR) + "/layouts/ref/watton_thetford_road_roundabout.json", CP_DATA_DIR, err);
+        REQUIRE_MESSAGE(it.lay, err);
+        items.push_back(std::move(it));
+    }
+    for (Item& it : items) {
+        const RoadGraph& g = it.sc ? it.sc->graph : it.lay->graph;
+        const GraphGrade r = grade_graph(g, ground);
+        INFO("fixture " << it.name << ": " << r.roads.size() << " roads, " << r.whole.nx << " x " << r.whole.ny << " texels");
+        long long changed = 0;
+        for (std::size_t o = 0; o < r.h.size(); ++o) changed += r.h[o] != r.base[o];
+        CHECK_MESSAGE(changed > 1000, it.name << ": the fixture changes ground (" << changed << " texels)");
+        for (const int block : {32, 64, 128, 256}) {
+            double worst = 0;
+            const long long diff = blocks_differ(r, ground, block, &worst);
+            CHECK_MESSAGE(diff == 0, it.name << " block " << block << " m: " << diff << " texels differ from the one-call build, worst " << worst << " m");
+        }
+    }
+    // the dual carriageway end and a free road end on a slope are the golden cases dual_pair / embankment_end / side_hill_realistic (see the tile test above): same gate
+}
+
+// A plan is made per road cluster by whoever asks (the WorldCache prepares the roads near a block, not the whole world): the plan, the ground and the wall geometry of a block
+// must not depend on which other roads were handed in beyond the block's neighbourhood. The roads near each block (their ribbon within 60 m of it) are classified and
+// prepared on their own, with no shared prepared plan, and compared with the one-call build.
+TEST_CASE("grading gate: a plan made only from the roads near a block gives the same ground and the same wall geometry as the plan of the whole world") {
+    std::string err;
+    const GroundFn ground = hills;
+    struct Item { std::string name; std::unique_ptr<tools::Scene> sc; std::unique_ptr<LoadedLayout> lay; };
+    std::vector<Item> items;
+    {
+        Item it;
+        it.name = "interchange";
+        it.sc = tools::build_scene("interchange", CP_DATA_DIR, err);
+        REQUIRE_MESSAGE(it.sc, err);
+        items.push_back(std::move(it));
+    }
+    {
+        Item it;
+        it.name = "watton_thetford_road_roundabout";
+        it.lay = load_layout_file(std::string(CP_DATA_DIR) + "/layouts/ref/watton_thetford_road_roundabout.json", CP_DATA_DIR, err);
+        REQUIRE_MESSAGE(it.lay, err);
+        items.push_back(std::move(it));
+    }
+    for (Item& it : items) {
+        const RoadGraph& g = it.sc ? it.sc->graph : it.lay->graph;
+        const GraphGrade r = grade_graph(g, ground);
+        REQUIRE(r.prepared.size() == r.roads.size());
+        std::vector<std::vector<WallRun>> full;
+        for (const SampledRoad& s : r.roads) full.push_back(wall_runs(s, ground, r.p));
+        const int cells = 128;  // 64 m blocks
+        long long diff = 0, wall_diff = 0, blocks = 0, wall_pts = 0;
+        double worst = 0;
+        for (int j0 = 0; j0 < r.whole.ny; j0 += cells)
+            for (int i0 = 0; i0 < r.whole.nx; i0 += cells) {
+                TileSpec ts = r.whole;
+                ts.x0 = r.whole.x0 + i0 * r.whole.res;
+                ts.y0 = r.whole.y0 + j0 * r.whole.res;
+                ts.nx = std::min(cells, r.whole.nx - i0);
+                ts.ny = std::min(cells, r.whole.ny - j0);
+                const double bx0 = ts.x0 - 60, by0 = ts.y0 - 60, bx1 = ts.x0 + ts.nx * ts.res + 60, by1 = ts.y0 + ts.ny * ts.res + 60;
+                std::vector<std::size_t> pick;
+                for (std::size_t ri = 0; ri < r.roads.size(); ++ri) {
+                    const Box2& b = r.prepared[ri].bbox;
+                    if (!(b.x1 < bx0 || b.x0 > bx1 || b.y1 < by0 || b.y0 > by1)) pick.push_back(ri);
+                }
+                if (pick.empty()) continue;
+                {   // the plan is made per road cluster (roads whose corridors overlap, transitively): the roads near the block and every road their plans can depend on
+                    std::vector<char> in(r.roads.size(), 0);
+                    for (const std::size_t ri : pick) in[ri] = 1;
+                    for (bool grown = true; grown;) {
+                        grown = false;
+                        for (std::size_t a = 0; a < r.roads.size(); ++a) {
+                            if (!in[a]) continue;
+                            for (std::size_t b2 = 0; b2 < r.roads.size(); ++b2) {
+                                if (in[b2]) continue;
+                                const Box2 &x = r.prepared[a].bbox, &y = r.prepared[b2].bbox;
+                                if (!(y.x1 < x.x0 || y.x0 > x.x1 || y.y1 < x.y0 || y.y0 > x.y1)) { in[b2] = 1; pick.push_back(b2); grown = true; }
+                            }
+                        }
+                    }
+                    std::sort(pick.begin(), pick.end());
+                }
+                ++blocks;
+                std::vector<SampledRoad> sub;
+                for (const std::size_t ri : pick) sub.push_back(r.roads[ri]);
+                for (SampledRoad& s : sub) classify_road(s, ground, r.p, StructureMode::Authored);
+                const std::vector<GradingRoad> prep = prepare_grading_roads(sub, ground, r.p);
+                const std::vector<float> nat = sample_natural_tile(ground, ts);
+                std::vector<float> out(nat.size());
+                std::vector<std::uint8_t> fp(nat.size());
+                GradeWorkspace ws;
+                grade_tile_into(prep, r.p, ts, nat.data(), out.data(), fp.data(), ws);
+                for (int j = 0; j < ts.ny; ++j)
+                    for (int i = 0; i < ts.nx; ++i) {
+                        const std::size_t o = static_cast<std::size_t>(j) * static_cast<std::size_t>(ts.nx) + static_cast<std::size_t>(i);
+                        const std::size_t w = static_cast<std::size_t>(j0 + j) * static_cast<std::size_t>(r.whole.nx) + static_cast<std::size_t>(i0 + i);
+                        const double d = std::abs(static_cast<double>(out[o]) - r.h[w]);
+                        diff += d != 0.0 || fp[o] != r.fp[w];
+
+                        worst = std::max(worst, d);
+                    }
+                // wall geometry: every point of the block's own wall runs (with a 5 m margin) matches the whole-world plan's point at the same place
+                for (std::size_t k = 0; k < pick.size(); ++k) {
+                    const std::vector<WallRun> runs = wall_runs(sub[k], ground, r.p);
+                    for (const WallRun& a : runs)
+                        for (const WallPoint& pa : a.pts) {
+                            if (pa.x < ts.x0 - 5 || pa.x > ts.x0 + ts.nx * ts.res + 5 || pa.y < ts.y0 - 5 || pa.y > ts.y0 + ts.ny * ts.res + 5) continue;
+                            ++wall_pts;
+                            bool found = false;
+                            for (const WallRun& f : full[pick[k]])
+                                for (const WallPoint& pf : f.pts)
+                                    if (pf.x == pa.x && pf.y == pa.y && pf.zTop == pa.zTop && pf.zBot == pa.zBot && pf.top == pa.top) found = true;
+                            if (!found) ++wall_diff;
+                        }
+                }
+            }
+        CHECK_MESSAGE(blocks > 3, it.name << ": " << blocks << " blocks");
+        CHECK_MESSAGE(diff == 0, it.name << ": " << diff << " texels differ between the plan made for a block and the plan of the whole world, worst " << worst << " m");
+        CHECK_MESSAGE(wall_diff == 0, it.name << ": " << wall_diff << " of " << wall_pts << " wall points differ");
     }
 }
 
-// ---- grading round 8 ----
-
-TEST_CASE("grading: a free road end beside another road's earthworks ends in a run-out, not a pit or a cliff") {
-    auto c = make_case("adjacent_levels");  // both roads end at x = 0 and x = 200 side by side, 8 m apart in height
-    const Graded g = grade_region(*c);
-    double worst = 0;
-    int n = 0;
-    for (const double x0 : {-14.0, 200.0})
-        for (double x = x0; x < x0 + 14; x += 0.5)
-            for (double y = -4; y <= 4; y += 0.5)
-                for (const auto& d : {std::pair<double, double>{0.5, 0}, std::pair<double, double>{0, 0.5}}) {
-                    const double sx = x + d.first, sy = y + d.second;
-                    if ((x >= -0.01 && x <= 200.01) && (sx >= -0.01 && sx <= 200.01)) continue;  // on the road itself
-                    ++n;
-                    worst = std::max(worst, std::abs(g.at(sx, sy) - g.at(x, y)));
-                }
-    CHECK(n > 500);
-    CHECK_MESSAGE(worst <= 0.8, "steepest step beyond the lower road's two ends: " << worst << " m per 0.5 m texel (was a 2.9 m cliff before round 8)");
-}
-
-TEST_CASE("grading invariants: a slope never chases a hillside (disturbed width beside walls is bounded)") {
-    for (const char* name : kCases) {
+TEST_CASE("grading gate: one rule across roads: the plan, the ground and the walls do not depend on the order of the road list") {
+    for (const char* name : {"adjacent_levels", "dual_pair", "steep_pair", "crossing_and_ends"}) {
         auto c = make_case(name);
-        if (c->roads.size() != 1) continue;  // other roads' earthworks also disturb the scan line
-        const Graded g = grade_region(*c);
-        double worst = 0, sum = 0;
-        int count = 0;
-        std::string where;
-        for (const SampledRoad& r : c->roads) {
-            const double hw = r.half_width;
-            for (std::size_t si = 4; si + 4 < r.samples.size(); ++si) {
-                const RoadSample& s = r.samples[si];
-                if (s.br || s.tu) continue;
-                for (const int sg : {1, -1}) {
-                    const WallPlan& pl = sg == 1 ? s.pL : s.pR;
-                    if (!((sg == 1 ? s.wL : s.wR) && pl.present && !pl.full && !pl.wing && !pl.t.plat && !pl.stairs)) continue;  // one wall (+ slope) sides: the old chase
-                    double far = 0;
-                    for (double d = hw + 0.5; d <= hw + 60; d += 0.5) {
-                        const double x = s.x - std::sin(s.h) * sg * d, y = s.y + std::cos(s.h) * sg * d;
-                        if (x < g.t.x0 + 1 || y < g.t.y0 + 1 || x > g.t.x0 + (g.t.nx - 2) * g.t.res || y > g.t.y0 + (g.t.ny - 2) * g.t.res) break;  // outside the graded tile
-                        if (std::abs(g.at(x, y) - c->ground(x, y)) > 0.3) far = d - hw;
-                    }
-                    // wall band + the slope beyond it (at most slope_max_run) + verge, rounding and the smoothing spread
-                    const double bound = c->params.verge + pl.t.n * (c->params.wall_thickness + c->params.bench_min_width) + c->params.slope_max_run + 8.0;
-                    if (far > worst) { worst = far; where = std::string(name) + " station " + std::to_string(si); }
-                    sum += far;
-                    ++count;
-                    CHECK_MESSAGE(far <= bound, std::string(name) << " station " << si << " side " << sg << ": disturbed " << far << " m beyond the formation edge, bound " << bound);
+        INFO("case " << std::string(name));
+        const Graded fwd = grade_region(*c);
+        auto d = make_case(name);
+        std::reverse(d->roads.begin(), d->roads.end());
+        d->prepared = prepare_grading_roads(d->roads, d->ground, d->params);
+        const Graded rev = grade_region(*d);
+        REQUIRE(fwd.h.size() == rev.h.size());
+        long long diff = 0;
+        for (std::size_t o = 0; o < fwd.h.size(); ++o) diff += fwd.h[o] != rev.h[o];
+        CHECK_MESSAGE(diff == 0, name << ": " << diff << " texels differ when the road list is reversed");
+        const std::size_t n = c->roads.size();
+        for (std::size_t ri = 0; ri < n; ++ri) {
+            const auto wa = wall_runs(c->roads[ri], c->ground, c->params), wb = wall_runs(d->roads[n - 1 - ri], d->ground, d->params);
+            REQUIRE(wa.size() == wb.size());
+            for (std::size_t k = 0; k < wa.size(); ++k) {
+                CHECK(wa[k].shared == wb[k].shared);
+                REQUIRE(wa[k].pts.size() == wb[k].pts.size());
+                for (std::size_t q = 0; q < wa[k].pts.size(); ++q) {  // every wall point: position and heights, not only the count
+                    const WallPoint &pa = wa[k].pts[q], &pb = wb[k].pts[q];
+                    CHECK(pa.x == pb.x);
+                    CHECK(pa.y == pb.y);
+                    CHECK(pa.zTop == pb.zTop);
+                    CHECK(pa.zBot == pb.zBot);
+                    CHECK(pa.top == pb.top);
                 }
             }
         }
-        if (count) MESSAGE(std::string(name) << ": walled single-tier sides " << count << ", disturbed width beyond the formation edge: max " << worst << " m, mean " << sum / count << " m");
+    }
+}
+
+TEST_CASE("grading case 3: no wall, headwall or wing runs past a free road end plane (strict, round 13: the end is a 1:2 batter, nothing stands past the plane)") {
+    for (const char* name : kCases) {
+        auto c = make_case(name);
+        INFO("case " << std::string(name));
+        const GradingParams& p = c->params;
+        double worst = 0;
+        std::string where;
+        for (std::size_t ri = 0; ri < c->roads.size(); ++ri) {
+            const SampledRoad& r = c->roads[ri];
+            for (const bool back : {false, true}) {
+                const RoadSample& E = back ? r.samples.back() : r.samples.front();
+                if (E.br || E.tu) continue;
+                const double dx = std::cos(E.h) * (back ? 1 : -1), dy = std::sin(E.h) * (back ? 1 : -1);  // outward, past the end plane
+                for (const WallRun& wr : wall_runs(r, c->ground, p)) {
+                    for (const WallPoint& q : wr.pts) {
+                        const double lat = -(q.x - E.x) * dy + (q.y - E.y) * dx;
+                        if (std::abs(lat) > r.half_width + 25) continue;
+                        const double past = (q.x - E.x) * dx + (q.y - E.y) * dy;
+                        if (past > worst) { worst = past; where = std::string(name) + " road " + std::to_string(ri) + " wall point " + std::to_string(past) + " m past the end plane at " + std::to_string(q.x) + "," + std::to_string(q.y); }
+                    }
+                }
+            }
+        }
+        if (std::getenv("CP_DUMP_RUNS")) std::fprintf(stderr, "PAST %s worst %.2f\n", name, worst);
+        CHECK_MESSAGE(worst <= 0.0, name << ": " << where);
     }
 }

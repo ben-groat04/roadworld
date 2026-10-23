@@ -8,10 +8,10 @@ const S2T = (x, y, z) => [x, z, -y];
 
 // surface class -> texture slot (see unreal/.../PolyHaven/manifest.json). Unlisted classes get a plain grey.
 const SLOT = { asphalt: 'asphalt_new', paving: 'pavement', kerb: 'kerb_concrete', island: 'pavement', grass: 'grass',
-  structural_concrete: 'structural_concrete', parapet: 'structural_concrete', tunnel_lining: 'structural_concrete', coping: 'structural_concrete', wall_joint: 'structural_concrete', wall_facing: 'wall_brick' };
+  structural_concrete: 'structural_concrete', parapet: 'structural_concrete', tunnel_lining: 'structural_concrete', coping: 'structural_concrete', wall_joint: 'structural_concrete', wall_rail: 'structural_concrete', wall_channel: 'structural_concrete', wall_facing: 'rock', rock: 'rock' };
 // Per-surface tint on the shared slot, so that coping and panel joints read as their own materials. ?joints=red paints the joints
 // red to see the panel layout of retaining walls.
-const TINT = { coping: 0xf0ead8, wall_joint: new URLSearchParams(location.search).get('joints') === 'red' ? 0xff2020 : 0x8a8478 };
+const TINT = { wall_facing: 0xb4b2ac, coping: 0xc4c0b8, wall_rail: 0x8c9096, wall_channel: 0x3a3a3c, wall_joint: new URLSearchParams(location.search).get('joints') === 'red' ? 0xff2020 : 0x8a8478 };
 const MARK_COLOURS = { white: 0xe8e6de, yellow: 0xe3b81a };
 
 function parseObj(text) {
@@ -97,6 +97,43 @@ async function slotMaterial(man, slot) {
   });
 }
 
+
+// Procedural wall and rock facings (round 12, owner photos 46/05/53/04: coursed stone or gabion on walls, a jointed grey face on cuts).
+// The slot tiles read as brown mud at street scale. Mesh UVs are metres, so a 4 m tile repeats exactly.
+function procTex(kind) {
+  const N = 512, c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d');
+  let seed = kind === 'wall' ? 7 : 19; const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
+  const px = N / 4;  // pixels per metre
+  if (kind === 'wall') {
+    g.fillStyle = '#3c3e40'; g.fillRect(0, 0, N, N);
+    const ch = px * 0.5, cw = px * 1.0;  // gabion cage: 1.0 m x 0.5 m
+    for (let row = 0; row < 8; row++) for (let col = 0; col < 4; col++) {
+      const x0 = col * cw, y0 = row * ch;
+      for (let i = 0; i < 34; i++) {  // stones
+        const w = 8 + rnd() * 18, h = 6 + rnd() * 10, x = x0 + rnd() * (cw - w), y = y0 + rnd() * (ch - h);
+        const v = 58 + Math.floor(rnd() * 38); g.fillStyle = 'rgb(' + v + ',' + (v + 2) + ',' + (v + 6) + ')'; g.fillRect(x, y, w, h);
+        g.fillStyle = 'rgba(0,0,0,0.35)'; g.fillRect(x, y + h - 1.5, w, 1.5);
+      }
+      g.strokeStyle = 'rgba(20,20,20,0.9)'; g.lineWidth = 2; g.strokeRect(x0 + 1, y0 + 1, cw - 2, ch - 2);  // cage mesh edge
+    }
+  } else {
+    g.fillStyle = '#3d3c38'; g.fillRect(0, 0, N, N);
+    for (let i = 0; i < 900; i++) {  // blocky rock relief
+      const w = 8 + rnd() * 40, h = 6 + rnd() * 26, x = rnd() * N, y = rnd() * N, v = 40 + Math.floor(rnd() * 45);
+      g.fillStyle = 'rgba(' + v + ',' + (v - 2) + ',' + (v - 8) + ',0.55)'; g.fillRect(x, y, w, h);
+    }
+    g.strokeStyle = 'rgba(25,25,22,0.8)'; g.lineWidth = 2;
+    for (let i = 0; i < 70; i++) {  // fissures, mostly steep
+      let x = rnd() * N, y = rnd() * N; g.beginPath(); g.moveTo(x, y);
+      for (let k = 0; k < 4; k++) { x += (rnd() - 0.5) * 30; y += 20 + rnd() * 40; g.lineTo(x, y); } g.stroke();
+    }
+    for (let i = 0; i < 260; i++) { g.fillStyle = 'rgba(70,90,50,' + (0.15 + rnd() * 0.25) + ')'; g.fillRect(rnd() * N, rnd() * N, 3 + rnd() * 9, 3 + rnd() * 9); }  // moss and lichen
+  }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  t.repeat.set(0.25, 0.25);
+  return new THREE.MeshStandardMaterial({ map: t, roughness: 0.95, metalness: 0 });
+}
+
 const exportInfo = await (await fetch('/export/export.json')).json();
 const man = await (await fetch('/tex/manifest.json')).json();
 const off = exportInfo.origin_offset; // sim = export + off
@@ -113,12 +150,14 @@ for (const f of exportInfo.files) {
     });
   } else {
     const slot = SLOT[f.id];
-    if (slot) {
+    if (f.id === 'wall_facing') mat = mats.wall_facing_proc ??= procTex('wall');
+    else if (f.id === 'rock') mat = mats.rock_proc ??= procTex('rock');
+    else if (slot) {
       mat = mats[slot] ??= await slotMaterial(man, slot);
       if (slot === 'grass') mat.color.setHex(0xc8e2a8);
       if (TINT[f.id] !== undefined) { mat = mats[f.id] ??= mat.clone(); mat.color.setHex(TINT[f.id]); }
     }
-    else mat = new THREE.MeshStandardMaterial({ color: f.id === 'rock' ? 0x8a7d70 : f.id === 'needs' ? 0xc9743a : 0x808080, roughness: 0.9 });   // rock-cut faces grey-brown; needs_structure stretches orange
+    else mat = new THREE.MeshStandardMaterial({ color: f.id === 'rock' ? 0x66635e : 0x808080, roughness: 0.95 });   // rock faces: dark grey rock (round 10: no beige slab, no orange debug colour)
   }
   const m = new THREE.Mesh(geo, mat);
   m.userData.cls = f.kind === 'marking' ? 'marking' : f.id === 'needs' ? 'needs' : f.id === 'rock' ? 'rock' : f.id === 'asphalt' ? 'road' : 'other';

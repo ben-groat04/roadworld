@@ -213,43 +213,24 @@ struct JunctionRules {
 struct GradingRules {
     double formation_drop = 0.15;      // m, formation level below the road surface
     double batter = 2.0;               // horizontal : vertical of cutting/embankment slopes
+    double wall_batter = 1.75;         // horizontal : vertical of the slope above (below) a retaining wall
     double verge = 1.5;                // m, flat graded verge beside the road edge before the batter starts
     double wall_thickness = 1.5;       // m, solid retaining wall beside the road edge
-    double wall_start = 12.0;          // m, slope height above which a retaining wall replaces the slope
-    double wall_cap = 12.0;            // m, height above which the road needs a bridge or tunnel
-    double wall_slack = 0.75;          // m, a slope may exceed wall_start by this much before a wall is needed
+    double wall_start = 12.0;          // m, tallest soil slope; a taller cut is a rock face, a taller fill a structure
+    double wall_cap = 12.0;            // m, tallest wall of all (a wing beside a structure, the one shared wall between two roads); also the depth at which a road is a bridge / tunnel
     double tunnel_clear_height = 5.5;  // m, tunnel springline height above the road (side-wall headroom)
-    // retaining walls and earthworks (docs/planning-log.md, grading round 4)
-    double wall_max_height = 3.0;      // m, tallest single retaining wall; taller needs wall + slope, benching, or (flagged) exceeds it
-    double bench_min_width = 4.5;      // m, berm between two stacked walls, from the back of the lower wall to the face of the upper one
-    double wall_min_length = 4.0;      // m, a wall run shorter than this (one panel) becomes a slope
+    double wall_max_height = 5.5;      // m, tallest single retaining wall (one per side, never stacked); photos 03, 46, 53, 55 show 2 to 4 m, photo 50 shows 6 to 8 m (the shared wall between two roads goes up to wall_cap)
+    double wall_min_height = 1.0;      // m, a wall run lower than this is a slope
+    double wall_parapet = 1.0;         // m, height of the parapet on a fill wall / the shared wall's top above the road edge
+    double drop_barrier_h = 1.0;       // m of drop from which that parapet is full height (a lower drop gets a kerb-high edge growing to it)
+    double wall_end_rate = 0.3;        // m of wall height per m of road: a wall dies into the bank at this rate (photo 03 about 0.7, photo 46 about 0.1; 0.3 keeps the crease bound on 2 m stations)
     double toe_ditch_depth = 0.4;      // m, shallow ditch between verge and slope at the toe of a cutting (0 disables)
     double toe_ditch_width = 1.5;      // m
-    double end_taper_batter = 4.0;     // horizontal : vertical of the run-out beyond a free road end (embankment eases into the ground along the road)
-    double wing_max = 10.0;            // m, longest wing wall beside a portal / abutment
-    double wing_ratio = 1.0;           // m of wing wall per m of retained height at the structure
-    double wing_min_height = 0.3;      // m, no wing wall where the ground beside the structure is within this of formation
     double round_daylight = 2.0;       // m (horizontal), roll-over of slope tops / toes into natural ground
-    double round_hinge = 1.0;          // m (horizontal), parabolic verge -> slope hinge
-    // steep ground (grading round 5): at most max_tiers walls; beyond that a rock cut (cut side) or one tall wall / steep fill (fill side)
-    int max_tiers = 2;                 // stacked walls per side at most
-    double wall_slope_extra = 15.0;    // m, reach / box margin only (the slope beyond a wall is bounded by slope_max_run / slope_max_ratio)
-    double slope_max_ratio = 3.0;      // a slope daylights only if its run <= ratio * flat-ground run for the height it makes up + slope_run_slack, else the wall takes the height (no chasing a steep hillside)
-    double slope_run_slack = 2.0;      // m, added to that run (rounding, back-drain strip)
-    double slope_max_run = 15.0;       // m, a slope above / below a wall never runs more than this beyond the wall's back face
-    double berm_slope = 0.25;          // v / h, the strip between two tiers climbs (cut) / falls (fill) away from the lower wall
-    double wall_hard_max = 6.0;        // m, tallest single fill wall; beyond it needs_structure (viaduct / half-bridge)
+    double slope_max_ratio = 4.0;      // a slope daylights only if its run <= ratio * flat-ground run for the height it makes up + 2 m of slack, else the wall takes the height (no chasing a steep hillside)
     double rock_cut_batter = 0.5;      // h per 1 v of an engineered rock-cut face
-    double rock_berm_width = 3.0;      // m, catch berm between rock-cut faces
-    double rock_bench_height = 9.0;    // m, height of one rock-cut face between berms
-    double fill_steep_batter = 1.5;    // h per 1 v, steepest stable fill slope graded where a wall cannot hold the fill
-    double corridor_max = 90.0;        // m beyond the footprint edge up to which two-tier walls / rock cuts may extend
-    double wall_vis_min = 0.35;        // m, a terraced wall lower than this is not built
-    int relax_iterations = 8;          // smoothing passes over the graded ground (0 disables)
-    double relax_strength = 0.8;       // blend per pass
-    double relax_margin = 8.0;         // m into natural ground the smoothing reaches
-    double relax_max_delta = 1.0;      // m, most a texel may move from its graded height
-    double reach_fade = 8.0;           // m, a slope that has not met the ground by the end of the road's reach fades into it over this run
+    double rock_face_max = 36.6;       // m, tallest rock face (120 ft, TDOT drawing 05); a taller cut is a tunnel
+    double corridor_max = 60.0;        // m beyond the footprint edge: the plan never looks (or builds) farther
 };
 
 // Structure dimensions (region.json "structures" object, used by structure_mesh.h). The values here are the
@@ -266,6 +247,7 @@ struct StructureRules {
     double wall_face_thickness = 0.4;   // m, the visible wall itself (grading reserves wall_thickness)
     double wall_joint_width = 0.12;     // m along the wall, pilaster at each panel boundary
     double wall_joint_proud = 0.04;     // m the pilaster stands out of the face
+    double wall_course_height = 0.0;    // m, gabion course height of a free-standing wall face (0: none; photos 46, 47 show courses of about half a metre)
     bool wall_allow_short_panels = false;  // true: panels are halved where the step limit is exceeded
     // retaining wall shape (grading round 8)
     bool wall_raked_top = true;        // the wall top is a smooth raked line following the ground (no panel steps); false: flat panels stepping in wall_quant

@@ -1,0 +1,63 @@
+CREASE wall_steep_side 0.32 208.0 10.0
+CREASE bench_side_hill 0.32 40.0 10.0
+CREASE bench_side_hill 0.34 226.0 10.0
+CREASE bench_side_hill 0.31 226.0 10.5
+CREASE over_height_cliff 0.31 170.0 -8.0
+[doctest] doctest version is "2.4.11"
+[doctest] run with "--help" for options
+===============================================================================
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/grade-r13/tests/test_grading.cpp:664:
+TEST CASE:  grading invariants: no crease (slope change between adjacent free texels is bounded)
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/grade-r13/tests/test_grading.cpp:720: MESSAGE: straight_crossfall max slope change per texel: 0.250278 (x=-2.000000 y=3.000000)
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/grade-r13/tests/test_grading.cpp:720: MESSAGE: cutting max slope change per texel: 0.254494 (x=-1.500000 y=-5.000000)
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/grade-r13/tests/test_grading.cpp:720: MESSAGE: embankment max slope change per texel: 0.259453 (x=-1.500000 y=5.500000)
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/grade-r13/tests/test_grading.cpp:720: MESSAGE: tight_curve_high_fill max slope change per texel: 0.249313 (x=35.000000 y=-12.000000)
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/grade-r13/tests/test_grading.cpp:720: MESSAGE: wall_steep_side max slope change per texel: 0.318779 (x=208.000000 y=10.000000)
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/grade-r13/tests/test_grading.cpp:721: ERROR: CHECK( worst <= kCreaseMax ) is NOT correct!
+  values: CHECK( 0.318779 <= 0.3 )
+  logged: wall_steep_side 0.318779 at x=208.000000 y=10.000000
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/grade-r13/tests/test_grading.cpp:720: MESSAGE: bridge_valley max slope change per texel: 0.248867 (x=-1.500000 y=-5.000000)
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/grade-r13/tests/test_grading.cpp:720: MESSAGE: tunnel_curved_grade max slope change per texel: 0.242605 (x=14998.500000 y=-9003.000000)
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/grade-r13/tests/test_grading.cpp:720: MESSAGE: dual_pair max slope change per texel: 0.250347 (x=202.000000 y=5.500000)
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/grade-r13/tests/test_grading.cpp:720: MESSAGE: crossing_and_ends max slope change per texel: 0.288322 (x=111.000000 y=9.500000)
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/grade-r13/tests/test_grading.cpp:720: MESSAGE: steep_pair max slope change per texel: 0.27943 (x=58.000000 y=-13.500000)
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/grade-r13/tests/test_grading.cpp:720: MESSAGE: bench_side_hill max slope change per texel: 0.338223 (x=226.000000 y=10.000000)
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/grade-r13/tests/test_grading.cpp:721: ERROR: CHECK( worst <= kCreaseMax ) is NOT correct!
+  values: CHECK( 0.338223 <= 0.3 )
+  logged: bench_side_hill 0.338223 at x=226.000000 y=10.000000
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/grade-r13/tests/test_grading.cpp:720: MESSAGE: over_height_cliff max slope change per texel: 0.309502 (x=170.000000 y=-8.000000)
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/grade-r13/tests/test_grading.cpp:721: ERROR: CHECK( worst <= kCreaseMax ) is NOT correct!
+  values: CHECK( 0.309502 <= 0.3 )
+  logged: over_height_cliff 0.309502 at x=170.000000 y=-8.000000
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/grade-r13/tests/test_grading.cpp:720: MESSAGE: adjacent_levels max slope change per texel: 0.28056 (x=-1.500000 y=25.000000)
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/grade-r13/tests/test_grading.cpp:720: MESSAGE: embankment_end max slope change per texel: 0.25 (x=162.000000 y=-5.000000)
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/grade-r13/tests/test_grading.cpp:720: MESSAGE: cutting_toe max slope change per texel: 0.247669 (x=201.500000 y=5.500000)
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/grade-r13/tests/test_grading.cpp:720: MESSAGE: short_run_between_bridges max slope change per texel: 0.278351 (x=10.000000 y=-14.500000)
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/grade-r13/tests/test_grading.cpp:720: MESSAGE: side_hill_realistic max slope change per texel: 0.136894 (x=56.000000 y=8.000000)
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/grade-r13/tests/test_grading.cpp:720: MESSAGE: stress_gradient_085 max slope change per texel: 0.0948639 (x=126.500000 y=16.500000)
+
+===============================================================================
+[doctest] test cases:  1 |  0 passed | 1 failed | 434 skipped
+[doctest] assertions: 55 | 52 passed | 3 failed |
+[doctest] Status: FAILURE!

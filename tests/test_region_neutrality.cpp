@@ -242,7 +242,6 @@ TEST_CASE("testland: the pack loads without errors and every field round-trips t
     CHECK(p.grading.wall_thickness == doctest::Approx(gr["wall_thickness_m"].get<double>()));
     CHECK(p.grading.wall_start == doctest::Approx(gr["wall_start_m"].get<double>()));
     CHECK(p.grading.wall_cap == doctest::Approx(gr["wall_cap_m"].get<double>()));
-    CHECK(p.grading.wall_slack == doctest::Approx(gr["wall_slack_m"].get<double>()));
     CHECK(p.grading.tunnel_clear_height == doctest::Approx(gr["tunnel_clear_height_m"].get<double>()));
 
     const json& sr = rj["structures"];

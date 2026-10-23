@@ -1,0 +1,18 @@
+{
+ "view": "s4_retaining_wall_run_alongA",
+ "png_sha1": "8359301a7b15fe188f47a0bb3992b1e12fc1d927",
+ "mask_png": "s4_retaining_wall_run_alongA.mask.png",
+ "mask_sha1": "b31743dc5450cf52ea018b55c1c348bb8ea3e7ee",
+ "width": 1600,
+ "height": 900,
+ "diagnostic": false,
+ "road_px": 395263,
+ "marking_px": 9013,
+ "ground_px": 72938,
+ "debug_px": 322375,
+ "debug_by_class": {
+  "needs": 0,
+  "rock": 322375
+ },
+ "written_by": "prototypes/mesh-view/render.mjs"
+}

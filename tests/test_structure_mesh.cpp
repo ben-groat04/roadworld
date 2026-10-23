@@ -999,3 +999,83 @@ TEST_CASE("structures: the interchange bridge gets a median pier with a 0.2 m fa
     CHECK(b.longest_span == doctest::Approx(20.0).epsilon(0.1));
     CHECK(b.longest_span <= sc->region->structures.max_pier_spacing);
 }
+
+namespace {
+Box3 element_box(const StructureMeshes& s, ElementKind k) {
+    const auto els = of_kind(s, k);
+    return els.empty() ? Box3{} : box_of(element_points(s, *els[0]));
+}
+}  // namespace
+
+TEST_CASE("walls: rail on a wall top over a drop and on a shared wall, none on a plain cut wall, channel only on a shared wall's road side") {
+    const StructureParams P;
+    // Cut wall against a bank: no rail, no channel.
+    {
+        const FnGround ground([](double, double) { return 2.0; });
+        const StructureMeshes s = build_retaining_walls({straight_run(0, 60, 0)}, ground, P);
+        CHECK(of_kind(s, ElementKind::WallRail).empty());
+        CHECK(of_kind(s, ElementKind::WallChannel).empty());
+    }
+    // Fill wall with ground falling away 4 m just outside it: rail posts, 1.1 m above the wall top, on the outer half.
+    {
+        const FnGround ground([](double, double y) { return y < 1.6 ? 4.0 : 0.0; });
+        StructureWallRun r = straight_run(0, 60, 0);
+        r.cut = false;
+        for (auto& p : r.pts) p.zTop = 4.0, p.top = 4.0;
+        const StructureMeshes s = build_retaining_walls({r}, ground, P);
+        check_valid(s);
+        REQUIRE(!of_kind(s, ElementKind::WallRail).empty());
+        const Box3 br = element_box(s, ElementKind::WallRail), bw = element_box(s, ElementKind::RetainingWall);
+        CHECK(br.hi.z - bw.hi.z == doctest::Approx(1.1).epsilon(0.1));
+        CHECK(br.lo.y >= 0.0);
+        CHECK(br.hi.y <= 1.5);
+        CHECK(of_kind(s, ElementKind::WallChannel).empty());
+    }
+    // Shared cut wall: rail on top, and a channel strip on the road side (negative lateral side) within 1 m of the face.
+    {
+        const FnGround ground([](double, double) { return 2.0; });
+        StructureWallRun r = straight_run(0, 60, 0);
+        r.shared = true;
+        const StructureMeshes s = build_retaining_walls({r}, ground, P);
+        REQUIRE(!of_kind(s, ElementKind::WallRail).empty());
+        REQUIRE(!of_kind(s, ElementKind::WallChannel).empty());
+        const Box3 bc = element_box(s, ElementKind::WallChannel);
+        CHECK(bc.hi.y <= 1e-6);
+        CHECK(bc.lo.y >= -1.0);
+        CHECK(bc.hi.y - bc.lo.y == doctest::Approx(0.5).epsilon(0.1));
+    }
+}
+
+TEST_CASE("walls: a free-standing wall face carries gabion courses every wall_course_height (photos 46, 47), a shared wall and a zero setting none") {
+    const FnGround ground([](double, double) { return 4.0; });
+    StructureParams P;
+    P.wall_joint_width = 0.0;  // no pilasters: the WallJoint element then holds only the courses
+    P.wall_course_height = 0.5;
+    {
+        const StructureMeshes s = build_retaining_walls({straight_run(0, 60, 0)}, ground, P);
+        check_valid(s);
+        REQUIRE(!of_kind(s, ElementKind::WallJoint).empty());
+        std::vector<double> zs;  // distinct ledge centre heights: the bars are 0.05 high, so cluster the vertex heights
+        std::vector<double> all;
+        for (const StructureElement* el : of_kind(s, ElementKind::WallJoint))
+            for (const Vec3& q : element_points(s, *el)) all.push_back(q.z);
+        std::sort(all.begin(), all.end());
+        for (const double z : all)
+            if (zs.empty() || z - zs.back() > 0.2) zs.push_back(z);
+        REQUIRE(zs.size() >= 3);
+        for (std::size_t i = 1; i < zs.size(); ++i) CHECK(zs[i] - zs[i - 1] == doctest::Approx(0.5).epsilon(0.05));
+        const Box3 bj = element_box(s, ElementKind::WallJoint), bw = element_box(s, ElementKind::RetainingWall);
+        CHECK(bj.hi.z < bw.hi.z);  // below the coping
+    }
+    {
+        StructureWallRun r = straight_run(0, 60, 0);
+        r.shared = true;
+        const StructureMeshes s = build_retaining_walls({r}, ground, P);
+        CHECK(of_kind(s, ElementKind::WallJoint).empty());
+    }
+    {
+        P.wall_course_height = 0.0;
+        const StructureMeshes s = build_retaining_walls({straight_run(0, 60, 0)}, ground, P);
+        CHECK(of_kind(s, ElementKind::WallJoint).empty());
+    }
+}

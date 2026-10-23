@@ -1,32 +1,27 @@
-// Ground grading: port of prototypes/road-draw/src/earthworks.js (see grading.h).
+// Ground grading, round 10: the plan-first rewrite (docs/research/earthworks-method-review.md, sections B and C; grading.h).
 //
-// Behaviour is reproduced, including these oddities of the prototype (all kept on purpose):
-//  * gradeTile keeps per-road intermediate values in Float32 arrays and reads them back, so the
-//    distance, formation height and wall weight used per texel are float-rounded (mirrored here
-//    with float arrays).
-//  * Wall type / weight of a texel come from ONE nearest segment of each road (hard flip at the
-//    segment midpoint), not interpolated.
-//  * slopeReach was cached per road version in the JS and not invalidated by median or terrain
-//    changes; here it is recomputed from the current flags (the intended value).
-//  * The prototype culls tiles with pair-of-segment boxes built from the end points only; here
-//    the middle sample is included so a bend cannot poke out of its box (culling cannot change
-//    results otherwise).
-//  * In the JS the plane test position is rebuilt as (rx + A.x), not x0 + i * res: kept.
-//  * A tunnel whose portal is the road's first or last station gets no portal plane (the JS looks
-//    at the neighbouring decimated sample, which does not exist): kept.
-//  * The JS classifies with hBase (triangle interpolation of the coarse grid) but grades against
-//    hBaseFine (bicubic). Here one GroundFn serves classification and sample_natural_tile
-//    serves grading; the caller decides whether they are the same surface.
-//  * The old JS walled 24 m before every portal / abutment although its comment said it did
-//    not. Both are gone: the approach is an ordinary slope plus a short wing wall (wing_max).
-//  * The JS portal plane test covered a fixed 10 decimated segments, shorter than the road's
-//    reach once reach grew; it now covers (reach + plane_margin) of path length.
-//  * Imported (interchange) roads in the JS never got wall weights, so their wall ends were
-//    abrupt; every road gets them now.
+// Order of work (one idea per step, nothing re-derived downstream):
+//   1. read the natural ground along the normal of every station and side (Probe);
+//   2. decide the section type per station and side from that profile and the limits only: Slope, WallSlope (one wall),
+//      RockFace, Structure (no slope, wall or rock face can daylight), or Refuse (not even a structure fits);
+//   3. regularise along the road on plan values (a Viterbi pass over the types, a rate-limited envelope of the wall height);
+//   4. resolve between roads in plan space (dual medians, one shared wall owned by the lower road, contact limits);
+//   5. give a free end a designed run-out (virtual stations that narrow the platform and ease the formation into the ground);
+//   6. emit ONE section polyline per station and side (the ribbon) and stitch consecutive stations into strips;
+//   7. build everything from the ribbons: the ground raster (grade_tile_into), the wall meshes (wall_runs), the rock flags
+//      (surface_runs) and the structure proposals (required_structures).
+// Deleted on purpose: tiers, the needs / kind-2 output, run_treatment, has_alt / alt / sw, wing blends, per-texel mixing of nine
+// weights, apply_bound, relax_tile as plan repair, end_ceil / cap_f / end_w / bw. Every texel of the raster is a pure function of
+// its own position and its natural height, so the ground is identical for any tile size.
 #include "cp/grading.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <limits>
+#include <unordered_map>
 #include <utility>
 
 #include "cp/lanes.h"
@@ -37,45 +32,43 @@ GradingParams GradingParams::from_rules(const GradingRules& r) {
     GradingParams p;
     p.formation_drop = r.formation_drop;
     p.batter = r.batter;
+    p.wall_batter = r.wall_batter;
     p.verge = r.verge;
     p.wall_thickness = r.wall_thickness;
-    p.wall_start = r.wall_start;
-    p.wall_cap = r.wall_cap;
-    p.wall_slack = r.wall_slack;
-    p.tunnel.clear_height = r.tunnel_clear_height;
-    p.wall_max_height = r.wall_max_height;
-    p.bench_min_width = r.bench_min_width;
-    p.wall_min_length = r.wall_min_length;
+    p.round_daylight = r.round_daylight;
     p.toe_ditch_depth = r.toe_ditch_depth;
     p.toe_ditch_width = r.toe_ditch_width;
-    p.end_taper_batter = r.end_taper_batter;
-    p.wing_max = r.wing_max;
-    p.wing_ratio = r.wing_ratio;
-    p.wing_min_h = r.wing_min_height;
-    p.round_daylight = r.round_daylight;
-    p.round_hinge = r.round_hinge;
-    p.max_tiers = r.max_tiers;
-    p.wall_slope_extra = r.wall_slope_extra;
+    p.wall_start = r.wall_start;
+    p.wall_max_height = r.wall_max_height;
+    p.wall_min_height = r.wall_min_height;
+    p.wall_end_rate = r.wall_end_rate;
+    p.wall_parapet = r.wall_parapet;
+    p.drop_barrier_h = r.drop_barrier_h;
+    p.wall_cap = r.wall_cap;
     p.slope_max_ratio = r.slope_max_ratio;
-    p.slope_run_slack = r.slope_run_slack;
-    p.slope_max_run = r.slope_max_run;
-    p.berm_slope = r.berm_slope;
-    p.wall_hard_max = r.wall_hard_max;
     p.rock_cut_batter = r.rock_cut_batter;
-    p.rock_berm_width = r.rock_berm_width;
-    p.rock_bench_height = r.rock_bench_height;
-    p.fill_steep_batter = r.fill_steep_batter;
+    p.rock_face_max = r.rock_face_max;
     p.corridor_max = r.corridor_max;
-    p.wall_vis_min = r.wall_vis_min;
-    p.reach_fade = r.reach_fade;
-    p.relax_iters = r.relax_iterations;
-    p.relax_strength = r.relax_strength;
-    p.relax_margin = r.relax_margin;
-    p.relax_max_delta = r.relax_max_delta;
+    p.tunnel.clear_height = r.tunnel_clear_height;
     return p;
 }
 
 namespace {
+
+constexpr double kPi = 3.14159265358979323846;
+constexpr double kInf = 1e18;
+// Round 13: five tunables became constants (they were never region data and nothing varied them): slope run slack, portal plane margin and overshoot, auto-structure gap fill and minimum tunnel run.
+constexpr double kSlopeRunSlack = 2.0;  // m, a slope may run this much farther than slope_max_ratio times the flat-ground run
+constexpr double kPlaneMargin = 4.0;    // m, a portal's plane test covers segments within (road reach + this) of path length
+constexpr double kPlaneOver = 0.75;     // m, grading stops this far past a portal plane
+constexpr int kStructureGap = 8;        // auto bridge / tunnel: gaps shorter than this many stations are filled
+constexpr int kStructureMinRun = 8;     // auto tunnel: runs shorter than this many stations are dropped
+constexpr double kRes = 0.5;              // m, the raster texel (the solid wall band keeps its last texel as the ramp inside the wall)
+constexpr double kWallVisible = 0.35;     // m: the wall mesh starts at this retained height (photo 46: one gabion course steps the wall down); a run closes with a zero-height point one station on
+constexpr double kWallPlan = 0.05;        // m: the plan carries a wall (a 1.5 m solid band and a foot) from this height; below it the section is a plain slope
+constexpr double kShareGap = 15.0;        // m between the facing footprints of two roads up to which they share ONE wall / flat ground (photo 50)
+constexpr double kEqualLevel = 0.5;       // m: two facing roads closer in level than this are joined by flat ground, not a wall
+constexpr double kParallel = 0.9;         // |cos| of the heading difference of "roughly parallel" roads (a crossing road is a junction)
 
 using Flags = std::vector<char>;
 
@@ -106,486 +99,707 @@ void drop_short(Flags& a, int min_run) {
     }
 }
 
-// Pad true runs by k samples each way (stops at locked samples and array ends).
-void dilate(Flags& a, int k, const Flags& lock) {
-    const int n = static_cast<int>(a.size());
-    Flags o = a;
-    for (int i = 0; i < n; ++i) {
-        if (!a[static_cast<std::size_t>(i)]) continue;
-        for (const int dir : {-1, 1})
-            for (int d = 1; d <= k; ++d) {
-                const int j = i + dir * d;
-                if (j < 0 || j >= n || lock[static_cast<std::size_t>(j)]) break;
-                o[static_cast<std::size_t>(j)] = 1;
-            }
+// ---------------------------------------------------------------------------------------------
+// Profiles and section geometry
+// ---------------------------------------------------------------------------------------------
+
+// Natural ground along the normal of one side of one station, at lateral e = kRes * i beyond the footprint edge, plus the first
+// contact with another road's footprint (plan-space resolution between roads).
+struct Probe {
+    double zf = 0;      // formation level at the station
+    bool cut = false;   // natural ground at the edge is higher than the formation
+    std::vector<float> N;
+    double ce = kInf, cz = 0;  // first contact with another road's footprint: lateral e, its formation level there
+    int cB = -1;
+    bool cpar = false;     // roughly parallel
+    bool canti = false;    // anti-parallel and the same dual type: a median
+    double cgap = 0;       // the other road's median gap
+    double emax() const { return (static_cast<double>(N.size()) - 1) * kRes; }
+    double at(double e) const {
+        const double f = std::clamp(e / kRes, 0.0, static_cast<double>(N.size() - 1));
+        const std::size_t i = static_cast<std::size_t>(f);
+        if (i + 1 >= N.size()) return N.back();
+        const double u = f - static_cast<double>(i);
+        return N[i] * (1 - u) + N[i + 1] * u;
     }
-    a = o;
+};
+
+double hinge(double u, double hb) {
+    if (u <= 0) return 0.0;
+    return hb > 0 ? (u < hb ? u * u / (2 * hb) : u - hb / 2) : u;
 }
 
-// Grow every true run shorter than min_run to min_run samples (both ways, never into locked
-// samples). Runs only grow: dropping one would leave a slope that cannot daylight.
-void grow_short(Flags& a, int min_run, const Flags& lock) {
-    const int n = static_cast<int>(a.size());
-    int i = 0;
-    while (i < n) {
-        if (!a[static_cast<std::size_t>(i)]) { ++i; continue; }
-        int j = i;
-        while (j < n && a[static_cast<std::size_t>(j)]) ++j;
-        int need = min_run - (j - i), lo = i, hi = j;  // [lo, hi)
-        while (need > 0) {
-            const bool can_l = lo > 0 && !lock[static_cast<std::size_t>(lo - 1)];
-            const bool can_r = hi < n && !lock[static_cast<std::size_t>(hi)];
-            if (!can_l && !can_r) break;
-            if (can_l && (!can_r || (hi - lo) % 2 == 0)) {
-                --lo;
-                a[static_cast<std::size_t>(lo)] = 1;
-            } else {
-                a[static_cast<std::size_t>(hi)] = 1;
-                ++hi;
-            }
-            --need;
-        }
-        i = std::max(j, hi);
+// weight of the cut design at a free end where the ground is `dz` above the formation (the fill design takes the rest): smooth, no kink where it reaches 0 or 1 (a kink is a crease)
+double cut_weight(double dz) {
+    const double t = std::clamp(0.5 + dz / 2.0, 0.0, 1.0);
+    return t * t * (3.0 - 2.0 * t);
+}
+constexpr double kCreaseK = 1.4;  // roll-over height window per unit of squared slope break (see apply_end)
+double smax(double d, double k) { return k <= 0 ? std::max(d, 0.0) : d >= k ? d : d <= -k ? 0.0 : (d + k) * (d + k) / (4 * k); }
+
+// The section a free end continues a cut (fill) with: the plan of the end station's side that is cut (fill). A median / shared / supported side has no
+// end section (the end uses the plain verge-and-batter design there).
+const SidePlan* end_section(const SidePlan& l, const SidePlan& r, bool cut) {
+    for (const SidePlan* s : {&l, &r})
+        if (s->n >= 2 && s->cut == cut && !s->shared && (s->type == SectionType::Slope || s->type == SectionType::WallSlope || s->type == SectionType::RockFace)) return s;
+    return nullptr;
+}
+
+// ---- the section polyline ----
+void sp_add(SidePlan& s, double e, double z, int cls) {
+    if (s.n >= kMaxSectionPoints) return;
+    if (s.n > 0 && e <= static_cast<double>(s.e[s.n - 1]) + 1e-6) {  // coincident / backwards: keep the later height, the segment class of the earlier one
+        s.z[s.n - 1] = static_cast<float>(z);
+        return;
     }
+    s.e[s.n] = static_cast<float>(e);
+    s.z[s.n] = static_cast<float>(z);
+    s.seg[s.n] = static_cast<std::uint8_t>(s.n == 0 ? 0 : cls);
+    ++s.n;
 }
 
-double slope_v(double e, double verge) { return e > verge ? e - verge : 0.0; }
-
-// Extra grading reach for the rolled-over daylight and the hinge shift.
-double round_reach(const GradingParams& p) { return p.round_daylight + p.round_hinge / 2; }
-
-// Reach cap: farthest lateral distance a wall-start slope can need.
-double reach_cap(double hw, const GradingParams& p) {
-    return hw + p.verge + (p.wall_start + p.wall_slack) * p.batter + p.reach_margin + round_reach(p) + p.toe_ditch_width;
+// Height of the polyline at lateral e (the last segment's slope carries on beyond the end) and the class of the segment there.
+inline double sp_eval(const SidePlan& s, double e, int* cls = nullptr) {
+    if (s.n == 0) { if (cls) *cls = 0; return 0.0; }
+    if (s.n == 1 || e <= static_cast<double>(s.e[0])) { if (cls) *cls = s.n > 1 ? s.seg[1] : 0; return s.z[0]; }
+    int i = 1;
+    while (i < s.n - 1 && static_cast<double>(s.e[i]) < e) ++i;
+    const double e0 = s.e[i - 1], e1 = s.e[i], z0 = s.z[i - 1], z1 = s.z[i];
+    if (cls) *cls = s.seg[i];
+    return z0 + (z1 - z0) * (e - e0) / (e1 - e0);
 }
 
-// Same beyond a free road end, where the run-out batter is gentler.
-double end_reach_cap(double hw, const GradingParams& p) {
-    return hw + p.verge + (p.wall_start + p.wall_slack) * std::max(p.batter, p.end_taper_batter) + p.reach_margin +
-           round_reach(p) + p.toe_ditch_width;
+struct Built {
+    SidePlan sp;
+    bool ok = false;     // daylights (or lands on a neighbouring road) within the limits
+    bool eff = false;    // and does so without chasing the hillside
+};
+
+// Smooth roll-over half-height (vertical): the slope's top / toe is rounded over round_daylight metres of its run.
+double roll_k(const GradingParams& p) { return p.round_daylight / (2 * p.batter); }
+// the same horizontal roll-over on the slope above a wall (steeper batter: the vertical half-height shrinks with it)
+// the same horizontal roll-over on the steep rock face: its crest is rounded over round_daylight metres too, not over a quarter of that
+double roll_k_rock(const GradingParams& p) { return p.round_daylight / (2 * p.rock_cut_batter); }
+
+// Soil section: verge + batter (h == 0), or one wall of height h at the footprint edge with the batter above (cut) / below (fill)
+// it; nat: the wall reaches the natural ground (nothing is regraded beyond it).
+// The slope above a wall steepens from the free batter to wall_batter as the wall grows to wall_min_height (a wall that is dying into the bank carries the free batter, so the two sections match where a wall run ends)
+double batter_above_wall(const GradingParams& p, double h) {
+    const double f = p.wall_min_height > 1e-9 ? std::clamp(h / (2 * p.wall_min_height), 0.0, 1.0) : (h > 0 ? 1.0 : 0.0);
+    return p.batter + (p.wall_batter - p.batter) * f;
 }
 
-// Ground as seen by a road with its neighbours' plain slopes in place: terrain, overridden by a
-// neighbour's batter slope (cut: lower, fill: higher). Two slopes therefore meet in a valley /
-// ridge between roads. Where the walk meets a neighbour's FOOTPRINT instead, the slope only
-// lands on it (fits) if it arrives on the right side of that road's formation: a cut slope at or
-// above it, a fill slope at or below it. Otherwise the neighbour sits on a bench the slope would
-// pass under (and carve the hillside beyond), so it does not fit and the wall stays.
-struct NeighbourGround {
-    struct Q {
-        const SampledRoad* r;
-        Box2 box;
+Built build_soil_impl(const Probe& P, const GradingParams& p, double h, bool nat, double hbe, double rke) {
+    Built b;
+    SidePlan& sp = b.sp;
+    const bool cut = P.cut, wall = h > 0;
+    const double sg = cut ? 1.0 : -1.0, zf = P.zf, T = p.wall_thickness, bt = batter_above_wall(p, h), verge = p.verge;  // above a wall the soil / vegetated slope is steeper (photos 46, 05, 53: a 1 : 1 to 1 : 1.5 bank over a 2 m wall)
+    const double e0 = wall ? T : verge, L = zf + sg * h, rk = rke;
+    const double dw = p.toe_ditch_width;
+    const double dd = (!wall && cut && p.toe_ditch_depth > 0 && dw > 0) ? p.toe_ditch_depth * std::min(1.0, std::max(0.0, P.at(verge + dw / 2) - zf)) : 0.0;
+    auto des = [&](double e) {
+        double v = e <= e0 ? L : L + sg * hinge(e - e0, hbe) / bt;
+        if (dd > 0 && e > verge && e < verge + dw) v -= dd * std::pow(std::sin(kPi * (e - verge) / dw), 2);
+        return v;
     };
-    std::vector<Q> near;
-    const GroundFn* terrain = nullptr;
-    const GradingParams* p = nullptr;
-
-    // lateral distance beyond the neighbour's footprint edge and its formation level there
-    static bool nearest(const Q& q, double x, double y, double& e, double& bz_out, const GradingParams& p, double* dir = nullptr) {
-        if (x < q.box.x0 || x > q.box.x1 || y < q.box.y0 || y > q.box.y1) return false;
-        const std::vector<RoadSample>& S = q.r->samples;
-        double bd = 1e18, bz = 0, ux = 1, uy = 0;
-        for (std::size_t i = 0; i + 1 < S.size(); ++i) {
-            const RoadSample &A = S[i], &B = S[i + 1];
-            if (A.br || A.tu || B.br || B.tu) continue;
-            const double dx = B.x - A.x, dy = B.y - A.y, L2 = dx * dx + dy * dy, px = x - A.x, py = y - A.y;
-            double u = L2 > 1e-12 ? (px * dx + py * dy) / L2 : 0.0;
-            u = u < 0 ? 0 : u > 1 ? 1 : u;
-            const double ex = px - u * dx, ey = py - u * dy, d2 = ex * ex + ey * ey;
-            if (d2 < bd) {
-                bd = d2;
-                bz = A.z + u * (B.z - A.z) - p.formation_drop;
-                const double Ln = std::sqrt(L2);
-                ux = dx / (Ln != 0 ? Ln : 1.0);
-                uy = dy / (Ln != 0 ? Ln : 1.0);
+    sp.cut = cut;
+    sp.wall_h = static_cast<float>(h);
+    sp.wall_top = static_cast<float>(cut ? zf + h : zf);
+    sp.wall_foot = static_cast<float>(cut ? zf : zf - h);
+    sp.wall_nat = wall && nat;
+    sp.type = wall ? SectionType::WallSlope : SectionType::Slope;
+    double e_d = 0, e_end = 0;
+    if (wall && nat) {
+        e_d = e_end = T;
+    } else {
+        const double Em = P.emax();
+        bool found = false, landed = false;
+        for (double e = e0; e <= Em + 1e-9; e += kRes) {
+            const double v = des(e);
+            if (P.ce < kInf && e >= P.ce) {  // lands on a neighbouring road's footprint: fits only if it arrives on the right side of its formation
+                const double vc = des(P.ce);
+                if (cut ? vc >= P.cz - 0.05 : vc <= P.cz + 0.05) { found = landed = true; e_d = e_end = P.ce; }
+                break;
+            }
+            const double n = P.at(e);
+            if (cut ? v >= n : v <= n) { found = true; e_d = e; break; }
+        }
+        if (!found) return b;
+        if (!landed) {
+            e_end = Em;
+            for (double e = e_d; e <= Em + 1e-9; e += kRes) {
+                const double v = des(e), n = P.at(e);
+                if ((cut ? v - n : n - v) >= 1.5 * rk) { e_end = e; break; }
             }
         }
-        if (bd > 1e17) return false;
-        e = std::sqrt(bd) - q.r->half_width;
-        bz_out = bz;
-        if (dir) { dir[0] = ux; dir[1] = uy; }
-        return true;
+        if ((e_d - e0) / bt > p.wall_start + 1e-9) return b;
+        const double H0 = std::max(0.0, sg * (P.at(e0) - L));
+        b.eff = landed || (e_d - e0) <= p.slope_max_ratio * H0 * bt + kSlopeRunSlack;
     }
-    double operator()(double x, double y) const {
-        const double t = (*terrain)(x, y);
-        double g = t;
-        for (const Q& q : near) {
-            double e = 0, bz = 0;
-            if (!nearest(q, x, y, e, bz, *p)) continue;
-            if (e <= 0) { g = bz; continue; }
-            if (t > bz) {
-                const double v = bz + slope_v(e, p->verge) / p->batter;
-                if (v < g) g = v;
-            } else {
-                const double v = bz - slope_v(e, p->verge) / p->batter;
-                if (v > g) g = v;
+    b.ok = true;
+    sp.daylight_e = static_cast<float>(e_d);
+    sp.e_end = static_cast<float>(e_end);
+    sp.height = static_cast<float>(std::abs(des(e_d) - zf));
+    // the polyline
+    sp_add(sp, 0, zf, 0);
+    if (wall) {
+        sp_add(sp, T - kRes, zf, 1);
+        sp_add(sp, T, L, 1);
+        if (nat) {  // design extension past the last point (the raster stops at e_end): the slope the wall would carry on with, so neighbouring sections blend into it
+            sp_add(sp, T + 10.0, L + sg * 10.0 / bt, 0);
+        } else {
+            for (int k = 1; k <= 4; ++k) {
+                const double e = T + hbe * k / 4;
+                if (e < e_end) sp_add(sp, e, des(e), 0);
             }
+            sp_add(sp, e_end, des(e_end), 0);
         }
-        return g;
-    }
-    // unit direction of the neighbour whose footprint contains (x, y)
-    bool contact_dir(double x, double y, double* dir) const {
-        for (const Q& q : near) {
-            double e = 0, bz = 0;
-            if (nearest(q, x, y, e, bz, *p, dir) && e <= 0) return true;
+    } else {
+        sp_add(sp, verge, zf, 0);
+        std::vector<double> bp;
+        for (int k = 1; k <= 4; ++k) {
+            if (dd > 0) bp.push_back(verge + dw * k / 4);
+            bp.push_back(verge + hbe * k / 4);
         }
-        return false;
+        std::sort(bp.begin(), bp.end());
+        for (const double e : bp)
+            if (e < e_end - 1e-6) sp_add(sp, e, des(e), 0);
+        sp_add(sp, e_end, des(e_end), 0);
     }
-    // formation level of the neighbour whose footprint contains (x, y)
-    bool contact(double x, double y, double& bz) const {
-        for (const Q& q : near) {
-            double e = 0;
-            if (nearest(q, x, y, e, bz, *p) && e <= 0) return true;
-        }
-        return false;
-    }
-};
-
-// ---- wall plans (port of earthworks.js slopeFits / solveTiers / ownerTiers / planSide) ----
-
-using Probe = std::function<double(double)>;           // ground height at lateral e beyond the footprint edge
-using Contact = std::function<bool(double, double&)>;  // neighbour formation level at lateral e, false when none
-
-// Does the 1:batter slope from level L (starting at lateral s0) daylight within E, or land on a neighbour's
-// footprint the right way?
-bool slope_fits(bool cut, double L, double s0, double E, double bt, const Probe& grd, const Contact* cn, double from,
-                const GradingParams& p) {
-    for (double e = from; e < E + 0.5; e += 0.5) {
-        const double ee = std::min(e, E), run = ee > s0 ? ee - s0 : 0.0;
-        const double zs = cut ? L + run / bt : L - run / bt;
-        double bz = 0;
-        if (cn && (*cn)(ee, bz)) return cut ? zs >= bz : zs <= bz;  // landed on a neighbour's footprint
-        if (cut ? zs >= grd(ee) : zs <= grd(ee)) {  // daylights, but only efficiently (else it chases the hillside and the wall takes the height)
-            const double H0 = std::max(0.0, cut ? grd(s0) - L : L - grd(s0));
-            return ee - s0 <= p.slope_max_ratio * H0 * bt + p.slope_run_slack;
-        }
-        if (ee >= E) break;
-    }
-    return false;
+    return b;
 }
 
-struct TierResult {
-    enum Kind { None, Tiers, Fail } kind = None;
-    TierSet t;
-};
+// The hinge (1 m) and the toe roll-over (round_daylight) are fixed lengths: a shorter rounding than about 0.85 m puts a crease above 0.3 into 0.5 m texels.
+Built build_soil(const Probe& P, const GradingParams& p, double h, bool nat) { return build_soil_impl(P, p, h, nat, p.round_hinge * p.batter / batter_above_wall(p, h), p.round_daylight / (2 * batter_above_wall(p, h))); }
 
-// Tiers for one side. minTiers forces at least that many tiers (zero height ones pad).
-TierResult solve_tiers(bool cut, double z0, double E, double bt, const Probe& grd, const Contact* cn, int min_tiers,
-                       const GradingParams& p, double cap) {
-    TierResult r;
-    TierSet& t = r.t;
-    t.cut = cut;
-    const double T = p.wall_thickness;
-    double L = z0;
-    bool nat = false;
-    for (;;) {
-        const double s0 = t.n ? t.a[t.n - 1] + T : p.verge;
-        if (t.n >= min_tiers && slope_fits(cut, L, s0, t.n ? std::min(E + p.wall_slope_extra, s0 + p.slope_max_run) : E, bt, grd, cn, t.n ? s0 : 0.5, p)) {
-            r.kind = t.n ? TierResult::Tiers : TierResult::None;
-            t.nat = false;
-            return r;
-        }
-        if (t.n >= kMaxWallTiers) { r.kind = TierResult::Fail; return r; }
-        const double amin = t.n ? t.a[t.n - 1] + T + p.bench_min_width : 0.0;
-        if (amin + T > E) { r.kind = TierResult::Fail; return r; }
-        const double rise = cut ? grd(amin + T) - L : L - grd(amin + T);
-        if (rise <= cap + 1e-9) {  // this wall reaches the natural ground at its back face / foot
-            const double h = rise > 0.05 ? rise : 0.0;
-            L = cut ? L + h : L - h;
-            t.a[t.n] = amin;
-            t.z[t.n] = L - z0;
-            ++t.n;
-            nat = true;
-            if (t.n == 1 && t.z[0] == 0 && min_tiers == 0) { r.kind = TierResult::None; return r; }
-            t.nat = nat;
-            r.kind = TierResult::Tiers;
-            return r;
-        }
-        L = cut ? L + cap : L - cap;
-        t.a[t.n] = amin;
-        t.z[t.n] = L - z0;
-        ++t.n;
-    }
-}
-
-// ---- terraced sections (port of earthworks.js stairProfile / stairHeight / stairsPlanH) ----
-struct StairTier {
-    double a, f, u, eps;  // lateral start, front level, top level, ground still unretained above the top (0: reaches the ground)
-};
-struct StairResult {
-    std::vector<StairTier> tiers;
-    bool ok = true;
-};
-
-double tier_pitch(const GradingParams& p) { return p.wall_thickness + p.bench_min_width; }
-
-constexpr double kFadeK = 6.0;       // the strip behind a full tier carves at most kFadeK * (height still to retain) below natural ground (internal)
-
-// mt: tiers allowed (1 or 2); ok = the last tier reaches the ground.
-StairResult stair_profile(bool cut, double zf, double h, const Probe& N, int mt, const GradingParams& p) {
-    const double sg = cut ? 1.0 : -1.0, T = p.wall_thickness, P = tier_pitch(p);
-    StairResult r;
-    double F = zf;
-    for (int k = 0; k < mt; ++k) {
-        const double a = k * P, eb = a + T;
-        const double rise = sg * (N(eb) - F);
-        if (rise <= 0) { r.ok = true; return r; }  // natural ground at the back face is at or below the front level: nothing to retain here
-        if (rise <= h) { r.tiers.push_back({a, F, F + sg * rise, 0.0}); r.ok = true; return r; }
-        const double u = F + sg * h, eps = rise - h;
-        r.tiers.push_back({a, F, u, eps});
-        if (k == mt - 1) { r.ok = false; return r; }
-        const double e1 = (k + 1) * P, n1 = N(e1), strip = u + sg * p.berm_slope * (e1 - eb);
-        F = cut ? std::min(n1, std::max(strip, n1 - kFadeK * eps)) : std::max(n1, std::min(strip, n1 + kFadeK * eps));
-    }
-    r.ok = false;
-    return r;
-}
-
-double sv_top(double e, const GradingParams& p) {
-    return e <= p.verge ? 0.0 : p.round_hinge > 0 ? (e < p.verge + p.round_hinge ? (e - p.verge) * (e - p.verge) / (2 * p.round_hinge) : e - p.verge - p.round_hinge / 2) : e - p.verge;
-}
-
-// Engineered rock-cut face (kind 1): verge, rock-trap ditch, then a face at rock_cut_batter (h per v) rising rock_bench_height, a rock_berm_width catch berm, and so on.
-// Steep fill (kind 2): a plain slope at fill_steep_batter. Natural ground clips both.
-double surf_z(int kind, double e, double zf, const GradingParams& p) {
-    if (kind == 1) {
-        if (e <= p.verge) return zf;
-        const double e0 = p.verge + p.toe_ditch_width;
-        if (e < e0) {
-            const double u = std::sin(3.14159265358979323846 * (e - p.verge) / p.toe_ditch_width);
+// Engineered rock-cut face (cut side only), built to photos 04, 98, 100 and TDOT drawing 05: verge, rock-trap ditch, then ONE continuous face at rock_cut_batter
+// that springs from the roadside strip (photos 04, 98, 100 show a gravel strip and a ditch, no catchment shelf) up to the ground; its crest is rolled over by the
+// raster. The tallest face is rock_face_max = 120 ft, the last row of drawing 05's table (it runs to 200 ft; photos 04, 98, 100 show faces of 9 to 12 m, none
+// taller); a taller cut is a tunnel. No overburden bench: photos 04, 98 and 38 show none (round 13; only TDOT drawing 05 draws one, and photos outrank drawings).
+Built build_rock(const Probe& P, const GradingParams& p) {
+    Built b;
+    if (!P.cut) return b;
+    const double zf = P.zf, verge = p.verge, dw = p.toe_ditch_width, rb = p.rock_cut_batter, Em = P.emax();
+    const double eC = verge + dw;
+    auto des = [&](double e) {
+        if (e <= verge) return zf;
+        if (e < eC) {
+            const double u = std::sin(kPi * (e - verge) / dw);
             return zf - 1.5 * p.toe_ditch_depth * u * u;
         }
-        const double d = e - e0, fh = p.rock_bench_height * p.rock_cut_batter, per = fh + p.rock_berm_width;
-        const double n = std::floor(d / per), r = d - n * per;
-        return zf + n * p.rock_bench_height + (r <= fh ? r / p.rock_cut_batter : p.rock_bench_height);
+        return zf + (e - eC) / rb;
+    };
+    double e_d = -1;
+    bool landed = false;
+    for (double e = eC; e <= Em + 1e-9; e += kRes) {
+        if (P.ce < kInf && e >= P.ce) {
+            if (des(P.ce) >= P.cz - 0.05) { e_d = P.ce; landed = true; }
+            break;
+        }
+        if (des(e) >= P.at(e)) { e_d = e; break; }
     }
-    return zf - sv_top(e, p) / p.fill_steep_batter;
+    if (e_d < 0) return b;
+    double e_end = landed ? P.ce : Em;
+    if (!landed)
+        for (double e = e_d; e <= Em + 1e-9; e += kRes)
+            if (des(e) - P.at(e) >= 1.5 * roll_k_rock(p)) { e_end = e; break; }
+    SidePlan& sp = b.sp;
+    b.ok = b.eff = true;
+    sp.type = SectionType::RockFace;
+    sp.cut = true;
+    sp.daylight_e = static_cast<float>(e_d);
+    sp.e_end = static_cast<float>(e_end);
+    sp.height = static_cast<float>(des(e_d) - zf);
+    sp_add(sp, 0, zf, 0);
+    sp_add(sp, verge, zf, 0);
+    for (int k = 1; k <= 4; ++k) sp_add(sp, verge + dw * k / 4, des(verge + dw * k / 4), 0);
+    sp_add(sp, std::min(e_end, eC + 1.0), des(std::min(e_end, eC + 1.0)), 2);
+    sp_add(sp, e_end, des(e_end), 2);
+    if (b.sp.height > p.rock_face_max + 1e-9) return Built{};
+    return b;
 }
 
-struct RunTreat {
-    int kind = 0;  // 0 terrace, 1 rock, 2 steep fill
-    double h = 0;
-    int mt = 0;
+// A retained bench: a wall of height h at the footprint edge holding a flat plateau at the wall top that is HIGHER than the natural ground behind it
+// (the shared wall between two roads, tapering out beyond the end of the shared run). The plateau ends where the natural ground rises to meet it.
+Built build_bench(const Probe& P, const GradingParams& p, double h) {
+    Built b;
+    SidePlan& sp = b.sp;
+    const double zf = P.zf, T = p.wall_thickness, top = zf + h, rk = roll_k(p);
+    const double Em = P.emax();
+    double e_end = Em;
+    for (double e = T; e <= Em + 1e-9; e += kRes)
+        if (P.at(e) - top >= 1.5 * rk) { e_end = e; break; }
+    if (P.ce < kInf) e_end = std::min(e_end, P.ce + 0.75);
+    e_end = std::max(e_end, T + kRes);
+    b.ok = b.eff = true;
+    sp.type = SectionType::WallSlope;
+    sp.cut = true;
+    sp.wall_h = static_cast<float>(h);
+    sp.wall_top = static_cast<float>(top);
+    sp.wall_foot = static_cast<float>(zf);
+    sp.wall_nat = true;
+    sp.shared = true;
+    sp.daylight_e = static_cast<float>(e_end);
+    sp.e_end = static_cast<float>(e_end);
+    sp.height = static_cast<float>(h);
+    sp_add(sp, 0, zf, 0);
+    sp_add(sp, T - kRes, zf, 1);
+    sp_add(sp, T, top, 1);
+    sp_add(sp, e_end, top, 4);
+    return b;
+}
+
+// Everything the plan needs to know about one side of one station before choosing.
+struct Cand {
+    bool cut = false;
+    double HT = 0;                 // natural height at the wall's back face, in the side's direction (>= 0)
+    bool s_ok = false, s_eff = false;
+    bool w_ok = false, w_nat = false;
+    double w_h = 0;
+    bool r_ok = false;
+    double r_h = 0;                // height of the rock face at its daylight (the size of the step if the type changes here)
 };
 
-// A plan evaluated on the spot. own: what this station alone needs (0 two capped tiers, 1 one tall wall, 2 steep fill, 3 rock cut).
-WallPlan profile_plan(bool cut, double z0, const Probe& N, const RunTreat& run, int own, const GradingParams& p) {
-    const double sg = cut ? 1.0 : -1.0;
-    double reach_e = 0;
-    int n = 0;
-    if (run.kind == 0) {
-        const StairResult pr = stair_profile(cut, z0, run.h, N, run.mt, p);
-        n = static_cast<int>(pr.tiers.size());
-        reach_e = n ? pr.tiers.back().a + p.wall_thickness : 0.0;
-    } else {
-        const double lim = run.kind == 2 ? std::min(p.corridor_max, p.slope_max_run) : p.corridor_max;
-        for (double e = 0.5; e <= lim; e += 1) {
-            reach_e = e;
-            const double z = surf_z(run.kind, e, z0, p);
-            if (cut ? z >= N(e) : z <= N(e)) break;
-        }
-        reach_e += 2;
-    }
-    WallPlan o;
-    o.present = true;
-    o.cut = cut;
-    o.t.cut = cut;
-    o.stairs = true;
-    o.kind = run.kind;
-    o.own = own;
-    o.h = run.h;
-    o.mt = run.mt;
-    o.rock = run.kind == 1;
-    o.needs = own == 2;
-    o.n_stairs = n;
-    o.over = run.kind == 0 && run.h > p.wall_max_height + 1e-9;
-    o.reach_e = reach_e;
-    o.along_max = std::max(0.0, sg * (N(p.wall_thickness) - z0)) * std::max(p.end_taper_batter, 1.0);
-    return o;
-}
-
-// The candidate plan of one station when one wall and a slope do not do (preference: two tiers <= cap; fill: one wall <= wall_hard_max; else rock cut / steep fill).
-WallPlan stairs_plan(bool cut, double z0, const Probe& N, const GradingParams& p) {
-    const RunTreat t2{0, p.wall_max_height, p.max_tiers};
-    if (stair_profile(cut, z0, t2.h, N, t2.mt, p).ok) return profile_plan(cut, z0, N, t2, 0, p);
-    if (!cut) {
-        const RunTreat t1{0, p.wall_hard_max, 1};
-        if (stair_profile(false, z0, t1.h, N, 1, p).ok) return profile_plan(false, z0, N, t1, 1, p);
-        return profile_plan(false, z0, N, RunTreat{2, 0, 0}, 2, p);
-    }
-    return profile_plan(true, z0, N, RunTreat{1, 0, 0}, 3, p);
-}
-
-// A run (contiguous stations, same side and cut) keeps ONE treatment: rock cut / steep fill if any station needs it, else one tall wall if any needs it, else two capped tiers.
-RunTreat run_treatment(const std::vector<int>& owns, const GradingParams& p) {
-    bool rock = false, sf = false, hard = false;
-    for (const int o : owns) { rock = rock || o == 3; sf = sf || o == 2; hard = hard || o == 1; }
-    if (rock) return {1, 0, 0};
-    if (sf) return {2, 0, 0};
-    if (hard) return {0, p.wall_hard_max, 1};
-    return {0, p.wall_max_height, p.max_tiers};
-}
-
-// One structure between two roads at different levels, built by the lower one.
-bool owner_tiers(double Dz, double ec, const GradingParams& p, WallPlan& out) {
-    const double T = p.wall_thickness;
-    const int n_req = std::max(1, static_cast<int>(std::ceil(Dz / p.wall_max_height - 1e-9)));
-    int n_fit = 0;
-    for (int n = 1; n <= std::min(kMaxWallTiers, p.max_tiers); ++n)
-        if ((n - 1) * (T + p.bench_min_width) + T <= ec + 1e-9) n_fit = n;
-    if (n_fit < 1) return false;
-    const int n = std::min(n_req, n_fit);
-    const double h = Dz / n;
-    out = WallPlan{};
-    out.present = true;
-    out.cut = true;
-    out.t.cut = true;
-    out.t.plat = true;
-    out.t.n = n;
-    for (int k = 0; k < n; ++k) {
-        out.t.a[k] = k * (T + p.bench_min_width);
-        out.t.z[k] = (k + 1) * h;
-    }
-    out.over = n_req > n_fit;
-    return true;
-}
-
-// The plan for side sg of sample s; false for a plain slope. cut_set: -1 decide from the ground, 0 fill, 1 cut
-// (padded samples); min_tiers > 0 forces tiers there.
-bool plan_side(const RoadSample& s, double hw, int sg, const GroundFn& ground, const NeighbourGround* ng, int cut_set,
-               int min_tiers, const GradingParams& p, WallPlan& out) {
-    const double nx = -std::sin(s.h) * sg, ny = std::cos(s.h) * sg, bt = p.batter, z0 = s.z - p.formation_drop;
-    const double E = p.verge + (p.wall_start + p.wall_slack) * bt;
-    const Probe gB = [&](double e) { return ground(s.x + nx * (hw + e), s.y + ny * (hw + e)); };
-    bool cut;
-    if (cut_set < 0) {
-        const double g0 = gB(0) - z0;
-        if (std::abs(g0) < 1e-3) return false;
-        cut = g0 > 0;
-    } else {
-        cut = cut_set == 1;
-    }
-    const TierResult r0 = solve_tiers(cut, z0, E, bt, gB, nullptr, min_tiers, p, p.wall_max_height);
-    const bool has_near = ng && !ng->near.empty();
-    if (r0.kind == TierResult::None && !(has_near && cut_set < 0)) return false;
-    TierResult r = r0;
-    bool over = false;
-    // the cap is never escalated: when it cannot be kept inside the corridor the single legacy wall is used and flagged
-    auto solve_at = [&](const Probe& g, const Contact* c) {
-        for (const double m : {1.0}) {
-            TierResult q = solve_tiers(cut, z0, E, bt, g, c, min_tiers, p, p.wall_max_height * m);
-            if (q.kind != TierResult::Fail) { over = m > 1; return q; }
-        }
-        over = true;
-        TierResult f;
-        f.kind = TierResult::Fail;
-        return f;
-    };
-    if (r.kind == TierResult::Fail) r = solve_at(gB, nullptr);
-    bool have_owner = false;
-    double owner_ec = 0, owner_bz = 0, owner_nat = 0;
-    if (has_near) {  // a wall is only kept if the slope cannot land on the neighbours' earthworks either; a neighbour at another level can also ask for one (shared structure below)
-        const Probe gE = [&](double e) { return (*ng)(s.x + nx * (hw + e), s.y + ny * (hw + e)); };
-        const Contact cn = [&](double e, double& bz) { return ng->contact(s.x + nx * (hw + e), s.y + ny * (hw + e), bz); };
-        if (cut_set < 0)
-            for (double e = 0.5; e < E + 0.5; e += 0.5) {
-                const double ee = std::min(e, E);
-                double bz = 0;
-                if (cn(ee, bz)) {  // only a roughly parallel neighbour shares a structure (a crossing road is a junction)
-                    double cd[2] = {0, 0};
-                    if (ng->contact_dir(s.x + nx * (hw + ee), s.y + ny * (hw + ee), cd) &&
-                        std::abs(cd[0] * std::cos(s.h) + cd[1] * std::sin(s.h)) >= 0.9) {
-                        have_owner = true;
-                        owner_ec = ee;
-                        owner_bz = bz;
-                        owner_nat = gB(ee);
-                    }
-                    break;
-                }
-                if (ee >= E) break;
-            }
-        if (r0.kind == TierResult::None && (!have_owner || std::abs(owner_bz - z0) < 0.25)) return false;  // bare ground needs no wall: only a neighbour at another level (a real height difference) can ask for one
-        over = false;
-        r = solve_at(gE, &cn);
-        if (r.kind == TierResult::None) return false;
-    }
-    if (have_owner) {  // ONE structure for the pair, built by the lower road; the upper road leaves its side as a plain slope
-        const double Dz = owner_bz - z0;
-        // the lower road builds it when it is itself cut into the ground on this side; when it stands on fill / level ground
-        // it needs no wall of its own and the upper road retains its embankment as usual
-        if (std::abs(Dz) >= 0.25) {
-            if (Dz > 0) return owner_tiers(Dz, owner_ec, p, out);
-            {
-                WallPlan tmp;
-                if (owner_tiers(-Dz, owner_ec, p, tmp)) {  // the lower road builds the structure up to this road: nothing to do on this side
-                    out = WallPlan{};
-                    out.sup = true;
-                    return true;
-                }
-            }
-            if (owner_nat > owner_bz + 0.25) return false;
+void make_cand(const Probe& P, const GradingParams& p, Cand& c, bool tall_wall = true) {
+    c = Cand{};
+    c.cut = P.cut;
+    const double sg = P.cut ? 1.0 : -1.0;
+    c.HT = std::max(0.0, sg * (P.at(p.wall_thickness) - P.zf));
+    const Built S = build_soil(P, p, 0, false);
+    c.s_ok = S.ok;
+    c.s_eff = S.eff;
+    if (c.HT >= kWallVisible) {
+        if (c.HT <= p.wall_max_height) {
+            c.w_ok = c.w_nat = true;
+            c.w_h = c.HT;
+        } else {
+            const Built W = build_soil(P, p, p.wall_max_height, false);
+            if (W.ok && (P.cut || W.eff)) { c.w_ok = true; c.w_h = p.wall_max_height; }  // cut: a low wall with a soil slope above that daylights within wall_start always beats a rock face; fill: only where the slope below is not a long chase of the hillside
+            else if (tall_wall && !P.cut && c.HT <= p.wall_cap) { c.w_ok = c.w_nat = true; c.w_h = c.HT; }  // a stretch too short for a viaduct (classify_structures left it unflagged): a tall wall up to wall_cap
         }
     }
-    out = WallPlan{};
-    out.present = true;
-    out.cut = cut;
-    if (r.kind == TierResult::Fail || (r.kind == TierResult::Tiers && r.t.n >= 2)) {  // one wall and a slope cannot keep the cap: terraces
-        out = stairs_plan(cut, z0, gB, p);
-        return true;
+    if (P.cut) {
+        const Built R = build_rock(P, p);
+        c.r_ok = R.ok;
+        c.r_h = R.ok ? R.sp.height : 0.0;
     }
-    out.t = r.t;
-    out.t.cut = cut;
-    out.t.plat = false;
-    out.over = over;
-    return true;
 }
 
-// Drop true runs whose arc length (plus one nominal step) is under min_len metres.
-// ... unless a station of the run really needs a wall (keep): a plain slope could not daylight there.
-void drop_short_len(Flags& a, const std::vector<RoadSample>& S, double min_len, double step, const Flags& keep) {
-    const int n = static_cast<int>(a.size());
+enum Pick { PSlope = 0, PWall = 1, PRock = 2, PStruct = 3 };
+
+double pick_cost(const Cand& c, int pk) {
+    switch (pk) {
+        case PSlope: return c.s_ok ? (c.s_eff ? 0.0 : 3.0) : kInf;
+        case PWall: return c.w_ok ? (c.w_nat ? 1.0 : 2.0) : kInf;
+        case PRock: return c.r_ok ? 3.5 : kInf;  // a rock face only where no soil slope and no wall with a soil slope above it can daylight (photos 46, 05, 53: a low wall under a vegetated bank; rock faces: 04, 98, 100)
+        default: return 20.0;
+    }
+}
+
+// Regularise the type along the road: a Viterbi pass per chain of consecutive stations whose switch penalty removes one-station flicker
+// where the ground sits on a threshold. Skipped stations (structure, fixed by a neighbouring road) end a chain.
+void choose_types(const std::vector<Cand>& C, const Flags& skip, std::vector<int>& pick) {
+    const int n = static_cast<int>(C.size());
+    pick.assign(static_cast<std::size_t>(n), PStruct);
+    constexpr double kRockEdge = 40.0;  // extra cost per metre of rock face height above kRockFree at a change to or from a rock face: a rock face ends where it has faded to a low cut, never as a cliff
+    constexpr double kRockFree = 1.5;
+    constexpr double kSwitch = 10.0;  // a change of type (wall <-> rock face <-> slope) costs more than a stretch of the dearer type: no flicker where the ground sits on a threshold
     int i = 0;
     while (i < n) {
-        if (!a[static_cast<std::size_t>(i)]) { ++i; continue; }
+        if (skip[static_cast<std::size_t>(i)]) { ++i; continue; }
         int j = i;
-        while (j < n && a[static_cast<std::size_t>(j)]) ++j;
-        bool need = false;
-        for (int k = i; k < j; ++k) need = need || keep[static_cast<std::size_t>(k)];
-        if (!need && S[static_cast<std::size_t>(j - 1)].s - S[static_cast<std::size_t>(i)].s + step < min_len - 1e-9)
-            for (int k = i; k < j; ++k) a[static_cast<std::size_t>(k)] = 0;
+        while (j < n && !skip[static_cast<std::size_t>(j)]) ++j;  // chain [i, j)
+        const int m = j - i;
+        std::vector<std::array<double, 4>> cost(static_cast<std::size_t>(m));
+        std::vector<std::array<int, 4>> from(static_cast<std::size_t>(m));
+        for (int q = 0; q < m; ++q)
+            for (int k = 0; k < 4; ++k) {
+                double best = 0;
+                int bf = -1;
+                if (q > 0) {
+                    best = kInf * 4;
+                    for (int f = 0; f < 4; ++f) {
+                        double sw = f == k ? 0.0 : kSwitch;
+                        if (f != k && (f == PRock || k == PRock))
+                            sw += kRockEdge * std::max(0.0, std::max(C[static_cast<std::size_t>(i + q - 1)].r_h, C[static_cast<std::size_t>(i + q)].r_h) - kRockFree);
+                        const double v = cost[static_cast<std::size_t>(q - 1)][static_cast<std::size_t>(f)] + sw;
+                        if (v < best) { best = v; bf = f; }
+                    }
+                }
+                cost[static_cast<std::size_t>(q)][static_cast<std::size_t>(k)] = best + pick_cost(C[static_cast<std::size_t>(i + q)], k);
+                from[static_cast<std::size_t>(q)][static_cast<std::size_t>(k)] = bf;
+            }
+        int k = 0;
+        double bv = kInf * 8;
+        for (int f = 0; f < 4; ++f)
+            if (cost[static_cast<std::size_t>(m - 1)][static_cast<std::size_t>(f)] < bv) { bv = cost[static_cast<std::size_t>(m - 1)][static_cast<std::size_t>(f)]; k = f; }
+        for (int q = m - 1; q >= 0; --q) {
+            pick[static_cast<std::size_t>(i + q)] = k;
+            k = from[static_cast<std::size_t>(q)][static_cast<std::size_t>(k)];
+            if (k < 0) break;
+        }
         i = j;
     }
 }
 
-// Auto structure rule: br / tu per sample from cut / fill depth at the centre and both wall lines.
-void auto_structures(const SampledRoad& r, const GroundFn& ground, const GradingParams& p, Flags& br, Flags& tu) {
+}  // namespace
+
+// ---------------------------------------------------------------------------------------------
+// Plan stage: stations, neighbours, the plan per side (a free end gets a decay window in the raster: grade_tile_into)
+// ---------------------------------------------------------------------------------------------
+namespace {
+
+// Real road segments of every road (structure-to-structure segments left out: a road under a bridge has no footprint there), indexed
+// in a coarse grid so a probe point finds the nearby footprints without scanning every road.
+struct SegIndex {
+    struct Seg {
+        double ax, ay, bx, by, za, zb, h;
+        int road;
+        double hw;
+    };
+    std::vector<Seg> segs;
+    std::unordered_map<long long, std::vector<int>> cells;
+    static constexpr double kCell = 16.0;
+    static long long key(long long i, long long j) { return i * 1000003LL + j; }
+    void add(const Seg& s) {
+        const int id = static_cast<int>(segs.size());
+        segs.push_back(s);
+        const long long i0 = static_cast<long long>(std::floor((std::min(s.ax, s.bx) - s.hw) / kCell)), i1 = static_cast<long long>(std::floor((std::max(s.ax, s.bx) + s.hw) / kCell));
+        const long long j0 = static_cast<long long>(std::floor((std::min(s.ay, s.by) - s.hw) / kCell)), j1 = static_cast<long long>(std::floor((std::max(s.ay, s.by) + s.hw) / kCell));
+        for (long long i = i0; i <= i1; ++i)
+            for (long long j = j0; j <= j1; ++j) cells[key(i, j)].push_back(id);
+    }
+    // nearest footprint (distance to the centreline <= hw - margin) of a road other than `self` containing (x, y)
+    bool hit(double x, double y, int self, double margin, const Seg*& out, double& tt) const {
+        const auto it = cells.find(key(static_cast<long long>(std::floor(x / kCell)), static_cast<long long>(std::floor(y / kCell))));
+        if (it == cells.end()) return false;
+        double best = kInf;
+        for (const int id : it->second) {
+            const Seg& s = segs[static_cast<std::size_t>(id)];
+            if (s.road == self) continue;
+            const double dx = s.bx - s.ax, dy = s.by - s.ay, L2 = dx * dx + dy * dy;
+            double u = L2 > 1e-12 ? ((x - s.ax) * dx + (y - s.ay) * dy) / L2 : 0.0;
+            u = u < 0 ? 0 : u > 1 ? 1 : u;
+            const double ex = x - s.ax - u * dx, ey = y - s.ay - u * dy, d = std::hypot(ex, ey);
+            if (d <= s.hw - margin && d < best) { best = d; out = &s; tt = u; }
+        }
+        return best < kInf;
+    }
+};
+
+struct Stn {
+    RoadSample* rs = nullptr;
+    double s = 0, x = 0, y = 0, zf = 0, h = 0, hw = 0;
+    bool br = false, tu = false;
+    Probe P[2];
+    Cand C[2];
+    int pick[2] = {PStruct, PStruct};
+    int mode[2] = {0, 0};  // 0 normal, 1 flat ground to the facing road (median / same level), 2 the one shared wall (this road is the lower), 3 supported by the other road's wall
+    double mz[2] = {0, 0}, mec[2] = {0, 0};
+    double henv[2] = {0, 0};
+    bool wing[2] = {false, false};
+    double wing_h[2] = {0, 0};
+};
+
+double formation_at(const RoadSample& s, const GradingParams& p) { return s.z - p.formation_drop; }
+
+// The natural ground along the normal of a side, the first contact with another road's footprint, and cut / fill.
+void probe_side(Stn& st, int side, const GroundFn& ground, const GradingParams& p, const SegIndex* idx, int self) {
+    Probe& P = st.P[side];
+    const double sg = side == 0 ? 1.0 : -1.0;
+    const double nx = -std::sin(st.h) * sg, ny = std::cos(st.h) * sg;
+    const double ox = st.x + nx * st.hw, oy = st.y + ny * st.hw;
+    const int K = std::max(4, static_cast<int>(std::floor(p.corridor_max / kRes)));
+    P.zf = st.zf;
+    P.N.resize(static_cast<std::size_t>(K) + 1);
+    for (int i = 0; i <= K; ++i) P.N[static_cast<std::size_t>(i)] = static_cast<float>(ground(ox + nx * i * kRes, oy + ny * i * kRes));
+    P.cut = static_cast<double>(P.N[0]) - st.zf > 1e-3;
+    P.ce = kInf;
+    P.cB = -1;
+    if (idx) {
+        for (double e = 0.5; e <= std::min(40.0, p.corridor_max); e += 0.5) {
+            const SegIndex::Seg* sgm = nullptr;
+            double tt = 0;
+            if (!idx->hit(ox + nx * e, oy + ny * e, self, 0.25, sgm, tt)) continue;
+            P.ce = e;
+            P.cz = sgm->za + (sgm->zb - sgm->za) * tt - p.formation_drop;
+            P.cB = sgm->road;
+            const double c = std::cos(st.h - sgm->h);
+            P.cpar = std::abs(c) >= kParallel;
+            P.canti = c < -0.7;
+            break;
+        }
+    }
+}
+
+// Stations of one road in order along it: run-out (far end first), the road, run-out.
+struct RoadPlan {
+    SampledRoad* r = nullptr;
+    int self = 0;
+    std::vector<Stn> st;
+    Box2 box;
+};
+
+void build_stations(RoadPlan& rp, const GradingParams& p) {
+    SampledRoad& r = *rp.r;
+    rp.st.clear();
+    auto push = [&](RoadSample& s) {
+        Stn t;
+        t.rs = &s;
+        t.x = s.x;
+        t.y = s.y;
+        t.h = s.h;
+        t.zf = formation_at(s, p);
+        t.br = s.br;
+        t.tu = s.tu;
+        t.hw = r.half_width;
+        rp.st.push_back(t);
+    };
+    for (RoadSample& s : r.samples) push(s);
+    double acc = 0;
+    for (std::size_t i = 0; i < rp.st.size(); ++i) {
+        if (i > 0) acc += std::hypot(rp.st[i].x - rp.st[i - 1].x, rp.st[i].y - rp.st[i - 1].y);
+        rp.st[i].s = acc;
+    }
+}
+
+// Wing sources and the wall-height envelope, then the final section of each side.
+void plan_sides(RoadPlan& rp, const GradingParams& p, const GroundFn& ground) {
+    (void)ground;
+    std::vector<Stn>& S = rp.st;
+    const int n = static_cast<int>(S.size());
+    for (int side = 0; side < 2; ++side) {
+        // candidates
+        std::vector<Cand> C(static_cast<std::size_t>(n));
+        Flags skip(static_cast<std::size_t>(n), 0);
+        for (int i = 0; i < n; ++i) {
+            Stn& t = S[static_cast<std::size_t>(i)];
+            if (t.tu) { skip[static_cast<std::size_t>(i)] = 1; continue; }
+            make_cand(t.P[side], p, t.C[side]);
+            C[static_cast<std::size_t>(i)] = t.C[side];
+            if (t.mode[side] != 0) skip[static_cast<std::size_t>(i)] = 1;
+            // a bridge station: a side that is not clearly cut is the open (fill) side of the structure
+            if (t.br && !(t.P[side].cut && t.C[side].HT >= 0.5)) { skip[static_cast<std::size_t>(i)] = 1; t.pick[side] = PStruct; }
+        }
+        std::vector<int> pick;
+        choose_types(C, skip, pick);
+        for (int i = 0; i < n; ++i)
+            if (!skip[static_cast<std::size_t>(i)]) S[static_cast<std::size_t>(i)].pick[side] = pick[static_cast<std::size_t>(i)];
+        // wall height requested per station, and the wing sources beside structures
+        std::vector<double> hreq(static_cast<std::size_t>(n), 0.0), henv(static_cast<std::size_t>(n), 0.0);
+        for (int i = 0; i < n; ++i) {
+            Stn& t = S[static_cast<std::size_t>(i)];
+            if (skip[static_cast<std::size_t>(i)] || t.pick[side] != PWall) continue;
+            hreq[static_cast<std::size_t>(i)] = C[static_cast<std::size_t>(i)].w_h;
+        }
+        // the wall height dies into the bank: every wall station is a source whose height eases off along the road with a smoothstep of length 2 H / wall_end_rate
+        // (its steepest part is 0.75 wall_end_rate m per m: 2 m stations sample the ramp, and a corner of more than 0.3 would be a crease)
+        const double rate = std::max(0.05, p.wall_end_rate);
+        auto taper = [](double H, double d, double D) {
+            if (d >= D) return 0.0;
+            const double x = d / D;
+            return H * (1.0 - x * x * (3.0 - 2.0 * x));
+        };
+        auto spread = [&](std::vector<double>& env, int j, double H, double D, bool same_cut_only) {
+            const bool cj = S[static_cast<std::size_t>(j)].C[side].cut;
+            for (const int dir : {-1, 1})
+                for (int q = j; q >= 0 && q < n; q += dir) {
+                    const Stn& b = S[static_cast<std::size_t>(q)];
+                    const double d = std::abs(b.s - S[static_cast<std::size_t>(j)].s);
+                    if (d >= D) break;
+                    if (q != j && (b.br || b.tu || (same_cut_only && b.C[side].cut != cj))) break;
+                    env[static_cast<std::size_t>(q)] = std::max(env[static_cast<std::size_t>(q)], taper(H, d, D));
+                }
+        };
+        for (int i = 0; i < n; ++i)
+            if (hreq[static_cast<std::size_t>(i)] > 0) spread(henv, i, hreq[static_cast<std::size_t>(i)], 2.0 * hreq[static_cast<std::size_t>(i)] / rate, true);
+        // wing walls beside a bridge / tunnel station: the full retained height at the structure, easing off along the road like any wall (2 H / wall_end_rate)
+        for (int i = 0; i < n; ++i) {
+            if (!(S[static_cast<std::size_t>(i)].br || S[static_cast<std::size_t>(i)].tu)) continue;
+            for (const int dir : {-1, 1}) {
+                const int q0 = i + dir;
+                if (q0 < 0 || q0 >= n || S[static_cast<std::size_t>(q0)].br || S[static_cast<std::size_t>(q0)].tu || skip[static_cast<std::size_t>(q0)]) continue;
+                const Stn& a = S[static_cast<std::size_t>(q0)];
+                if (a.pick[side] == PRock || a.pick[side] == PStruct) continue;
+                const double H = std::min(p.wall_cap, a.C[side].HT);
+                if (H < kWallVisible) continue;
+                const double D = 2.0 * H / rate;
+                for (int q = q0; q >= 0 && q < n; q += dir) {
+                    const Stn& b = S[static_cast<std::size_t>(q)];
+                    if (b.br || b.tu || skip[static_cast<std::size_t>(q)] || b.C[side].cut != a.C[side].cut) break;
+                    const double d = std::abs(b.s - a.s);
+                    if (d >= D) break;
+                    if (b.pick[side] == PRock || b.pick[side] == PStruct) break;
+                    henv[static_cast<std::size_t>(q)] = std::max(henv[static_cast<std::size_t>(q)], taper(H, d, D));
+                    S[static_cast<std::size_t>(q)].wing[side] = true;
+                }
+            }
+        }
+        // the shared wall beside another road tapers out along this road like any wall (a retained bench, see build_bench)
+        std::vector<double> benv(static_cast<std::size_t>(n), 0.0);
+        for (int i = 0; i < n; ++i)
+            if (S[static_cast<std::size_t>(i)].mode[side] == 2) {
+                const double H = S[static_cast<std::size_t>(i)].mz[side] - S[static_cast<std::size_t>(i)].zf;
+                spread(benv, i, H, 2.0 * H / rate, false);
+            }
+        // build the sections
+        for (int i = 0; i < n; ++i) {
+            Stn& t = S[static_cast<std::size_t>(i)];
+            SidePlan& out = t.rs->pl[side];
+            out = SidePlan{};
+            if (t.tu) continue;
+            const Probe& P = t.P[side];
+            out.cut = P.cut;
+            if (t.mode[side] == 3) { out.type = SectionType::Supported; continue; }
+            if (t.mode[side] == 1 || t.mode[side] == 2) {
+                // designed ground up to the facing road: flat ramp (median / same level) or the one shared wall and its plateau
+                const double ec = t.mec[side], zU = t.mz[side];
+                out.cut = true;
+                out.shared = t.mode[side] == 2;
+                if (t.mode[side] == 1) {
+                    out.type = SectionType::Median;
+                    sp_add(out, 0, t.zf, 0);
+                    sp_add(out, ec + 0.75, zU + (zU - t.zf) * 0.75 / std::max(ec, 0.5), 3);
+                    out.e_end = out.e[out.n - 1];
+                    out.daylight_e = static_cast<float>(ec);
+                } else {
+                    const double Tw = std::min(p.wall_thickness, std::max(ec, 1.0));
+                    out.type = SectionType::WallSlope;
+                    out.wall_h = static_cast<float>(zU - t.zf);
+                    out.wall_top = static_cast<float>(zU);
+                    out.wall_foot = static_cast<float>(t.zf);
+                    out.wall_nat = true;
+                    sp_add(out, 0, t.zf, 0);
+                    sp_add(out, Tw - kRes, t.zf, 1);
+                    sp_add(out, Tw, zU, 1);
+                    sp_add(out, ec + 0.75, zU, 4);
+                    out.e_end = out.e[out.n - 1];
+                    out.daylight_e = static_cast<float>(ec);
+                    out.height = out.wall_h;
+                }
+                continue;
+            }
+            const Cand& c = t.C[side];
+            const int pk = t.pick[side];
+            {   // beyond / beside the shared wall: the bench carries on while it is higher than the ground behind it
+                const double hb = benv[static_cast<std::size_t>(i)];
+                if (!t.br && P.cut && hb >= kWallVisible && hb > c.HT + 0.05) {
+                    const Built B = build_bench(P, p, hb);
+                    if (B.ok) { out = B.sp; continue; }
+                }
+            }
+            auto fail = [&]() {  // nothing fits: Structure on a fill side, Refuse on a cut side
+                out.type = P.cut ? SectionType::Refuse : SectionType::Structure;
+            };
+            if (t.br && pk == PStruct) { out.type = SectionType::Structure; continue; }
+            if (pk == PStruct) { fail(); continue; }
+            if (pk == PRock) {
+                const Built B = build_rock(P, p);
+                if (B.ok) out = B.sp; else fail();
+                continue;
+            }
+            // wall height here: the requested one, or the end ramp / wing envelope beside a wall
+            double h = henv[static_cast<std::size_t>(i)];
+            if (pk == PWall) h = std::max(h, c.w_h);
+            if (h < kWallPlan) h = 0;
+            if (h > 0) {
+                const double hn = std::max(0.0, (P.cut ? 1.0 : -1.0) * (P.at(p.wall_thickness) - P.zf));
+                bool nat = h >= hn - 0.05;
+                if (nat) h = hn;
+                if (h < kWallPlan) {
+                    h = 0;
+                } else {
+                    Built B = build_soil(P, p, h, nat);
+                    if (!B.ok && !nat) {  // a taller wall always daylights sooner: take the one that reaches the ground
+                        h = std::min(hn, p.wall_cap);
+                        B = build_soil(P, p, h, h >= hn - 0.05);
+                    }
+                    if (B.ok) {
+                        out = B.sp;
+                        out.h_raw = static_cast<float>(hreq[static_cast<std::size_t>(i)]);
+                        continue;
+                    }
+                    h = 0;
+                }
+            }
+            Built B = build_soil(P, p, 0, false);
+            if (B.ok) { out = B.sp; out.h_raw = 0; continue; }
+            if (pk == PSlope && c.r_ok) { B = build_rock(P, p); if (B.ok) { out = B.sp; continue; } }
+            fail();
+        }
+    }
+}
+
+}  // namespace
+
+// ---------------------------------------------------------------------------------------------
+// Structure classification (Auto: no slope, wall or rock face fits)
+// ---------------------------------------------------------------------------------------------
+namespace {
+
+// Per station: does a side need a structure? Cut side: no slope, wall or rock face daylights (tunnel); fill side: no slope or wall does (bridge).
+struct StructNeed {
+    bool bridge = false, tunnel = false;
+    bool tall_ok = true;  // every side that needs the bridge could be held by a wall of at most wall_cap (the fallback for a stretch too short to be worth a viaduct)
+};
+
+std::vector<StructNeed> structure_needs(const SampledRoad& r, const GroundFn& ground, const GradingParams& p) {
     const std::size_t n = r.samples.size();
+    std::vector<StructNeed> out(n);
     const double hw = r.half_width;
-    br.assign(n, 0);
-    tu.assign(n, 0);
-    Flags mb(n, 0), mt(n, 0);
     for (std::size_t i = 0; i < n; ++i) {
         const RoadSample& s = r.samples[i];
-        const double nx = -std::sin(s.h), ny = std::cos(s.h);
-        const double dz = s.z - ground(s.x, s.y), form = s.z - p.formation_drop;
-        const double eL = ground(s.x + nx * hw, s.y + ny * hw), eR = ground(s.x - nx * hw, s.y - ny * hw);
-        const bool b = dz > p.wall_cap, t = dz < -p.wall_cap;
-        // a wall may never exceed wall_cap: judge both wall lines, not just the centreline
-        mb[i] = b || form - eL > p.wall_cap || form - eR > p.wall_cap;
-        mt[i] = t || eL - form > p.wall_cap || eR - form > p.wall_cap;
+        Stn t;
+        t.x = s.x;
+        t.y = s.y;
+        t.h = s.h;
+        t.zf = s.z - p.formation_drop;
+        t.hw = hw;
+        const double dz = s.z - ground(s.x, s.y);
+        bool tun = dz < -p.wall_cap, bri = dz > p.wall_cap;
+        bool tall = !bri;
+        for (int side = 0; side < 2; ++side) {
+            probe_side(t, side, ground, p, nullptr, -1);
+            Cand c;
+            make_cand(t.P[side], p, c, true);
+            const bool fits = c.s_ok || c.w_ok || (c.cut && c.r_ok);
+            if (!fits) {
+                (c.cut ? tun : bri) = true;
+                if (!c.cut && c.HT > p.wall_cap) tall = false;
+            }
+            // the depth rule of the first port stays: ground more than wall_cap above (below) the formation at the wall line is a tunnel (bridge)
+            const double d0 = static_cast<double>(t.P[side].N[0]) - t.zf;
+            if (d0 > p.wall_cap) tun = true;
+            else if (-d0 > p.wall_cap) { bri = true; tall = false; }
+        }
+        out[i].tunnel = tun;
+        out[i].bridge = bri && !tun;
+        out[i].tall_ok = tall;
+    }
+    return out;
+}
+
+// Bridge / tunnel flags from the plan's own rule (structure_needs: no slope, wall or rock face fits, or the ground at the wall line is more than wall_cap away from the formation), then gaps closed, a stretch too short for a viaduct left to a tall wall, and a landing kept before each free end of the road.
+void structure_flags(const SampledRoad& r, const GroundFn& ground, const GradingParams& p, Flags& br, Flags& tu) {
+    const std::size_t n = r.samples.size();
+    const std::vector<StructNeed> need = structure_needs(r, ground, p);
+    br.assign(n, 0);
+    tu.assign(n, 0);
+    Flags mb(n, 0), mt(n, 0), tall(n, 1);
+    for (std::size_t i = 0; i < n; ++i) {
+        mb[i] = need[i].bridge;
+        mt[i] = need[i].tunnel;
+        tall[i] = need[i].tall_ok;
         br[i] = mb[i];
-        tu[i] = mt[i] && !mb[i];
+        tu[i] = mt[i];
     }
-    for (Flags* a : {&br, &tu}) {
-        close_gaps(*a, p.structure_gap);
-        drop_short(*a, p.structure_min_run);
-    }
-    for (std::size_t i = 0; i < n; ++i) {  // smoothing may extend, never shrink below the cap rule
-        if (mb[i]) br[i] = 1;
-        else if (mt[i]) tu[i] = 1;
-    }
+    close_gaps(br, kStructureGap);
+    close_gaps(tu, kStructureGap);
+    drop_short(tu, kStructureMinRun);
+    for (std::size_t i = 0; i < n; ++i)  // smoothing may extend, never shrink below what the plan needs
+        if (mt[i]) tu[i] = 1;
     for (std::size_t i = 0; i < n; ++i)
-        if (br[i] && tu[i]) tu[i] = 0;
+        if (br[i] && tu[i]) br[i] = 0;
 }
 
 std::vector<StructureRange> runs_of(const Flags& a, StructureKind kind) {
@@ -604,13 +818,29 @@ std::vector<StructureRange> runs_of(const Flags& a, StructureKind kind) {
 
 }  // namespace
 
-std::vector<StructureRange> required_structures(const SampledRoad& road, const GroundFn& ground,
-                                                const GradingParams& p) {
+std::vector<StructureRange> required_structures(const SampledRoad& road, const GroundFn& ground, const GradingParams& p) {
     Flags br, tu;
-    auto_structures(road, ground, p, br, tu);
+    structure_flags(road, ground, p, br, tu);
     std::vector<StructureRange> out = runs_of(br, StructureKind::Bridge);
     for (const StructureRange& r : runs_of(tu, StructureKind::Tunnel)) out.push_back(r);
     std::sort(out.begin(), out.end(), [](const StructureRange& a, const StructureRange& b) { return a.first < b.first; });
+    return out;
+}
+
+std::vector<StructureRange> refused_stretches(const SampledRoad& road, const GroundFn& ground, const GradingParams& p) {
+    // a stretch is refused when it needs a tunnel / bridge and the structure itself cannot be built: a bridge over more than twice the wall cap, a tunnel under a rock face taller than the bore
+    std::vector<StructureRange> out;
+    const std::size_t n = road.samples.size();
+    int i = 0;
+    while (i < static_cast<int>(n)) {
+        const RoadSample& s = road.samples[static_cast<std::size_t>(i)];
+        const double dz = s.z - ground(s.x, s.y);
+        if (std::abs(dz) <= 2.5 * p.wall_cap) { ++i; continue; }
+        int j = i;
+        while (j + 1 < static_cast<int>(n) && std::abs(road.samples[static_cast<std::size_t>(j + 1)].z - ground(road.samples[static_cast<std::size_t>(j + 1)].x, road.samples[static_cast<std::size_t>(j + 1)].y)) > 2.5 * p.wall_cap) ++j;
+        out.push_back({i, j, dz > 0 ? StructureKind::Bridge : StructureKind::Tunnel});
+        i = j + 1;
+    }
     return out;
 }
 
@@ -621,7 +851,7 @@ void classify_structures(SampledRoad& road, const GroundFn& ground, const Gradin
     if (n == 0) return;
     Flags br, tu;
     if (mode == StructureMode::Auto) {
-        auto_structures(road, ground, p, br, tu);
+        structure_flags(road, ground, p, br, tu);
     } else {
         br.assign(n, 0);
         tu.assign(n, 0);
@@ -639,518 +869,167 @@ void classify_structures(SampledRoad& road, const GroundFn& ground, const Gradin
     }
 }
 
-void classify_walls(SampledRoad& road, const GroundFn& ground, const GradingParams& p,
-                    const std::vector<const SampledRoad*>& near_roads) {
-    std::vector<RoadSample>& S = road.samples;
-    const std::size_t n = S.size();
-    if (n == 0) return;
-    const double hw = road.half_width;
-    NeighbourGround ng;
-    ng.terrain = &ground;
-    ng.p = &p;
-    for (const SampledRoad* o : near_roads) ng.near.push_back({o, road_box(*o, p)});
-    // Walls only where the batter slope (after the verge) cannot daylight within wall_start of
-    // height. Per side: wall type per sample (1 cut, 2 fill), gaps bridged, runs grown, never
-    // into bridge / tunnel samples, so no short stubs. Plans: see plan_side.
-    Flags lock(n, 0);
-    for (std::size_t i = 0; i < n; ++i) lock[i] = S[i].br || S[i].tu;
-    std::vector<int> typ[2] = {std::vector<int>(n, 0), std::vector<int>(n, 0)};
-    std::vector<WallPlan> plans[2] = {std::vector<WallPlan>(n), std::vector<WallPlan>(n)};
-    std::vector<int> sup[2] = {std::vector<int>(n, 0), std::vector<int>(n, 0)};
-    const int ni = static_cast<int>(n);
-    auto idx = [](int i) { return static_cast<std::size_t>(i); };
-    for (int k = 0; k < 2; ++k) {
-        const int sg = k == 0 ? 1 : -1;
-        std::vector<int>& t = typ[k];
-        std::vector<WallPlan>& pl = plans[k];
-        Flags w(n, 0), wing(n, 0), need_raw(n, 0);
-        for (std::size_t i = 0; i < n; ++i)
-            if (!lock[i]) {
-                WallPlan wp;
-                if (plan_side(S[i], hw, sg, ground, &ng, -1, 0, p, wp)) {
-                    if (wp.sup) sup[k][i] = 1;
-                    else pl[i] = wp;
-                }
-                t[i] = pl[i].present ? (pl[i].cut ? 1 : 2) : 0;
-                w[i] = t[i] > 0;
-                need_raw[i] = w[i];
-            }
-        close_gaps(w, p.wall_gap);
-        for (std::size_t i = 0; i < n; ++i)
-            if (lock[i]) w[i] = 0;
-        dilate(w, p.wall_pad, lock);
-        grow_short(w, p.wall_min_run, lock);
-        // wing walls beside every portal / abutment: the first two samples always, then up to the
-        // wing length (the approach itself stays an ordinary slope)
-        for (int i = 0; i < ni; ++i) {
-            if (!lock[idx(i)]) continue;
-            for (const int dir : {-1, 1}) {
-                const int q0 = i + dir;
-                if (q0 < 0 || q0 >= ni || lock[idx(q0)]) continue;
-                const RoadSample& s0 = S[idx(q0)];
-                const double nx = -std::sin(s0.h) * sg, ny = std::cos(s0.h) * sg;
-                const double H = std::abs(ground(s0.x + nx * (hw + p.wall_thickness), s0.y + ny * (hw + p.wall_thickness)) -
-                                          (s0.z - p.formation_drop));
-                const double len = H < p.wing_min_h ? 0.0 : std::min(p.wing_max, p.wing_ratio * H);
-                if (len <= 0) continue;
-                double d = 0;
-                w[idx(q0)] = 1;
-                wing[idx(q0)] = 1;
-                int cnt = 1;
-                for (int q = q0 + dir; q >= 0 && q < ni && !lock[idx(q)]; q += dir, ++cnt) {
-                    const RoadSample &a = S[idx(q)], &b = S[idx(q - dir)];
-                    d += std::hypot(a.x - b.x, a.y - b.y);
-                    if (d > len && cnt >= 2) break;
-                    w[idx(q)] = 1;
-                    wing[idx(q)] = 1;
-                }
-            }
-        }
-        close_gaps(w, p.wall_gap);
-        for (std::size_t i = 0; i < n; ++i)
-            if (lock[i]) w[i] = 0;
-        drop_short_len(w, S, p.wall_min_length, p.sample_step, need_raw);  // a wall run shorter than one panel is a slope (unless the ground needs a wall there)
-        for (std::size_t i = 0; i < n; ++i) {
-            if (!w[i]) { t[i] = 0; pl[i] = WallPlan{}; continue; }
-            if (t[i] == 0) {  // bridged / grown sample: type from the ground at the wall's outer face
-                const RoadSample& s = S[i];
-                const double nx = -std::sin(s.h) * sg, ny = std::cos(s.h) * sg;
-                t[i] = ground(s.x + nx * (hw + p.wall_thickness), s.y + ny * (hw + p.wall_thickness)) >
-                               s.z - p.formation_drop
-                           ? 1
-                           : 2;
-            }
-        }
-        // plans of the padded samples: every sample of a run (same type) gets as many tiers as the run needs anywhere
-        for (int i = 0; i < ni;) {
-            if (!w[idx(i)]) { ++i; continue; }
-            int j = i;
-            while (j < ni && w[idx(j)] && t[idx(j)] == t[idx(i)]) ++j;
-            for (int q = i; q < j; ++q) {
-                if (wing[idx(q)]) continue;
-                WallPlan& cur = pl[idx(q)];
-                if (cur.present) continue;
-                WallPlan wp;
-                if (plan_side(S[idx(q)], hw, sg, ground, &ng, t[idx(q)] == 1 ? 1 : 0, 1, p, wp)) {
-                    cur = wp;
-                } else {
-                    cur = WallPlan{};
-                    cur.present = true;
-                    cur.cut = t[idx(q)] == 1;
-                    cur.full = true;
-                }
-            }
-            for (int q = i; q < j; ++q)
-                if (!wing[idx(q)]) t[idx(q)] = pl[idx(q)].cut ? 1 : 2;
-            i = j;
-        }
-        // one tier height per terraced run (a continuous run keeps one set of benches); the hard-limit flag is shared too
-        for (int i = 0; i < ni;) {
-            if (!(w[idx(i)] && pl[idx(i)].stairs)) { ++i; continue; }
-            const bool cut0 = pl[idx(i)].cut;
-            int j = i;
-            std::vector<int> owns;
-            while (j < ni && w[idx(j)] && pl[idx(j)].stairs && pl[idx(j)].cut == cut0) {
-                owns.push_back(pl[idx(j)].own);
-                ++j;
-            }
-            const RunTreat run = run_treatment(owns, p);
-            for (int q = i; q < j; ++q) {
-                const RoadSample& s = S[idx(q)];
-                const double nx = -std::sin(s.h) * sg, ny = std::cos(s.h) * sg, z0 = s.z - p.formation_drop;
-                const Probe N = [&](double e) { return ground(s.x + nx * (hw + e), s.y + ny * (hw + e)); };
-                pl[idx(q)] = profile_plan(cut0, z0, N, run, pl[idx(q)].own, p);
-            }
-            i = j;
-        }
-        // beyond either end of a terraced run the neighbouring stations (one wall and a slope, or a single wall to the ground) blend into the terraces over wall_ramp: ground = alt + sw * (terraces - alt)
-        {
-            std::vector<double> nearv(n, 1e9);
-            for (int pass = 0; pass < 2; ++pass)
-                for (int q = pass ? ni - 1 : 0; pass ? q >= 0 : q < ni; q += pass ? -1 : 1) {
-                    if (w[idx(q)] && !wing[idx(q)] && pl[idx(q)].stairs) { nearv[idx(q)] = 0; continue; }
-                    const int pq = q - (pass ? -1 : 1);
-                    if (pq >= 0 && pq < ni && nearv[idx(pq)] < 1e8)
-                        nearv[idx(q)] = std::min(nearv[idx(q)], nearv[idx(pq)] + std::abs(S[idx(q)].s - S[idx(pq)].s));
-                }
-            for (int q = 0; q < ni; ++q) {
-                const WallPlan alt = pl[idx(q)];
-                if (!(w[idx(q)] && !wing[idx(q)] && alt.present && !alt.stairs && !alt.full && !alt.t.plat && nearv[idx(q)] > 0 &&
-                      nearv[idx(q)] < p.wall_ramp))
-                    continue;
-                int src = -1;
-                double bd = 1e9;
-                for (int j = 0; j < ni; ++j)
-                    if (w[idx(j)] && !wing[idx(j)] && pl[idx(j)].stairs && pl[idx(j)].cut == alt.cut &&
-                        std::abs(S[idx(j)].s - S[idx(q)].s) < bd) {
-                        bd = std::abs(S[idx(j)].s - S[idx(q)].s);
-                        src = j;
-                    }
-                if (src < 0) continue;
-                const double u = 1 - nearv[idx(q)] / p.wall_ramp;
-                const RoadSample& s = S[idx(q)];
-                const double nx = -std::sin(s.h) * sg, ny = std::cos(s.h) * sg;
-                const Probe N = [&](double e) { return ground(s.x + nx * (hw + e), s.y + ny * (hw + e)); };
-                WallPlan np = profile_plan(alt.cut, s.z - p.formation_drop, N, RunTreat{pl[idx(src)].kind, pl[idx(src)].h, pl[idx(src)].mt}, pl[idx(src)].own, p);
-                np.has_alt = true;
-                np.alt = alt.t;
-                np.sw = u * u * (3 - 2 * u);
-                pl[idx(q)] = np;
-            }
-        }
-        // wing walls: legacy full wall blended in from the earthworks beside it by the funnel weight
-        for (int i = 0; i < ni;) {
-            if (!(w[idx(i)] && wing[idx(i)])) { ++i; continue; }
-            int j = i;
-            while (j < ni && w[idx(j)] && wing[idx(j)] && t[idx(j)] == t[idx(i)]) ++j;
-            const bool from_start = i > 0 && lock[idx(i - 1)], from_end = j < ni && lock[idx(j)];
-            std::vector<double> cum{0.0};
-            for (int q = i + 1; q < j; ++q)
-                cum.push_back(cum[idx(q - i - 1)] + std::hypot(S[idx(q)].x - S[idx(q - 1)].x, S[idx(q)].y - S[idx(q - 1)].y));
-            const double tot = cum.back(), ramp = tot < 1e-6 ? p.wall_ramp : std::min(p.wall_ramp, tot);
-            const int far_idx = from_start && !from_end ? j : i - 1;
-            bool has_base = false, base_stairs = false;
-            int base_mt = 0, base_kind = 0;
-            double base_h = 0;
-            TierSet base;
-            if (far_idx >= 0 && far_idx < ni && w[idx(far_idx)] && !wing[idx(far_idx)] && t[idx(far_idx)] == t[idx(i)] &&
-                pl[idx(far_idx)].present && !pl[idx(far_idx)].full) {
-                has_base = true;
-                base = pl[idx(far_idx)].t;
-                base_stairs = pl[idx(far_idx)].stairs;
-                base_h = pl[idx(far_idx)].h;
-                base_mt = pl[idx(far_idx)].mt;
-                base_kind = pl[idx(far_idx)].kind;
-            }
-            for (int q = i; q < j; ++q) {
-                double fw = 1;
-                if (!(from_start && from_end)) {
-                    const double d = (from_start ? tot - cum[idx(q - i)] : cum[idx(q - i)]) + 1e-9;
-                    const double u = std::min(1.0, d / ramp);
-                    fw = u * u * (3 - 2 * u);
-                }
-                WallPlan wp;
-                wp.present = true;
-                wp.cut = t[idx(q)] == 1;
-                wp.full = true;
-                wp.wing = true;
-                wp.fw = fw;
-                wp.has_base = has_base;
-                wp.base = base;
-                wp.base_stairs = base_stairs;
-                wp.base_h = base_h;
-                wp.base_mt = base_mt;
-                wp.base_kind = base_kind;
-                pl[idx(q)] = wp;
-            }
-            i = j;
-        }
-    }
-    road.over_height = false;
-    for (std::size_t i = 0; i < n; ++i) {
-        S[i].wL = S[i].wL0 = typ[0][i];
-        S[i].wR = S[i].wR0 = typ[1][i];
-        S[i].pL = plans[0][i];
-        S[i].pR = plans[1][i];
-        S[i].rockL = plans[0][i].present && plans[0][i].rock;
-        S[i].rockR = plans[1][i].present && plans[1][i].rock;
-        S[i].needsL = plans[0][i].present && plans[0][i].needs;
-        S[i].needsR = plans[1][i].present && plans[1][i].needs;
-        S[i].sL = sup[0][i] && !S[i].wL;
-        S[i].sR = sup[1][i] && !S[i].wR;
-        if (S[i].pL.over || S[i].pR.over) road.over_height = true;
-    }
-}
-
 void classify_road(SampledRoad& road, const GroundFn& ground, const GradingParams& p, StructureMode mode) {
     classify_structures(road, ground, p, mode);
-    classify_walls(road, ground, p, {});
-}
-
-// [lateral reach beyond the footprint edge, run-out beyond a free end] of the terraced sides
-static void stair_extent(const SampledRoad& r, double& e, double& al) {
-    e = 0;
-    al = 0;
-    const std::vector<RoadSample>& S = r.samples;
-    for (std::size_t i = 0; i < S.size(); ++i)
-        for (int side = 0; side < 2; ++side) {
-            const WallPlan& pp = side == 0 ? S[i].pL : S[i].pR;
-            if (!(side == 0 ? S[i].wL : S[i].wR) || !pp.present || !pp.stairs) continue;
-            e = std::max(e, pp.reach_e);
-            if (i == 0 || i + 1 == S.size()) al = std::max(al, pp.along_max);
-        }
 }
 
 Box2 road_box(const SampledRoad& road, const GradingParams& p) {
-    double s_e = 0, s_a = 0;
-    stair_extent(road, s_e, s_a);
-    const double hw0 = road.half_width;
-    const double m = std::max(reach_cap(hw0, p) + p.wall_slope_extra, hw0 + s_e + 4) + p.box_margin,
-                 me = std::max({end_reach_cap(hw0, p) + p.wall_slope_extra, hw0 + s_e + 4, s_a + hw0 + 4}) + p.box_margin;
-    Box2 b{1e9, 1e9, -1e9, -1e9};
+    Box2 b{1e18, 1e18, -1e18, -1e18};
     for (const RoadSample& s : road.samples) {
         b.x0 = std::min(b.x0, s.x);
         b.x1 = std::max(b.x1, s.x);
         b.y0 = std::min(b.y0, s.y);
         b.y1 = std::max(b.y1, s.y);
     }
-    Box2 r{b.x0 - m, b.y0 - m, b.x1 + m, b.y1 + m};
-    if (!road.samples.empty())
-        for (const RoadSample* s : {&road.samples.front(), &road.samples.back()}) {  // the run-out beyond the road's ends
-            r.x0 = std::min(r.x0, s->x - me);
-            r.y0 = std::min(r.y0, s->y - me);
-            r.x1 = std::max(r.x1, s->x + me);
-            r.y1 = std::max(r.y1, s->y + me);
-        }
-    return r;
+    const double m = road.half_width + p.corridor_max;
+    return {b.x0 - m, b.y0 - m, b.x1 + m, b.y1 + m};
 }
 
-void mark_medians(std::vector<SampledRoad>& roads, const GradingParams& p) {
-    std::vector<SampledRoad*> rs;
-    for (SampledRoad& r : roads)
-        if (r.samples.size() > 1) rs.push_back(&r);
-    for (SampledRoad* r : rs)
-        for (RoadSample& s : r->samples) {
-            s.mL = s.mR = false;
-            s.wL = s.wL0;
-            s.wR = s.wR0;
-        }
-    for (SampledRoad* r : rs) {
-        if (!r->dual) continue;
-        const double lim = r->median_gap + 2 * r->half_width + 2;
-        const Box2 bb = road_box(*r, p);
-        for (SampledRoad* r2 : rs) {
-            if (r2 == r || r2->type_id != r->type_id) continue;
-            const Box2 b2 = road_box(*r2, p);
-            if (b2.x1 < bb.x0 || b2.x0 > bb.x1 || b2.y1 < bb.y0 || b2.y0 > bb.y1) continue;
-            for (std::size_t i = 0; i < r->samples.size(); i += 2) {
-                RoadSample& s = r->samples[i];
-                const double nx = -std::sin(s.h), ny = std::cos(s.h);
-                for (std::size_t k = 0; k < r2->samples.size(); k += 2) {
-                    const RoadSample& t = r2->samples[k];
-                    const double dx = t.x - s.x, dy = t.y - s.y;
-                    if (std::abs(dx) > lim || std::abs(dy) > lim) continue;
-                    const double d = std::hypot(dx, dy);
-                    if (d > lim) continue;
-                    const double lat = dx * nx + dy * ny;
-                    if (std::abs(d - std::abs(lat)) < 2 && std::cos(t.h - s.h) < -0.7) {
-                        if (lat > 0) s.mL = true;
-                        else s.mR = true;
-                    }
-                }
-            }
-        }
-    }
-    for (SampledRoad* r : rs) {
-        std::vector<RoadSample>& S = r->samples;
-        for (std::size_t i = 1; i < S.size(); i += 2) {
-            RoadSample& s = S[i];
-            const RoadSample& a = S[i - 1];
-            const RoadSample& b = S[std::min(i + 1, S.size() - 1)];
-            s.mL = a.mL || b.mL || s.mL;
-            s.mR = a.mR || b.mR || s.mR;
-        }
-    }
-    for (SampledRoad* r : rs)
-        for (RoadSample& s : r->samples) {
-            if (s.mL) s.wL = 0;
-            if (s.mR) s.wR = 0;
-        }
-}
+// ---------------------------------------------------------------------------------------------
+// prepare_grading_roads: the plan of every road, then the ribbons
+// ---------------------------------------------------------------------------------------------
 
-void compute_wall_weights(SampledRoad& road, const GradingParams& p) {
-    std::vector<RoadSample>& S = road.samples;
-    const int n = static_cast<int>(S.size());
-    for (int side = 0; side < 2; ++side) {
-        auto flag = [&](int i) { return side == 0 ? S[static_cast<std::size_t>(i)].wL : S[static_cast<std::size_t>(i)].wR; };
-        auto set_ww = [&](int i, double v) {
-            (side == 0 ? S[static_cast<std::size_t>(i)].wwL : S[static_cast<std::size_t>(i)].wwR) = v;
-        };
-        int i = 0;
-        while (i < n) {
-            if (!flag(i)) { set_ww(i, 0); ++i; continue; }
-            int j = i;
-            while (j < n && flag(j)) ++j;
-            std::vector<double> cum{0.0};
-            for (int k = i + 1; k < j; ++k) {
-                const RoadSample& a = S[static_cast<std::size_t>(k)];
-                const RoadSample& b = S[static_cast<std::size_t>(k - 1)];
-                cum.push_back(cum[static_cast<std::size_t>(k - i - 1)] + std::hypot(a.x - b.x, a.y - b.y));
-            }
-            const double tot = cum.back();
-            // only free run ends (incl. the road's own ends) taper: structures (abutment, portal) hide the wall end
-            // a terraced run keeps full weight up to the road's own end (its walls end diagonally beyond it)
-            const WallPlan& p0 = side == 0 ? S[static_cast<std::size_t>(i)].pL : S[static_cast<std::size_t>(i)].pR;
-            const bool stairs_run = p0.present && p0.stairs;
-            const bool free0 = (i == 0 && !stairs_run) || (i > 0 && !S[static_cast<std::size_t>(i - 1)].br && !S[static_cast<std::size_t>(i - 1)].tu);
-            const bool free1 = (j == n && !stairs_run) || (j < n && !S[static_cast<std::size_t>(j)].br && !S[static_cast<std::size_t>(j)].tu);
-            const double ramp = (free0 && free1) || tot < 1e-6 ? p.wall_ramp : std::min(p.wall_ramp, tot);
-            for (int k = i; k < j; ++k) {
-                const double c = cum[static_cast<std::size_t>(k - i)];
-                const double d = std::min(free0 ? c : 1e9, free1 ? tot - c : 1e9) + 1e-9;
-                const double u = std::min(1.0, d / ramp);
-                set_ww(k, u * u * (3 - 2 * u));  // run end -> 0 (smoothstep)
-            }
-            i = j;
+std::vector<GradingRoad> prepare_grading_roads(std::vector<SampledRoad>& roads, const GroundFn& ground, const GradingParams& p) {
+    std::vector<RoadPlan> plans;
+    plans.reserve(roads.size());
+    for (std::size_t i = 0; i < roads.size(); ++i) {
+        SampledRoad& r = roads[i];
+        r.refused = 0;
+        r.end_len[0] = r.end_len[1] = 0;
+        for (RoadSample& s : r.samples) {
+            s.pl[0] = s.pl[1] = SidePlan{};
         }
-    }
-}
-
-double slope_reach(const SampledRoad& road, const GroundFn& ground, const GradingParams& p) {
-    const std::vector<RoadSample>& S = road.samples;
-    const double hw = road.half_width, cap = reach_cap(hw, p), cap_e = end_reach_cap(hw, p), bt = p.batter;
-    double mx = 0, stair_e = 0;
-    bool tiers = false;
-    const std::size_t n = S.size();
-    auto struct_at = [&](std::size_t i) { return S[i].br || S[i].tu; };
-    for (std::size_t i = 0; i < n; i += 2) {
-        const RoadSample& s = S[i];
-        if (s.br || s.tu) continue;
-        const double zf = s.z - p.formation_drop;
-        // road end or next to a bridge / tunnel: the embankment also falls away along the road (cone around the end)
-        const bool road_end = i == 0 || i + 2 >= n - 1;
-        const bool endish = road_end || (i >= 2 && struct_at(i - 2)) || (i + 2 < n && struct_at(i + 2));
-        const int sgs[4] = {1, -1, 2, 3};
-        for (int q = 0; q < (endish ? 4 : 2); ++q) {
-            const int sg = sgs[q];
-            if (sg == 1 ? s.wL : sg == -1 ? s.wR : 0) {
-                const WallPlan& pp = sg == 1 ? s.pL : s.pR;
-                if (pp.present && !pp.full) tiers = true;
-                if (pp.present && pp.stairs) stair_e = std::max(stair_e, pp.reach_e);
-                continue;
-            }
-            const double nx = sg > 1 ? std::cos(s.h) * (sg == 2 ? 1 : -1) : -std::sin(s.h) * sg;
-            const double ny = sg > 1 ? std::sin(s.h) * (sg == 2 ? 1 : -1) : std::cos(s.h) * sg;
-            const double bd = sg > 1 && !road_end ? bt : sg > 1 ? std::max(bt, p.end_taper_batter) : bt;  // run-out batter only beyond a free road end
-            const double cp = sg > 1 ? cap_e : cap;
-            for (double e = 0.5; hw + e <= cp; e += 1) {
-                const double b = ground(s.x + nx * (hw + e), s.y + ny * (hw + e));
-                const double v = b > zf ? zf + slope_v(e, p.verge) / bd : zf - slope_v(e, p.verge) / bd;
-                if (b > zf ? v >= b : v <= b) {
-                    if (e > mx) mx = e;
-                    break;
-                }
-                if (hw + e + 1 > cp && e > mx) mx = e;
-            }
-        }
-    }
-    bool any = false;
-    for (const RoadSample& s : S) any = any || s.br || s.tu;
-    // embankment ends at bridges fall away along the road too: full reach
-    const double meas = std::min(cap_e, hw + mx + p.reach_pad + round_reach(p) + p.toe_ditch_width);
-    double reach = any || tiers ? std::max(cap + (tiers ? p.wall_slope_extra : 0.0), meas) : meas;
-    if (stair_e > 0) reach = std::max(reach, hw + stair_e + 4);  // terraced sides reach as far as their last tier
-    return reach;
-}
-
-std::vector<GradingRoad> prepare_grading_roads(std::vector<SampledRoad>& roads, const GroundFn& ground,
-                                               const GradingParams& p) {
-    {  // walls with the neighbouring roads' earthworks in place (structure flags are final here)
-        std::vector<SampledRoad*> rs;
-        std::vector<Box2> boxes;
-        for (SampledRoad& r : roads)
-            if (r.samples.size() > 1) {
-                rs.push_back(&r);
-                boxes.push_back(road_box(r, p));
-            }
-        for (std::size_t a = 0; a < rs.size(); ++a) {
-            std::vector<const SampledRoad*> near_roads;
-            for (std::size_t b = 0; b < rs.size(); ++b) {
-                if (a == b) continue;
-                const Box2 &x = boxes[a], &y = boxes[b];
-                if (y.x1 < x.x0 || y.x0 > x.x1 || y.y1 < x.y0 || y.y0 > x.y1) continue;
-                near_roads.push_back(rs[b]);
-            }
-            classify_walls(*rs[a], ground, p, near_roads);
-        }
-    }
-    mark_medians(roads, p);
-    for (SampledRoad& r : roads)
-        if (r.samples.size() > 1) compute_wall_weights(r, p);
-    {  // the upper road of a shared structure builds nothing on that side while the lower road's structure is at full weight (its own earthworks come back as the structure tapers at the ends)
-        std::vector<SampledRoad*> rs;
-        std::vector<Box2> boxes;
-        for (SampledRoad& r : roads)
-            if (r.samples.size() > 1) { rs.push_back(&r); boxes.push_back(road_box(r, p)); }
-        for (std::size_t a = 0; a < rs.size(); ++a)
-            for (RoadSample& s : rs[a]->samples) {
-                s.supL = s.supR = 0;
-                if (!(s.sL || s.sR)) continue;
-                double best = 1e18, w = 0;
-                for (std::size_t b = 0; b < rs.size(); ++b) {
-                    if (a == b) continue;
-                    const Box2 &x = boxes[a], &y = boxes[b];
-                    if (y.x1 < x.x0 || y.x0 > x.x1 || y.y1 < x.y0 || y.y0 > x.y1) continue;
-                    for (const RoadSample& q : rs[b]->samples) {
-                        const int pl = q.wL && q.pL.present && q.pL.t.plat ? 1 : q.wR && q.pR.present && q.pR.t.plat ? 2 : 0;
-                        if (!pl) continue;
-                        const double d = (q.x - s.x) * (q.x - s.x) + (q.y - s.y) * (q.y - s.y);
-                        if (d < best) { best = d; w = pl == 1 ? q.wwL : q.wwR; }
-                    }
-                }
-                if (best < 1e17) { if (s.sL) s.supL = w; if (s.sR) s.supR = w; }
-            }
-    }
-    std::vector<GradingRoad> out;
-    for (const SampledRoad& r : roads) {
         if (r.samples.size() < 2) continue;
-        const std::vector<RoadSample>& full = r.samples;
+        RoadPlan rp;
+        rp.r = &r;
+        rp.self = static_cast<int>(i);
+        plans.push_back(std::move(rp));
+    }
+    // footprints of the real roads
+    SegIndex idx;
+    for (std::size_t i = 0; i < roads.size(); ++i) {
+        const SampledRoad& r = roads[i];
+        for (std::size_t k = 0; k + 1 < r.samples.size(); ++k) {
+            const RoadSample &a = r.samples[k], &b = r.samples[k + 1];
+            if ((a.br || a.tu) && (b.br || b.tu)) continue;
+            idx.add({a.x, a.y, b.x, b.y, a.z, b.z, std::atan2(b.y - a.y, b.x - a.x), static_cast<int>(i), r.half_width});
+        }
+    }
+    for (RoadPlan& rp : plans) {
+        build_stations(rp, p);
+        for (Stn& t : rp.st)
+            for (int side = 0; side < 2; ++side) probe_side(t, side, ground, p, &idx, rp.self);
+        // between roads, in plan space
+        for (Stn& t : rp.st) {
+            for (int side = 0; side < 2; ++side) {
+                const Probe& P = t.P[side];
+                if (P.cB < 0 || !P.cpar) continue;
+                const SampledRoad& A = *rp.r;
+                const SampledRoad& B = roads[static_cast<std::size_t>(P.cB)];
+                const bool med = P.canti && A.dual && B.dual && A.type_id == B.type_id;
+                const double lim = med ? std::max(A.median_gap, B.median_gap) + 3.0 : kShareGap;
+                if (P.ce > lim) continue;
+                const double Dz = P.cz - t.zf;
+                t.mec[side] = P.ce;
+                t.mz[side] = P.cz;
+                if (std::abs(Dz) < kEqualLevel) {
+                    if (med) t.mode[side] = 1;  // the central reservation of a dual carriageway is flat; two other roads at one level each land their slope on the other's footprint
+                    else continue;
+                } else if (Dz > 0 && Dz <= p.wall_cap) t.mode[side] = 2;
+                else if (Dz < 0 && -Dz <= p.wall_cap) t.mode[side] = 3;
+            }
+        }
+        plan_sides(rp, p, ground);
+        for (const Stn& t : rp.st)
+            for (int side = 0; side < 2; ++side)
+                if (t.rs->pl[side].type == SectionType::Refuse) ++rp.r->refused;
+    }
+    // free ends (round 12): nothing carries on past the end plane; the earthworks wrap the end rectangle (grade_tile_into, apply_end). end_len is the reach
+    // of that wrap past the plane: the larger of the sides' reach and the end batter's reach over the ground in front; no end at a structure (its abutment / portal is the end)
+    for (RoadPlan& rp : plans)
+        for (const int e : {0, 1}) {
+            const Stn& t = e == 0 ? rp.st.front() : rp.st.back();
+            rp.r->end_len[e] = 0;
+            if (t.br || t.tu) continue;
+            double reach = 0;
+            for (int side = 0; side < 2; ++side) reach = std::max<double>(reach, t.rs->pl[side].e_end);
+            double Hf = 0;
+            const double nx = -std::sin(t.h), ny = std::cos(t.h);
+            for (double q = -t.hw; q <= t.hw + 1e-9; q += 1.0) Hf = std::max(Hf, std::abs(ground(t.x + nx * q, t.y + ny * q) - t.zf));
+            for (int side = 0; side < 2; ++side) {  // a shared platform / median strip beside the road ends at the plane too: its height over the ground sets the reach
+                const SidePlan& s = t.rs->pl[side];
+                if (!(s.shared || s.type == SectionType::Median) || s.n < 2) continue;
+                const double sg = side == 0 ? 1.0 : -1.0;
+                for (double e = 0; e <= s.e_end + 1e-9; e += 1.0) {
+                    int c = 0;
+                    double lvl = sp_eval(s, e, &c);
+                    if (c == 1) lvl = s.wall_top;
+                    Hf = std::max(Hf, std::abs(ground(t.x + nx * sg * (t.hw + e), t.y + ny * sg * (t.hw + e)) - lvl));
+                }
+            }
+            const double front = p.verge + p.round_hinge + Hf * p.batter + 2.0 * p.round_daylight;
+            rp.r->end_len[e] = std::min(p.corridor_max, std::max(reach, front) + 2.0);
+        }
+    // ribbons
+    std::vector<GradingRoad> out;
+    for (RoadPlan& rp : plans) {
+        const SampledRoad& r = *rp.r;
         GradingRoad g;
         g.half_width = r.half_width;
-        g.reach = slope_reach(r, ground, p);
-        g.bbox = road_box(r, p);
-        g.ground = ground;
-        {
-            const RoadSample* ends[2] = {&full.front(), &full.back()};
-            for (const RoadSample* q : ends)
-                for (const WallPlan* pp : {q->wL ? &q->pL : nullptr, q->wR ? &q->pR : nullptr})
-                    if (pp && pp->present && pp->stairs) g.end_ext = std::max(g.end_ext, pp->along_max + r.half_width + 2);
+        g.bbox = {1e18, 1e18, -1e18, -1e18};
+        double reach = 0;
+        for (const Stn& t : rp.st) {
+            RibbonStation q;
+            q.x = t.x;
+            q.y = t.y;
+            q.zf = t.zf;
+            q.hw = t.hw;
+            q.br = t.br;
+            q.tu = t.tu;
+            q.ngx = (ground(t.x + 1.0, t.y) - ground(t.x - 1.0, t.y)) / 2.0;
+            q.ngy = (ground(t.x, t.y + 1.0) - ground(t.x, t.y - 1.0)) / 2.0;
+            q.side[0] = t.rs->pl[0];
+            q.side[1] = t.rs->pl[1];
+            double m = t.hw + 1.0;
+            for (int side = 0; side < 2; ++side) m = std::max(m, t.hw + q.side[side].e_end + 1.0);
+            reach = std::max(reach, m);
+            g.bbox.x0 = std::min(g.bbox.x0, t.x - m);
+            g.bbox.x1 = std::max(g.bbox.x1, t.x + m);
+            g.bbox.y0 = std::min(g.bbox.y0, t.y - m);
+            g.bbox.y1 = std::max(g.bbox.y1, t.y + m);
+            g.stations.push_back(std::move(q));
         }
-        g.core = {1e9, 1e9, -1e9, -1e9};
-        for (const RoadSample& q : full) {
+        g.reach = reach;
+        for (const int e : {0, 1}) {  // the decay window of a free end (computed above for all roads together)
+            const Stn& t = e == 0 ? rp.st.front() : rp.st.back();
+            g.end_len[e] = r.end_len[e];
+            const double m = g.end_len[e] + reach;
+            if (g.end_len[e] <= 0) continue;
+            g.bbox.x0 = std::min(g.bbox.x0, t.x - m);
+            g.bbox.x1 = std::max(g.bbox.x1, t.x + m);
+            g.bbox.y0 = std::min(g.bbox.y0, t.y - m);
+            g.bbox.y1 = std::max(g.bbox.y1, t.y + m);
+        }
+        g.core = {1e18, 1e18, -1e18, -1e18};
+        for (const RoadSample& q : r.samples) {
             g.core.x0 = std::min(g.core.x0, q.x - r.half_width);
             g.core.x1 = std::max(g.core.x1, q.x + r.half_width);
             g.core.y0 = std::min(g.core.y0, q.y - r.half_width);
             g.core.y1 = std::max(g.core.y1, q.y + r.half_width);
         }
-        const std::size_t n = full.size();
-        std::vector<double> dec_h;
-        // every 2nd sample, plus the last graded / first tunnel sample at each portal (the portal plane stays exact)
-        for (std::size_t i = 0; i < n; ++i) {
-            const RoadSample& a = full[i];
-            if (!(i % 2 == 0 || i == n - 1 || full[i - 1].tu != a.tu || full[i + 1].tu != a.tu || full[i - 1].br != a.br || full[i + 1].br != a.br)) continue;
-            GradingSample d;
-            d.x = a.x; d.y = a.y; d.z = a.z;
-            d.wwL = a.wwL; d.wwR = a.wwR;
-            d.wL = static_cast<std::int8_t>(a.wL); d.wR = static_cast<std::int8_t>(a.wR);
-            d.supL = a.supL; d.supR = a.supR;
-            d.pL = a.pL; d.pR = a.pR;
-            d.fwL = a.pL.wing ? a.pL.fw : 0.0; d.fwR = a.pR.wing ? a.pR.fw : 0.0;
-            d.br = a.br; d.tu = a.tu;
-            g.samples.push_back(d);
-            dec_h.push_back(a.h);
-        }
-        const std::vector<GradingSample>& dec = g.samples;
+        // portal planes: segment range they cut, plane point, unit normal pointing into the tunnel
+        const std::vector<RibbonStation>& dec = g.stations;
         const int nd = static_cast<int>(dec.size());
-        for (int i = 0; i + 1 < nd; i += 2) {  // coarse reach boxes for tile culling (middle sample included)
-            const GradingSample &a = dec[static_cast<std::size_t>(i)], &m = dec[static_cast<std::size_t>(i + 1)],
-                                &b = dec[static_cast<std::size_t>(std::min(i + 2, nd - 1))];
-            g.seg_boxes.push_back({std::min({a.x, m.x, b.x}) - g.reach, std::min({a.y, m.y, b.y}) - g.reach,
-                                   std::max({a.x, m.x, b.x}) + g.reach, std::max({a.y, m.y, b.y}) + g.reach});
-        }
-        // portal planes: decimated-segment range they cut, plane point, unit normal pointing into the tunnel
         auto path_len = [&](int from, int to) {
             double d = 0;
-            for (int q = from; q < to; ++q)
-                d += std::hypot(dec[static_cast<std::size_t>(q + 1)].x - dec[static_cast<std::size_t>(q)].x,
-                                dec[static_cast<std::size_t>(q + 1)].y - dec[static_cast<std::size_t>(q)].y);
+            for (int q = from; q < to; ++q) d += std::hypot(dec[static_cast<std::size_t>(q + 1)].x - dec[static_cast<std::size_t>(q)].x, dec[static_cast<std::size_t>(q + 1)].y - dec[static_cast<std::size_t>(q)].y);
             return d;
         };
-        const double span = g.reach + p.plane_margin;
+        const double span = g.reach + kPlaneMargin;
         for (int k = 0; k < nd; ++k) {
-            const GradingSample& a = dec[static_cast<std::size_t>(k)];
+            const RibbonStation& a = dec[static_cast<std::size_t>(k)];
             if (!a.tu) continue;
-            const double h = dec_h[static_cast<std::size_t>(k)];
+            const double h = rp.st[static_cast<std::size_t>(k)].h;
             if (k > 0 && !dec[static_cast<std::size_t>(k - 1)].tu) {
                 int k0 = k;
                 while (k0 > 0 && path_len(k0, k) < span) --k0;
@@ -1164,7 +1043,7 @@ std::vector<GradingRoad> prepare_grading_roads(std::vector<SampledRoad>& roads, 
         }
         out.push_back(std::move(g));
     }
-    for (std::size_t a = 0; a < out.size(); ++a)  // roads whose reach boxes overlap: a slope may not reach across them
+    for (std::size_t a = 0; a < out.size(); ++a)
         for (std::size_t b = 0; b < out.size(); ++b) {
             if (a == b) continue;
             const Box2 &x = out[a].bbox, &y = out[b].bbox;
@@ -1174,7 +1053,7 @@ std::vector<GradingRoad> prepare_grading_roads(std::vector<SampledRoad>& roads, 
 }
 
 // ---------------------------------------------------------------------------------------------
-// Tiles
+// Tiles: the raster, read from the ribbons
 // ---------------------------------------------------------------------------------------------
 
 std::vector<float> sample_natural_tile(const GroundFn& ground, const TileSpec& t) {
@@ -1195,257 +1074,236 @@ std::vector<float> sample_natural_tile(const Heightfield& hf, const TileSpec& t)
     return out;
 }
 
-namespace {
-
-// Squared distance between segments PQ and AB (0 if they cross).
-double seg_seg_dist2(double px, double py, double qx, double qy, double ax, double ay, double bx, double by) {
-    const double d1x = qx - px, d1y = qy - py, d2x = bx - ax, d2y = by - ay, den = d1x * d2y - d1y * d2x;
-    if (std::abs(den) > 1e-12) {
-        const double t = ((ax - px) * d2y - (ay - py) * d2x) / den, u = ((ax - px) * d1y - (ay - py) * d1x) / den;
-        if (t >= 0 && t <= 1 && u >= 0 && u <= 1) return 0;
-    }
-    auto pt = [](double x, double y, double x0, double y0, double x1, double y1) {
-        const double dx = x1 - x0, dy = y1 - y0, L2 = dx * dx + dy * dy;
-        double u = L2 > 1e-12 ? ((x - x0) * dx + (y - y0) * dy) / L2 : 0.0;
-        u = u < 0 ? 0 : u > 1 ? 1 : u;
-        const double ex = x - x0 - u * dx, ey = y - y0 - u * dy;
-        return ex * ex + ey * ey;
-    };
-    return std::min(std::min(pt(px, py, ax, ay, bx, by), pt(qx, qy, ax, ay, bx, by)),
-                    std::min(pt(ax, ay, px, py, qx, qy), pt(bx, by, px, py, qx, qy)));
-}
-
-// Does the straight way (qx, qy) -> (tx, ty) enter the footprint of a neighbouring road (strip of half-width sqrt(l2) beside its centreline)? The round end cap of a FREE end does
-// not count: it is only a temporary finish (the player will extend the road), so a slope of another road may run over it. Sampled every 0.5 m.
-bool path_hits_footprint(double qx, double qy, double tx, double ty, const std::vector<GradingSample>& Sb, double l2) {
-    const bool cap_first = !Sb.front().br && !Sb.front().tu, cap_last = !Sb.back().br && !Sb.back().tu;
-    const double L = std::hypot(tx - qx, ty - qy);
-    const int n = std::max(1, static_cast<int>(std::ceil(L / 0.5)));
-    for (int i = 0; i <= n; ++i) {
-        const double x = qx + (tx - qx) * i / n, y = qy + (ty - qy) * i / n;
-        double bd = 1e30, bu = 0;  // the nearest point of the centreline decides: beyond a free end it is the end vertex itself (the cap)
-        std::size_t bk = 0;
-        for (std::size_t k = 0; k + 1 < Sb.size(); ++k) {
-            const GradingSample &A = Sb[k], &B = Sb[k + 1];
-            if ((A.br || A.tu) && (B.br || B.tu)) continue;
-            const double dx = B.x - A.x, dy = B.y - A.y, L2 = dx * dx + dy * dy;
-            double u = L2 > 1e-12 ? ((x - A.x) * dx + (y - A.y) * dy) / L2 : 0.0;
-            const double ur = u;
-            u = u < 0 ? 0 : u > 1 ? 1 : u;
-            const double ex = x - A.x - u * dx, ey = y - A.y - u * dy, d2 = ex * ex + ey * ey;
-            if (d2 < bd) { bd = d2; bk = k; bu = ur; }
-        }
-        if (bd < l2 && !((bu < 0 && cap_first && bk == 0) || (bu > 1 && cap_last && bk + 2 == Sb.size()))) return true;
-    }
-    return false;
-}
-
-struct Eval {
-    int kind;  // 0 nothing (natural ground), 1 inside a solid (v: road-facing value), 2 cut surface, 3 fill surface
-    double v;
-};
-
-// Ground value of one wall plan at lateral e (beyond the footprint edge). Tier k occupies e in [w*a[k], w*a[k] + wallT]
-// and levels are zf + w*z[k]; w is the run weight.
-Eval tier_eval(const TierSet& pl, double w, double e, double zf, double b, double res, double wall_t, double bt) {
-    const int nT = pl.n;
-    const bool cut_p = pl.cut;
-    int kk = -1;
-    for (int q = nT - 1; q >= 0; --q)
-        if (e >= w * pl.a[q]) { kk = q; break; }
-    if (kk < 0) return {cut_p ? 2 : 3, zf};
-    const double tk = w * pl.a[kk], Lp = kk > 0 ? zf + w * pl.z[kk - 1] : zf, Lk = zf + w * pl.z[kk];
-    if (e <= tk + wall_t - res) return {1, Lp};
-    if (e <= tk + wall_t) return cut_p ? Eval{1, Lk} : Eval{3, Lk};
-    const double sgn = cut_p ? 1.0 : -1.0;
-    if (kk < nT - 1) return {cut_p ? 2 : 3, Lk};
-    if (pl.plat) return {b > Lk ? 2 : 3, Lk + (b > Lk ? 1.0 : -1.0) * (1 - w) * (e - (tk + wall_t)) / bt};  // flat up to the neighbour; the slope comes back as the run weight drops (run ends)
-    if (pl.nat) {  // the slope beyond the last wall starts at the local natural level (rolls into the ground); lower while the run weight is below 1
-        const double Lf = zf + pl.z[nT - 1];
-        const double Ls = cut_p ? Lk + w * (std::max(Lf, b - 0.1) - Lf) : Lk + w * (std::min(Lf, b) - Lf);
-        return {cut_p ? 2 : 3, Ls + sgn * (e - (tk + wall_t)) / bt};
-    }
-    return {cut_p ? 2 : 3, Lk + sgn * (e - (tk + wall_t)) / bt};
-}
-
-// The legacy full wall at weight 1 (retains the natural ground at the texel, whatever its height).
-Eval full_eval(bool cut_p, double e, double zf, double b, double res, double wall_t, double verge, double bt) {
-    if (cut_p) {
-        const double zfw = std::max(zf, b - 0.1);
-        return e <= wall_t ? Eval{1, e <= wall_t - res ? zf : zfw} : Eval{2, zfw + (e - verge) / bt};
-    }
-    if (e <= wall_t - res) return {1, zf};
-    return {3, e <= wall_t ? b : b - (e - verge) / bt};
-}
-
-// Ground value of a terraced section at lateral e: same convention as tier_eval. zf: formation level (lifted beyond a free end); N(e): natural ground along the normal.
-// The sloped strip behind a full tier, never carved more than kFadeK * eps below natural ground.
-double bench_z(bool cut, const StairTier& t, double e, double n, const GradingParams& p) {
-    const double strip = t.u + (cut ? 1.0 : -1.0) * p.berm_slope * (e - (t.a + p.wall_thickness));
-    return cut ? std::max(strip, n - kFadeK * t.eps) : std::min(strip, n + kFadeK * t.eps);
-}
-
-Eval stair_eval(bool cut, int kind, double h, int mt, double e, double zf, double b, double res, double wall_t, const Probe& N,
-                const GradingParams& p) {
-    if (kind != 0) return {cut ? 2 : 3, surf_z(kind, e, zf, p)};  // rock cut / steep fill: a plain surface, natural ground clips it
-    const StairResult pr = stair_profile(cut, zf, h, N, mt, p);
-    const int k = static_cast<int>(std::floor(e / tier_pitch(p) + 1e-12));
-    if (k >= static_cast<int>(pr.tiers.size())) return {0, 0};
-    const StairTier& t = pr.tiers[static_cast<std::size_t>(k)];
-    if (e <= t.a + wall_t - res) return {1, t.f};
-    if (e <= t.a + wall_t) return cut ? Eval{1, t.u} : Eval{3, t.u};
-    if (t.eps <= 0) return {0, 0};
-    return {cut ? 2 : 3, bench_z(cut, t, e, b, p)};
-}
-
-}  // namespace
-
-void grade_tile_into(const std::vector<GradingRoad>& roads, const GradingParams& p, const TileSpec& t,
-                     const float* natural, float* out, std::uint8_t* footprint) {
+void grade_tile_into(const std::vector<GradingRoad>& roads, const GradingParams& p, const TileSpec& t, const float* natural, float* out,
+                     std::uint8_t* footprint) {
     GradeWorkspace ws;
     grade_tile_into(roads, p, t, natural, out, footprint, ws);
 }
 
-void grade_tile_into(const std::vector<GradingRoad>& roads, const GradingParams& p, const TileSpec& t,
-                     const float* base, float* out, std::uint8_t* footprint, GradeWorkspace& ws) {
+void grade_tile_into(const std::vector<GradingRoad>& roads, const GradingParams& p, const TileSpec& t, const float* base, float* out,
+                     std::uint8_t* footprint, GradeWorkspace& ws) {
     const std::size_t N = static_cast<std::size_t>(t.nx) * static_cast<std::size_t>(t.ny);
     if (N == 0) return;
     const int nx = t.nx, ny = t.ny;
-    const double res = t.res, x0 = t.x0, y0 = t.y0, bt = p.batter, fd = p.formation_drop, verge = p.verge;
-    const double d_d = p.toe_ditch_depth, d_w = p.toe_ditch_width, e_b = p.end_taper_batter > 0 ? p.end_taper_batter : bt;
-    const double hb = p.round_hinge, rk = p.round_daylight / (2 * bt);  // hinge run; vertical half-width of the daylight roll-over
-    // per-texel rounding: the hinge and the daylight roll-over never take more than a third of the slope's length each (short banks are not all rounding)
-    double hbc = hb, rkc = rk;
-    // verge -> slope hinge: parabola over hbc, then the straight slope shifted out by hbc / 2
-    auto sv = [&](double e) {
-        return e <= verge ? 0.0 : hbc > 0 ? (e < verge + hbc ? (e - verge) * (e - verge) / (2 * hbc) : e - verge - hbc / 2) : e - verge;
-    };
-    // smooth max(d, 0) over +-rk: rolls a slope over into natural ground
-    auto smax = [&](double d, double k) { return d >= k ? d : d <= -k ? 0.0 : (d + k) * (d + k) / (4 * k); };
-    // displacement a recorded cut / fill surface causes at base b (weight r): across roads the winner moves the ground most, not the one that is highest
-    auto dC = [&](double v, double b, double r, double k) { return v >= 1e8 ? 0.0 : r * (k > 0 ? smax(b - v, k) : std::max(0.0, b - v)); };
-    auto dF = [&](double v, double b, double r, double k) { return v <= -1e8 ? 0.0 : r * (k > 0 ? smax(v - b, k) : std::max(0.0, v - b)); };
-    // best candidate (cut_m / e / r) + the second-best weighted displacement (d2) + the largest unweighted one (u): where a structure tapers
-    // out and a neighbour's own slope fades in, the two weighted displacements ADD (a crossfade), capped by the largest full one
-    auto recC = [&](std::size_t o, double v, double e, double b, double r, double dit = 0.0) {
-        const double d = dC(v, b, r, rkc), u = dC(v, b, 1, rkc), c = dC(ws.cut_m[o], b, ws.cut_r[o], ws.cut_k2[o]);
-        if (u > ws.cut_u[o]) ws.cut_u[o] = static_cast<float>(u);
-        if (d > c) {
-            if (c > ws.cut_d2[o]) ws.cut_d2[o] = static_cast<float>(c);
-            ws.cut_m[o] = static_cast<float>(v); ws.cut_e[o] = static_cast<float>(e); ws.cut_r[o] = static_cast<float>(r); ws.cut_k2[o] = static_cast<float>(rkc);
-            ws.cut_dit[o] = static_cast<float>(dit);
-            return true;
-        }
-        if (d > ws.cut_d2[o]) ws.cut_d2[o] = static_cast<float>(d);
-        return false;
-    };
-    auto recF = [&](std::size_t o, double v, double e, double b, double r) {
-        const double d = dF(v, b, r, rkc), u = dF(v, b, 1, rkc), c = dF(ws.fill_m[o], b, ws.fill_r[o], ws.fill_k2[o]);
-        if (u > ws.fill_u[o]) ws.fill_u[o] = static_cast<float>(u);
-        if (d > c) {
-            if (c > ws.fill_d2[o]) ws.fill_d2[o] = static_cast<float>(c);
-            ws.fill_m[o] = static_cast<float>(v); ws.fill_e[o] = static_cast<float>(e); ws.fill_r[o] = static_cast<float>(r); ws.fill_k2[o] = static_cast<float>(rkc);
-            return true;
-        }
-        if (d > ws.fill_d2[o]) ws.fill_d2[o] = static_cast<float>(d);
-        return false;
-    };
-    // wall band: texels with e <= wall_thickness - res take the inside (formation) value, so the
-    // one-texel ramp to natural lies inside the solid
-    const double wall_t = p.wall_thickness, half = wall_t - res;
-    const double tx1 = x0 + (nx - 1) * res, ty1 = y0 + (ny - 1) * res;
-    ws.fp_d.assign(N, 9.0f);
+    const double res = t.res, x0 = t.x0, y0 = t.y0;
+    const double rk = roll_k(p), rk_rock = roll_k_rock(p);
     ws.fp_z.assign(N, 1e9f);
-    ws.end_ceil.assign(N, 1e9f);
-    ws.cap_f.assign(N, 0);
-    ws.cut_m.assign(N, 1e9f);
-    ws.fill_m.assign(N, -1e9f);
-    ws.cut_r.assign(N, 1.0f);
-    ws.cut_k.assign(N, 0);
-    ws.fix.assign(N, 0);
-    if (ws.rq_st.size() < N) ws.rq_st.resize(N);
-    ws.fill_r.assign(N, 1.0f);
-    ws.cut_d2.assign(N, 0.0f);
-    ws.cut_k2.assign(N, 0.0f);
-    ws.cut_dit.assign(N, 0.0f);
-    ws.fill_k2.assign(N, 0.0f);
-    ws.fill_d2.assign(N, 0.0f);
-    ws.cut_u.assign(N, 0.0f);
-    ws.fill_u.assign(N, 0.0f);
-    ws.rq_d.assign(N, 1e9f);  // per road: nearest-station formation (reset after each road); across roads: lowest wins
-    for (std::vector<float>* v : {&ws.rq_ww, &ws.rq_z, &ws.cut_e, &ws.fill_e, &ws.rq_ex, &ws.rq_ey, &ws.rq_bt, &ws.rq_fw, &ws.rq_al, &ws.rq_fs, &ws.rq_sp, &ws.rq_sv})
-        if (v->size() < N) v->resize(N);
-    if (ws.rq_w.size() < N) ws.rq_w.resize(N);
-    if (ws.rq_fl.size() < N) ws.rq_fl.resize(N);
-    if (ws.rq_by.size() < N) ws.rq_by.resize(N);
-    if (ws.rq_p.size() < N) ws.rq_p.resize(N);
-    std::vector<float> &fp_d = ws.fp_d, &fp_z = ws.fp_z, &cut_m = ws.cut_m, &fill_m = ws.fill_m, &rq_ww = ws.rq_ww,
-                       &rq_d = ws.rq_d, &rq_z = ws.rq_z, &cut_e = ws.cut_e, &fill_e = ws.fill_e, &rq_ex = ws.rq_ex,
-                       &rq_ey = ws.rq_ey, &rq_bt = ws.rq_bt, &rq_fw = ws.rq_fw, &rq_al = ws.rq_al, &rq_fs = ws.rq_fs, &rq_sp = ws.rq_sp, &rq_sv = ws.rq_sv, &cut_r = ws.cut_r, &fill_r = ws.fill_r, &cut_d2 = ws.cut_d2, &fill_d2 = ws.fill_d2, &cut_u = ws.cut_u, &fill_u = ws.fill_u;
-    std::vector<std::uint8_t>& cut_k = ws.cut_k;
-    std::vector<std::uint8_t>& rq_w = ws.rq_w;
-    std::vector<std::uint8_t>& rq_fl = ws.rq_fl;
-    std::vector<std::uint8_t>& rq_by = ws.rq_by;
-    std::vector<const WallPlan*>& rq_p = ws.rq_p;
+    ws.cut_d.assign(N, 0.0f);
+    ws.fill_d.assign(N, 0.0f);
+    ws.cut_e.assign(N, 0.0f);
+    ws.fill_e.assign(N, 0.0f);
+    ws.kind.assign(N, 0);
+    ws.rq_d.assign(N, 1e9f);
+    ws.rq_k.assign(N, 0);
+    ws.rq_c.assign(N, 0);
+    const double tx1 = x0 + (nx - 1) * res, ty1 = y0 + (ny - 1) * res;
     std::vector<const PortalPlane*> ap;
-    int ri0 = 0, ri1 = -1, rj0 = 0, rj1 = -1;  // texel rectangle the current road touched
     for (const GradingRoad& rd : roads) {
         const Box2& bb = rd.bbox;
         if (bb.x1 < x0 || bb.x0 > tx1 || bb.y1 < y0 || bb.y0 > ty1) continue;
-        bool near_any = rd.seg_boxes.empty();
-        for (const Box2& b : rd.seg_boxes)
-            if (b.x1 >= x0 && b.x0 <= tx1 + res && b.y1 >= y0 && b.y0 <= ty1 + res) { near_any = true; break; }
-        if (!near_any) continue;
-        const std::vector<GradingSample>& S = rd.samples;
-        const double hw = rd.half_width, R = rd.reach, R2 = R * R;
-        // a slope never reaches across another road: it is dropped where the straight way from its
-        // edge to the texel crosses a neighbour's footprint (so a road that lands on a neighbour's
-        // earthworks cannot carve the ground behind it)
-        auto blocked = [&](std::size_t o, int i, int j, double dd) {
-            if (rd.nbr.empty() || hw + 0.5 >= dd) return false;
-            const double tx = x0 + i * res, ty = y0 + j * res, ex = rq_ex[o], ey = rq_ey[o], f = (hw + 0.5) / dd;
-            const double qx = tx - ex + ex * f, qy = ty - ey + ey * f;
-            for (const int ni : rd.nbr) {
-                const GradingRoad& nb = roads[static_cast<std::size_t>(ni)];
-                const Box2& bx = nb.core;
-                if (std::max(qx, tx) < bx.x0 || std::min(qx, tx) > bx.x1 || std::max(qy, ty) < bx.y0 || std::min(qy, ty) > bx.y1) continue;
-                const double l2 = (nb.half_width - 0.25) * (nb.half_width - 0.25);
-                if ((!nb.samples.front().br && !nb.samples.front().tu) || (!nb.samples.back().br && !nb.samples.back().tu)) {  // a road with a free end: the cap does not block
-                    if (path_hits_footprint(qx, qy, tx, ty, nb.samples, l2)) return true;
-                    continue;
-                }
-                for (std::size_t k = 0; k + 1 < nb.samples.size(); ++k) {
-                    const GradingSample &a = nb.samples[k], &b = nb.samples[k + 1];
-                    if ((a.br || a.tu) && (b.br || b.tu)) continue;
-                    const double m = nb.half_width;
-                    if (std::max(a.x, b.x) + m < std::min(qx, tx) || std::min(a.x, b.x) - m > std::max(qx, tx) ||
-                        std::max(a.y, b.y) + m < std::min(qy, ty) || std::min(a.y, b.y) - m > std::max(qy, ty))
-                        continue;
-                    if (seg_seg_dist2(qx, qy, tx, ty, a.x, a.y, b.x, b.y) < l2) return true;
-                }
-            }
-            return false;
+        const std::vector<RibbonStation>& S = rd.stations;
+        const int ns = static_cast<int>(S.size());
+        const double R = rd.reach, R2 = R * R;
+        int ri0 = nx, ri1 = -1, rj0 = ny, rj1 = -1;
+        // the end planes of a free end: a texel beyond one belongs to the decay window of the end strip, not to the nearest-strip fallback of a bend
+        struct EndPlane { bool on = false; double x = 0, y = 0, nx = 0, ny = 0; } eplane[2];
+        if (ns >= 2) {
+            if (rd.end_len[0] > 0) eplane[0] = {true, S[0].x, S[0].y, S[0].x - S[1].x, S[0].y - S[1].y};
+            if (rd.end_len[1] > 0) eplane[1] = {true, S[static_cast<std::size_t>(ns - 1)].x, S[static_cast<std::size_t>(ns - 1)].y, S[static_cast<std::size_t>(ns - 1)].x - S[static_cast<std::size_t>(ns - 2)].x, S[static_cast<std::size_t>(ns - 1)].y - S[static_cast<std::size_t>(ns - 2)].y};
+        }
+
+        // The section of the strip between stations k and k + 1 at texel o: the formation under the road, the floor under a bridge deck, or the
+        // section of one side (the displacement of the ground it causes, blended between the two stations). Displacements combine by the largest
+        // (strips of a bend agree; of two roads the larger earthwork wins).
+        // Past a free end (`ext`) the section of the end station carries on straight past the end plane: the lateral coordinate is the distance to the
+        // line of the last strip, the formation continues at the road's grade, and every displacement is scaled by the decay window `wgt` (1 at the end
+        // plane, 0 at end_len): the earthworks fade into the natural ground instead of stopping.
+        auto add_cut = [&](std::size_t o, double d, double e, bool rock) {
+            if (d > ws.cut_d[o]) { ws.cut_d[o] = static_cast<float>(d); ws.cut_e[o] = static_cast<float>(e); ws.kind[o] = static_cast<std::uint8_t>((ws.kind[o] & ~2) | (rock ? 2 : 0)); }
         };
-        ri0 = nx; ri1 = -1; rj0 = ny; rj1 = -1;
-        for (std::size_t k = 0; k + 1 < S.size(); ++k) {
-            const GradingSample &A = S[k], &B = S[k + 1];
-            if ((A.br || A.tu) && (B.br || B.tu)) continue;  // bridge / tunnel stations are not graded; a segment with one structure end is graded up to the abutment / portal
+        auto add_fill = [&](std::size_t o, double d, double e) {
+            if (d > ws.fill_d[o]) { ws.fill_d[o] = static_cast<float>(d); ws.fill_e[o] = static_cast<float>(e); }
+        };
+        auto apply = [&](std::size_t o, int i, int j, int k) {
+            const RibbonStation &A = S[static_cast<std::size_t>(k)], &B = S[static_cast<std::size_t>(k + 1)];
+            const double dx = B.x - A.x, dy = B.y - A.y, L2 = dx * dx + dy * dy;
+            const double rx = x0 + i * res - A.x, ry = y0 + j * res - A.y;
+            const double t_raw = (rx * dx + ry * dy) / L2;
+            const double tt = t_raw < 0 ? 0 : t_raw > 1 ? 1 : t_raw;  // weights of the two stations
+            const double ex = rx - tt * dx, ey = ry - tt * dy, dd = std::sqrt(ex * ex + ey * ey);
+            const double b = base[o];
+            const double hw = A.hw + tt * (B.hw - A.hw), zf = A.zf + tt * (B.zf - A.zf);  // past a free end the formation level stays that of the end station (the sections carry on at their design levels)
+            const double kk = rk, kk_rock = rk_rock;
+            if (dd <= hw) {  // the formation: carriageway (road), the floor under a bridge deck, or past a free end the pad that eases into the ground
+                if (A.br && B.br) {
+                    add_cut(o, smax(b - (zf - p.under_deck), kk), 0.0, false);
+                } else if (zf < ws.fp_z[o]) {
+                    ws.fp_z[o] = static_cast<float>(zf);
+                }
+                return;
+            }
+            const double e = dd - hw;
+            const bool left = (dx * ry - dy * rx) > 0;
+            const int sd = left ? 0 : 1;
+            const SidePlan &sa = A.side[sd], &sb = B.side[sd];
+            const bool pa = sa.n >= 2 && e <= sa.e_end, pb = sb.n >= 2 && e <= sb.e_end;  // a section changes nothing beyond its own last point
+            if (!pa && !pb) return;
+            // each station's section gives a displacement of the ground (zero beyond its reach); the strip between two stations blends the two displacements
+            // linearly (the plan has one section per station, the ribbon is the strip between them). The nearer station decides the class (solid wall, rock).
+            double cut_d = 0, fill_d = 0;
+            int cls = 0;
+            bool rock = false;
+            double solid_v = 0, solid_h = 0;
+            auto one = [&](const SidePlan& s, double w, bool nearer) {
+                int c = 0;
+                const double v = sp_eval(s, e, &c);
+                if (nearer) cls = c;
+                if (c == 1) {  // the wall's solid: ground inside it is hidden by the wall mesh
+                    if (nearer) { solid_v = s.cut ? std::min(v, b) : std::max(v, b); solid_h = s.wall_h; }
+                    if (s.cut) cut_d += w * smax(b - v, kk); else fill_d += w * smax(v - b, kk);
+                    return;
+                }
+                if (c == 3) {  // designed level ground (median ramp): the ground follows the design
+                    if (b > v) cut_d += w * smax(b - v, kk); else fill_d += w * smax(v - b, kk);
+                    return;
+                }
+                const double kq = s.wall_h > 0 ? p.round_daylight / (2 * batter_above_wall(p, s.wall_h)) : kk;  // the slope above / below a wall has its own batter
+                if (c == 4 || !s.cut) fill_d += w * smax(v - b, kq);
+                else cut_d += w * smax(b - v, c == 2 ? kk_rock : kq);
+                if (nearer && c == 2) rock = true;
+            };
+            if (pa && sb.n < 2 && (B.br || B.tu)) one(sa, 1.0, true);  // graded up to the abutment / portal: the station beside a structure decides the whole strip
+            else if (pb && sa.n < 2 && (A.br || A.tu)) one(sb, 1.0, true);
+            else {
+                if (pa) one(sa, 1 - tt, tt < 0.5);
+                if (pb) one(sb, tt, tt >= 0.5);
+            }
+            if (cls == 1) {
+                if (solid_v < ws.fp_z[o]) ws.fp_z[o] = static_cast<float>(solid_v);
+                return;
+            }
+            add_cut(o, cut_d, e, rock);
+            add_fill(o, fill_d, e);
+        };
+
+        // A free road end (round 12): nothing carries on past the end plane. The footprint is the rectangle of the road; the earthworks wrap it by the
+        // distance to the rectangle. In front of the end (lateral position inside the road's width) the ground meets the last tarmac edge at the end batter
+        // (cut: the ground rises from the formation at the batter; fill: the road ends on a headwall whose solid band the front wall run covers);
+        // beside the end (corner zone) the nearer side's own section wraps round the corner by the radial distance, its wall (if any) ends at the plane.
+        auto apply_end = [&](std::size_t o, int i, int j, int k, bool back) {
+            const RibbonStation &A = S[static_cast<std::size_t>(k)], &B = S[static_cast<std::size_t>(k + 1)];
+            const RibbonStation& E = back ? B : A;
+            const double dx = B.x - A.x, dy = B.y - A.y, L = std::sqrt(dx * dx + dy * dy), rx_ = dx / L, ry_ = dy / L;
+            const double px = x0 + i * res - E.x, py = y0 + j * res - E.y;
+            const double a = (back ? 1.0 : -1.0) * (px * rx_ + py * ry_), q = -px * ry_ + py * rx_, aq = std::abs(q);
+            const double b = base[o], zf = E.zf, hw = E.hw, kk = rk;
+            // the roll-over of an end slope into the natural ground: a slope break of size |grad(ground - design)| rolled over a height window k has curvature |grad|^2 / (2 k)
+            // across the plan, so k grows with the square of that gradient (the crease limit); the design falls / rises at 1 : batter outward
+            const double ox_ = (back ? 1.0 : -1.0) * rx_, oy_ = (back ? 1.0 : -1.0) * ry_;
+            const double dn_a = E.ngx * ox_ + E.ngy * oy_, gdd = E.ngx * E.ngx + E.ngy * E.ngy + 2.0 * std::abs(dn_a) / p.batter + 1.0 / (p.batter * p.batter);
+            const double kfront = std::max(p.round_daylight / (2 * p.batter), kCreaseK * gdd);
+            const double kroc = 1.0 / p.rock_cut_batter, krock_end = std::max(rk_rock, kCreaseK * (E.ngx * E.ngx + E.ngy * E.ngy + 2.0 * std::abs(dn_a) * kroc + kroc * kroc));
+            // one side section read at lateral e with weight w (the same reading as a strip of the road)
+            const double mixa = aq <= hw ? 1.0 : std::clamp(a / (2.0 * p.round_daylight), 0.0, 1.0);  // the end roll-overs grow from the strip's own at the plane (continuity) to the full size
+            auto sect = [&](const SidePlan& s, double e, double w) {
+                // the natural ground at the corner is not the one the plan met at the end station, so the section is not rolled over into it at its last point: the last segment
+                // carries on (extrapolated) and its displacement fades out over a length that keeps the fade inside the crease limit (curvature 6 D / F^2)
+                if (e > s.e_end) {
+                    if (s.wall_nat) return;  // a wall that reaches the natural ground regrades nothing beyond it
+                    const double dend = std::abs(sp_eval(s, s.e_end) - b), F = std::max(2.0 * p.round_daylight, std::sqrt(10.0 * dend));
+                    const double u = (e - s.e_end) / F;
+                    if (u >= 1.0) return;
+                    w *= 1.0 - u * u * (3.0 - 2.0 * u);
+                }
+                int c = 0;
+                const double v = sp_eval(s, e, &c);
+                if (c == 1) {  // the wall's solid; the wall run across / round the end carries the mesh
+                    if (w >= 0.5) {
+                        const double sv = s.cut ? std::min(v, b) : std::max(v, b);
+                        if (sv < ws.fp_z[o]) ws.fp_z[o] = static_cast<float>(sv);
+                    }
+                    return;
+                }
+                if (c == 3) {
+                    if (b > v) add_cut(o, w * smax(b - v, kk), e, false); else add_fill(o, w * smax(v - b, kk), e);
+                    return;
+                }
+                const double kq = s.wall_h > 0 ? p.round_daylight / (2 * batter_above_wall(p, s.wall_h)) : kk + (kfront - kk) * mixa;
+                if (c == 4 || !s.cut) add_fill(o, w * smax(v - b, kq), e);
+                else add_cut(o, w * smax(b - v, c == 2 ? rk_rock + (krock_end - rk_rock) * mixa : kq), e, c == 2);
+            };
+            // the plain verge-and-batter design at lateral e: cut (rising from the formation) and fill (falling), weighted by which side of the formation the ground is on,
+            // so there is no jump where the ground crosses the formation level
+            auto plain_at = [&](double e, double w, double lvl) {
+                const double bt = p.batter, kb = kk + (kfront - kk) * mixa, hv = hinge(std::max(0.0, e - p.verge), p.round_hinge) / bt;
+                const double wc = cut_weight(b - lvl);
+                if (wc > 0) add_cut(o, w * wc * smax(b - (lvl + hv), kb), e, false);
+                if (wc < 1) add_fill(o, w * (1.0 - wc) * smax((lvl - hv) - b, kb), e);
+            };
+            auto usable = [](const SidePlan& s) { return s.n >= 2 && !s.shared && (s.type == SectionType::Slope || s.type == SectionType::WallSlope || s.type == SectionType::RockFace); };
+            if (aq <= hw) {
+                // in front of the end: the end continues the WALL of the cut section (where the ground is above the formation) and of the fill section (below it) of the road's
+                // sides, a plain verge-and-batter otherwise (a toe ditch or a rock face stops at the end plane)
+                const double wc = cut_weight(b - zf);
+                const SidePlan* cs = end_section(E.side[0], E.side[1], true);
+                const SidePlan* fs = end_section(E.side[0], E.side[1], false);
+                const bool cw = cs && (cs->type == SectionType::WallSlope || cs->type == SectionType::RockFace), fw = fs && fs->type == SectionType::WallSlope;
+                if (cw && wc > 0) sect(*cs, a, wc);
+                if (fw && wc < 1) sect(*fs, a, 1.0 - wc);
+                if (!cw || !fw) {  // the plain design for the kind that has no wall
+                    const double bt = p.batter, kb = kk + (kfront - kk) * mixa, hv = hinge(std::max(0.0, a - p.verge), p.round_hinge) / bt;
+                    if (!cw && wc > 0) add_cut(o, wc * smax(b - (zf + hv), kb), a, false);
+                    if (!fw && wc < 1) add_fill(o, (1.0 - wc) * smax((zf - hv) - b, kb), a);
+                }
+                return;
+            }
+            const SidePlan& s = E.side[q > 0 ? 0 : 1];
+            const double ec = std::hypot(a, aq - hw);
+            if (usable(s)) sect(s, ec, 1.0);
+            else if (s.shared || s.type == SectionType::Median) {  // a median / the shared platform: the facing road's end carries on at the level of the strip between the two roads; it ends at the plane at the end batter
+                const double el = aq - hw;
+                if (el <= s.e_end && s.n >= 2) {
+                    int c = 0;
+                    double lvl = sp_eval(s, el, &c);
+                    if (c == 1) lvl = s.wall_top;
+                    if (c == 1 && s.shared) {  // the shared wall's wing: the wall carries on past the plane while the platform's end slope is higher than the ground the lower road's end slope makes
+                        const double hv = hinge(std::max(0.0, a - p.verge), p.round_hinge) / p.batter;
+                        const double top = b + smax(lvl - hv - b, kk + (kfront - kk) * mixa), foot = b >= zf ? std::min(b, zf + hv) : std::max(b, zf - hv);
+                        if (top - foot >= kWallVisible) {
+                            if (top < ws.fp_z[o]) ws.fp_z[o] = static_cast<float>(top);
+                            return;
+                        }
+                    }
+                    plain_at(a, 1.0, lvl);
+                }
+            } else if (s.type != SectionType::Supported) plain_at(ec, 1.0, zf);
+            else {  // a supported side is held by the neighbouring road: the end slope of the front fades out sideways over a short distance (no fin where it stops), nothing wraps
+                const double Fd = std::max(2.0 * p.round_daylight, std::sqrt(10.0 * std::abs(zf - b))), u = std::clamp((aq - hw) / Fd, 0.0, 1.0), w = 1.0 - u * u * (3.0 - 2.0 * u);  // fade length: the crease limit (curvature 6 D / F^2)
+                if (w > 0) plain_at(a, w, zf);
+            }
+        };
+
+        // pass 1: every strip whose own span contains the texel's projection applies (inside a bend several strips do: the largest displacement wins, so the ground has no
+        // jump where the nearest strip changes); the nearest strip of all is remembered for the texels no strip spans (outside a bend). Past a free end the end strip
+        // applies under the decay window.
+        for (int k = 0; k + 1 < ns; ++k) {
+            const RibbonStation &A = S[static_cast<std::size_t>(k)], &B = S[static_cast<std::size_t>(k + 1)];
+            if (A.tu && B.tu) continue;  // bored: not graded
             const double dx = B.x - A.x, dy = B.y - A.y, L2 = dx * dx + dy * dy;
             if (L2 < 1e-12) continue;
-            const double Rs = (k == 0 || k == S.size() - 2) && rd.end_ext > R ? rd.end_ext : R;  // beyond a free end the terraces carry on straight (diagonal wall ends)
-            const int i0 = std::max(0, static_cast<int>(std::floor((std::min(A.x, B.x) - Rs - x0) / res)));
-            const int i1 = std::min(nx - 1, static_cast<int>(std::ceil((std::max(A.x, B.x) + Rs - x0) / res)));
-            const int j0 = std::max(0, static_cast<int>(std::floor((std::min(A.y, B.y) - Rs - y0) / res)));
-            const int j1 = std::min(ny - 1, static_cast<int>(std::ceil((std::max(A.y, B.y) + Rs - y0) / res)));
+            const double endf = k == 0 ? rd.end_len[0] : 0.0, endb = k == ns - 2 ? rd.end_len[1] : 0.0;
+            const double Rb = R + std::max(endf, endb);
+            const int i0 = std::max(0, static_cast<int>(std::floor((std::min(A.x, B.x) - Rb - x0) / res)));
+            const int i1 = std::min(nx - 1, static_cast<int>(std::ceil((std::max(A.x, B.x) + Rb - x0) / res)));
+            const int j0 = std::max(0, static_cast<int>(std::floor((std::min(A.y, B.y) - Rb - y0) / res)));
+            const int j1 = std::min(ny - 1, static_cast<int>(std::ceil((std::max(A.y, B.y) + Rb - y0) / res)));
+            if (i0 > i1 || j0 > j1) continue;
             ri0 = std::min(ri0, i0); ri1 = std::max(ri1, i1); rj0 = std::min(rj0, j0); rj1 = std::max(rj1, j1);
-            const double dz = B.z - A.z;
             ap.clear();
-            const int ki = static_cast<int>(k);
             for (const PortalPlane& pl : rd.planes)
-                if (ki >= pl.k0 && ki < pl.k1) ap.push_back(&pl);
+                if (k >= pl.k0 && k < pl.k1) ap.push_back(&pl);
             const double sq = std::sqrt(L2);
-            const double t_hi = 1 + p.plane_over / sq, t_lo = -p.plane_over / sq;
-            const bool a_str = A.br || A.tu, b_str = B.br || B.tu;
+            const double t_hi = 1 + kPlaneOver / sq, t_lo = -kPlaneOver / sq;
             for (int j = j0; j <= j1; ++j) {
                 const double ry = y0 + j * res - A.y;
                 for (int i = i0; i <= i1; ++i) {
@@ -1454,268 +1312,79 @@ void grade_tile_into(const std::vector<GradingRoad>& roads, const GradingParams&
                         const double px = rx + A.x, py = ry + A.y;
                         bool beyond = false;
                         for (const PortalPlane* pl : ap)
-                            if ((px - pl->x) * pl->nx + (py - pl->y) * pl->ny > p.plane_over) { beyond = true; break; }
-                        if (beyond) { ws.fix[static_cast<std::size_t>(j) * static_cast<std::size_t>(nx) + static_cast<std::size_t>(i)] |= 4; continue; }
+                            if ((px - pl->x) * pl->nx + (py - pl->y) * pl->ny > kPlaneOver) { beyond = true; break; }
+                        if (beyond) continue;
                     }
-                    double tt = (rx * dx + ry * dy) / L2;
-                    // tunnel portal: grading stops exactly at the portal plane (the first tunnel station); bridges keep the rounded embankment end
-                    if ((B.tu && !A.tu && tt > t_hi) || (A.tu && !B.tu && tt < t_lo)) continue;
-                    const double t_raw = tt;
-                    tt = tt < 0 ? 0 : tt > 1 ? 1 : tt;
-                    double ex = rx - tt * dx, ey = ry - tt * dy, d2 = ex * ex + ey * ey;
-                    int pro = 0;
-                    double along_v = 0, fs = 0;
-                    if ((k == 0 && t_raw < 0 && !A.br && !A.tu) || (k == S.size() - 2 && t_raw > 1 && !B.br && !B.tu)) {
-                        // beyond a free end: a terraced side carries on straight, its levels rising (cut) / falling (fill) at the run-out batter, so the walls end diagonally into the ground
-                        const GradingSample& Eq = k == 0 ? A : B;
-                        const bool sdL = Eq.wL && Eq.pL.present && Eq.pL.stairs, sdR = Eq.wR && Eq.pR.present && Eq.pR.stairs;
-                        if (sdL || sdR) {
-                            const double crs = dx * ry - dy * rx, perp = crs / sq,
-                                         along = t_raw < 0 ? -(rx * dx + ry * dy) / sq : (rx * dx + ry * dy) / sq - sq;
-                            const double aL = sdL ? Eq.pL.along_max : 0.0, aR = sdR ? Eq.pR.along_max : 0.0;
-                            if (std::abs(perp) <= R && along <= (perp > 0 ? aL : aR) + hw) {
-                                pro = 1;
-                                along_v = along;
-                                ex = rx - t_raw * dx;
-                                ey = ry - t_raw * dy;
-                                d2 = perp * perp;
-                                if (std::abs(perp) < hw) {
-                                    pro = 2;
-                                    const double sL = sdL ? (Eq.pL.cut ? 1.0 : -1.0) : 0.0, sR = sdR ? (Eq.pR.cut ? 1.0 : -1.0) : 0.0,
-                                                 u0 = (perp + hw) / (2 * hw), u1 = std::min(1.0, std::max(0.0, (u0 - 0.35) / 0.3)),
-                                                 u = u1 * u1 * (3 - 2 * u1);
-                                    fs = sR + (sL - sR) * u;
-                                }
-                            }
-                        }
-                    }
-                    if (!pro && d2 > R2) continue;
-                    const double dd = std::sqrt(d2);
+                    const double t_raw = (rx * dx + ry * dy) / L2;
+                    if ((B.tu && !A.tu && t_raw > t_hi) || (A.tu && !B.tu && t_raw < t_lo)) continue;
                     const std::size_t o = static_cast<std::size_t>(j) * static_cast<std::size_t>(nx) + static_cast<std::size_t>(i);
-                    if (dd >= rq_d[o]) continue;  // nearest station of this road decides (one zf, one wall flag per texel)
-                    rq_al[o] = static_cast<float>(along_v);
-                    rq_fl[o] = pro == 2 ? 1 : 0;
-                    rq_fs[o] = static_cast<float>(fs);
-                    rq_by[o] = !pro && (t_raw < 0 || t_raw > 1)
-                                   ? (((k == 0 && t_raw < 0 && !A.br && !A.tu) || (k == S.size() - 2 && t_raw > 1 && !B.br && !B.tu)) ? 2 : 1)
-                                   : 0;
-                    ws.rq_st[o] = (A.br || A.tu || B.br || B.tu) ? 1 : 0;
-                    rq_d[o] = static_cast<float>(dd);
-                    rq_ex[o] = static_cast<float>(ex);
-                    rq_ey[o] = static_cast<float>(ey);
-                    rq_z[o] = static_cast<float>(A.z + tt * dz - fd);
-                    {  // free road end: the run-out beyond it eases off with the angle from the side direction
-                        double bte = bt;
-                        if (e_b > bt && dd > 0 &&
-                            ((k == 0 && t_raw < 0 && !A.br && !A.tu) || (k == S.size() - 2 && t_raw > 1 && !B.br && !B.tu))) {
-                            const double along = t_raw < 0 ? -(rx * dx + ry * dy) / sq : (rx * dx + ry * dy) / sq - sq;
-                            bte = bt + (e_b - bt) * std::min(1.0, along / dd);
-                        }
-                        rq_bt[o] = static_cast<float>(bte);
+                    if (t_raw >= 0 && t_raw <= 1) {
+                        const double ex = rx - t_raw * dx, ey = ry - t_raw * dy;
+                        if (ex * ex + ey * ey > R2) continue;
+                        ws.rq_c[o] = 1;
+                        apply(o, i, j, k);
+                        continue;
                     }
-                    const GradingSample& E = a_str ? B : b_str ? A : tt < 0.5 ? A : B;
-                    const bool lf = (dx * ry - dy * rx) > 0;  // cross > 0: texel on the left
-                    rq_w[o] = static_cast<std::uint8_t>(lf ? E.wL : E.wR);
-                    rq_sp[o] = static_cast<float>(lf ? E.supL : E.supR);
-                    {  // the terraces' share beside a terraced run, interpolated between the stations like the other weights
-                        const WallPlan &pa = lf ? A.pL : A.pR, &pb = lf ? B.pL : B.pR;
-                        const double ya = pa.present && pa.stairs ? (pa.has_alt ? pa.sw : 1.0) : 0.0, yb = pb.present && pb.stairs ? (pb.has_alt ? pb.sw : 1.0) : 0.0;
-                        rq_sv[o] = static_cast<float>(a_str ? yb : b_str ? ya : ya + (yb - ya) * tt);
+                    const double len = t_raw > 1 ? endb : endf;
+                    if (len > 0) {  // past a free end
+                        const double a = (t_raw > 1 ? t_raw - 1 : -t_raw) * sq;
+                        if (a >= len) continue;
+                        const double ex = rx - t_raw * dx, ey = ry - t_raw * dy;
+                        if (ex * ex + ey * ey > R2) continue;
+                        ws.rq_c[o] = 1;
+                        apply_end(o, i, j, k, t_raw > 1);
+                        continue;
                     }
-                    rq_p[o] = lf ? &E.pL : &E.pR;
-                    {
-                        const double fa = lf ? A.fwL : A.fwR, fb = lf ? B.fwL : B.fwR;
-                        rq_fw[o] = static_cast<float>(a_str ? fb : b_str ? fa : fa + (fb - fa) * tt);
-                    }
-                    const double wa = lf ? A.wwL : A.wwR, wb = lf ? B.wwL : B.wwR;
-                    rq_ww[o] = static_cast<float>(a_str ? wb : b_str ? wa : wa + (wb - wa) * tt);
+                    const double tt = t_raw < 0 ? 0 : 1;
+                    const double ex = rx - tt * dx, ey = ry - tt * dy, d2 = ex * ex + ey * ey;
+                    if (d2 > R2) continue;
+                    const float dd = static_cast<float>(std::sqrt(d2));
+                    if (dd < ws.rq_d[o]) { ws.rq_d[o] = dd; ws.rq_k[o] = k; }
                 }
             }
         }
-        for (int jj = rj0; jj <= rj1; ++jj)
-        for (int ii = ri0; ii <= ri1; ++ii) {
-            const std::size_t o = static_cast<std::size_t>(jj) * static_cast<std::size_t>(nx) + static_cast<std::size_t>(ii);
-            const double dd = rq_d[o];
-            if (dd > 1e8) continue;
-            if (ws.rq_st[o]) ws.fix[o] |= 4;
-            const double zf = rq_z[o];
-            if (rq_by[o] == 2 && !rq_fl[o]) {  // beyond a free end the road's own run-out ceiling (rising at the end batter from the end station): where another road's fill stands there, it is cut down to it, so the road does not end against a cliff
-                const float c = static_cast<float>(zf + dd / e_b);
-                if (c < ws.end_ceil[o]) ws.end_ceil[o] = c;
-                if (dd <= hw) ws.cap_f[o] = 1;
-            }
-            if (rq_fl[o]) {  // ahead of a free end of a terraced road: the floor rises / falls with the run-out batter (cut / fill side), across the width it is a crossfall between the two
-                const double lift = rq_al[o] / e_b, fs = rq_fs[o], zl = zf + fs * lift, b0 = base[o];
-                double zz = zf;
-                if (fs > 0) zz = std::min(b0, zl);
-                else if (fs < 0) zz = std::max(b0, zl);
-                fp_d[o] = 0;
-                if (zz < fp_z[o]) fp_z[o] = static_cast<float>(zz);
-                continue;
-            }
-            if (dd <= hw) {  // union of footprints: lowest formation wins (never pokes through any road)
-                if (rq_by[o] == 2) {  // the round end cap of a FREE end is only a temporary finish (the player will extend the road): a zero-width cut / fill surface at formation level in the ordinary displacement machinery, so it never overrides another road's earthworks and meets them without a step
-                    const double b0 = base[o], h3c = std::abs(b0 - zf) / 3;
-                    hbc = hb > 0 ? std::max(0.05, std::min(hb, h3c * bt)) : 0.0;
-                    rkc = rk > 0 ? std::max(0.01, std::min(rk, h3c)) : 0.0;
-                    if (b0 > zf) { if (dC(zf, b0, 1, rkc) > cut_d2[o]) recC(o, zf, 0, b0, 1); }
-                    else if (dF(zf, b0, 1, rkc) > fill_d2[o]) recF(o, zf, 0, b0, 1);
-                    continue;
-                }
-                fp_d[o] = 0;
-                if (zf < fp_z[o]) fp_z[o] = static_cast<float>(zf);
-                continue;
-            }
-            if (rq_sp[o] >= 1) continue;  // the neighbour's structure reaches this road: no earthworks of its own on this side (they fade back in as the structure tapers)
-            const double e = dd - hw, b = base[o];
-            { const double h3 = std::abs(b - zf) / 3; hbc = hb > 0 ? std::max(0.05, std::min(hb, h3 * bt)) : 0.0; rkc = rk > 0 ? std::max(0.01, std::min(rk, h3)) : 0.0; }  // rounding bound: each end at most a third of the slope (height H: length H * batter)
-            const bool cut_t = b > zf;
-            auto blk = [&]() {  // evaluated only when a slope would be recorded
-                return blocked(o, static_cast<int>(o % static_cast<std::size_t>(nx)), static_cast<int>(o / static_cast<std::size_t>(nx)), dd);
-            };
-            int wf = rq_w[o];
-            double ww = wf ? static_cast<double>(rq_ww[o]) : 0.0;
-            const WallPlan* pl = wf ? rq_p[o] : nullptr;
-            const double bte = rq_bt[o];
-            // a plain slope that has not met the ground by the end of the road's reach fades into it (no cut face / pit at the reach limit)
-            double rf = 1.0;
-            if (p.reach_fade > 0 && dd > R - p.reach_fade) {
-                const double u = (R - dd) / p.reach_fade;
-                rf = u <= 0 ? 0.0 : u * u * (3 - 2 * u);
-            }
-            const double rfs = rf * (1.0 - static_cast<double>(rq_sp[o]));
-            if (wf && pl && pl->stairs && rq_by[o] == 2) continue;  // beyond the run-out of a terraced free end: natural ground (no cone)
-            if (wf && pl && pl->stairs && rq_by[o]) { wf = 0; ww = 0; pl = nullptr; }
-            if (wf && rq_by[o] == 2 && !(pl && pl->stairs)) { wf = 0; ww = 0; pl = nullptr; }  // beyond a free end the wall band does not wrap around the road end as a ring of formation-level ground: the plain run-out slope  // terraces do not wrap around a bridge abutment / portal (the wing wall does that): plain run-out slope
-            if (wf && !(pl && pl->t.plat) && (wf == 1) != cut_t) { wf = 0; ww = 0; pl = nullptr; }  // flag says cut but this texel is fill (or vice versa): plain slope
-            if (wf && pl && (!pl->full || pl->wing)) {  // stacked walls (plan_side), or a wing wall blended in from the earthworks beside it
-                Eval ev;
-                const double tx = x0 + (o % static_cast<std::size_t>(nx)) * res, ty = y0 + static_cast<double>(o / static_cast<std::size_t>(nx)) * res;
-                const double fxs = tx - rq_ex[o], fys = ty - rq_ey[o], uxs = rq_ex[o] / dd, uys = rq_ey[o] / dd;
-                const Probe Ns = [&](double q) { return rd.ground(fxs + uxs * (hw + q), fys + uys * (hw + q)); };
-                if (pl->stairs) {
-                    ev = stair_eval(pl->cut, pl->kind, pl->h, pl->mt, e, zf + (pl->cut ? 1.0 : -1.0) * rq_al[o] / e_b, b, res, wall_t, Ns, p);
-                    auto eff = [&](const Eval& q) { return q.kind == 1 ? q.v : q.kind == 0 ? b : pl->cut ? std::min(b, q.v) : std::max(b, q.v); };
-                    if (pl->has_alt && rq_sv[o] < 1) {  // beside a terraced run: blend with the station's own plan (one wall and a slope, or a wall to the ground)
-                        TierSet alt = pl->alt;
-                        const Eval ea = tier_eval(alt, ww, e, zf, b, res, wall_t, bt);
-                        const double ga = eff(ea), gs2 = eff(ev);
-                        ev.kind = pl->cut ? 2 : 3;
-                        ev.v = ga + static_cast<double>(rq_sv[o]) * (gs2 - ga);
+        // pass 2: the texels no strip spans take the nearest strip (its end station's section)
+        for (int j = rj0; j <= rj1; ++j)
+            for (int i = ri0; i <= ri1; ++i) {
+                const std::size_t o = static_cast<std::size_t>(j) * static_cast<std::size_t>(nx) + static_cast<std::size_t>(i);
+                if (ws.rq_d[o] < 1e8f && !ws.rq_c[o]) {
+                    // a texel beyond a free end plane belongs to the end wrap, not to the nearest-strip fallback of a bend
+                    bool beyond = false;
+                    for (int e = 0; e < 2; ++e) {
+                        const EndPlane& ep = eplane[e];
+                        if (!ep.on) continue;
+                        const double nl = std::hypot(ep.nx, ep.ny), a = ((x0 + i * res - ep.x) * ep.nx + (y0 + j * res - ep.y) * ep.ny) / nl;
+                        if (a > 0) beyond = true;
                     }
-                    if (ww < 1) {  // run ends: the terraced ground and the plain slope blend by the run weight
-                        const double gs = eff(ev), gp = pl->cut ? std::min(b, zf + sv(e) / bt) : std::max(b, zf - sv(e) / bt);
-                        ev.kind = pl->cut ? 2 : 3;
-                        ev.v = gp + ww * (gs - gp);
-                    }
-                } else if (!pl->full) {
-                    ev = tier_eval(pl->t, ww, e, zf, b, res, wall_t, bt);
-                } else {  // wing: (1 - fw) * ordinary earthworks (adjacent run's tiers, else the plain slope) + fw * full wall
-                    Eval eb;
-                    if (pl->has_base && !(pl->base_stairs && rq_by[o]))
-                        eb = pl->base_stairs ? stair_eval(pl->cut, pl->base_kind, pl->base_h, pl->base_mt, e, zf, b, res, wall_t, Ns, p)
-                                             : tier_eval(pl->base, ww, e, zf, b, res, wall_t, bt);
-                    else
-                        eb = Eval{pl->cut ? 2 : 3, pl->cut ? zf + sv(e) / bt : zf - sv(e) / bt};
-                    const Eval ef = full_eval(pl->cut, e, zf, b, res, wall_t, verge, bt);
-                    if (eb.kind == 0) { eb.kind = ef.kind; eb.v = pl->cut ? b + rk : b - rk; }  // natural ground carries on beside the adjacent wall
-                    ev.kind = eb.kind == 1 || ef.kind == 1 ? 1 : ef.kind;
-                    // a solid of the adjacent terraces beside the wing: where the full wall has only a slope, the ground there is natural, not the slope level
-                    const double vfe = eb.kind == 1 && ef.kind != 1 ? (pl->cut ? std::min(ef.v, b) : std::max(ef.v, b)) : ef.v;
-                    ev.v = eb.v + static_cast<double>(rq_fw[o]) * (vfe - eb.v);
+                    if (!beyond) apply(o, i, j, ws.rq_k[o]);
                 }
-                if (ev.kind == 0) continue;
-                const double v = ev.v;
-                if (ev.kind == 1) {
-                    fp_d[o] = 0;
-                    const double zw = pl->cut && !pl->t.plat ? std::min(v, b) : pl->stairs && !pl->cut ? std::max(v, b) : v;  // a shared structure (plat) builds the ground up to the neighbour whatever the natural ground does
-                    if (zw < fp_z[o]) fp_z[o] = static_cast<float>(zw);
-                    continue;
-                }
-                double rr = 1.0;  // rock cut / steep fill fade into the ground at the end of the reach like plain slopes, and out along the run-out beyond a free end
-                if (pl->stairs && pl->kind != 0) {
-                    const double u = rq_al[o] / (pl->along_max + 1e-9);
-                    rr = rfs * (u <= 0 ? 1.0 : u >= 1 ? 0.0 : 1 - u * u * (3 - 2 * u));
-                }
-                if (ev.kind == 2) {
-                    if (rr > 0 && v < b + rk && dC(v, b, rr, rkc) > cut_d2[o] && !blk()) { if (recC(o, v, e, b, rr)) cut_k[o] = pl->stairs && pl->kind == 1; }
-                } else if (rr > 0 && v > b - rk && dF(v, b, rr, rkc) > fill_d2[o] && !blk()) {
-                    recF(o, v, e, b, rr);
-                }
-                continue;
+                ws.rq_d[o] = 1e9f;  // reset for the next road
+                ws.rq_c[o] = 0;
             }
-            // Legacy full wall (ww = weight 0..1 along the run; verge == wall thickness so ww = 0 is exactly the plain verge + slope).
-            // cut wall: the wall raises the formation level toward natural by ww (hidden behind the road-facing wall face), the slope starts above it.
-            // fill wall: the wall's foot sits ww of the way from formation down to natural; the slope continues below the foot.
-            if (wf == 1) {
-                const double zfw = zf + ww * (std::max(zf, b - 0.1) - zf);
-                if (e <= wall_t) {
-                    fp_d[o] = 0;
-                    const double zw = e <= half ? std::min(zf, b) : std::min(zfw, b);
-                    if (zw < fp_z[o]) fp_z[o] = static_cast<float>(zw);
-                    continue;
-                }
-                const double v = zfw + (e - verge) / bt;
-                if (rfs > 0 && v < b + rk && dC(v, b, rfs, rkc) > cut_d2[o] && !blk()) recC(o, v, e, b, rfs);
-                continue;
-            }
-            if (wf == 2) {
-                if (e <= half) {
-                    fp_d[o] = 0;
-                    if (zf < fp_z[o]) fp_z[o] = static_cast<float>(zf);
-                    continue;
-                }
-                const double zff = zf - ww * (zf - b);
-                const double v = e <= wall_t ? zff : zff - (e - verge) / bt;
-                if (rfs > 0 && v > b - rk && dF(v, b, rfs, rkc) > fill_d2[o] && !blk()) recF(o, v, e, b, rfs);
-                continue;
-            }
-            if (cut_t) {  // toe ditch between verge and slope (fades out in shallow cuts), then the slope
-                double v = zf + sv(e) / bt, dit = 0.0;
-                if (d_d > 0 && d_w > 0 && e > verge && e < verge + d_w) {
-                    const double u = std::sin(3.14159265358979323846 * (e - verge) / d_w);
-                    dit = d_d * std::min(1.0, b - zf) * u * u;
-                    v -= dit;
-                }
-                if (rfs > 0 && v < b + rk && dC(v, b, rfs, rkc) > cut_d2[o] && !blk()) recC(o, v, e, b, rfs, dit);
-            } else {
-                const double v = zf - sv(e) / bte;
-                if (rfs > 0 && v > b - rk && dF(v, b, rfs, rkc) > fill_d2[o] && !blk()) recF(o, v, e, b, rfs);
-            }
-        }
-        for (int jj = rj0; jj <= rj1; ++jj)  // reset the touched rectangle for the next road
-            std::fill_n(rq_d.begin() + static_cast<std::ptrdiff_t>(jj) * nx + ri0, ri1 - ri0 + 1, 1e9f);
     }
     for (std::size_t o = 0; o < N; ++o) {
-        double g;
-        if (fp_d[o] < 9) {
-            g = fp_z[o];
+        double g = base[o];
+        bool fp = false;
+        if (ws.fp_z[o] < 1e8f) {
+            g = ws.fp_z[o];
+            fp = true;
         } else {
-            g = base[o];
-            // dip below natural (cut) / rise above it (fill), rounded near daylight
-            const double dc = cut_m[o] < 1e8f ? std::min(dC(cut_m[o], g, cut_r[o], ws.cut_k2[o]) + cut_d2[o], std::max(static_cast<double>(cut_u[o]), dC(cut_m[o], g, cut_r[o], ws.cut_k2[o]))) : 0.0;
-            const double df = fill_m[o] > -1e8f ? std::min(dF(fill_m[o], g, fill_r[o], ws.fill_k2[o]) + fill_d2[o], std::max(static_cast<double>(fill_u[o]), dF(fill_m[o], g, fill_r[o], ws.fill_k2[o]))) : 0.0;
-            // a cut slope and a fill slope of two roads meet: blend their displacements, each weighted by its size over
-            // its distance to its own road (one continuous surface; a nearer-wins switch left a pit)
-            if (dc > 0 && df > 0) {
-                const double wc = dc / (static_cast<double>(cut_e[o]) + 1), wf = df / (static_cast<double>(fill_e[o]) + 1);
-                g = g + (df * wf - dc * wc) / (wc + wf);
-            } else if (dc > 0) g -= dc;
-            else if (df > 0) g += df;
-
-            if (ws.end_ceil[o] < 1e8f && (dc > 0 || df > 0)) {
-                if (df > 0) g = std::min(g, std::max(static_cast<double>(base[o]), static_cast<double>(ws.end_ceil[o])));
-                if (dc > 0 && ws.cap_f[o]) g = std::min(g, static_cast<double>(ws.end_ceil[o]));
+            const double dc = ws.cut_d[o], df = ws.fill_d[o];
+            if (dc > 0 && df > 0) {  // a cut and a fill of two roads meet: blend their displacements, each weighted by its size over its distance to its own road
+                const double wc = dc / (static_cast<double>(ws.cut_e[o]) + 1), wf = df / (static_cast<double>(ws.fill_e[o]) + 1);
+                g += (df * wf - dc * wc) / (wc + wf);
+            } else if (dc > 0) {
+                g -= dc;
+            } else if (df > 0) {
+                g += df;
             }
         }
         out[o] = static_cast<float>(g);
-        if (fp_d[o] >= 9 && cut_m[o] < 1e8f && static_cast<double>(ws.cut_dit[o]) * cut_r[o] > 0.01) ws.fix[o] |= 8;  // the toe ditch is a designed feature: the smoothing pass leaves it alone
-        if (footprint) footprint[o] = fp_d[o] < 9 ? 1 : (cut_k[o] && g < base[o] - 0.05 ? 2 : 0);  // 2: engineered rock-cut face (renderer: rock material)
+        if (footprint) footprint[o] = fp ? 1 : ((ws.kind[o] & 2) && ws.cut_d[o] > 0.05f && g < base[o] - 0.05 ? 2 : 0);
     }
 }
 
-GradedTile grade_tile(const std::vector<GradingRoad>& roads, const GradingParams& p, const TileSpec& t,
-                      const std::vector<float>& natural) {
+GradedTile grade_tile(const std::vector<GradingRoad>& roads, const GradingParams& p, const TileSpec& t, const std::vector<float>& natural) {
     GradedTile g;
     const std::size_t N = static_cast<std::size_t>(t.nx) * static_cast<std::size_t>(t.ny);
     g.height.assign(N, 0.0f);
@@ -1725,106 +1394,10 @@ GradedTile grade_tile(const std::vector<GradingRoad>& roads, const GradingParams
     return g;
 }
 
-// ---------------------------------------------------------------------------------------------
-// Smoothing: a constrained relaxation of the graded ground (port of relaxTile / gradeTile in earthworks.js)
-// ---------------------------------------------------------------------------------------------
-
-namespace {
-constexpr double kFaceStep = 1.2;  // m between adjacent texels (a 1:2.4 face at 0.5 m texels is 1.0 m per texel): above this the step is a wall face / abutment, not ground
-// Count of flagged texels in the (2r+1)^2 window around each texel (integral image: exact integers).
-std::vector<std::int32_t> window_count(const std::vector<std::uint8_t>& flag, int nx, int ny, int r) {
-    const int W = nx + 1;
-    std::vector<std::int32_t> I(static_cast<std::size_t>(nx + 1) * static_cast<std::size_t>(ny + 1), 0), out(static_cast<std::size_t>(nx) * static_cast<std::size_t>(ny), 0);
-    for (int j = 0; j < ny; ++j) {
-        std::int32_t row = 0;
-        for (int i = 0; i < nx; ++i) {
-            row += flag[static_cast<std::size_t>(j) * nx + i];
-            I[static_cast<std::size_t>(j + 1) * W + i + 1] = I[static_cast<std::size_t>(j) * W + i + 1] + row;
-        }
-    }
-    for (int j = 0; j < ny; ++j)
-        for (int i = 0; i < nx; ++i) {
-            const int i0 = std::max(0, i - r), i1 = std::min(nx - 1, i + r) + 1, j0 = std::max(0, j - r), j1 = std::min(ny - 1, j + r) + 1;
-            out[static_cast<std::size_t>(j) * nx + i] = I[static_cast<std::size_t>(j1) * W + i1] - I[static_cast<std::size_t>(j0) * W + i1] - I[static_cast<std::size_t>(j1) * W + i0] + I[static_cast<std::size_t>(j0) * W + i0];
-        }
-    return out;
-}
-
-// FREE texels: within m_tex of any texel the grading changed (or fixed) and not within 2 texels of a fixed one. Jacobi passes
-// g' = (1 - s) g + s * mean of the 4 neighbours (outside the window a texel is its own neighbour), clamped to [lo, hi]: a cut texel
-// never rises above natural ground, a fill texel never sinks below it, no texel moves more than max_d from its graded value.
-std::vector<double> relax_tile(const float* g0, const float* nat, const std::vector<std::uint8_t>& fix, int nx, int ny, int iters, double s, int m_tex, double max_d,
-                               std::vector<std::uint8_t>* free_out = nullptr) {
-    const std::size_t N = static_cast<std::size_t>(nx) * static_cast<std::size_t>(ny);
-    std::vector<std::uint8_t> fixed(N), changed(N);
-    for (std::size_t o = 0; o < N; ++o) {
-        fixed[o] = fix[o] ? 1 : 0;
-        changed[o] = fix[o] || std::abs(static_cast<double>(g0[o]) - nat[o]) > 1e-4 ? 1 : 0;
-    }
-    // a texel on either side of a step of more than kFaceStep between neighbours is part of a face (wall face, abutment, portal step): fixed too
-    for (int j = 0; j < ny; ++j)
-        for (int i = 0; i < nx; ++i) {
-            const std::size_t o = static_cast<std::size_t>(j) * nx + i;
-            if (i + 1 < nx && std::abs(static_cast<double>(g0[o]) - g0[o + 1]) > kFaceStep) { fixed[o] = 1; fixed[o + 1] = 1; changed[o] = 1; changed[o + 1] = 1; }
-            if (j + 1 < ny && std::abs(static_cast<double>(g0[o]) - g0[o + nx]) > kFaceStep) { fixed[o] = 1; fixed[o + nx] = 1; changed[o] = 1; changed[o + nx] = 1; }
-        }
-    const auto ring = window_count(fixed, nx, ny, 2), near = window_count(changed, nx, ny, m_tex);
-    std::vector<std::uint8_t> free_(N);
-    std::vector<double> lo(N), hi(N), a(N), b(N);
-    for (std::size_t o = 0; o < N; ++o) {
-        free_[o] = near[o] > 0 && ring[o] == 0 ? 1 : 0;
-        const double d = static_cast<double>(g0[o]) - nat[o], g = g0[o];
-        lo[o] = d > 1e-4 ? std::max(0.0, d - max_d) : d - max_d;
-        hi[o] = d < -1e-4 ? std::min(0.0, d + max_d) : d + max_d;
-        a[o] = d;  // the relaxation works on the displacement from natural ground (see relaxTile in earthworks.js)
-    }
-    for (int it = 0; it < iters; ++it) {
-        for (int j = 0; j < ny; ++j)
-            for (int i = 0; i < nx; ++i) {
-                const std::size_t o = static_cast<std::size_t>(j) * nx + i;
-                if (!free_[o]) { b[o] = a[o]; continue; }
-                const double c = a[o], l = i > 0 ? a[o - 1] : c, r = i < nx - 1 ? a[o + 1] : c, d = j > 0 ? a[o - nx] : c, u = j < ny - 1 ? a[o + nx] : c;
-                double v = (1 - s) * c + s * ((l + r + d + u) / 4);
-                if (v < lo[o]) v = lo[o]; else if (v > hi[o]) v = hi[o];
-                b[o] = v;
-            }
-        std::swap(a, b);
-    }
-    if (free_out) *free_out = free_;
-    for (std::size_t o = 0; o < N; ++o) a[o] += nat[o];
-    return a;
-}
-}  // namespace
-
-void grade_tile_smooth_into(const std::vector<GradingRoad>& roads, const GradingParams& p, const TileSpec& t, const GroundFn& natural,
-                            float* out, std::uint8_t* footprint, GradeWorkspace& ws) {
-    const std::size_t N = static_cast<std::size_t>(t.nx) * static_cast<std::size_t>(t.ny);
-    if (N == 0) return;
-    if (p.relax_iters <= 0) {
-        const std::vector<float> nat = sample_natural_tile(natural, t);
-        grade_tile_into(roads, p, t, nat.data(), out, footprint, ws);
-        return;
-    }
-    const int m_tex = static_cast<int>(std::ceil(p.relax_margin / t.res)), H = p.relax_iters + m_tex + 2;
-    TileSpec e = t;
-    e.x0 = t.x0 - H * t.res;
-    e.y0 = t.y0 - H * t.res;
-    e.nx = t.nx + 2 * H;
-    e.ny = t.ny + 2 * H;
-    const std::size_t NE = static_cast<std::size_t>(e.nx) * static_cast<std::size_t>(e.ny);
-    const std::vector<float> nat = sample_natural_tile(natural, e);
-    std::vector<float> g0(NE);
-    std::vector<std::uint8_t> fp(NE);
-    grade_tile_into(roads, p, e, nat.data(), g0.data(), fp.data(), ws);
-    std::vector<std::uint8_t> fix(NE);
-    for (std::size_t o = 0; o < NE; ++o) fix[o] = fp[o] || (ws.fix[o] & (4 | 8)) ? 1 : 0;
-    const std::vector<double> r = relax_tile(g0.data(), nat.data(), fix, e.nx, e.ny, p.relax_iters, p.relax_strength, m_tex, p.relax_max_delta);
-    for (int j = 0; j < t.ny; ++j)
-        for (int i = 0; i < t.nx; ++i) {
-            const std::size_t o = static_cast<std::size_t>(j) * t.nx + i, oe = static_cast<std::size_t>(j + H) * e.nx + i + H;
-            out[o] = static_cast<float>(r[oe]);
-            if (footprint) footprint[o] = fp[oe];
-        }
+void grade_tile_smooth_into(const std::vector<GradingRoad>& roads, const GradingParams& p, const TileSpec& t, const GroundFn& natural, float* out,
+                            std::uint8_t* footprint, GradeWorkspace& ws) {
+    const std::vector<float> nat = sample_natural_tile(natural, t);
+    grade_tile_into(roads, p, t, nat.data(), out, footprint, ws);
 }
 
 GradedTile grade_tile_smooth(const std::vector<GradingRoad>& roads, const GradingParams& p, const TileSpec& t, const GroundFn& natural) {
@@ -1838,231 +1411,215 @@ GradedTile grade_tile_smooth(const std::vector<GradingRoad>& roads, const Gradin
 }
 
 // ---------------------------------------------------------------------------------------------
-// Wall runs
+// Wall runs and rock runs, read from the plan
 // ---------------------------------------------------------------------------------------------
 
 std::vector<WallRun> wall_runs(const SampledRoad& road, const GroundFn& ground, const GradingParams& p) {
     const std::vector<RoadSample>& S = road.samples;
     const int n = static_cast<int>(S.size());
-    const double hw = road.half_width;
     std::vector<WallRun> runs;
     for (const char side : {'L', 'R'}) {
-        const int sg = side == 'L' ? 1 : -1;
+        const int sd = side == 'L' ? 0 : 1;
+        const double sg = side == 'L' ? 1.0 : -1.0;
         auto w_flag = [&](int i) {
             if (i < 0 || i >= n) return false;
             const RoadSample& q = S[static_cast<std::size_t>(i)];
-            return (side == 'L' ? q.wL : q.wR) != 0 && !q.br && !q.tu;
+            const SidePlan& pl = q.pl[sd];
+            return !q.tu && (!q.br || pl.cut) && pl.type == SectionType::WallSlope && pl.wall_h >= kWallVisible;  // a cut wall runs on along a deck: it holds the hill beside a half-viaduct
         };
-        auto plan_of = [&](const RoadSample& q) -> const WallPlan& { return side == 'L' ? q.pL : q.pR; };
-        enum Key { Ww, Fw };
-        auto val = [&](const RoadSample& q, Key key) {
-            if (key == Ww) return side == 'L' ? q.wwL : q.wwR;
-            const WallPlan& pp = plan_of(q);
-            return pp.present && pp.wing ? pp.fw : 0.0;
+        auto plain = [&](int i) {  // a station where a wall run may taper to nothing (not a structure, not off the ends)
+            if (i < 0 || i >= n) return false;
+            const RoadSample& q = S[static_cast<std::size_t>(i)];
+            return !q.br && !q.tu && q.pl[sd].type != SectionType::RockFace;  // a wall butts into a rock face (photo 04) instead of tapering
         };
-        // the grading interpolates weights linearly between its decimated stations (every 2nd sample): do the same,
-        // so wall heights meet the graded ground
-        auto chord = [&](int i, int ref, Key key) {
-            const RoadSample& r = S[static_cast<std::size_t>(ref)];
-            if (i % 2 == 0 || i == n - 1 || ref != i) return val(r, key);
-            const int a = i - 1, b = std::min(i + 1, n - 1);
-            return w_flag(a) && w_flag(b) ? (val(S[static_cast<std::size_t>(a)], key) + val(S[static_cast<std::size_t>(b)], key)) / 2
-                                          : val(r, key);
+        // the top of a fill wall: a kerb-high edge for a low wall, the parapet (region data: wall_parapet) from drop_barrier_h of retained height up
+        auto fill_top = [&](double zf, double h) {
+            const double f = p.drop_barrier_h > 1e-9 ? std::min(1.0, h / p.drop_barrier_h) : 1.0;
+            return zf + 0.3 + f * (p.wall_parapet - 0.3);
         };
-        const int k_max = std::max(kMaxWallTiers, p.max_tiers);
-        for (int k = 0; k < k_max; ++k) {
-            int cur = -1;
-            for (int i = 0; i < n; ++i) {
-                const RoadSample& s = S[static_cast<std::size_t>(i)];
-                int ref = -1;
-                if (w_flag(i)) ref = i;
-                else if (s.tu && s.portal && w_flag(i - 1)) ref = i - 1;  // a portal station joins the wall run beside it
-                else if (s.tu && s.portal && w_flag(i + 1)) ref = i + 1;
-                if (ref < 0) { cur = -1; continue; }
-                const RoadSample& rs = S[static_cast<std::size_t>(ref)];
-                // the grading takes the plan of the decimated station at or after an odd sample (its t >= 0.5 rule)
-                const RoadSample& pref = (ref == i && i % 2 == 1 && i + 1 < n && w_flag(i + 1)) ? S[static_cast<std::size_t>(i + 1)] : rs;
-                const WallPlan& pp = plan_of(pref);
-                const double w = chord(i, ref, Ww);
-                const double nx = -std::sin(s.h) * sg, ny = std::cos(s.h) * sg, zf = s.z - p.formation_drop;
-                if (pp.present && pp.stairs && pp.kind != 0 && !(pp.has_alt && k == 0)) { cur = -1; continue; }  // rock cut / steep fill: no walls (only the neighbouring station's own wall fading out)
-                if (pp.present && pp.stairs) {  // terraced section: the walls come from the same profile the grading evaluates
-                    const auto sw_of = [&](const RoadSample& q) {
-                        const WallPlan& pq = plan_of(q);
-                        return pq.present && pq.stairs ? (pq.has_alt ? pq.sw : 1.0) : 0.0;
-                    };
-                    const double wwo = w, sgT = pp.cut ? 1.0 : -1.0;
-                    const double sw = (i % 2 == 1 && i + 1 < n && w_flag(i - 1) && w_flag(i + 1))
-                                          ? (sw_of(S[static_cast<std::size_t>(i - 1)]) + sw_of(S[static_cast<std::size_t>(i + 1)])) / 2
-                                          : (pp.has_alt ? pp.sw : 1.0);
-                    const auto tier_pt = [&](double ox, double oy, double zfq, WallPoint& o) {
-                        const Probe Nq = [&](double e) { return ground(ox + nx * (hw + e), oy + ny * (hw + e)); };
-                        // the ground the grading makes at the wall's front / back face: terraces, blended beside a terraced run with the station's own plan (sw) and with the plain slope at run ends (ww)
-                        const auto g_at = [&](double e, double gs) {
-                            double g = gs;
-                            const double nb = Nq(e);
-                            if (sw < 1) {
-                                double ga = nb;
-                                if (pp.has_alt) {
-                                    const Eval ea = tier_eval(pp.alt, wwo, e, zfq, nb, 0.5, p.wall_thickness, p.batter);
-                                    ga = ea.kind == 1 ? ea.v : ea.kind == 0 ? nb : pp.cut ? std::min(nb, ea.v) : std::max(nb, ea.v);
-                                }
-                                g = ga + sw * (g - ga);
-                            }
-                            if (wwo < 1) {
-                                const double sv_e = e <= p.verge ? 0.0 : p.round_hinge > 0 ? (e < p.verge + p.round_hinge ? (e - p.verge) * (e - p.verge) / (2 * p.round_hinge) : e - p.verge - p.round_hinge / 2) : e - p.verge;
-                                const double gp = pp.cut ? std::min(nb, zfq + sv_e / p.batter) : std::max(nb, zfq - sv_e / p.batter);
-                                g = gp + wwo * (g - gp);
-                            }
-                            return g;
-                        };
-                        const StairResult pr = stair_profile(pp.cut, zfq, pp.h, Nq, pp.mt, p);
-                        const bool has_alt = pp.has_alt && k == 0 && pp.alt.n > 0;
-                        StairTier t{0, zfq, zfq, 0};
-                        if (k < static_cast<int>(pr.tiers.size())) t = pr.tiers[static_cast<std::size_t>(k)];
-                        else if (!has_alt) return false;
-                        const double T = p.wall_thickness;
-                        const double gB = g_at(t.a + T, t.u), gF = g_at(t.a, t.f);
-                        if (std::abs(gB - gF) < p.wall_vis_min) return false;
-                        {
-                            const double hS = std::abs(t.u - t.f);
-                            const double h_struct = has_alt ? (1 - sw) * wwo * std::abs(pp.alt.z[0]) + sw * wwo * hS : sw * wwo * hS;
-                            if (h_struct < p.wall_vis_min) return false;
-                        }
-                        // the ground just behind the back face (ground the wall must still hide: natural where it carries on, else the bench)
-                        const auto beyond = [&](double d) {
-                            const double eBe = t.a + T + d, nBe = Nq(eBe);
-                            return g_at(eBe, t.eps <= 0 ? nBe : bench_z(pp.cut, t, eBe, nBe, p));
-                        };
-                        const double g_beyond = std::max(beyond(0.5), beyond(0.25) + 0.3);
-                        double g_front = gF;  // fill: the bench of the tier above, just in front of the wall
-                        if (!pp.cut && k > 0 && k - 1 < static_cast<int>(pr.tiers.size())) {
-                            const StairTier& tp0 = pr.tiers[static_cast<std::size_t>(k - 1)];
-                            g_front = std::max(g_at(t.a - 0.1, tp0.u), tp0.u);
-                        }
-                        o.x = ox + nx * (hw + t.a);
-                        o.y = oy + ny * (hw + t.a);
-                        o.zTop = pp.cut ? gB : gF;
-                        o.zBot = pp.cut ? gF : gB;
-                        o.top = pp.cut ? std::max(gB + 0.35, g_beyond + 0.02) : (k == 0 ? s.z + 1.0 : std::max(gF + 0.4, g_front + 0.32));
-                        o.h = s.h;
-                        o.nat = t.eps <= 0;
-                        return true;
-                    };
-                    WallPoint main_pt;
-                    std::vector<WallPoint> ext;  // beyond a free road end the wall carries on straight while it still retains something
-                    const bool has_main = tier_pt(s.x, s.y, zf, main_pt);
-                    if ((i == 0 || i == n - 1) && has_main)
-                        for (double a = p.sample_step; a <= pp.along_max + hw + 2; a += p.sample_step) {
-                            const double dirx = std::cos(s.h) * (i == 0 ? -1 : 1), diry = std::sin(s.h) * (i == 0 ? -1 : 1);
-                            WallPoint e1;
-                            if (!tier_pt(s.x + dirx * a, s.y + diry * a, zf + sgT * a / p.end_taper_batter, e1)) break;
-                            ext.push_back(e1);
-                        }
-                    if (!has_main) { cur = -1; continue; }
-                    if (cur < 0 || runs[static_cast<std::size_t>(cur)].cut != pp.cut) {
-                        WallRun r;
-                        r.side = side;
-                        r.cut = pp.cut;
-                        r.lo = 0;
-                        r.hi = p.wall_thickness;
-                        r.tier = k;
-                        runs.push_back(std::move(r));
-                        cur = static_cast<int>(runs.size()) - 1;
-                    }
-                    WallRun& rr = runs[static_cast<std::size_t>(cur)];
-                    if (pp.over) rr.over = true;
-                    if (i == 0)
-                        for (std::size_t q = ext.size(); q-- > 0;) rr.pts.push_back(ext[q]);
-                    rr.pts.push_back(main_pt);
-                    if (i != 0)
-                        for (const WallPoint& e1 : ext) rr.pts.push_back(e1);
-                    continue;
+        // the wall point of station i; zero: the tapered end of a run (height 0 at the next / previous station: the wall dies into the bank)
+        auto make_pt = [&](int i, int ref, bool zero, bool& cut_out, bool& shared_out, bool& over_out) {
+            const RoadSample& s = S[static_cast<std::size_t>(i)];
+            const SidePlan& pl = S[static_cast<std::size_t>(ref)].pl[sd];
+            const double hw = road.half_width;
+            const double nx = -std::sin(s.h) * sg, ny = std::cos(s.h) * sg, zf = s.z - p.formation_drop;
+            const bool cut = pl.cut;
+            double h = zero ? 0.0 : pl.wall_h;
+            if (s.tu && !zero && !pl.shared) {  // the portal's headwall: the wall carries the full retained height up to the ground at the portal plane
+                const double hn = cut ? ground(s.x + nx * (hw + p.wall_thickness), s.y + ny * (hw + p.wall_thickness)) - zf : zf - ground(s.x + nx * (hw + p.wall_thickness), s.y + ny * (hw + p.wall_thickness));
+                h = std::max(h, std::min(std::max(0.0, hn) + 0.2, p.wall_cap));
+            }
+            WallPoint wp;
+            wp.x = s.x + nx * hw;
+            wp.y = s.y + ny * hw;
+            wp.h = s.h;
+            wp.nat = pl.wall_nat || zero;
+            if (cut) {
+                wp.zTop = zf + h;
+                wp.zBot = zf;
+                wp.top = zf + h + 0.4 + std::max(0.0, 0.5 - h);
+            } else {
+                wp.zTop = zf;
+                wp.zBot = zf - h;
+                wp.top = fill_top(zf, h);
+            }
+            if (pl.shared && !zero) {
+                wp.zTop = pl.wall_top;
+                wp.zBot = pl.wall_foot;
+                wp.top = pl.wall_top + (p.drop_barrier_h > 0 && pl.wall_h >= p.drop_barrier_h ? p.wall_parapet : 0.4);  // the upper road's edge above a drop: parapet
+            }
+            cut_out = cut;
+            shared_out = pl.shared;
+            over_out = h > p.wall_max_height + 1e-6;
+            return wp;
+        };
+        int cur = -1, last_ref = -1;
+        for (int i = 0; i < n; ++i) {
+            const RoadSample& s = S[static_cast<std::size_t>(i)];
+            int ref = -1;
+            if (w_flag(i)) ref = i;
+            else if (s.tu && s.portal && w_flag(i - 1)) ref = i - 1;  // a portal station joins the wall run beside it
+            else if (s.tu && s.portal && w_flag(i + 1)) ref = i + 1;
+            if (ref < 0) {
+                if (cur >= 0 && plain(i)) {  // the run ends: one more point at this station with height 0
+                    bool c, sh, ov;
+                    runs[static_cast<std::size_t>(cur)].pts.push_back(make_pt(i, last_ref, true, c, sh, ov));
                 }
-                const bool wing = pp.present && pp.wing;
-                struct TierView {
-                    int n = 0;
-                    std::vector<double> a, z;
-                } tv;
-                bool has_tp = false;
-                if (wing && pp.has_base) {  // the adjacent run's tiers (old tiers, or terraces at this station)
-                    has_tp = true;
-                    if (pp.base_stairs && pp.base_kind != 0) {
-                        // rock cut / steep fill beside the wing: no tiers
-                    } else if (pp.base_stairs) {
-                        const Probe Nq = [&](double e) { return ground(s.x + nx * (hw + e), s.y + ny * (hw + e)); };
-                        const StairResult pr = stair_profile(pp.cut, zf, pp.base_h, Nq, pp.base_mt, p);
-                        for (const StairTier& t : pr.tiers) { tv.a.push_back(t.a); tv.z.push_back(t.u - zf); }
-                    } else {
-                        for (int q = 0; q < pp.base.n; ++q) { tv.a.push_back(pp.base.a[q]); tv.z.push_back(pp.base.z[q]); }
-                    }
-                    tv.n = static_cast<int>(tv.a.size());
+                cur = -1;
+                continue;
+            }
+            bool cut, shared, over;
+            const WallPoint wp = make_pt(i, ref, false, cut, shared, over);
+            if (cur < 0 || runs[static_cast<std::size_t>(cur)].cut != cut || runs[static_cast<std::size_t>(cur)].shared != shared) {
+                WallRun r;
+                r.side = side;
+                r.cut = cut;
+                r.lo = 0;
+                r.hi = p.wall_thickness;
+                r.shared = shared;
+                if (plain(i - 1) && !w_flag(i - 1)) {  // the run starts: a point at the previous station with height 0
+                    bool c, sh, ov;
+                    r.pts.push_back(make_pt(i - 1, ref, true, c, sh, ov));
                 }
-                const TierView* tp = has_tp ? &tv : nullptr;
-                const double fw = wing ? chord(i, ref, Fw) : 0.0;
-                const double out = ground(s.x + nx * (hw + p.wall_thickness), s.y + ny * (hw + p.wall_thickness));
-                const bool cut = pp.present ? pp.cut : out > zf;
-                const double sgn = cut ? 1.0 : -1.0;
-                double off = 0, zTop, zBot, top;
-                if (pp.present && !pp.full) {
-                    const TierSet& t = pp.t;
-                    if (k >= t.n || std::abs(t.z[k] - (k ? t.z[k - 1] : 0.0)) < 1e-9) { cur = -1; continue; }
-                    off = w * t.a[k];
-                    const double Lp = zf + w * (k ? t.z[k - 1] : 0.0), Lk = zf + w * t.z[k];
-                    if (cut) { zTop = Lk; zBot = Lp; top = Lk + 0.4 + std::max(0.0, 0.5 - (Lk - Lp)); }
-                    else { zTop = Lp; zBot = Lk; top = k == 0 ? zf + 0.3 + w * (s.z + 1.0 - zf - 0.3) : Lp + 0.4; }
-                } else if (k > 0 && wing && pp.has_base && pp.base_stairs && pp.base_kind == 0) {
-                    // wing beside terraces: tiers k >= 1 are (1 - fw) of the terraces and fw of the natural ground (what the grading makes outside the full wall)
-                    const Probe Nn = [&](double e) { return ground(s.x + nx * (hw + e), s.y + ny * (hw + e)); };
-                    const StairResult pr = stair_profile(pp.cut, zf, pp.base_h, Nn, pp.base_mt, p);
-                    if (k >= static_cast<int>(pr.tiers.size())) { cur = -1; continue; }
-                    const StairTier& t = pr.tiers[static_cast<std::size_t>(k)];
-                    const double T = p.wall_thickness;
-                    const double gB = (1 - fw) * t.u + fw * Nn(t.a + T), gF = (1 - fw) * t.f + fw * Nn(t.a);
-                    if (std::abs(gB - gF) < p.wall_vis_min || (1 - fw) * std::abs(t.u - t.f) < p.wall_vis_min) { cur = -1; continue; }
-                    off = t.a;
-                    zTop = cut ? gB : gF;
-                    zBot = cut ? gF : gB;
-                    const StairTier& tq = pr.tiers[static_cast<std::size_t>(k - 1)];
-                    const double gFr = (1 - fw) * tq.u + fw * Nn(t.a - 0.1);
-                    const double eBe = t.a + T + 0.5, nBe = Nn(eBe);
-                    const double gBe = (1 - fw) * (t.eps <= 0 ? nBe : bench_z(cut, t, eBe, nBe, p)) + fw * nBe;
-                    top = cut ? std::max(gB + 0.35, gBe + 0.02) : std::max(gF + 0.4, gFr + 0.32);
-                } else {
-                    if (k > 0 && !(wing && tp && k < tp->n && std::abs(tp->z[k] - tp->z[k - 1]) > 1e-9)) { cur = -1; continue; }
-                    const double H = cut ? std::max(out - zf, 0.0) : std::max(zf - out, 0.0), wf = wing ? fw : w;  // legacy full wall; a wing blends (1 - fw) of the adjacent tiers with fw of the full wall
-                    const double H0 = wing ? (1 - fw) * (tp && tp->n > 0 ? w * std::abs(tp->z[0]) : 0.0) + fw * H : w * H, L0 = zf + sgn * H0;
-                    if (k == 0) {
-                        if (cut) { zTop = L0; zBot = zf; top = L0 + 0.4 + std::max(0.0, 0.5 - (L0 - zf)); }
-                        else { zTop = zf; zBot = L0; top = zf + 0.3 + wf * (s.z + 1.0 - zf - 0.3); }
-                    } else {
-                        off = w * tp->a[k];
-                        const double Lp = L0 + (1 - fw) * w * (tp->z[k - 1] - tp->z[0]), Lk = Lp + (1 - fw) * w * (tp->z[k] - tp->z[k - 1]);
-                        if (cut) { zTop = Lk; zBot = Lp; top = Lk + 0.4 + std::max(0.0, 0.5 - (Lk - Lp)); }
-                        else { zTop = Lp; zBot = Lk; top = Lp + 0.4; }
-                    }
-                }
-                const bool nat = pp.present && (pp.full ? !pp.wing : pp.t.nat && k == pp.t.n - 1);
-                if (cur < 0 || runs[static_cast<std::size_t>(cur)].cut != cut) {
-                    WallRun r;
-                    r.side = side;
-                    r.cut = cut;
-                    r.lo = 0;
-                    r.hi = p.wall_thickness;
-                    r.tier = k;
-                    runs.push_back(std::move(r));
-                    cur = static_cast<int>(runs.size()) - 1;
-                }
-                if (pp.present && pp.over) runs[static_cast<std::size_t>(cur)].over = true;
+                runs.push_back(std::move(r));
+                cur = static_cast<int>(runs.size()) - 1;
+            }
+            runs[static_cast<std::size_t>(cur)].over = runs[static_cast<std::size_t>(cur)].over || over;
+            runs[static_cast<std::size_t>(cur)].pts.push_back(wp);
+            last_ref = ref;
+        }
+    }
+    // The headwall of a free end (round 12): the end continues the wall of the cut / fill section beside it across the end plane (a wall across the end, its solid band
+    // the front texels of grade_tile_into), where the ground there is above / below the formation by at least kWallVisible. It reaches round the corner only where the side
+    // beside it is the same kind of wall.
+    for (const int e : {0, 1}) {
+        if (road.end_len[e] <= 0 || n < 2) continue;
+        const RoadSample& E = S[static_cast<std::size_t>(e == 0 ? 0 : n - 1)];
+        if (E.br || E.tu) continue;
+        const double hw = road.half_width, zf = E.z - p.formation_drop, T = p.wall_thickness;
+        const double ox = std::cos(E.h) * (e == 0 ? -1.0 : 1.0), oy = std::sin(E.h) * (e == 0 ? -1.0 : 1.0);  // outward from the end plane
+        const double nxr = -std::sin(E.h), nyr = std::cos(E.h);                                               // left of the road
+        for (const bool cut : {false, true}) {
+            const SidePlan* sec = end_section(E.pl[0], E.pl[1], cut);
+            if (!sec || sec->type != SectionType::WallSlope || sec->wall_h < kWallVisible) continue;
+            auto beside = [&](const SidePlan& s) { return s.type == SectionType::WallSlope && s.cut == cut && s.wall_h >= kWallVisible && !s.shared ? T : 0.0; };
+            const double lat_l = hw + beside(E.pl[0]), lat_r = hw + beside(E.pl[1]);
+            auto height_at = [&](double q) {  // retained height across the end at lateral q
+                const double gx = E.x + nxr * q, gy = E.y + nyr * q;
+                if (!cut) return std::min<double>(sec->wall_h, zf - ground(gx, gy));
+                return std::min<double>(sec->wall_h, ground(gx + ox * T, gy + oy * T) - zf);
+            };
+            auto point = [&](double q, double h) {
                 WallPoint wp;
-                wp.x = s.x + nx * (hw + off);
-                wp.y = s.y + ny * (hw + off);
-                wp.zTop = zTop;
-                wp.zBot = zBot;
-                wp.top = top;
-                wp.h = s.h;
-                wp.nat = nat;
-                runs[static_cast<std::size_t>(cur)].pts.push_back(wp);
+                wp.x = E.x + nxr * q;
+                wp.y = E.y + nyr * q;
+                wp.h = std::atan2(-ox, oy);  // the wall's outward normal (left of its heading) points away from the road
+                wp.nat = true;
+                if (cut) {
+                    wp.zTop = zf + h;
+                    wp.zBot = zf;
+                    wp.top = zf + h + 0.4 + std::max(0.0, 0.5 - h);
+                } else {
+                    const double f = p.drop_barrier_h > 1e-9 ? std::min(1.0, h / p.drop_barrier_h) : 1.0;
+                    wp.zTop = zf;
+                    wp.zBot = zf - h;
+                    wp.top = zf + 0.3 + f * (p.wall_parapet - 0.3);
+                }
+                return wp;
+            };
+            const double step = 1.0;
+            WallRun run;
+            auto fresh = [&]() { run = WallRun{}; run.side = 'L'; run.cut = cut; run.lo = 0; run.hi = T; };
+            auto flush = [&]() {
+                if (run.pts.size() >= 2) {
+                    if (e == 1) std::reverse(run.pts.begin(), run.pts.end());  // points follow the wall's heading: left-of-road increasing at the first end, decreasing at the last
+                    runs.push_back(run);
+                }
+                fresh();
+            };
+            fresh();
+            for (double q = -lat_r; q <= lat_l + 1e-9; q += step) {
+                const double h = height_at(q);
+                if (h >= kWallVisible) {
+                    if (run.pts.empty() && q - step >= -lat_r - 1e-9) run.pts.push_back(point(q - step, 0.0));  // the run starts: height 0 one step back
+                    run.pts.push_back(point(q, h));
+                    run.over = run.over || h > p.wall_max_height + 1e-6;
+                } else if (!run.pts.empty()) {
+                    run.pts.push_back(point(q, 0.0));
+                    flush();
+                }
+            }
+            flush();
+        }
+    }
+    // The wing of a shared wall at a free end: the wall carries on past the plane, its top following the platform's end slope and its foot the lower road's end slope, until
+    // the two meet (the height dies at the sum of the two end batters).
+    for (const int e : {0, 1}) {
+        if (road.end_len[e] <= 0 || n < 2) continue;
+        const RoadSample& E = S[static_cast<std::size_t>(e == 0 ? 0 : n - 1)];
+        if (E.br || E.tu) continue;
+        const double hw = road.half_width, zf = E.z - p.formation_drop, T = p.wall_thickness;
+        const double ox = std::cos(E.h) * (e == 0 ? -1.0 : 1.0), oy = std::sin(E.h) * (e == 0 ? -1.0 : 1.0);
+        const double nxr = -std::sin(E.h), nyr = std::cos(E.h);
+        for (int sd = 0; sd < 2; ++sd) {
+            const SidePlan& s = E.pl[sd];
+            if (!s.shared || s.type != SectionType::WallSlope || s.n < 2) continue;
+            const double sg = sd == 0 ? 1.0 : -1.0, lvl = s.wall_top;
+            const double ngx = (ground(E.x + 1.0, E.y) - ground(E.x - 1.0, E.y)) / 2.0, ngy = (ground(E.x, E.y + 1.0) - ground(E.x, E.y - 1.0)) / 2.0;
+            const double dn_a = ngx * ox + ngy * oy, gdd = ngx * ngx + ngy * ngy + 2.0 * std::abs(dn_a) / p.batter + 1.0 / (p.batter * p.batter);
+            const double kfront = std::max(p.round_daylight / (2 * p.batter), kCreaseK * gdd);
+            WallRun run;
+            run.side = sd == 0 ? 'L' : 'R';
+            run.cut = true;
+            run.shared = true;
+            run.lo = 0;
+            run.hi = T;
+            for (double a = 0; a <= road.end_len[e]; a += 1.0) {
+                const double hv = hinge(std::max(0.0, a - p.verge), p.round_hinge) / p.batter;
+                const double px = E.x + ox * a + nxr * sg * hw, py = E.y + oy * a + nyr * sg * hw;
+                const double nat = ground(px - nyr * sg * 0 + nxr * sg * T * 0.5, py + nyr * sg * T * 0.5);
+                const double kk = roll_k(p), kmix = kk + (kfront - kk) * std::clamp(a / (2.0 * p.round_daylight), 0.0, 1.0);  // the same roll-over the raster rounds the platform's toe with
+                const double top = nat + smax(lvl - hv - nat, kmix), foot = nat >= zf ? std::min(nat, zf + hv) : std::max(nat, zf - hv), h = top - foot;
+                WallPoint wp;
+                wp.x = px;
+                wp.y = py;
+                wp.h = E.h;
+                wp.nat = true;
+                if (h < kWallVisible) {  // the wing's last point: the low remains of the wall (below the visible height), the ground there is the platform's slope
+                    wp.zTop = top;
+                    wp.zBot = foot;
+                    wp.top = top + 0.4 + std::max(0.0, 0.5 - h);
+                    run.pts.push_back(wp);
+                    break;
+                }
+                wp.zTop = top;
+                wp.zBot = foot;
+                wp.top = top + 0.4 + std::max(0.0, 0.5 - h);
+                run.pts.push_back(wp);
+            }
+            if (run.pts.size() >= 2) {
+                if (e == 0) std::reverse(run.pts.begin(), run.pts.end());  // points run with the road: the plane's neighbour first at the last end, the far point first at the first end
+                runs.push_back(run);
             }
         }
     }
@@ -2074,28 +1631,16 @@ std::vector<SurfaceRun> surface_runs(const SampledRoad& road) {
     const std::vector<RoadSample>& S = road.samples;
     const int n = static_cast<int>(S.size());
     for (const char side : {'L', 'R'}) {
+        const int sd = side == 'L' ? 0 : 1;
         int i = 0;
         while (i < n) {
-            const RoadSample& s = S[static_cast<std::size_t>(i)];
-            const WallPlan& pp = side == 'L' ? s.pL : s.pR;
-            if (!((side == 'L' ? s.wL : s.wR) && pp.present && pp.stairs && pp.kind != 0)) { ++i; continue; }
+            if (S[static_cast<std::size_t>(i)].pl[sd].type != SectionType::RockFace) { ++i; continue; }
+            int j = i;
+            while (j + 1 < n && S[static_cast<std::size_t>(j + 1)].pl[sd].type == SectionType::RockFace) ++j;
             SurfaceRun r;
             r.side = side;
-            r.cut = pp.cut;
             r.first = i;
-            int j = i;
-            while (j + 1 < n) {
-                const RoadSample& q = S[static_cast<std::size_t>(j + 1)];
-                const WallPlan& pq = side == 'L' ? q.pL : q.pR;
-                if (!((side == 'L' ? q.wL : q.wR) && pq.present && pq.stairs && pq.kind == pp.kind && pq.cut == pp.cut)) break;
-                ++j;
-            }
             r.last = j;
-            r.rock_cut = pp.kind == 1;
-            for (int k = i; k <= j; ++k) {
-                const WallPlan& pk = side == 'L' ? S[static_cast<std::size_t>(k)].pL : S[static_cast<std::size_t>(k)].pR;
-                r.needs_structure = r.needs_structure || pk.needs;
-            }
             out.push_back(r);
             i = j + 1;
         }
