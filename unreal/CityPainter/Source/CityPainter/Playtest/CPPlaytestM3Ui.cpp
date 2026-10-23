@@ -126,7 +126,7 @@ void EndCase(FBuilder& B, const FString& Name, int32 FinishedRoads)
 	{
 		B.Chord(EKeys::LeftControl, EKeys::Z);
 	}
-	B.Wait(4);
+	B.Wait(FinishedRoads > 0 ? 100 : 4);   // the "Undo" status toast lasts 3 s of game time and must not show in the next case frame
 	B.CheckGraph(FString::Printf(TEXT("%s: sandbox clean again"), *Name), 0, 0, TEXT(""));
 }
 
@@ -225,7 +225,7 @@ void CaseSiteC(FBuilder& B)
 void CaseSiteA(FBuilder& B)
 {
 	const double Y = -674.0;
-	Cam(B, 300.0, 176, Y - 20);
+	Cam(B, 230.0, 176, Y - 10, 0.0, 0.6);   // higher pitch: R0 reads as a road, not an edge-on sliver
 	// 26: three points before the finish (the pointer on the last one).
 	B.ShiftDown();
 	B.Click(76, Y);
@@ -264,7 +264,7 @@ void CaseSiteA(FBuilder& B)
 	Cam(B, 110.0, 180, Y + 14, 0.0, 0.9);   // the 3x zoomed copy (prototype 08b)
 	B.Wait(4);
 	B.Shot(TEXT("m3r2_c08b_snap_offset_guide_zoom"));
-	Cam(B, 300.0, 176, Y - 20);
+	Cam(B, 230.0, 176, Y - 10, 0.0, 0.6);   // higher pitch: R0 reads as a road, not an edge-on sliver
 	B.Pointer(180, Y + 85);
 	B.LogHud(TEXT("c09 hover free second"));
 	{ FExpect E; E.Word(TEXT("snap: free")); ExpectHud(B, TEXT("c09 hover free second"), E); }
@@ -314,7 +314,7 @@ void CaseSiteA(FBuilder& B)
 	B.Press(EKeys::Escape);
 	B.ShiftUp();
 	// 28: a street across R0 whose height differs where they cross (no Shift: 1 m steps; ten steps up).
-	Cam(B, 300.0, 180, -665);
+	Cam(B, 260.0, 180, -665, 0.0, 0.6);
 	B.ShiftDown();
 	B.Click(180, -722);
 	B.ShiftUp();   // Shift lands the point where aimed; released, PgUp raises 1 m per press
@@ -504,7 +504,7 @@ void CaseSiteB(FBuilder& B)
 void CasePanelsAndColours(FBuilder& B)
 {
 	// 24 / 25 on the finished R0 of site A (z about 82 where the pointer rests).
-	Cam(B, 300.0, 176, -694);
+	Cam(B, 230.0, 176, -684, 0.0, 0.6);
 	B.ShiftDown();
 	B.Click(76, -674);
 	B.Click(180, -674);
