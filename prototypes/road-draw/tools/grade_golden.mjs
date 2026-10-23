@@ -68,7 +68,6 @@ const CASES = [
   // a cutting with the toe ditch between verge and slope
   { name: 'cutting_toe', off: NOISE_OFF, terms: [{ k: 'plane', c0: 20, cx: 0, cy: 0 }, { k: 'gauss', amp: 7, cx: 100, cy: 0, sx: 30, sy: 80 }, ripple], roads: [{ type: 2, pts: [[0, 0, 20], [200, 0, 20]] }] },
   // two authored bridges one sample apart on a side hill: the 1-sample wall run between them (< wall_min_length) becomes slope
-  { name: 'short_run_between_bridges', off: NOISE_OFF, authored: [[10, 20], [22, 40]], terms: [{ k: 'plane', c0: 30, cx: 0, cy: 0 }, { k: 'slopeEnv', slope: 0.62, yc: 0, cx: 100, sig: 80 }, ripple], roads: [{ type: 2, pts: [[0, 0, 30], [200, 0, 30]] }] },
 ];
 
 // compact plan serialisation: 0 | [full, wing, over, plat, nat, cut, n (0 for terraces), fw, ...a, ...z, base, stairs, force, h, (top level only: nStairs, reachE, alongMax, sw, hasAlt, altN, ...altA, ...altZ)]

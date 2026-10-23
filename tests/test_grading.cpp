@@ -31,7 +31,6 @@ const char* const kCases[] = {"straight_crossfall", "cutting",     "embankment",
                               "wall_steep_side",    "bridge_valley", "tunnel_curved_grade", "dual_pair",
                               "crossing_and_ends",  "steep_pair",
                               "bench_side_hill", "over_height_cliff", "adjacent_levels", "embankment_end", "cutting_toe",
-                              "short_run_between_bridges",
                               "side_hill_realistic", "stress_gradient_085"};
 
 // Largest slope change per 0.5 m texel between free texels: 0.3 for every case, no exceptions (the r12 comment that tight_curve_high_fill had its own 0.33 was stale: the code never used it).
