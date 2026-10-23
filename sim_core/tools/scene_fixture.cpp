@@ -206,7 +206,7 @@ bool build_roundabout_fixture(Scene& sc, std::string& error, int arms = 4, doubl
 
 }  // namespace
 
-std::vector<std::string> scene_names() { return {"interchange", "roundabout", "roundabout3", "roundabout5", "roundabout_small", "roundabout_large", "roundabout_2lane"}; }
+std::vector<std::string> scene_names() { return {"interchange", "roundabout", "roundabout3", "roundabout5", "roundabout_small", "roundabout_large", "roundabout_2lane", "roundabout_r20"}; }
 
 std::unique_ptr<Scene> build_scene(const std::string& name, const std::string& data_dir, std::string& error) {
     auto sc = std::make_unique<Scene>();
@@ -226,9 +226,9 @@ std::unique_ptr<Scene> build_scene(const std::string& name, const std::string& d
         if (!build_roundabout_fixture(*sc, error)) return nullptr;
         return sc;
     }
-    if (name == "roundabout3" || name == "roundabout5" || name == "roundabout_small" || name == "roundabout_large" || name == "roundabout_2lane") {
+    if (name == "roundabout3" || name == "roundabout5" || name == "roundabout_small" || name == "roundabout_large" || name == "roundabout_2lane" || name == "roundabout_r20") {
         const int arms = name == "roundabout3" ? 3 : name == "roundabout5" ? 5 : 4;
-        const double r = name == "roundabout_small" ? 8.0 : name == "roundabout_large" ? 30.0 : 18.0;
+        const double r = name == "roundabout_small" ? 8.0 : name == "roundabout_large" ? 30.0 : name == "roundabout_r20" ? 20.0 : 18.0;  // r20: outer kerb diameter 44.5 m as aerial 64 (Bloxham A361)
         if (!build_roundabout_fixture(*sc, error, arms, r, name == "roundabout_2lane" ? "roundabout_ring_2lane" : "")) return nullptr;
         return sc;
     }
