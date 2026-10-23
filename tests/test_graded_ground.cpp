@@ -515,3 +515,62 @@ TEST_CASE("graded ground: a plan whose road was undone before it is applied leav
     CHECK(w.gg->num_tiles() == 0);
     CHECK_FALSE(w.gg->graded(0, 0));
 }
+
+// ---- the ordering rule (m2fix5b D4): the owner applies a plan's tile only if no LATER published plan owns it. In the engine the worker
+// finishes plans in order, but a tile of an older plan can still be waiting to be applied when a newer plan is published. Applying the
+// plans in REVERSE order is that situation; the tests below fail if either tile_seq_ check (jobs, restores) or publish() is removed.
+namespace {
+void apply_plan(World& w, GradingPlan& p, GradedGroundUpdate& out, int& taken, int& skipped) {
+    for (std::size_t k = 0; k < p.jobs.size(); ++k) (w.gg->apply_job(p, k, out) ? taken : skipped) += 1;
+    for (std::size_t k = 0; k < p.restores.size(); ++k) (w.gg->apply_restore(p, k, out) ? taken : skipped) += 1;
+}
+}  // namespace
+
+TEST_CASE("graded ground: a stale job applied after a newer plan's job is dropped (tile_seq_ check in apply_job)") {
+    World w;
+    GradedGroundUpdate out;
+    draw(w, -300, -200, 100, -150);
+    auto p1 = w.gg->plan_update(*w.cache, w.cache->update());
+    draw(w, -50, -400, -60, 300);   // crosses the first road: same tiles, different content
+    auto p2 = w.gg->plan_update(*w.cache, w.cache->update());
+    w.gg->execute(*p1);
+    w.gg->execute(*p2);
+    w.gg->publish(*p1);
+    w.gg->publish(*p2);
+    int taken = 0, skipped = 0;
+    apply_plan(w, *p2, out, taken, skipped);
+    const int taken_new = taken;
+    apply_plan(w, *p1, out, taken, skipped);   // older plan arrives last
+    CHECK(taken_new > 0);
+    CHECK(skipped > 0);                        // the shared tiles of p1 were refused
+    CHECK(same_tiles(*w.gg, w.fresh()));
+}
+
+TEST_CASE("graded ground: a stale restore applied after a newer plan's job is dropped (tile_seq_ check in apply_restore)") {
+    World w;
+    GradedGroundUpdate out;
+    draw(w, -200, -100, 200, 100);
+    auto p1 = w.gg->plan_update(*w.cache, w.cache->update());
+    w.gg->execute(*p1);
+    w.gg->publish(*p1);
+    int taken = 0, skipped = 0;
+    apply_plan(w, *p1, out, taken, skipped);
+    REQUIRE(w.gg->num_tiles() > 0);
+    REQUIRE(w.st.undo());
+    auto p2 = w.gg->plan_update(*w.cache, w.cache->update());   // restores the natural terrain
+    REQUIRE(w.st.redo());
+    auto p3 = w.gg->plan_update(*w.cache, w.cache->update());   // grades it again
+    w.gg->execute(*p2);
+    w.gg->execute(*p3);
+    REQUIRE_FALSE(p2->restores.empty());
+    w.gg->publish(*p2);
+    w.gg->publish(*p3);
+    taken = skipped = 0;
+    apply_plan(w, *p3, out, taken, skipped);
+    const int before = static_cast<int>(w.gg->num_tiles());
+    apply_plan(w, *p2, out, taken, skipped);   // the restore is older than p3's grading of the same tiles
+    CHECK(before > 0);
+    CHECK(static_cast<int>(w.gg->num_tiles()) == before);
+    CHECK(skipped > 0);
+    CHECK(same_tiles(*w.gg, w.fresh()));
+}

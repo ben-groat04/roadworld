@@ -1,0 +1,25 @@
+===============================================================================
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/m2fix5b/tests/test_graded_ground.cpp:529:
+TEST CASE:  graded ground: a stale job applied after a newer plan's job is dropped (tile_seq_ check in apply_job)
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/m2fix5b/tests/test_graded_ground.cpp:104: MESSAGE: tile (1, 0) differs from the from-scratch build by up to 2.97558 m at (-42, -312)
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/m2fix5b/tests/test_graded_ground.cpp:104: MESSAGE: tile (1, 1) differs from the from-scratch build by up to 3.13786 m at (-47, -160)
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/m2fix5b/tests/test_graded_ground.cpp:546: ERROR: CHECK( same_tiles(*w.gg, w.fresh()) ) is NOT correct!
+  values: CHECK( false )
+
+===============================================================================
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/m2fix5b/tests/test_graded_ground.cpp:549:
+TEST CASE:  graded ground: a stale restore applied after a newer plan's job is dropped (tile_seq_ check in apply_restore)
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/m2fix5b/tests/test_graded_ground.cpp:573: ERROR: CHECK( static_cast<int>(w.gg->num_tiles()) == before ) is NOT correct!
+  values: CHECK( 0 == 8 )
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/m2fix5b/tests/test_graded_ground.cpp:575: ERROR: CHECK( same_tiles(*w.gg, w.fresh()) ) is NOT correct!
+  values: CHECK( false )
+
+===============================================================================
+[doctest] test cases:  2 |  0 passed | 2 failed | 460 skipped
+[doctest] assertions: 18 | 15 passed | 3 failed |
+[doctest] Status: FAILURE!
