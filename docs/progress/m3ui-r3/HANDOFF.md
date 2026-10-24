@@ -13,3 +13,15 @@
 - Playtest rewrite: fitted clicks c03/c04/c10/c11/c14/c28, frame/ghost/colour/road assertions on rendered pixels (saved PNG readback).
 ## Next
 Remaining fits above; round-trip with fresh builder; auditor.
+
+# Phase 1b (agent a649370171f82e734)
+## Shared files (other rounds m2fix5c and earthworks also edit these; every touched function listed)
+- CPMaterialTable.h / CPMaterialTable.cpp: new free function CPSoftGroundMaterial(UMaterialInterface*) (dynamic instance, DetailFadeStartM 15, DetailFadeEndM 70, SoilAmount 0.1); FCPMaterialTable::Resolve gets one added line for the cache keys surface:grass and surface:island.
+- CPGroundLayer.cpp: FCPGroundLayer::Build, one line (Material.Reset(CPSoftGroundMaterial(...))). CPSimWorld is NOT touched in phase 1b.
+- CPOverlayComponent.h/.cpp: dot telemetry getters only (GetDotCount, GetDotSides, GetDotRadiusRangeCm).
+- CPToolHudWidget.h/.cpp: GetPerfRectPx, GetTuningRectPx.
+- Playtest/CPPlaytestM3Ui.cpp: owned by this round.
+## Done in 1b
+- Fits for c13 (closest on this terrain), c15, c16, c17, curved site B; S road and c40 click scripts not recoverable (FITS.md).
+- Run-Playtest.ps1 refuses a non-empty folder it did not create; Find-Unreal honours UE_ROOT first and falls back to C:UE_5.8 (README section, tests in unreal/tools/tests).
+- Ground lattice: cause found and fixed in code (see FITS.md); unverified until the playtest frames are looked at.
