@@ -65,6 +65,8 @@ const CASES = [
   { name: 'adjacent_levels', off: NOISE_OFF, terms: [{ k: 'plane', c0: 20, cx: 0, cy: 0.3 }, ripple], roads: [{ type: 2, pts: [[0, 0, 20], [200, 0, 20]] }, { type: 2, pts: [[0, 20, 28], [200, 20, 28]] }] },
   // road ramps up 0 -> 6 m on flat ground and ends: the embankment eases out along the road beyond its end (run-out batter)
   { name: 'embankment_end', off: NOISE_OFF, terms: [{ k: 'plane', c0: 20, cx: 0, cy: 0 }, ripple], roads: [{ type: 2, pts: [[0, 0, 20], [100, 0, 24], [160, 0, 26]] }] },
+  // a road on an authored bridge from x = 50 to x = 100 with the road continuing on both sides: the bridge end must leave no shelf or face past the plane (round 14d)
+  { name: 'bridge_end_runout', off: NOISE_OFF, authored: [[35, 65]], terms: [{ k: 'plane', c0: 19, cx: 0, cy: 0 }, { k: 'gauss', amp: 2.5, cx: 100, cy: 0, sx: 25, sy: 60 }, ripple], roads: [{ type: 2, pts: [[0, 0, 20], [200, 0, 20]] }] },
   // a cutting with the toe ditch between verge and slope
   { name: 'cutting_toe', off: NOISE_OFF, terms: [{ k: 'plane', c0: 20, cx: 0, cy: 0 }, { k: 'gauss', amp: 7, cx: 100, cy: 0, sx: 30, sy: 80 }, ripple], roads: [{ type: 2, pts: [[0, 0, 20], [200, 0, 20]] }] },
   // two authored bridges one sample apart on a side hill: the 1-sample wall run between them (< wall_min_length) becomes slope

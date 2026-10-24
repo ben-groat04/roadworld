@@ -31,7 +31,7 @@ const char* const kCases[] = {"straight_crossfall", "cutting",     "embankment",
                               "wall_steep_side",    "bridge_valley", "tunnel_curved_grade", "dual_pair",
                               "crossing_and_ends",  "steep_pair",
                               "bench_side_hill", "over_height_cliff", "adjacent_levels", "embankment_end", "cutting_toe",
-                              "side_hill_realistic", "stress_gradient_085", "short_run_between_bridges"};
+                              "side_hill_realistic", "stress_gradient_085", "short_run_between_bridges", "bridge_end_runout"};
 
 // Largest slope change per 0.5 m texel between free texels: 0.3 for every case, no exceptions (the r12 comment that tight_curve_high_fill had its own 0.33 was stale: the code never used it).
 // Mask (round 13): the footprint raster g.fp (carriageway AND the hidden wall solids), the toe ditch (a designed feature), every texel pair with a step above 1.2 m, each with a ONE texel ring
@@ -645,7 +645,12 @@ TEST_CASE("grading invariants: wall height cap, ground hidden by walls, no bare 
                         const RoadSample& nb = prev_open ? r.samples[i - 1] : (i + 1 < r.samples.size() ? r.samples[i + 1] : s);
                         for (const SidePlan& pl : nb.pl) reach = std::max<double>(reach, pl.e_end + 1.0);
                     }
-                    if (std::abs(lat) <= r.half_width + reach && std::abs(al) <= 3.0) return true;
+                    // a bridge end: the abutment stands INSIDE the end plane (the last 3 m of the deck); past the plane there is no structure and the ground is checked like any other
+                    // (a bridge-end run-out rule, round 14d: no shelf, face or step past a bridge end)
+                    if (!s.tu) {
+                        const double outward = first ? -al : al;
+                        if (std::abs(lat) <= r.half_width + reach && outward <= 0.5 && outward >= -3.0) return true;
+                    } else if (std::abs(lat) <= r.half_width + reach && std::abs(al) <= 3.0) return true;
                 }
             return false;
         };

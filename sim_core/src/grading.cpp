@@ -1162,6 +1162,9 @@ void grade_tile_into(const std::vector<GradingRoad>& roads, const GradingParams&
             const double kk = rk, kk_rock = rk_rock;
             if (dd <= hw) {  // the formation: carriageway (road), the floor under a bridge deck, or past a free end the pad that eases into the ground
                 if (A.br && B.br) {
+                    // bridge-end run-out (round 14d): the shelf under the deck ends at the abutment, in the end plane; the round cap of the last strip would carry it up to hw past
+                    // the plane as a face of the shelf depth (4.4 m at the s7 bridge end) standing in the open ground where nothing is built
+                    if ((t_raw > 1.0 && k + 2 == ns) || (t_raw < 0.0 && k == 0)) return;
                     add_cut(o, smax(b - (zf - p.under_deck), kk), 0.0, false);
                 } else if (zf < ws.fp_z[o]) {
                     ws.fp_z[o] = static_cast<float>(zf);
