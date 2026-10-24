@@ -75,6 +75,23 @@ bool same_input_road(const SampledRoad& a, const SampledRoad& b) {
     return true;
 }
 
+// Where a prepared road can change the ground: its samples (in runs, so a long or diagonal road is not one big box) grown by the reach its grading really
+// has (GradingRoad::reach, or the run-out beyond a free end) and the smoothing halo; not the worst-case cap road_box uses.
+void tight_boxes(const SampledRoad& road, const GradingRoad& g, double slack, std::vector<Box2>& out) {
+    const std::vector<RoadSample>& S = road.samples;
+    const double m = std::max(g.reach, g.end_ext) + slack;
+    constexpr std::size_t kRun = 6;
+    for (std::size_t i = 0; i < S.size(); i += kRun - 1) {
+        Box2 b{1e18, 1e18, -1e18, -1e18};
+        for (std::size_t k = i; k < std::min(S.size(), i + kRun); ++k) {
+            b.x0 = std::min(b.x0, S[k].x); b.x1 = std::max(b.x1, S[k].x);
+            b.y0 = std::min(b.y0, S[k].y); b.y1 = std::max(b.y1, S[k].y);
+        }
+        out.push_back(Box2{b.x0 - m, b.y0 - m, b.x1 + m, b.y1 + m});
+        if (i + kRun >= S.size()) break;
+    }
+}
+
 bool same_box(const Box2& a, const Box2& b) { return a.x0 == b.x0 && a.y0 == b.y0 && a.x1 == b.x1 && a.y1 == b.y1; }
 
 // Every road-wide field of a prepared road (everything but the stations): a change here can change the road's ground anywhere along it.
@@ -265,8 +282,10 @@ void GradedGround::mark_tile_whole(const TileKey& key, DirtyMap& dirty_tiles) co
 void GradedGround::mark_prepared_change(const Rec& r, const GradingRoad* old, DirtyMap& dirty_tiles) const {
     if (!old || !same_road_wide(*old, r.graded)) {   // new, or something that applies along the whole road changed: all of its reach (not whole tiles)
         for (const TileKey& k : r.footprint) dirty_tiles[k];
-        for (const Box2& c : r.chunks) mark_box_tiles(grow(c, kReachMarginM + 8.0), dirty_tiles);
-        for (const Box2& c : r.graded.chunks) mark_box_tiles(grow(c, kReachMarginM + 8.0), dirty_tiles);
+        std::vector<Box2> tb;
+        tight_boxes(r.road, r.graded, kReachMarginM + 8.0, tb);
+        if (old) tight_boxes(r.road, *old, kReachMarginM + 8.0, tb);
+        for (const Box2& c : tb) mark_box_tiles(c, dirty_tiles);
         return;
     }
     // Only stations changed: the tiles within the road's reach of each changed station (and of its neighbours along the road).
@@ -549,7 +568,7 @@ void GradedGround::plan_tiles(GradingPlan& plan) {
         for (const auto& [id, r] : recs_) dirty.insert(id);   // roads the graph no longer has
 
     DirtyMap dirty_tiles;
-    std::vector<Box2> changed_boxes;
+    std::vector<Box2> changed_boxes, old_tight;   // changed_boxes: worst-case boxes (who is a neighbour); old_tight: where the old roads really reached
     const auto t_sample = Clock::now();
     for (const EdgeId& id : dirty) {
         const auto old = recs_.find(id);
@@ -571,6 +590,8 @@ void GradedGround::plan_tiles(GradingPlan& plan) {
                 }
             }
             changed_boxes.insert(changed_boxes.end(), old->second.chunks.begin(), old->second.chunks.end());
+            if (old->second.prepared) tight_boxes(old->second.road, old->second.graded, kReachMarginM + 8.0, old_tight);
+            else for (const Box2& c : old->second.chunks) old_tight.push_back(grow(c, kReachMarginM + 8.0));
             index_remove(id, old->second.chunks);
             recs_.erase(old);
         }
@@ -589,7 +610,7 @@ void GradedGround::plan_tiles(GradingPlan& plan) {
     // The roads that changed reach as far as their (old and new) grading boxes plus the smoothing halo: the blocks there are regraded.
     // The imprint follows the drawn road surfaces: the surfaces the cache redrew belong to the changed roads (their boxes cover the junction
     // and kerb work around them), and when only road-surface chunks were rebuilt (no edge changed) the whole chunks are marked.
-    for (const Box2& cb : changed_boxes) mark_box_tiles(grow(cb, kReachMarginM + 8.0), dirty_tiles);
+    for (const Box2& cb : old_tight) mark_box_tiles(cb, dirty_tiles);   // (the new roads are marked from their prepared form, in prepare_batch)
     if (!plan.all && changed_boxes.empty()) {
         const double ts = plan.mesh_tile_size;
         for (const TileKey& k : plan.mesh_tiles)

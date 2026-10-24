@@ -12,11 +12,6 @@
 #include <cstdio>
 #include <cstdlib>
 #include <ctime>
-#ifdef _WIN32
-#define WIN32_LEAN_AND_MEAN
-#define NOMINMAX
-#include <windows.h>
-#endif
 #include <map>
 #include <memory>
 #include <string>
@@ -125,10 +120,9 @@ struct Scale {
     }
     void build_network() {
         for (int j = 0; j < k; ++j)
-            for (int i = 0; i < k; ++i) {
-                if (i > 0) REQUIRE(road(lat(i - 1, j), lat(i, j)));
-                if (j > 0) REQUIRE(road(lat(i, j - 1), lat(i, j)));
-            }
+            for (int i = 1; i < k; ++i) REQUIRE(road(lat(i - 1, j), lat(i, j)));
+        for (int j = 1; j < k; ++j)
+            for (int i = 0; i < k; ++i) REQUIRE(road(lat(i, j - 1), lat(i, j)));
         // A ring of long roads 100 m outside the lattice, tied to its four corners (the long, connected roads of the brief).
         const double r = (k - 1) * spacing / 2 + 90.0;
         const Vec2 c0{-r, -r}, c1{r, -r}, c2{r, r}, c3{-r, r};
@@ -247,7 +241,7 @@ TEST_CASE("edit scaling: the game-thread cost of an edit is bounded and does not
     const char* names[] = {"centre node move", "far-corner node move", "road joining two nodes"};
     const Edit kinds[] = {Edit::Centre, Edit::FarCorner, Edit::JoinRoad};
     double game[3][3] = {};
-    std::vector<double> pooled[3];   // every edit and undo of a network size, for the p95
+    std::vector<double> pooled[3], workers[3];   // every edit and undo of a network size, for the p95 (game thread) and the worker's regrade time
     const auto t_start = now_ms();
     int reprepared[3][3] = {}, cover[3][3] = {};
     long planned[3][3] = {};
@@ -259,6 +253,7 @@ TEST_CASE("edit scaling: the game-thread cost of an edit is bounded and does not
             const Series s = run_edit(w, kinds[e], std::getenv("EDIT_SCALING_REPS") ? std::atoi(std::getenv("EDIT_SCALING_REPS")) : 3);
             game[ki][e] = s.game_median();
             pooled[ki].insert(pooled[ki].end(), s.game.begin(), s.game.end());
+            workers[ki].insert(workers[ki].end(), s.worker.begin(), s.worker.end());
             reprepared[ki][e] = s.reprepared;
             cover[ki][e] = s.cover_tiles;
             planned[ki][e] = s.planned;
@@ -270,6 +265,13 @@ TEST_CASE("edit scaling: the game-thread cost of an edit is bounded and does not
         const double mx = *std::max_element(pooled[ki].begin(), pooled[ki].end());
         std::printf("[edit scaling] %zu roads: %zu edits and undos, game thread p95 %.1f ms, max %.1f ms\n", roads[ki], pooled[ki].size(), Series::pct(pooled[ki], 0.95), *std::max_element(pooled[ki].begin(), pooled[ki].end()));
         CHECK_MESSAGE(mx <= 150.0, roads[ki], " roads: worst edit ", mx, " ms");
+        // m2fix5c decision 1: the worker's regrade (execute: re-prepare, grade, imprint) of one edit, at 228 and 932 roads: median at most 300 ms, worst at most 500 ms
+        const double wmed = Series::median(workers[ki]), wmax = *std::max_element(workers[ki].begin(), workers[ki].end());
+        std::printf("[edit scaling] %zu roads: worker regrade median %.0f ms, max %.0f ms over %zu edits and undos\n", roads[ki], wmed, wmax, workers[ki].size());
+        if (ki > 0) {
+            CHECK_MESSAGE(wmed <= 300.0, roads[ki], " roads: median worker regrade ", wmed, " ms");
+            CHECK_MESSAGE(wmax <= 500.0, roads[ki], " roads: worst worker regrade ", wmax, " ms");
+        }
     }
     std::printf("[edit scaling] test wall time %.1f s\n", (now_ms() - t_start) / 1000.0);
     {   // the tail over every edit and undo of every size (54 at 3 reps), plus the worst of each size

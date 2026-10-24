@@ -1708,47 +1708,9 @@ void grade_tile_into(const std::vector<GradingRoad>& roads, const GradingParams&
             const double sq = std::sqrt(L2);
             const double t_hi = 1 + p.plane_over / sq, t_lo = -p.plane_over / sq;
             const bool a_str = A.br || A.tu, b_str = B.br || B.tu;
-            // A texel behind a segment's start (t < 0) is nearest to the vertex the previous segment also ends in, which that segment reaches first (distance
-            // no larger, lower index wins ties), and a texel beyond its end (t > 1) belongs to it only in the wedge where the next segment's t is still negative.
-            // So between ordinary stations (no structure, no portal plane, no degenerate neighbour) a segment is evaluated on its strip and that wedge only:
-            // a superset of the texels it can win, and the same winner as evaluating its whole box.
-            const bool fast = rd.planes.empty() && k >= 1 && k + 2 < S.size() && !A.br && !A.tu && !B.br && !B.tu && !S[k - 1].br && !S[k - 1].tu && !S[k + 2].br && !S[k + 2].tu;
-            double L2p = 0, L2n = 0, nx2 = 0, ny2 = 0;
-            if (fast) {
-                L2p = (A.x - S[k - 1].x) * (A.x - S[k - 1].x) + (A.y - S[k - 1].y) * (A.y - S[k - 1].y);
-                nx2 = S[k + 2].x - B.x;
-                ny2 = S[k + 2].y - B.y;
-                L2n = nx2 * nx2 + ny2 * ny2;
-            }
-            const bool strip = fast && L2p >= 1e-12 && L2n >= 1e-12;
             for (int j = j0; j <= j1; ++j) {
                 const double ry = y0 + j * res - A.y;
-                int spans[2][2] = {{i0, i1}, {1, 0}};
-                if (strip) {
-                    // f(i): t along this segment; g(i): t along the next one (both linear in i)
-                    const double f0 = ((x0 - A.x) * dx + ry * dy) / L2, f1 = res * dx / L2;
-                    const double ryb = y0 + j * res - B.y, g0 = ((x0 - B.x) * nx2 + ryb * ny2) / L2n, g1 = res * nx2 / L2n;
-                    auto ge = [&](double c0, double c1, double thr, int& a, int& b) {   // {i : c0 + c1 i >= thr}, widened by one texel
-                        a = i0; b = i1;
-                        if (std::abs(c1) < 1e-14) { if (c0 < thr - 1e-9) { a = 1; b = 0; } return; }
-                        const double v = std::max(-1e9, std::min(1e9, (thr - c0) / c1));
-                        if (c1 > 0) a = std::max(i0, static_cast<int>(std::floor(v)) - 1);
-                        else b = std::min(i1, static_cast<int>(std::ceil(v)) + 1);
-                    };
-                    int a1, b1, a2, b2, a3, b3, a4, b4;
-                    ge(f0, f1, 0.0, a1, b1);       // f >= 0
-                    ge(-f0, -f1, -1.0, a2, b2);    // f <= 1
-                    ge(-g0, -g1, 0.0, a3, b3);     // g <= 0
-                    spans[0][0] = std::max(a1, a2); spans[0][1] = std::min(b1, b2);   // the strip
-                    a4 = std::max(a1, a3); b4 = std::min(b1, b3);                      // the wedge beyond the end
-                    spans[1][0] = a4; spans[1][1] = b4;
-                    if (spans[0][0] > spans[0][1]) { spans[0][0] = spans[1][0]; spans[0][1] = spans[1][1]; spans[1][0] = 1; spans[1][1] = 0; }
-                    else if (spans[1][0] <= spans[1][1] && spans[1][0] <= spans[0][1] + 1 && spans[1][1] >= spans[0][0] - 1) {
-                        spans[0][0] = std::min(spans[0][0], spans[1][0]); spans[0][1] = std::max(spans[0][1], spans[1][1]); spans[1][0] = 1; spans[1][1] = 0;
-                    }
-                }
-                for (int sp = 0; sp < 2; ++sp)
-                for (int i = spans[sp][0]; i <= spans[sp][1]; ++i) {
+                for (int i = i0; i <= i1; ++i) {
                     const double rx = x0 + i * res - A.x;
                     if (!ap.empty()) {  // past a tunnel portal plane: natural ground (the headwall hides the one-texel step)
                         const double px = rx + A.x, py = ry + A.y;
