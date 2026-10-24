@@ -455,6 +455,7 @@ struct SegIndex {
         double ax, ay, bx, by, za, zb, h;
         int road;
         double hw;
+        bool bored_a = false, bored_b = false;  // the segment starts / ends at a tunnel portal: its footprint stops at the portal plane (the bore under the hill carries no tarmac)
     };
     std::vector<Seg> segs;
     std::unordered_map<long long, std::vector<int>> cells;
@@ -478,6 +479,7 @@ struct SegIndex {
             if (s.road == self) continue;
             const double dx = s.bx - s.ax, dy = s.by - s.ay, L2 = dx * dx + dy * dy;
             double u = L2 > 1e-12 ? ((x - s.ax) * dx + (y - s.ay) * dy) / L2 : 0.0;
+            if ((u < 0 && s.bored_a) || (u > 1 && s.bored_b)) continue;
             u = u < 0 ? 0 : u > 1 ? 1 : u;
             const double ex = x - s.ax - u * dx, ey = y - s.ay - u * dy, d = std::hypot(ex, ey);
             if (d <= s.hw - margin && d < best) { best = d; out = &s; tt = u; }
@@ -908,7 +910,7 @@ std::vector<GradingRoad> prepare_grading_roads(std::vector<SampledRoad>& roads, 
         for (std::size_t k = 0; k + 1 < r.samples.size(); ++k) {
             const RoadSample &a = r.samples[k], &b = r.samples[k + 1];
             if ((a.br || a.tu) && (b.br || b.tu)) continue;
-            idx.add({a.x, a.y, b.x, b.y, a.z, b.z, std::atan2(b.y - a.y, b.x - a.x), static_cast<int>(i), r.half_width});
+            idx.add({a.x, a.y, b.x, b.y, a.z, b.z, std::atan2(b.y - a.y, b.x - a.x), static_cast<int>(i), r.half_width, a.tu, b.tu});
         }
     }
     for (RoadPlan& rp : plans) {
