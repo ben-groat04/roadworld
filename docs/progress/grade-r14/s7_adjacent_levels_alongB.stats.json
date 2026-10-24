@@ -1,8 +1,8 @@
 {
  "view": "s7_adjacent_levels_alongB",
- "png_sha1": "da4199d1779a7cb54feb139b656511d6c71626ca",
+ "png_sha1": "719913c86a37a69177d1c17836e3137047a54c04",
  "mask_png": "s7_adjacent_levels_alongB.mask.png",
- "mask_sha1": "cd77936ec35a4c78766878284f1cee2821cb4edf",
+ "mask_sha1": "73a06835fcd60dec5921bb106fb3770b46553995",
  "width": 1600,
  "height": 900,
  "diagnostic": false,

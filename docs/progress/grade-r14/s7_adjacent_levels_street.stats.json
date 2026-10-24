@@ -1,8 +1,8 @@
 {
  "view": "s7_adjacent_levels_street",
- "png_sha1": "fa4217acbc04efeb13daa5764d378bedb6713a47",
+ "png_sha1": "aab43458b669a45d242139452b18af6c75799962",
  "mask_png": "s7_adjacent_levels_street.mask.png",
- "mask_sha1": "4b66231245bae832946645f21d344421bc38952c",
+ "mask_sha1": "8cf680c7ab2ddde08e6856324ef3de16c883c340",
  "width": 1600,
  "height": 900,
  "diagnostic": false,

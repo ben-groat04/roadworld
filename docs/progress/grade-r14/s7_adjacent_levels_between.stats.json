@@ -1,14 +1,14 @@
 {
  "view": "s7_adjacent_levels_between",
- "png_sha1": "ada32cfca722a4ce23773f2d1edfbd544f55a1d4",
+ "png_sha1": "b0b4c1acb8abb6de3f153851cb0dd7c2560aff02",
  "mask_png": "s7_adjacent_levels_between.mask.png",
- "mask_sha1": "a1d7382275c0056817b5b94eb4cde52586f57a72",
+ "mask_sha1": "f0da091e1a5ae799c11d9d4b18050fcd29b571de",
  "width": 1600,
  "height": 900,
  "diagnostic": false,
  "road_px": 126032,
  "marking_px": 1880,
- "ground_px": 82607,
+ "ground_px": 82651,
  "debug_px": 120998,
  "debug_by_class": {
   "needs": 0,
