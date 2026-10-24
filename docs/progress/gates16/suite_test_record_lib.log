@@ -1,0 +1,6 @@
+  ok   logRun: the fake suite exits 0 through run_suite.mjs
+  ok   logRun: the log was copied to the wanted place with the wanted text
+  ok   logRun: a signed suite record was written to the state folder
+  ok   logRun: a fake suite that exits 3 reports exit 3 (ok = matches the wanted code)
+
+test_record_lib: 4 passed, 0 failed

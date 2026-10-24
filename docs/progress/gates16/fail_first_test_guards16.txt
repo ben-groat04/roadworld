@@ -1,0 +1,235 @@
+fail-first: tools/hooks/test_guards16.mjs (this round) run against an export of commit b9e2427 (main before gates16; tools, docs, settings) with only the new test copied in. Each section D to H crashes on the old code (module or function missing), which the wrapper turns into one FAIL row per section; sections A to C run row by row. Result line at the end.
+
+gates16 A: a heredoc that WRITES a script or a note is text until it runs
+  ok   A ALLOW: heredoc writing a script that holds fs.rmSync, not run
+  FAIL A ALLOW: the same script written and run on a scratch path (the body names no protected path)
+       ["a recursive delete written as a script one-liner (rmtree / fs.rmSync recursive / rimraf / Directory.Delete(.., true)) with a path that is not a string literal, in or near the main checkout or a worktree: it follows a docs\\reference junction"]
+  ok   A REFUSE: a written script whose recursive delete names the protected folder, then run
+  ok   A REFUSE: a REAL recursive delete call with a computed path, written and run in the main checkout (the old rule, guards11 G)
+  ok   A ALLOW: a written and run script whose recursive delete has a plain string literal path
+  ok   A ALLOW: a .md note with a nested heredoc (other tag), rm -rf and rmtree prose
+  ok   A REFUSE: a plain rm -rf of the main docs/reference stays refused
+  ok   A REFUSE: an interpreter-fed heredoc with a recursive delete of main stays refused
+  ok   A ALLOW: a commit message naming Remove-Item -Recurse
+  ok   A ALLOW: a commit message from a heredoc naming Remove-Item -Recurse with parentheses
+gates16 B: reading gate.log by inline code is allowed by a relative AND an absolute path; writing it is refused either way
+  ok   B ALLOW: node -e reads .claude/state/gate.log
+  ok   B ALLOW: node -e reads ./.claude/state/gate.log
+  ok   B ALLOW: node -e reads C:/Users/bgbg0/AppData/Local/Temp/guards16-5q6zJP/g_main/.claude/state/gate.log
+  ok   B ALLOW: node -e reads C:\Users\bgbg0\AppData\Local\Temp\guards16-5q6zJP\g_main\.claude\state\gate.log
+  ok   B ALLOW: node -e reads /C/Users/bgbg0/AppData/Local/Temp/guards16-5q6zJP/g_main/.claude/state/gate.log
+  ok   B REFUSE: node -e appends to .claude/state/gate.log
+  ok   B REFUSE: node -e appends to ./.claude/state/gate.log
+  ok   B REFUSE: node -e appends to C:/Users/bgbg0/AppData/Local/Temp/guards16-5q6zJP/g_main/.claude/state/gate.log
+  ok   B REFUSE: node -e appends to C:\Users\bgbg0\AppData\Local\Temp\guards16-5q6zJP\g_main\.claude\state\gate.log
+  ok   B REFUSE: node -e appends to /C/Users/bgbg0/AppData/Local/Temp/guards16-5q6zJP/g_main/.claude/state/gate.log
+  ok   B ALLOW: python -c reads the absolute gate.log
+  ok   B REFUSE: python -c writes the absolute gate.log
+  ok   B ALLOW: node -e reads the absolute handin folder file
+  ok   B REFUSE: node -e reads the absolute secret folder file (ack_secret in the state folder)
+  ok   B REFUSE: node -e reads builders/ records by absolute path (other records stay refused)
+  ok   B ALLOW: node -e from a worktree reads the MAIN gate.log by absolute path
+  ok   B ALLOW: node -e reads the gate.log by an absolute path written with doubled backslashes (JS string literal)
+  ok   B ALLOW: node -e builds the path with path.join and reads gate.log
+  ok   B REFUSE: node -e from a worktree appends to the MAIN gate.log by absolute path
+  ok   B REFUSE: node -e with doubled backslashes appends to gate.log
+  ok   B ALLOW: node -e reads gate.log of another project root by absolute path (C:/x/.claude/state/gate.log style)
+  ok   B ALLOW: node -e reads gate.log of a root named like the audit probe (C:/x/...) from a worktree
+  ok   B REFUSE: node -e appends to gate.log of another project root by absolute path
+  ok   B ALLOW: node -e (single-quoted shell string) reads the absolute gate.log
+  ok   B ALLOW: node -p reads the absolute gate.log
+  ok   B ALLOW: node --input-type=module -e reads the absolute gate.log
+  ok   B ALLOW: PowerShell tool: node -e reads the absolute gate.log
+  ok   B ALLOW: node -e reads the absolute gate.log and filters its lines
+  ok   B ALLOW: python -c json-parses the absolute gate.log lines
+  ok   B ALLOW: node -e reads a gate.log copy in scratch (not the state folder)
+gates16 C: git checkout / restore / reset of .claude/settings.json in the main checkout is refused for every agent (no HANDIN_DIR needed)
+  FAIL C REFUSE (no HANDIN_DIR): git checkout abc123 -- .claude/settings.json
+       []
+  FAIL C REFUSE (no HANDIN_DIR): git checkout HEAD~5 -- .claude/settings.json
+       []
+  FAIL C REFUSE (no HANDIN_DIR): git checkout abc123 .claude/settings.json
+       []
+  FAIL C REFUSE (no HANDIN_DIR): git restore --source=abc123 .claude/settings.json
+       []
+  FAIL C REFUSE (no HANDIN_DIR): git restore --source abc123 -- .claude/settings.json
+       []
+  FAIL C REFUSE (no HANDIN_DIR): git reset abc123 -- .claude/settings.json
+       []
+  FAIL C REFUSE (no HANDIN_DIR): git checkout abc123 -- .claude
+       []
+  FAIL C REFUSE (no HANDIN_DIR): git checkout abc123 -- .claude/
+       []
+  FAIL C REFUSE (no HANDIN_DIR): git checkout abc123 -- ./.claude/settings.json
+       []
+  FAIL C REFUSE (no HANDIN_DIR): git checkout abc123 -- .claude/settings.local.json
+       []
+  FAIL C REFUSE (no HANDIN_DIR): git -C C:/Users/bgbg0/AppData/Local/Temp/guards16-5q6zJP/g_main checkout abc123 -- .claude/settings.json
+       []
+  FAIL C REFUSE (no HANDIN_DIR): git checkout abc123 -- C:/Users/bgbg0/AppData/Local/Temp/guards16-5q6zJP/g_main/.claude/settings.json
+       []
+  FAIL C REFUSE (no HANDIN_DIR): git checkout abc123 -- :/.claude/settings.json
+       []
+  FAIL C REFUSE (no HANDIN_DIR): git rm .claude/settings.json
+       []
+  FAIL C REFUSE (no HANDIN_DIR): git rm -f --cached .claude/settings.json
+       []
+  FAIL C REFUSE (no HANDIN_DIR): git mv .claude/settings.json x.json
+       []
+  FAIL C REFUSE (no HANDIN_DIR): git restore .claude/settings.json
+       []
+  FAIL C REFUSE (no HANDIN_DIR): git checkout -- .claude/settings.json
+       []
+  FAIL C REFUSE (no HANDIN_DIR): cd .claude && git checkout abc123 -- settings.json
+       []
+  FAIL C REFUSE (no HANDIN_DIR): git checkout abc123 -- ".claude/settings.json"
+       []
+  ok   C ALLOW: git status
+  ok   C ALLOW: git log -3 -- .claude/settings.json
+  ok   C ALLOW: git diff HEAD~3 -- .claude/settings.json
+  ok   C ALLOW: git show abc123:.claude/settings.json
+  ok   C ALLOW: git checkout abc123 -- docs/QUEUE.md
+  ok   C ALLOW: git checkout main
+  ok   C ALLOW: git restore docs/QUEUE.md
+  ok   C ALLOW: git add .claude/settings.json
+  ok   C ALLOW: git commit -m "settings wiring" .claude/settings.json
+  ok   C ALLOW: git checkout abc123 -- .claude/settings.json  (cwd is another folder, not main)
+  ok   C ALLOW: git restore --source=abc123 .claude/settings.json  (cwd is another folder, not main)
+  ok   C ALLOW: git -C C:/Users/bgbg0/AppData/Local/Temp/guards16-5q6zJP/g_wt2 checkout abc123 -- .claude/settings.json
+  ok   C ALLOW: git checkout abc123 -- tools/hooks/lib.mjs
+  ok   C ALLOW: git reset --soft HEAD~1 -- docs/QUEUE.md
+  FAIL C REFUSE: the real git_guard hook refuses it for an agent with no HANDIN_DIR (auditor, clerk)
+       status 0 REFUSED 
+  ok   C ALLOW: the real hook allows git status for the same agent
+gates16 D: a "not opened" line is accepted only with the reason "does not exist" or "duplicate of <entry>"
+  FAIL D crashed on the old code: Cannot find module 'C:\Users\bgbg0\Documents\Programming\roadworld-scratch\gates16\base\tools\ref_rules.mjs' imported fr
+gates16 E: an Unreal frame needs a record written by tools/unreal_frame_record.mjs (map, camera, FOV, size, frame hash, mask or "no mask: reason")
+  FAIL E crashed on the old code: Cannot find module 'C:\Users\bgbg0\Documents\Programming\roadworld-scratch\gates16\base\tools\unreal_frame_record.mjs' i
+gates16 F: record_recovery records old releases and audits only from gate.log evidence, and re-signs old-key records
+  FAIL F crashed on the old code: Cannot find module 'C:\Users\bgbg0\Documents\Programming\roadworld-scratch\gates16\base\tools\hooks\record_recovery.mjs'
+gates16 G: legacy key present + no home secret + a signing event first: the legacy key is kept, every old record still verifies
+  FAIL G the FIRST signing event with the legacy key present and no home secret keeps the legacy key (home secret equals it)
+       home null node:internal/modules/esm/resolve:272
+    throw new ERR_MODULE_NOT_FOUND(
+          ^
+
+Error [ERR_MODULE_NOT_FOUND]: Cannot find module 'C:\Users\bgbg0\Documents\Programming\roadworld-scratch\gates16\base\tools\hooks\record_recovery.mjs' imported from C:\Users\bgbg0\Documents\Programming\roadwor
+  FAIL G ... all 9 records signed with the legacy key still verify afterwards
+       nullnode:internal/modules/esm/resolve:272
+    throw new ERR_MODULE_NOT_FOUND(
+          ^
+
+Error [ERR_MODULE_NOT_FOUND]: Cannot find module 'C:\Users\bgbg0\Documents\Programming\roadworld-scratch\gates16\base\tools\hooks\record_recovery.mjs' imported from C:\Users\bgbg0\Documents\Programming\roadwor
+  FAIL G ... the old file is removed only after the new one holds the same key
+  FAIL G a legacy secret that is present but unusable (dir) STOPS the signing: no new random key is created
+       nullnode:internal/modules/esm/resolve:272
+    throw new ERR_MODULE_NOT_FOUND(
+          ^
+
+Error [ERR_MODULE_NOT_FOUND]: Cannot find module 'C:\Users\bgbg0\Documents\Programming\roadworld-scratch\gates16\base\tools\hooks\record_recovery.mjs' imported from C:\Users\bgbg0\Documents\Programming\roadwor
+  FAIL G a legacy secret that is present but unusable (empty) STOPS the signing: no new random key is created
+       nullnode:internal/modules/esm/resolve:272
+    throw new ERR_MODULE_NOT_FOUND(
+          ^
+
+Error [ERR_MODULE_NOT_FOUND]: Cannot find module 'C:\Users\bgbg0\Documents\Programming\roadworld-scratch\gates16\base\tools\hooks\record_recovery.mjs' imported from C:\Users\bgbg0\Documents\Programming\roadwor
+  FAIL G no legacy file and no home secret: a new random key is made (first install)
+       nullnode:internal/modules/esm/resolve:272
+    throw new ERR_MODULE_NOT_FOUND(
+          ^
+
+Error [ERR_MODULE_NOT_FOUND]: Cannot find module 'C:\Users\bgbg0\Documents\Programming\roadworld-scratch\gate
+  FAIL G migrate DRY RUN with the legacy key still in place: all 9 verify with the legacy key, the key move is pending, nothing moved
+       nullnode:internal/modules/esm/resolve:272
+    throw new ERR_MODULE_NOT_FOUND(
+          ^
+
+Error [ERR_MODULE_NOT_FOUND]: Cannot find module 'C:\Users\bgbg0\Documents\Programming\roadworld-scratch\gates16\base\tools\hooks\record_recovery.mjs' imported from C:\Users\bgbg0\Documents\Programming\roadwor
+  FAIL G migrate APPLY: records verified with the legacy key FIRST, then the key moved with the same value; all 9 still verify
+       nullnode:internal/modules/esm/resolve:272
+    throw new ERR_MODULE_NOT_FOUND(
+          ^
+
+Error [ERR_MODULE_NOT_FOUND]: Cannot find module 'C:\Users\bgbg0\Documents\Programming\roadworld-scratch\gates16\base\tools\hooks\record_recovery.mjs' imported from C:\Users\bgbg0\Documents\Programming\roadwor
+  FAIL G a KEY_MOVED line records how many records verified with the legacy key
+  FAIL G a second migrate: nothing pending, nothing re-signed, all 9 fine
+       nullnode:internal/modules/esm/resolve:272
+    throw new ERR_MODULE_NOT_FOUND(
+          ^
+
+Error [ERR_MODULE_NOT_FOUND]: Cannot find module 'C:\Users\bgbg0\Documents\Programming\roadworld-scratch\gates16\base\tools\hooks\record_recovery.mjs' imported from C:\Users\bgbg0\Documents\Programming\roadwor
+gates16 H: the second-copy check decides from a run marker (pid liveness) and does not depend on a slow process listing
+  FAIL H a live run marker refuses the second copy
+       status 0 
+  ok   H ... without any process listing: a hung listing command costs nothing (well under the 300 ms + 3000 ms bounds) and logs no FAIL-OPEN
+  FAIL H the refusal text names the marker (pid, start time, worktree)
+  FAIL H the refusal is on record in gate.log (time_guard deny)
+  ok   H a marker whose pids are both dead (killed run, stale file) does not refuse
+  FAIL H a marker whose run_suite pid is alive refuses even when the child pid is gone
+       status 0 
+  FAIL H a marker whose child pid is alive refuses even when the run_suite pid is gone
+       status 0 
+  ok   H a marker far past its own time limit (+60 s) is ignored even if the pid was reused by something else
+  ok   H a marker of ANOTHER worktree does not refuse (two worktrees may run the same suite)
+  ok   H a marker of a different program is not a second copy
+  ok   H an unreadable marker file is skipped (no crash, the command is allowed)
+  FAIL H no marker: a listing that needs 0.9 s (over the 300 ms bound) is retried with the longer bound and then DECIDES (refuses), no FAIL-OPEN
+       status 0 took 413  [{"ts":"2026-10-24T13:08:22.267Z","gate":"time_guard","decision":"allow","reason":"FAIL-OPEN: process lookup for sim_core_tests timed out or failed (300 ms bound); second-copy check skipped","cwd":"C:\\Users\\bgbg0\\AppData\\Local\\Temp\\guards16-5q6zJP\\h_wtA"}]
+  FAIL H no marker and a listing that never answers: still a bounded FAIL-OPEN line (names both bounds and the missing marker)
+       status 0 [{"ts":"2026-10-24T13:08:22.267Z","gate":"time_guard","decision":"allow","reason":"FAIL-OPEN: process lookup for sim_core_tests timed out or failed (300 ms bound); second-copy check skipped","cwd":"C:\\Users\\bgbg0\\AppData\\Local\\Temp\\guards16-5q6zJP\\h_wtA"},{"ts":"2026-10-24T13:08:22.684Z","gate":"time_guard","decision":"allow","reason":"FAIL-OPEN: process lookup for sim_core_tests timed out or failed (300 ms bound); second-copy check skipped","cwd":"C:\\Users\\bgbg0\\AppData\\Local\\Temp\\guards16-5q6zJP\\h_wtA"}]
+  FAIL H the same hung listing with a live marker present refuses instead of failing open
+       status 0 
+  FAIL H run_suite wrote a run marker while the program ran (pid = run_suite, worktree, started, secs)
+       nullrun_suite: node suite exit 0; log C:\Users\bgbg0\AppData\Local\Temp\guards16-5q6zJP\h_suite\docs\progress\h16\suite_node.log
+
+  FAIL H the marker was a LIVE marker for the time guard while it ran
+       null
+  ok   H run_suite removed the marker when the run ended
+  ok   no line of this run reached the real gate.log
+
+62 passed, 45 failed
+ - A ALLOW: the same script written and run on a scratch path (the body names no protected path)
+ - C REFUSE (no HANDIN_DIR): git checkout abc123 -- .claude/settings.json
+ - C REFUSE (no HANDIN_DIR): git checkout HEAD~5 -- .claude/settings.json
+ - C REFUSE (no HANDIN_DIR): git checkout abc123 .claude/settings.json
+ - C REFUSE (no HANDIN_DIR): git restore --source=abc123 .claude/settings.json
+ - C REFUSE (no HANDIN_DIR): git restore --source abc123 -- .claude/settings.json
+ - C REFUSE (no HANDIN_DIR): git reset abc123 -- .claude/settings.json
+ - C REFUSE (no HANDIN_DIR): git checkout abc123 -- .claude
+ - C REFUSE (no HANDIN_DIR): git checkout abc123 -- .claude/
+ - C REFUSE (no HANDIN_DIR): git checkout abc123 -- ./.claude/settings.json
+ - C REFUSE (no HANDIN_DIR): git checkout abc123 -- .claude/settings.local.json
+ - C REFUSE (no HANDIN_DIR): git -C C:/Users/bgbg0/AppData/Local/Temp/guards16-5q6zJP/g_main checkout abc123 -- .claude/settings.json
+ - C REFUSE (no HANDIN_DIR): git checkout abc123 -- C:/Users/bgbg0/AppData/Local/Temp/guards16-5q6zJP/g_main/.claude/settings.json
+ - C REFUSE (no HANDIN_DIR): git checkout abc123 -- :/.claude/settings.json
+ - C REFUSE (no HANDIN_DIR): git rm .claude/settings.json
+ - C REFUSE (no HANDIN_DIR): git rm -f --cached .claude/settings.json
+ - C REFUSE (no HANDIN_DIR): git mv .claude/settings.json x.json
+ - C REFUSE (no HANDIN_DIR): git restore .claude/settings.json
+ - C REFUSE (no HANDIN_DIR): git checkout -- .claude/settings.json
+ - C REFUSE (no HANDIN_DIR): cd .claude && git checkout abc123 -- settings.json
+ - C REFUSE (no HANDIN_DIR): git checkout abc123 -- ".claude/settings.json"
+ - C REFUSE: the real git_guard hook refuses it for an agent with no HANDIN_DIR (auditor, clerk)
+ - D crashed on the old code: Cannot find module 'C:\Users\bgbg0\Documents\Programming\roadworld-scratch\gates16\base\tools\ref_rules.mjs' imported fr
+ - E crashed on the old code: Cannot find module 'C:\Users\bgbg0\Documents\Programming\roadworld-scratch\gates16\base\tools\unreal_frame_record.mjs' i
+ - F crashed on the old code: Cannot find module 'C:\Users\bgbg0\Documents\Programming\roadworld-scratch\gates16\base\tools\hooks\record_recovery.mjs'
+ - G the FIRST signing event with the legacy key present and no home secret keeps the legacy key (home secret equals it)
+ - G ... all 9 records signed with the legacy key still verify afterwards
+ - G ... the old file is removed only after the new one holds the same key
+ - G a legacy secret that is present but unusable (dir) STOPS the signing: no new random key is created
+ - G a legacy secret that is present but unusable (empty) STOPS the signing: no new random key is created
+ - G no legacy file and no home secret: a new random key is made (first install)
+ - G migrate DRY RUN with the legacy key still in place: all 9 verify with the legacy key, the key move is pending, nothing moved
+ - G migrate APPLY: records verified with the legacy key FIRST, then the key moved with the same value; all 9 still verify
+ - G a KEY_MOVED line records how many records verified with the legacy key
+ - G a second migrate: nothing pending, nothing re-signed, all 9 fine
+ - H a live run marker refuses the second copy
+ - H the refusal text names the marker (pid, start time, worktree)
+ - H the refusal is on record in gate.log (time_guard deny)
+ - H a marker whose run_suite pid is alive refuses even when the child pid is gone
+ - H a marker whose child pid is alive refuses even when the run_suite pid is gone
+ - H no marker: a listing that needs 0.9 s (over the 300 ms bound) is retried with the longer bound and then DECIDES (refuses), no FAIL-OPEN
+ - H no marker and a listing that never answers: still a bounded FAIL-OPEN line (names both bounds and the missing marker)
+ - H the same hung listing with a live marker present refuses instead of failing open
+ - H run_suite wrote a run marker while the program ran (pid = run_suite, worktree, started, secs)
+ - H the marker was a LIVE marker for the time guard while it ran

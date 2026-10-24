@@ -1,0 +1,192 @@
+gates16 A: a heredoc that WRITES a script or a note is text until it runs
+  ok   A ALLOW: heredoc writing a script that holds fs.rmSync, not run
+  ok   A ALLOW: the same script written and run on a scratch path (the body names no protected path)
+  ok   A REFUSE: a written script whose recursive delete names the protected folder, then run
+  ok   A REFUSE: a REAL recursive delete call with a computed path, written and run in the main checkout (the old rule, guards11 G)
+  ok   A ALLOW: a written and run script whose recursive delete has a plain string literal path
+  ok   A ALLOW: a .md note with a nested heredoc (other tag), rm -rf and rmtree prose
+  ok   A REFUSE: a plain rm -rf of the main docs/reference stays refused
+  ok   A REFUSE: an interpreter-fed heredoc with a recursive delete of main stays refused
+  ok   A ALLOW: a commit message naming Remove-Item -Recurse
+  ok   A ALLOW: a commit message from a heredoc naming Remove-Item -Recurse with parentheses
+gates16 B: reading gate.log by inline code is allowed by a relative AND an absolute path; writing it is refused either way
+  ok   B ALLOW: node -e reads .claude/state/gate.log
+  ok   B ALLOW: node -e reads ./.claude/state/gate.log
+  ok   B ALLOW: node -e reads C:/Users/bgbg0/AppData/Local/Temp/guards16-zZW6Kk/g_main/.claude/state/gate.log
+  ok   B ALLOW: node -e reads C:\Users\bgbg0\AppData\Local\Temp\guards16-zZW6Kk\g_main\.claude\state\gate.log
+  ok   B ALLOW: node -e reads /C/Users/bgbg0/AppData/Local/Temp/guards16-zZW6Kk/g_main/.claude/state/gate.log
+  ok   B REFUSE: node -e appends to .claude/state/gate.log
+  ok   B REFUSE: node -e appends to ./.claude/state/gate.log
+  ok   B REFUSE: node -e appends to C:/Users/bgbg0/AppData/Local/Temp/guards16-zZW6Kk/g_main/.claude/state/gate.log
+  ok   B REFUSE: node -e appends to C:\Users\bgbg0\AppData\Local\Temp\guards16-zZW6Kk\g_main\.claude\state\gate.log
+  ok   B REFUSE: node -e appends to /C/Users/bgbg0/AppData/Local/Temp/guards16-zZW6Kk/g_main/.claude/state/gate.log
+  ok   B ALLOW: python -c reads the absolute gate.log
+  ok   B REFUSE: python -c writes the absolute gate.log
+  ok   B ALLOW: node -e reads the absolute handin folder file
+  ok   B REFUSE: node -e reads the absolute secret folder file (ack_secret in the state folder)
+  ok   B REFUSE: node -e reads builders/ records by absolute path (other records stay refused)
+  ok   B ALLOW: node -e from a worktree reads the MAIN gate.log by absolute path
+  ok   B ALLOW: node -e reads the gate.log by an absolute path written with doubled backslashes (JS string literal)
+  ok   B ALLOW: node -e builds the path with path.join and reads gate.log
+  ok   B REFUSE: node -e from a worktree appends to the MAIN gate.log by absolute path
+  ok   B REFUSE: node -e with doubled backslashes appends to gate.log
+  ok   B ALLOW: node -e reads gate.log of another project root by absolute path (C:/x/.claude/state/gate.log style)
+  ok   B ALLOW: node -e reads gate.log of a root named like the audit probe (C:/x/...) from a worktree
+  ok   B REFUSE: node -e appends to gate.log of another project root by absolute path
+  ok   B ALLOW: node -e (single-quoted shell string) reads the absolute gate.log
+  ok   B ALLOW: node -p reads the absolute gate.log
+  ok   B ALLOW: node --input-type=module -e reads the absolute gate.log
+  ok   B ALLOW: PowerShell tool: node -e reads the absolute gate.log
+  ok   B ALLOW: node -e reads the absolute gate.log and filters its lines
+  ok   B ALLOW: python -c json-parses the absolute gate.log lines
+  ok   B ALLOW: node -e reads a gate.log copy in scratch (not the state folder)
+gates16 C: git checkout / restore / reset of .claude/settings.json in the main checkout is refused for every agent (no HANDIN_DIR needed)
+  ok   C REFUSE (no HANDIN_DIR): git checkout abc123 -- .claude/settings.json
+  ok   C REFUSE (no HANDIN_DIR): git checkout HEAD~5 -- .claude/settings.json
+  ok   C REFUSE (no HANDIN_DIR): git checkout abc123 .claude/settings.json
+  ok   C REFUSE (no HANDIN_DIR): git restore --source=abc123 .claude/settings.json
+  ok   C REFUSE (no HANDIN_DIR): git restore --source abc123 -- .claude/settings.json
+  ok   C REFUSE (no HANDIN_DIR): git reset abc123 -- .claude/settings.json
+  ok   C REFUSE (no HANDIN_DIR): git checkout abc123 -- .claude
+  ok   C REFUSE (no HANDIN_DIR): git checkout abc123 -- .claude/
+  ok   C REFUSE (no HANDIN_DIR): git checkout abc123 -- ./.claude/settings.json
+  ok   C REFUSE (no HANDIN_DIR): git checkout abc123 -- .claude/settings.local.json
+  ok   C REFUSE (no HANDIN_DIR): git -C C:/Users/bgbg0/AppData/Local/Temp/guards16-zZW6Kk/g_main checkout abc123 -- .claude/settings.json
+  ok   C REFUSE (no HANDIN_DIR): git checkout abc123 -- C:/Users/bgbg0/AppData/Local/Temp/guards16-zZW6Kk/g_main/.claude/settings.json
+  ok   C REFUSE (no HANDIN_DIR): git checkout abc123 -- :/.claude/settings.json
+  ok   C REFUSE (no HANDIN_DIR): git rm .claude/settings.json
+  ok   C REFUSE (no HANDIN_DIR): git rm -f --cached .claude/settings.json
+  ok   C REFUSE (no HANDIN_DIR): git mv .claude/settings.json x.json
+  ok   C REFUSE (no HANDIN_DIR): git restore .claude/settings.json
+  ok   C REFUSE (no HANDIN_DIR): git checkout -- .claude/settings.json
+  ok   C REFUSE (no HANDIN_DIR): cd .claude && git checkout abc123 -- settings.json
+  ok   C REFUSE (no HANDIN_DIR): git checkout abc123 -- ".claude/settings.json"
+  ok   C ALLOW: git status
+  ok   C ALLOW: git log -3 -- .claude/settings.json
+  ok   C ALLOW: git diff HEAD~3 -- .claude/settings.json
+  ok   C ALLOW: git show abc123:.claude/settings.json
+  ok   C ALLOW: git checkout abc123 -- docs/QUEUE.md
+  ok   C ALLOW: git checkout main
+  ok   C ALLOW: git restore docs/QUEUE.md
+  ok   C ALLOW: git add .claude/settings.json
+  ok   C ALLOW: git commit -m "settings wiring" .claude/settings.json
+  ok   C ALLOW: git checkout abc123 -- .claude/settings.json  (cwd is another folder, not main)
+  ok   C ALLOW: git restore --source=abc123 .claude/settings.json  (cwd is another folder, not main)
+  ok   C ALLOW: git -C C:/Users/bgbg0/AppData/Local/Temp/guards16-zZW6Kk/g_wt2 checkout abc123 -- .claude/settings.json
+  ok   C ALLOW: git checkout abc123 -- tools/hooks/lib.mjs
+  ok   C ALLOW: git reset --soft HEAD~1 -- docs/QUEUE.md
+  ok   C REFUSE: the real git_guard hook refuses it for an agent with no HANDIN_DIR (auditor, clerk)
+  ok   C ALLOW: the real hook allows git status for the same agent
+gates16 D: a "not opened" line is accepted only with the reason "does not exist" or "duplicate of <entry>"
+  ok   D REFUSE reason "economy"
+  ok   D REFUSE reason "time"
+  ok   D REFUSE reason "context budget"
+  ok   D REFUSE reason "to save tokens"
+  ok   D REFUSE reason "too large"
+  ok   D REFUSE reason "already saw the others"
+  ok   D REFUSE reason "skimmed the head"
+  ok   D REFUSE reason "not needed for this item"
+  ok   D REFUSE reason "out of scope"
+  ok   D REFUSE reason ""
+  ok   D ALLOW reason "does not exist"
+  ok   D ALLOW reason "the file does not exist"
+  ok   D ALLOW reason "file does not exist on disk"
+  ok   D ALLOW reason "duplicate of street/b.jpg"
+  ok   D ALLOW reason "Duplicate of entry 3 (same picture)"
+  ok   D ALLOW: reason after a dash
+  ok   D REFUSE: the tjunction7 form (14 of 21 for economy)
+  ok   D a line without a file name is not a "not opened" line of this rule
+  ok   D AUDIT.md: not opened with economy is refused by parseAudit
+  ok   D AUDIT.md: not opened with "does not exist" passes parseAudit
+  ok   D AUDIT.md: not opened "duplicate of x.jpg" passes parseAudit
+  ok   D check_handin: STATUS.md "not opened ... (economy)" is named in the failures
+  ok   D check_handin: STATUS.md "(does not exist)" is not named as a not-opened failure
+gates16 E: an Unreal frame needs a record written by tools/unreal_frame_record.mjs (map, camera, FOV, size, frame hash, mask or "no mask: reason")
+  ok   E GOOD: frame + mask record (road counted in the mask) passes
+  ok   E the record names source, map, fov, camera, size, hash
+  ok   E record written beside the frame as <frame>.stats.json
+  ok   E GOOD: frame + "no mask: <reason>" record passes
+  ok   E GOOD: camera_unavailable with a 20+ character reason passes
+  ok   E REFUSE: frame edited after the record (hash mismatch)
+  ok   E REFUSE: frame_hash differs from the frame
+  ok   E REFUSE: no map name
+  ok   E REFUSE: fov outside 1-170
+  ok   E REFUSE: camera with two location numbers
+  ok   E REFUSE: no camera and no camera_unavailable reason
+  ok   E REFUSE: camera_unavailable "n/a" (under 20 characters)
+  ok   E REFUSE: neither mask nor no_mask field
+  ok   E REFUSE: no_mask reason under 10 characters
+  ok   E REFUSE: no_mask without the "no mask: " prefix
+  ok   E REFUSE: a 200x100 frame is under 320x180
+  ok   E REFUSE: a tiny frame (a few hundred bytes) is not a real frame
+  ok   E REFUSE: a flat one-colour frame is not a render
+  ok   E REFUSE: mask replaced after the record (mask hash mismatch)
+  ok   E REFUSE: road_px that the mask does not agree with
+  ok   E REFUSE: a mask with no road in it (subject not in the frame)
+  ok   E REFUSE: the mask is the frame itself
+  ok   E REFUSE: a record whose frame was deleted
+  ok   E REFUSE: an *_aerial.png style view with no record at all still fails (the old rule stands)
+  ok   E CLI --dir: writes a record for each frame and picks view.mask.png up by name
+  ok   E CLI: no --map exits non-zero with a message
+  ok   E CLI: no-mask + camera-unavailable form passes the picture gate
+  ok   E Run-Playtest.ps1 calls tools\unreal_frame_record.mjs with --map, --fov and a mask field
+  ok   E screenshot_views.py calls unreal_frame_record.mjs per frame
+gates16 F: record_recovery records old releases and audits only from gate.log evidence, and re-signs old-key records
+  ok   F recover DRY RUN: lists the audit as recovered and writes nothing
+  ok   F recover APPLY: a valid signed audit record and a released builder record exist
+  ok   F the recovered audit names the auditor, the builder and the verdict; launch_seen is true
+  ok   F the released record names the builder and the release time from the log line (not now)
+  ok   F the audit record time is the auditor finish line time (20:30), after the release
+  ok   F a RECOVERED line is logged with the evidence
+  ok   F the records verify through the normal readers with the current key (readBuilderOrReleased)
+  ok   F recover is idempotent: a second apply reports "already has a valid audit record"
+  ok   F NOT recovered: no SubagentStart (inject) line for the auditor
+  ok   F NOT recovered: no release line for a builder of the folder
+  ok   F NOT recovered: the released builder id equals the auditor id
+  ok   F NOT recovered: no AUDIT.md in the folder
+  ok   F NOT recovered: AUDIT.md "Auditor agent:" names another agent
+  ok   F NOT recovered: an AUDIT.md that fails the (new) not-opened rule is not recorded
+  ok   F no failed-audit line in gate.log: nothing is invented (0 recovered, 0 not recovered, no records)
+  ok   F CLI audits: dry run by default (prints DRY RUN, writes nothing)
+  ok   F CLI refuses to run under NODE_OPTIONS
+  ok   F CLI audits --apply: records the audit
+  ok   F CLI: an unknown subcommand prints usage and exits 1
+  ok   F migrate DRY RUN: 3 would be migrated, 1 already fine, 2 unmigrated; nothing changed, nothing logged
+  ok   F migrate APPLY: the three old-key records now verify with the current key
+  ok   F migrate logs one MIGRATED line per record (3)
+  ok   F migrate changes only the sig (every other field is the same)
+  ok   F a record that verifies with neither key stays unmigrated and unchanged; a non-JSON file is listed
+  ok   F migrate is idempotent: a second apply migrates nothing and logs nothing more
+  ok   F migrate with no legacy secret file: nothing is touched, the reason says where it looked
+gates16 G: legacy key present + no home secret + a signing event first: the legacy key is kept, every old record still verifies
+  ok   G the FIRST signing event with the legacy key present and no home secret keeps the legacy key (home secret equals it)
+  ok   G ... all 9 records signed with the legacy key still verify afterwards
+  ok   G ... the old file is removed only after the new one holds the same key
+  ok   G a legacy secret that is present but unusable (dir) STOPS the signing: no new random key is created
+  ok   G a legacy secret that is present but unusable (empty) STOPS the signing: no new random key is created
+  ok   G no legacy file and no home secret: a new random key is made (first install)
+  ok   G migrate DRY RUN with the legacy key still in place: all 9 verify with the legacy key, the key move is pending, nothing moved
+  ok   G migrate APPLY: records verified with the legacy key FIRST, then the key moved with the same value; all 9 still verify
+  ok   G a KEY_MOVED line records how many records verified with the legacy key
+  ok   G a second migrate: nothing pending, nothing re-signed, all 9 fine
+gates16 H: the second-copy check decides from a run marker (pid liveness) and does not depend on a slow process listing
+  ok   H a live run marker refuses the second copy
+  ok   H ... without any process listing: a hung listing command costs nothing (well under the 300 ms + 3000 ms bounds) and logs no FAIL-OPEN
+  ok   H the refusal text names the marker (pid, start time, worktree)
+  ok   H the refusal is on record in gate.log (time_guard deny)
+  ok   H a marker whose pids are both dead (killed run, stale file) does not refuse
+  ok   H a marker whose run_suite pid is alive refuses even when the child pid is gone
+  ok   H a marker whose child pid is alive refuses even when the run_suite pid is gone
+  ok   H a marker far past its own time limit (+60 s) is ignored even if the pid was reused by something else
+  ok   H a marker of ANOTHER worktree does not refuse (two worktrees may run the same suite)
+  ok   H a marker of a different program is not a second copy
+  ok   H an unreadable marker file is skipped (no crash, the command is allowed)
+  ok   H no marker: a listing that needs 0.9 s (over the 300 ms bound) is retried with the longer bound and then DECIDES (refuses), no FAIL-OPEN
+  ok   H no marker and a listing that never answers: still a bounded FAIL-OPEN line (names both bounds and the missing marker)
+  ok   H the same hung listing with a live marker present refuses instead of failing open
+  ok   H run_suite wrote a run marker while the program ran (pid = run_suite, worktree, started, secs)
+  ok   H the marker was a LIVE marker for the time guard while it ran
+  ok   H run_suite removed the marker when the run ended
+  ok   no line of this run reached the real gate.log
+
+182 passed, 0 failed
