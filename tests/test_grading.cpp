@@ -619,13 +619,14 @@ TEST_CASE("grading invariants: wall height cap, ground hidden by walls, no bare 
                     const RoadSample& s = r.samples[i];
                     if (!(s.br || s.tu)) continue;
                     const bool first = i == 0 || !(r.samples[i - 1].br || r.samples[i - 1].tu), last = i + 1 == r.samples.size() || !(r.samples[i + 1].br || r.samples[i + 1].tu);
-                    if (!(first || last)) continue;
+                    if (!(first || last || s.portal)) continue;  // a portal beside a bridge deck (tunnel run ending against a half-viaduct) still has its headwall
                     const double dx = x - s.x, dy = y - s.y;
                     const double al = dx * std::cos(s.h) + dy * std::sin(s.h), lat = -dx * std::sin(s.h) + dy * std::cos(s.h);
                     // a bridge end: the abutment across the road and its wing walls; a portal: the headwall, which retains the approach cutting across the whole cutting at the plane (photos 28, 29)
                     double reach = c->params.wall_thickness + 1.0;
                     if (s.tu) {
-                        const RoadSample& nb = first ? (i > 0 ? r.samples[i - 1] : s) : (i + 1 < r.samples.size() ? r.samples[i + 1] : s);
+                        const bool prev_open = i > 0 && !r.samples[i - 1].tu;  // the side the portal faces: the neighbour that is not bored
+                        const RoadSample& nb = prev_open ? r.samples[i - 1] : (i + 1 < r.samples.size() ? r.samples[i + 1] : s);
                         for (const SidePlan& pl : nb.pl) reach = std::max<double>(reach, pl.e_end + 1.0);
                     }
                     if (std::abs(lat) <= r.half_width + reach && std::abs(al) <= 3.0) return true;
