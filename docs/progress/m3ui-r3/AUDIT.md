@@ -4,7 +4,7 @@ References opened: 45 of 51 (all 45 prototype screenshots 01-44 incl. 08b opened
 
 Not run / not checked: the Unreal editor (single lane, per brief), the sim_core suite, MSVC. Frames judged: the 6 builder composites and renders, plus 16 of the raw run33 frames in C:\Users\bgbg0\Documents\Programming\roadworld-scratch\m3ui-r3\runs\run33 (c01, c05, c07, c08, c12, c16, c17, c24, c25, c26, c28, c29, c30, c37, c40, c43). The other raw frames were not opened.
 
-# My own fault list (made from the references and frames before reading the builder's files)
+## My own fault list, ranked worst first (made before reading the builder files)
 
 First look, top 3 by how fast a passer-by sees them:
 1. The finished road is not a road. In c27 (composite_c27_finished.png, render_c27_finished.png) it is a flat pale-grey slab with a visible checker/dither pattern: no black asphalt, no edge lines, no centre line, no kerb strips. Prototype 27: black asphalt, white edge lines, dashed centre, tan kerbs, brown earthwork scar. The same road in c24, c25 and c28 (same camera, same road) does have a dark surface with markings, so the render is inconsistent between frames: c05, c07 and c27 show the checker slab; c08, c12, c24, c25, c28 show the textured road. A placeholder or streaming-state material is reaching the shots, or the road mesh changes with time. Either way the headline picture of the round, "finished road idle", is wrong.
@@ -20,7 +20,7 @@ Further faults:
 9. HUD font is a different face and about 10 percent larger than the prototype's (all composites). Layout, colours (amber, red, bold header, yellow dots) and the profile pane (blue fill, orange cut, red over cap, yellow curve bands, grade labels, axis ticks) otherwise agree well; this part of the round is good.
 10. The perf panel (c24) matches the intent (frame ms, GPU, calls, tris, px) and does not cover the Tuning button. Fine.
 
-# Faults in the builder's claims and tools (worst first)
+## Faults in the builder claims and tools, ranked worst first
 
 A. STATUS.md "Images that carry each claim": "lattice gone, road reads as road -> render_c27_finished.png". That image shows a checker-patterned grey slab with no markings. The claim is false for that image. FAULTS.md and STATUS.md describe the road as "dark grey with markings"; in c27, c05 and c07 it is neither dark nor marked.
 B. The road check in CPPlaytestM3Ui.cpp (line ~209) only asserts "road pixel saturation < 0.25 and colour distance to the grass > 20". A checker slab passes; so does a black road. No expected value comes from a photo or a written rule. It cannot catch fault 1. The colour-mode check (line ~244) asks for 2 of 3 sampled pixels saturated with hue 45 degrees; it passed on frames whose road is dull maroon. Both tests pin the wrong thing. The HUD check (ExpectHud) is the strong one: expected span, bearing, grade, max grade, cursor z and total come from the prototype screenshots with named tolerances, and it asserts words such as "snap: end" and the error and advisory text. That one is sound; 119/119 passing says the HUD numbers agree, nothing about the pictures. results.json has 0 failed checks.
@@ -34,7 +34,7 @@ F. Hand-in refusal reasons judged:
 G. COMPARE.md rows state "same site", "same camera" for c27 and "same road tool state" etc., but never say the road looks wrong. The "subject/type match" column is true for the HUD and wrong for the picture. The builder did not open the c13, c18 and c27 composites. My reading of those cells: the c13 and c18 cells are accurate (ghost, HUD, profile agree; ground differs); the c27 cell "same finished straight road idle" is not accurate because the game road has no markings and a different surface.
 H. FITS.md / click scripts: c29, c30 and c40 clicks are "faithful in kind", not recovered, so those cases are not same-framing comparisons; c13 is 0.5 point off in grade and 0.5 m in z (inside the stated tolerance, acceptable).
 
-# For the next builder (every item must be fixed or answered with evidence, contract item 17)
+## For the next builder (every item fixed or answered with evidence, contract item 17)
 1. Finished road surface: black asphalt, white edge lines, dashed centre, tan kerb strips as in prototype 05/27; find why c05, c07, c27 render a grey checker slab while c08/c24/c28 do not (material or texture streaming, or a first-frame state); fix the cause and make the frame wait, or make the material not depend on streaming.
 2. Replace the road tests with ones that assert asphalt luminance below a stated value and that edge-line pixels exist, expected values measured from prototype 27, not "grey, not grass".
 3. Ground: saturated olive green like prototype 02/04/15, lake with bank and water at the sites where the prototype shows them (15, 16, 29, 30, 37), brown earthwork scars beside finished roads (05, 27, 29). Coordinate with the sandbox-look builder who owns ground materials, but the cases are this round's.
