@@ -5,6 +5,7 @@
 // polar 0.05..1.42, camera >= 3 m above ground, zoom factor 0.95^1.1 per notch, zoom to the screen centre).
 
 #include "CPPlaytestScript.h"
+#include "CPPlaytestConcurrency.h"
 #include "CPPlaytestRoads.h"
 
 #include "../CPCameraPawn.h"
@@ -614,4 +615,12 @@ void BuildCPPlaytestScript(TArray<FCPPlaytestStep>& Out)
 		AppendCPPlaytestRoadStates(Out);   // every road tool state, one picture each (Playtest/CPPlaytestRoadStates.cpp)
 	}
 	AppendCPPlaytestRoadScenarios(Out);   // M2: roads, undo / redo (Playtest/CPPlaytestRoads.cpp)
+	AppendCPPlaytestConcurrency(Out);     // edits while the ground worker is busy, last edit wins on the engine mesh (CPPlaytestConcurrency.cpp)
+	{
+		int32 ScaleK = 0;
+		if (FParse::Param(FCommandLine::Get(), TEXT("CPPlaytestScale")) || FParse::Value(FCommandLine::Get(), TEXT("CPPlaytestScale="), ScaleK))
+		{
+			AppendCPPlaytestScale(Out);   // -CPPlaytestScale[=K]: >= 225 roads and 5 measured edits (CPPlaytestConcurrency.cpp)
+		}
+	}
 }

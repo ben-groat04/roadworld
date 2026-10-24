@@ -475,6 +475,10 @@ struct FBuilder
 			C.Results->SetMetric(TEXT("regrade: ") + What + TEXT(": ready_ms"), R.ReadyMs);
 			UE_LOG(LogCPGame, Display, TEXT("CPPlaytest REGRADE [%s]: edit call %.1f ms (plan %.1f); worker %.1f ms (resample %.1f, prepare %.1f, grade %.1f, imprint %.1f); apply %.1f ms total, worst frame %.1f ms; ready %.1f ms after the edit; %d resampled, %d tiles graded, %d delivered (%s)"),
 				*What, EditMs, R.PlanMs, R.ExecuteMs, G.SampleMs, G.PrepareMs, G.GradeMs, G.ImprintMs, R.ApplyMs, R.MaxApplySliceMs, R.ReadyMs, G.RoadsResampled, G.TilesGraded, R.Tiles, R.bAsync ? TEXT("worker") : TEXT("inline"));
+			// Mode and timing are separate checks: a -CPSyncGround run (inline regrade) must fail the TIMING check by its own numbers (edit call, ready), not only the mode flag.
+			const bool bTimingOk = EditMs <= EditLimitMs && R.MaxApplySliceMs <= SliceLimitMs && R.ReadyMs <= ReadyLimitMs;
+			C.Results->AddCheck(TEXT("Regrade timing (fails in sync mode): ") + What, FString::Printf(TEXT("edit call <= %.0f ms, worst frame of applying tiles <= %.0f ms, ground ready <= %.0f ms"), EditLimitMs, SliceLimitMs, ReadyLimitMs),
+				FString::Printf(TEXT("edit call %.1f ms, worst frame %.1f ms, ready %.1f ms (%s)"), EditMs, R.MaxApplySliceMs, R.ReadyMs, R.bAsync ? TEXT("worker") : TEXT("inline")), bTimingOk);
 			const bool bOk = G.RoadsResampled <= ExpectResampledAtMost && G.TilesGraded <= MaxTilesGraded && EditMs <= EditLimitMs && R.MaxApplySliceMs <= SliceLimitMs && R.ReadyMs <= ReadyLimitMs && R.bAsync;
 			C.Results->AddCheck(TEXT("Regrade after the edit: ") + What,
 				FString::Printf(TEXT("worker mode; at most %d road(s) resampled, %d tiles graded; edit call <= %.0f ms, worst frame of applying tiles <= %.0f ms, ground ready <= %.0f ms"), ExpectResampledAtMost, MaxTilesGraded, EditLimitMs, SliceLimitMs, ReadyLimitMs),
