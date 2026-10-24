@@ -812,6 +812,12 @@ TEST_CASE("street lights case 1: residential T junction and the driving-side mir
     // (the two corners beside the stem, as in the existing b_road T test) and pattern columns along the arms.
     CHECK(of_origin(a, LightOrigin::JunctionCorner).size() == 2);
     CHECK(of_origin(a, LightOrigin::EdgePattern).size() >= 8);
+    // No two columns of one edge and side closer than half the rule's spacing (11 m): photos 101-104 show none; a
+    // corner column and the first pattern column of its arm were 10.6 m apart before corner_pattern_gap.
+    const double half_spacing = 0.5 * l->region->road_type("residential")->street_lights.spacing;
+    for (std::size_t i = 0; i < a.size(); ++i)
+        for (std::size_t k = i + 1; k < a.size(); ++k)
+            if (a[i].edge == a[k].edge && a[i].side == a[k].side) CHECK(std::abs(a[i].s - a[k].s) >= half_spacing - 1e-9);
     for (const StreetLight& p : a) {
         int found = 0;
         for (const StreetLight& q : b) {

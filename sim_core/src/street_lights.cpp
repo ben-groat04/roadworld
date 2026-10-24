@@ -629,6 +629,15 @@ void emit_pattern_column(Ctx& c, const Piece& p, const StreetLightRules& r, doub
     }
 }
 
+std::vector<StreetLight> junction_lights(Ctx& c, NodeId node);
+
+// A column of an edge of the run in run coordinates (arc length from the run start).
+double run_s_of(const Run& run, EdgeId edge, double s_local) {
+    for (const Piece& q : run.pieces)
+        if (q.e->id == edge) return q.fwd ? q.off + s_local : q.off + q.len - s_local;
+    return -1;
+}
+
 // Computes every column of the run `e` belongs to and files them under their edges in the cache.
 void compute_run(Ctx& c, const Edge& e) {
     const StreetLightRules* r = c.rules(e);
@@ -641,12 +650,38 @@ void compute_run(Ctx& c, const Edge& e) {
     const double cs = run.closed ? 0.0 : end_clear(c, run.pieces.front(), true);
     const double ce = run.closed ? 0.0 : end_clear(c, run.pieces.back(), false);
     const LightPattern pat = plan_light_pattern(run.length - cs - ce, r->spacing, c.P.spacing_tolerance);
+    // Corner columns of the junctions at the run's ends: a pattern column right beside one on the same side would
+    // be two columns a few metres apart, which none of the residential photos (101-104) shows.
+    struct Corner {
+        EdgeId edge;
+        LightSide side;
+        double s_run;
+    };
+    std::vector<Corner> corners;
+    if (!run.closed && c.P.corner_pattern_gap > 0)
+        for (bool at_start : {true, false}) {
+            const Piece& p = at_start ? run.pieces.front() : run.pieces.back();
+            const bool at_a = at_start ? p.fwd : !p.fwd;
+            const NodeId n = at_a ? p.e->a : p.e->b;
+            if (!real_junction(c, n)) continue;
+            for (const StreetLight& l : junction_lights(c, n)) {
+                const double sr = run_s_of(run, l.edge, l.s);
+                if (sr >= 0) corners.push_back({l.edge, l.side, sr});
+            }
+        }
     for (int i = 0; i < pat.count; ++i) {
         const double s_run = cs + (i + 0.5) * pat.cell;
         std::size_t pi = 0;
         while (pi + 1 < run.pieces.size() && s_run >= run.pieces[pi].off + run.pieces[pi].len) ++pi;
         std::vector<StreetLight> cols;
         emit_pattern_column(c, run.pieces[pi], *r, s_run, i, cols);
+        std::erase_if(cols, [&](const StreetLight& l) {
+            if (l.side == LightSide::Median) return false;
+            for (const Corner& k : corners)
+                if (k.edge == l.edge && k.side == l.side && std::abs(k.s_run - run_s_of(run, l.edge, l.s)) < c.P.corner_pattern_gap * r->spacing)
+                    return true;
+            return false;
+        });
         for (StreetLight& l : cols) c.pattern_cache[l.edge].push_back(std::move(l));
     }
 }

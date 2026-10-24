@@ -27,3 +27,8 @@ if(MSVC)
 else()
   target_compile_options(bench PRIVATE -Wall -Wextra -Wpedantic)
 endif()
+
+# Street light columns of a case-1 scene as JSON for plotting:  dump_lights tee
+add_executable(dump_lights dump_lights.cpp)
+target_link_libraries(dump_lights PRIVATE scene_tools)
+target_compile_definitions(dump_lights PRIVATE CP_DATA_DIR="${PROJECT_SOURCE_DIR}/data")

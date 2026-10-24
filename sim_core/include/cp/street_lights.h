@@ -70,6 +70,7 @@ struct StreetLightParams {
     double crossing_clearance = 1.0;  // m beyond the crossing zone and its kerb-to-kerb extent
     double island_clearance = 1.5;    // m from splitter islands
     double min_corner_angle = 0.8;    // rad, tighter corners (merge gores) get no corner column
+    double corner_pattern_gap = 0.5;  // x the rule's spacing: a pattern column this close (along the run) to a corner column of the same edge and side is dropped
     int max_shift_steps = 20;         // corner columns slide along the arm this many 1 m steps to find a clear spot
 
     // Geometry.
