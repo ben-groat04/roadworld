@@ -276,12 +276,13 @@ function runsAnyOf(rest, targets) {
 }
 const HEREDOC_RE = /([^\n]*?)<<-?[ \t]*(['"]?)([A-Za-z_][\w.-]*)\2([^\n]*)\n([\s\S]*?)\n[ \t]*\3[ \t]*(?=\n|$)/g;
 const HERESTRING_RE = /([^\n]*?)@(['"])[ \t]*\n([\s\S]*?)\n[ \t]*\2@([^\n]*)/g;
-export function codeText(command) {
+// parts (optional): parts.scripts collects the bodies kept ONLY because a later part of the command runs the file they were written to (gates16, item 4a: such a body is judged by what its own text names).
+export function codeText(command, parts = null) {
   const cmd = String(command || '').replace(/\r\n/g, '\n');
   try {
     let kept = '';
     const restOf = cmd.replace(HEREDOC_RE, (m, pre, _q, _tag, post) => pre + post).replace(HERESTRING_RE, (m, pre, _q, text, post) => pre + post);
-    let body = cmd.replace(HEREDOC_RE, (m, pre, _q, _tag, post, text) => { if (heredocInterpreter(pre, post) || runsAnyOf(restOf, writtenTargets(pre, post))) kept += '\n' + text; return pre + post; });
+    let body = cmd.replace(HEREDOC_RE, (m, pre, _q, _tag, post, text) => { if (heredocInterpreter(pre, post)) kept += '\n' + text; else if (runsAnyOf(restOf, writtenTargets(pre, post))) { kept += '\n' + text; if (parts && parts.scripts) parts.scripts.push(text); } return pre + post; });
     // PowerShell here-strings (@' ... '@): the text of a file being written, unless an interpreter takes it (iex, powershell, "| node -")
     body = body.replace(HERESTRING_RE, (m, pre, _q, text, post) => { if (heredocInterpreter(pre, post)) kept += '\n' + text; return pre + post; });
     const { segments } = parseCommand(body);
@@ -313,20 +314,31 @@ export function analyse(command, cwd = process.cwd(), depth = 0, ctx = null, mai
 
   // gates10: the two text scans below read CODE, not prose: the body of a heredoc that is not fed to an interpreter and the quoted arguments of a prose verb (git commit -m, echo, grep, gh ...)
   // are dropped, so a commit message or note that merely SAYS a recursive delete (or "rimraf") is not a delete (gates9 audit, false positive).
-  const scan = codeText(cmd);
+  const parts = { scripts: [] };
+  const scan = codeText(cmd, parts);
   // PowerShell: Remove-Item with -Recurse and a parenthesised (computed) path, in either order: the parentheses split the statement, so it is read as text
   if (/\b(?:remove-item|ri)\b[^;|\n]*\([^;\n]*\)[^;\n]*\s-r(?:e(?:c(?:u(?:r(?:s(?:e)?)?)?)?)?)?\b|\b(?:remove-item|ri)\b[^;\n]*\s-r(?:e(?:c(?:u(?:r(?:s(?:e)?)?)?)?)?)?\b[^;\n]*\(/i.test(scan) && risky(cwd)) reasons.push('Remove-Item -Recurse with a computed path in parentheses (Join-Path, Resolve-Path, Get-Item ...): its target cannot be read, in the main checkout, a tree with a docs\\reference link, or a command naming the photos');
   // recursive deletes written as a one-liner in another language near a tree (gates7 item 1: a call whose FIRST argument is a string literal is judged like a delete target below,
   // so python -c "shutil.rmtree('build')" is allowed in a clean worktree; a call with no literal first argument keeps the refusal)
   const ONE_ALL = /shutil\.rmtree|\brmtree\s*\(|\brm(?:dir)?(?:Sync)?\s*\([^)]*recursive\s*:\s*true|\brimraf\b|Directory\]::Delete\s*\(.*,\s*\$?true\s*\)|Directory\.Delete\s*\(.*,\s*\$?true\s*\)|\.Delete\s*\(\s*\$?true\s*\)|FileUtils\.rm_rf|File\.unlink|rm_rf\(/gi;
   const ONE_LIT = /(shutil\.rmtree|\brmtree|\brm(?:dir)?Sync|\brimraf(?:Sync)?|Directory\]?::?\.?Delete|FileUtils\.rm_rf|\brm_rf)\s*\(\s*\\*(["'])([^"'\n]*?)\\*\2([^)\n]*)/gi;
-  const oneLits = [];
-  for (const m of scan.matchAll(ONE_LIT)) {
-    const fn = m[1].toLowerCase(); const rest = m[4] || '';
-    const rec = /rmtree|rimraf|rm_rf/.test(fn) || (/rm(?:dir)?sync/.test(fn) && /recursive\s*:\s*true/i.test(rest)) || (/delete/.test(fn) && /,\s*\$?true/i.test(rest));
-    if (rec && /^\s*(?:,|$)/.test(rest)) oneLits.push(m[3]);   // 'build' + x, 'build'.join(..), f"build": not a plain literal, so the call stays unresolved
-  }
-  if ((scan.match(ONE_ALL) || []).length > oneLits.length && nearText()) reasons.push('a recursive delete written as a script one-liner (rmtree / fs.rmSync recursive / rimraf / Directory.Delete(.., true)) with a path that is not a string literal, in or near the main checkout or a worktree: it follows a docs\\reference junction');
+  const litsOf = (text) => {
+    const out = [];
+    for (const m of text.matchAll(ONE_LIT)) {
+      const fn = m[1].toLowerCase(); const rest = m[4] || '';
+      const rec = /rmtree|rimraf|rm_rf/.test(fn) || (/rm(?:dir)?sync/.test(fn) && /recursive\s*:\s*true/i.test(rest)) || (/delete/.test(fn) && /,\s*\$?true/i.test(rest));
+      if (rec && /^\s*(?:,|$)/.test(rest)) out.push(m[3]);   // 'build' + x, 'build'.join(..), f"build": not a plain literal, so the call stays unresolved
+    }
+    return out;
+  };
+  const oneLits = litsOf(scan);
+  // gates16 (item 4a): a heredoc that only WRITES a script file is text until the script runs. When the same command then runs it, the body is judged by its own text: a recursive delete whose path is not a
+  // literal refuses only when the body names the main checkout, a worktree or a docs\reference folder (a delete elsewhere is not the junction risk). Interpreter-fed heredocs keep the old judgement.
+  const bodyMentions = (t) => { const n = norm(t); return /roadworld/.test(n) || n.includes(ctx.main) || ctx.wts.some((w) => n.includes(w)) || /docs[\\/]+reference/i.test(t); };
+  let scanNS = scan; for (const sb of parts.scripts) scanNS = scanNS.replace(sb, '');
+  const countOne = (t) => (t.match(ONE_ALL) || []).length - litsOf(t).length;
+  if (countOne(scanNS) > 0 && nearText()) reasons.push('a recursive delete written as a script one-liner (rmtree / fs.rmSync recursive / rimraf / Directory.Delete(.., true)) with a path that is not a string literal, in or near the main checkout or a worktree: it follows a docs\\reference junction');
+  for (const sb of parts.scripts) if (countOne(sb) > 0 && bodyMentions(sb)) reasons.push('a script written by this command and run by it holds a recursive delete with a path that is not a string literal, and its text names the main checkout, a worktree or a docs\\reference folder: it follows a docs\\reference junction');
   // heredocs and here-strings handed to a shell run as commands
   for (const m of cmd.replace(/\r\n/g, '\n').matchAll(HEREDOC_RE)) {
     if (/^(?:bash|sh|zsh|pwsh|powershell)$/.test(heredocInterpreter(m[1], m[4]) || '')) reasons.push(...sub(m[5], cwd));

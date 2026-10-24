@@ -140,6 +140,19 @@ export function analyse(command, cwd, opts = {}) {
     const rest = av.slice(i + 1);
     const inMain = viaGitDir || (repo !== null && ctx.isMain(repo));
     if (!inMain || !sub) continue;
+    // G3 (gates16, gates15 audit fault 3): the hook wiring of the main checkout (.claude/settings.json, settings.local.json, or the .claude folder as a whole) is never restored, reset, removed or moved by any subagent:
+    // `git checkout <rev> -- .claude/settings.json` from an old commit would silently switch every hook off. Path forms only; `git checkout <branch>` and the read forms stay allowed.
+    if (['checkout', 'restore', 'reset', 'rm', 'mv', 'read-tree'].includes(sub)) {
+      const base = repo || (cur ? path.resolve(cur) : path.resolve(mainRoot));
+      const topRel = (p) => (/^:\/|^:\(top\)/.test(p) ? { top: true, p: p.replace(/^:\/|^:\(top[^)]*\)/, '') } : { top: false, p });
+      const protectedPaths = [`${ctx.main}/.claude`, `${ctx.main}/.claude/settings.json`, `${ctx.main}/.claude/settings.local.json`];
+      const hit = nonFlags(rest).map((x) => {
+        const t = topRel(x.replace(/^['"]|['"]$/g, ''));
+        const abs = t.top ? path.resolve(mainRoot, t.p) : path.resolve(/^[A-Za-z]:|^\//.test(winPath(t.p.replace(/\\/g, '/'))) ? winPath(t.p.replace(/\\/g, '/')) : path.join(base, t.p.replace(/\\/g, '/')));
+        return { x, n: norm(abs) };
+      }).find((e) => protectedPaths.includes(e.n));
+      if (hit) reasons.push(`\`git ${sub} ... ${hit.x}\` in the MAIN checkout would restore, reset, remove or move the hook wiring (.claude/settings.json or the .claude folder): refused for every agent (an old revision of settings.json switches the hooks off). Edit the file with a normal edit and commit it, or ask the main session`);
+    }
     // G1: blanket staging in the main checkout, by any subagent
     if (sub === 'add') {
       const dd = rest.indexOf('--');
