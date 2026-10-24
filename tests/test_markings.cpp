@@ -472,9 +472,9 @@ TEST_CASE("markings: T junction give-way line, warning lines, trims") {
         const bool lane_is_left = (lo + hi) > 0;
         (void)lane_is_left;
         CHECK(l_max - l_min >= 2 * (hi - lo));  // aerial 77, 80: the line runs the whole mouth, tangent point to tangent point (tests/test_tjunction_mouth.cpp)
-        CHECK(s_min == doctest::Approx(3.25 - 0.3).epsilon(0.02));  // b_road has no edge line facing the side street: centred on the outer edge of the 3.25 m lane (3.25 m), envelope 0.6 m (a road with an edge line: aerial 77, tests/test_tjunction_mouth.cpp)
+        CHECK(s_min == doctest::Approx(3.25 - 0.3).epsilon(1e-6));  // b_road has no edge line facing the side street: centred on the outer edge of the 3.25 m lane (3.25 m), envelope 0.6 m (a road with an edge line: aerial 77, tests/test_tjunction_mouth.cpp)
         CHECK(s_min < trim - 2.0);
-        CHECK(s_max - s_min == doctest::Approx(0.6).epsilon(0.02));
+        CHECK(s_max - s_min == doctest::Approx(0.6).epsilon(1e-6));
         // The triangle sits behind the line, apex away from the junction.
         const auto tri = of(s, MarkingCategory::GiveWayTriangle);
         CHECK(tri.size() == 3);

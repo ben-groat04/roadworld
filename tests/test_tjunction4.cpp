@@ -214,9 +214,10 @@ TEST_CASE("tjunction4: bellmouths of rural minor roads and aprons are given by t
     // run-outs 10.4 to 19.9 m, set-backs 6.9 to 14.6 m). At a right angle the circle-equivalent radius is sqrt(14.5 * 11) = 12.63 m on both corners.
     for (const Styled& minor : {Styled("rural_apron_9m"), Styled("rural_minor_5m5"), Styled("rural_minor_5m5", wide_minor81())}) {
         INFO(minor.type);
+        const double want = minor.type == "rural_apron_9m" ? std::sqrt(12.65 * 11.0) : std::sqrt(14.5 * 11.0);  // apron row: run-out 12.65 m from the photo mouth chords
         Built b(Styled("b_road_rural_main"), minor);
-        CHECK(b.radius_of_corners_min() == doctest::Approx(12.6293));
-        CHECK(b.radius_of_corners_max() == doctest::Approx(12.6293));
+        CHECK(b.radius_of_corners_min() == doctest::Approx(want));
+        CHECK(b.radius_of_corners_max() == doctest::Approx(want));
     }
     // the mouth along the main edge: 2 x 14.5 m of run-out plus the minor road's asphalt; the photos' mouths (tangent point to tangent point,
     // from the fitted corners) are 32.4 m (aerial 78) and 37.6 m (aerial 79) for the 9 m apron, 33 m on aerial 94: mean 34.3 m, the default 38 m is within 15 %
@@ -227,5 +228,8 @@ TEST_CASE("tjunction4: bellmouths of rural minor roads and aprons are given by t
         return x1 - x0;
     };
     Built apron("b_road_rural_main", "rural_apron_9m");
-    CHECK(chord(apron) == doctest::Approx(2 * 14.5 + 9.0).epsilon(0.03));
+    // photo anchored: inside the measured range (32.4 to 37.6 m, aerial 78, 79, 94; 94 is 33 m) and on the mean of 34.3 m within half a pixel row of rounding (0.5 m)
+    CHECK(chord(apron) >= 32.4 - 0.5);
+    CHECK(chord(apron) <= 37.6 + 0.5);
+    CHECK(chord(apron) == doctest::Approx(34.3).margin(0.5));
 }

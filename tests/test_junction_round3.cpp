@@ -613,7 +613,7 @@ TEST_CASE("round3: class-pair corner radius table (data values) at a right-angle
         // Rural minor roads and aprons onto a B or A road are given by TANGENT LENGTHS (run-out 14.5 m along the major road's kerb, set-back 11 m up
         // the minor road's), measured on eight corners of aerial 77, 78, 79 and 80 (docs/progress/tjunction5/FIT.md: run-outs 10.4 to 19.9 m, set-backs
         // 6.9 to 14.6 m): the circle-equivalent radius at a right angle is sqrt(14.5 * 11) = 12.63 m.
-        {"b_road_rural_main", "rural_apron_9m", std::sqrt(14.5 * 11.0)},          // minor class 36..40 onto a road above 55 (aerial 78, 79, 94 aprons)
+        {"b_road_rural_main", "rural_apron_9m", std::sqrt(12.65 * 11.0)},         // minor class 36..40 onto a road above 55 (aerial 78, 79, 94 aprons: run-out 12.65 m from the mouth chords 32.4, 37.6, 33 m)
         {"a_road_rural", "rural_apron_concrete_6m", std::sqrt(11.0 * 12.0), 21.0},  // class 37 lane (aerial 94)
         {"a_road_rural", "b_road_rural", std::sqrt(14.5 * 11.0)},                 // minor class 56..62 onto a class 80+ road (aerial 77, 80, 81)
         {"a_road_dual", "a_road_rural", 15},  // default row
