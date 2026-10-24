@@ -1,0 +1,14 @@
+[count] portals 8 wing_pts 0 worst_over 0.000 worst_under 0.000
+[doctest] doctest version is "2.4.11"
+[doctest] run with "--help" for options
+===============================================================================
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/grade-r14/tests/test_grading.cpp:1634:
+TEST CASE:  grading case 2: a portal headwall wing stands in the portal plane wherever the portal meets a cut face; its top is the retained ground behind it, never higher (round 14c)
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/grade-r14/tests/test_grading.cpp:1667: ERROR: CHECK( wing_pts > 0 ) is NOT correct!
+  values: CHECK( 0 >  0 )
+
+===============================================================================
+[doctest] test cases:  1 |  0 passed | 1 failed | 437 skipped
+[doctest] assertions: 38 | 37 passed | 1 failed |
+[doctest] Status: FAILURE!

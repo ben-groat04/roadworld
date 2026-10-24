@@ -372,8 +372,8 @@ TEST_CASE("grading plan: a wall retains ground at its back face, ends buried or 
         CHECK_MESSAGE(short_runs == 0, name << ": " << short_runs << " wall runs lower than wall_min_height");
     }
     std::fprintf(stderr, "[count] runs_total %d pts_total %d\n", runs_total, pts_total);
-    CHECK(runs_total > 5);
-    CHECK(pts_total > 100);
+    CHECK(runs_total > 20);
+    CHECK(pts_total > 250);
 }
 
 TEST_CASE("grading plan: the changed ground ends at the plan's reach (daylight_e + roll-over), natural beyond it, no bound clip") {
@@ -537,9 +537,9 @@ TEST_CASE("grading invariants: ground under road, slopes daylight, median flat")
         median_total += median.total;
     }
     std::fprintf(stderr, "[count] under %d slopes %d median %d\n", under_total, slopes_total, median_total);
-    CHECK(under_total > 1000);
-    CHECK(slopes_total > 100);
-    CHECK(median_total > 100);
+    CHECK(under_total > 20000);
+    CHECK(slopes_total > 1000);
+    CHECK(median_total > 2000);
 }
 
 TEST_CASE("grading invariants: wall height cap, ground hidden by walls, no bare steps") {
@@ -658,8 +658,9 @@ TEST_CASE("grading invariants: wall height cap, ground hidden by walls, no bare 
         CHECK_MESSAGE(bare.count == 0, std::string(name) << " no_bare_steps: " << bare.count << "/" << bare.total << " bad, worst " << bare.worst_v << " " << bare.worst);
     }
     std::fprintf(stderr, "[count] wall_pts %d hidden_samples %d steps_checked %d\n", wall_pts, hidden_samples, steps_checked);
-    CHECK(wall_pts > 100);
-    CHECK(hidden_samples > 3000);
+    CHECK(wall_pts > 500);
+    CHECK(hidden_samples > 10000);
+    CHECK(steps_checked > 2000);
 }
 
 // "No crease": the change of ground slope between adjacent FREE texels (second difference / texel size) is bounded.

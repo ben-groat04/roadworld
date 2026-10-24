@@ -1,0 +1,16 @@
+[count] wall_pts 705 hidden_samples 15510 steps_checked 3692
+[doctest] doctest version is "2.4.11"
+[doctest] run with "--help" for options
+===============================================================================
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/grade-r14/tests/test_grading.cpp:545:
+TEST CASE:  grading invariants: wall height cap, ground hidden by walls, no bare steps
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/grade-r14/tests/test_grading.cpp:658: ERROR: CHECK( bare.count == 0 ) is NOT correct!
+  values: CHECK( 1 == 0 )
+  logged: case steep_pair
+          steep_pair no_bare_steps: 1/197 bad, worst 1.09935 bare step at 122.500000,10.250000
+
+===============================================================================
+[doctest] test cases:  1 |  0 passed | 1 failed | 437 skipped
+[doctest] assertions: 88 | 87 passed | 1 failed |
+[doctest] Status: FAILURE!
