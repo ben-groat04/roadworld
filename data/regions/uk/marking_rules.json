@@ -278,6 +278,15 @@
       "bays": []
     },
 
+    "rural_narrow_dashed": {
+      "boundaries": [
+        { "id": "centre", "category": "centre_line", "left": "driving", "right": "driving", "relation": "opposing",
+          "style": "warning_high",
+          "source": "aerial/77 (a 4.4 to 5 m side road, measured on the 12.5 cm photo): long-dash warning pattern, marks about 6.0 m and gaps about 3.1 m, the last mark running on to 0.5 m short of the give way row, although the road is under the 5.5 m centre-line threshold" }
+      ],
+      "bays": []
+    },
+
     "rural_minor": {
       "boundaries": [
         { "id": "centre", "category": "centre_line", "left": "driving", "right": "driving", "relation": "opposing",
