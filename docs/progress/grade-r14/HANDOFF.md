@@ -21,4 +21,4 @@ See STATUS.md (authoritative) and WAIVERS.md. Open: no_bare_steps tolerance stay
 7. scene.mjs --check JS twin 20/21.
 
 ## Suites
-gcc: full 437 cases, 437 pass, 1 skipped (2 expected pier assertion failures in the should_fail case). scene_cpp.mjs 8 of 8 clean. MSVC: result in STATUS.md Suites.
+gcc: full 437 cases, 437 pass, 1 skipped (2 expected pier assertion failures in the should_fail case). scene_cpp.mjs 8 of 8 clean. MSVC: 437 of 437 pass, no warnings in the files of this round (4 elsewhere, see STATUS.md).

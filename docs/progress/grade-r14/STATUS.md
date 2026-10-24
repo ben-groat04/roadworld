@@ -40,4 +40,4 @@ References opened: 32 of 32 listed (30 opened in phase 1b per its STATUS; street
 
 ## Suites
 gcc (phase 1c final tree): full suite 437 cases, 437 pass, 1 skipped; 3558171 assertions, 2 failed (the two known pier assertions of the should_fail interchange case, expected). scene_cpp.mjs: 8 of 8 scenes, 0 FAIL (roadworld-scratch/grade-r14/scene_cpp.txt).
-MSVC: clean build and run started after the last code change; result below when it finishes.
+MSVC (one clean build and run of the final tree, finished 13:58 by the clock): 437 cases, 437 pass, 1 skipped, 3558171 assertions, 2 failed (the same two pier assertions as gcc, should_fail case). Warnings: none in grading.cpp or structure_mesh.cpp (the earlier C4456 ones are gone); 4 in files outside this round: junction_roundabout.cpp(871) C4456 x2, render_mesh.cpp(1205) C4456, street_lights.cpp(124) C4100. Log: roadworld-scratch/grade-r14/build-msvc.build.log.
