@@ -31,3 +31,5 @@ Images used: c77..c94 composites, NN_outline.png overlays and skews_sheet(.png, 
 - 81 minor_upper 0.51 m (0.01 over, too small to notice).
 
 Residual only unfixable: 90 main edges (needs a flared-lane and ghost-island feature that this round excludes), 81 corner_U (canopy hides the kerb), 94 apron gravel strip and 89 gravel splay (not generated content).
+
+Note (waiver clean-up, 24 Oct): no render or geometry changed in this clean-up; only tests (see WAIVERS.md). Residuals above are unchanged.
