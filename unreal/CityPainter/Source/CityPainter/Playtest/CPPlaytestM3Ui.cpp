@@ -24,6 +24,11 @@
 #include "Misc/Paths.h"
 #include "Engine/GameViewportClient.h"
 #include "Widgets/SWindow.h"
+#include "CPFrame.h"
+#include "CPOverlayComponent.h"
+#include "CPRenderSubsystem.h"
+#include "RenderingThread.h"
+#include "UnrealClient.h"
 
 namespace
 {
@@ -40,6 +45,145 @@ void Check(FC& C, const FString& What, const FString& Expect, const FString& Obs
 {
 	C.Results->AddCheck(What, Expect, Observed, bPass, Image);
 	UE_LOG(LogCPGame, Display, TEXT("CPPlaytest M3: %s -> %s (%s)"), *What, *Observed, bPass ? TEXT("ok") : TEXT("FAIL"));
+}
+
+// ---- what the FRAME shows (decisions 5, 6): pixels read back from the viewport, projected from sim positions ----
+
+/** Mean colour of a 5 x 5 patch of the rendered frame at a viewport pixel; false when the pixel is outside the frame. */
+bool SamplePatch(FC& C, const FVector2D& Px, FColor& Out)
+{
+	UGameViewportClient* VC = C.PC->GetWorld() ? C.PC->GetWorld()->GetGameViewport() : nullptr;
+	FViewport* Vp = VC ? VC->Viewport : nullptr;
+	if (!Vp) { return false; }
+	const FIntPoint Sz = Vp->GetSizeXY();
+	const int32 X = FMath::RoundToInt(Px.X), Y = FMath::RoundToInt(Px.Y);
+	if (X < 3 || Y < 3 || X > Sz.X - 4 || Y > Sz.Y - 4) { return false; }
+	FlushRenderingCommands();
+	TArray<FColor> Pix;
+	if (!Vp->ReadPixels(Pix, FReadSurfaceDataFlags(), FIntRect(X - 2, Y - 2, X + 3, Y + 3)) || Pix.Num() == 0) { return false; }
+	uint32 R = 0, G = 0, Bl = 0;
+	for (const FColor& P : Pix) { R += P.R; G += P.G; Bl += P.B; }
+	Out = FColor(static_cast<uint8>(R / Pix.Num()), static_cast<uint8>(G / Pix.Num()), static_cast<uint8>(Bl / Pix.Num()));
+	return true;
+}
+
+FVector2D ProjectSim(FC& C, double E, double N, double Z, bool& bOnScreen)
+{
+	const CPFrame::FD3 U = CPFrame::SimToUE({E, N, Z});
+	FVector2D Px = FVector2D::ZeroVector;
+	bOnScreen = C.PC->ProjectWorldLocationToScreen(FVector(U.X, U.Y, U.Z), Px, false);
+	return Px;
+}
+
+FLinearColor HsvOf(const FColor& C) { return FLinearColor(C.R / 255.f, C.G / 255.f, C.B / 255.f).LinearRGBToHSV(); }   // H degrees, S, V
+double HueDiff(double A, double B) { const double D = FMath::Abs(A - B); return FMath::Min(D, 360.0 - D); }
+
+FVector2D FrameSize(FC& C)
+{
+	UGameViewportClient* VC = C.PC->GetWorld() ? C.PC->GetWorld()->GetGameViewport() : nullptr;
+	const FIntPoint Sz = VC && VC->Viewport ? VC->Viewport->GetSizeXY() : FIntPoint(1600, 900);
+	return FVector2D(Sz.X, Sz.Y);
+}
+
+/** Camera framing: the sim point (the case's subject) is inside the picture, clear of the HUD corner and the profile panel. */
+void ExpectInFrame(FBuilder& B, const FString& Case, double E, double N)
+{
+	B.Do(TEXT("check framing"), [Case, E, N](FC& C)
+	{
+		bool bOn = false;
+		const FVector2D Px = ProjectSim(C, E, N, C.Sim->GetSim()->HeightM(E, N), bOn);
+		const FVector2D Sz = FrameSize(C);
+		const bool bOk = bOn && Px.X > Sz.X * 0.08 && Px.X < Sz.X * 0.92 && Px.Y > Sz.Y * 0.10 && Px.Y < Sz.Y * 0.74;
+		Check(C, FString::Printf(TEXT("%s framing: the subject is inside the picture"), *Case), TEXT("subject at 8-92 % across, 10-74 % down"), FString::Printf(TEXT("on screen %d at (%.0f,%.0f) of %.0fx%.0f"), bOn, Px.X, Px.Y, Sz.X, Sz.Y), bOk);
+	});
+}
+
+/** A ghost is drawn (vertices exist), and its middle is inside the picture. RedWanted: -1 any, 0 normal, 1 error colour. */
+void ExpectGhost(FBuilder& B, const FString& Case, int32 RedWanted = -1)
+{
+	B.Do(TEXT("check ghost"), [Case, RedWanted](FC& C)
+	{
+		UCPRenderSubsystem* R = C.PC->GetWorld()->GetSubsystem<UCPRenderSubsystem>();
+		UCPOverlayComponent* O = R ? R->GetOverlay() : nullptr;
+		const int32 N = O ? O->GetGhostVertexCount() : -1;
+		bool bIn = false;
+		FVector2D Px = FVector2D::ZeroVector;
+		if (O && O->GetGhostWorldVertices().Num() > 0)
+		{
+			const TArray<FVector>& V = O->GetGhostWorldVertices();
+			C.PC->ProjectWorldLocationToScreen(V[V.Num() / 2], Px, false);
+			const FVector2D Sz = FrameSize(C);
+			bIn = Px.X > 0 && Px.X < Sz.X && Px.Y > 0 && Px.Y < Sz.Y;
+		}
+		const bool bRedOk = RedWanted < 0 || (O && O->IsGhostRed() == (RedWanted == 1));
+		Check(C, FString::Printf(TEXT("%s ghost: drawn, in the picture"), *Case), TEXT("ghost vertices > 0 and the middle of the ghost on screen"),
+			FString::Printf(TEXT("%d vertices, middle at (%.0f,%.0f), red=%d"), N, Px.X, Px.Y, O ? O->IsGhostRed() : -1), N > 0 && bIn && bRedOk);
+	});
+}
+
+/** The finished road is in the frame and reads as a road: grey and unlike the grass beside it. Samples the middle of the first road. */
+void ExpectRoadInFrame(FBuilder& B, const FString& Case)
+{
+	B.Wait(4);
+	B.Do(TEXT("check road in frame"), [Case](FC& C)
+	{
+		const std::vector<FCPHeatStrip> Strips = C.Sim->GetSim()->HeatStrips(ECPColourMode::Curvature);
+		if (Strips.empty() || Strips[0].Centreline.size() < 3)
+		{
+			Check(C, FString::Printf(TEXT("%s road: present in the frame"), *Case), TEXT("a finished road"), TEXT("no road in the sim"), false);
+			return;
+		}
+		const std::vector<CPFrame::FD3>& L = Strips[0].Centreline;
+		const size_t M = L.size() / 2;
+		const CPFrame::FD3 A = L[M - 1], P = L[M], Z = L[M + 1];
+		double Tx = Z.X - A.X, Ty = Z.Y - A.Y;
+		const double Len = FMath::Max(1e-6, FMath::Sqrt(Tx * Tx + Ty * Ty));
+		Tx /= Len;
+		Ty /= Len;
+		bool bOnRoad = false, bOnGround = false;
+		const FVector2D PxRoad = ProjectSim(C, P.X, P.Y, P.Z, bOnRoad);
+		const double GE = P.X - Ty * 30.0, GN = P.Y + Tx * 30.0;
+		const FVector2D PxGround = ProjectSim(C, GE, GN, C.Sim->GetSim()->HeightM(GE, GN), bOnGround);
+		FColor Road, Ground;
+		const bool bRoadPx = bOnRoad && SamplePatch(C, PxRoad, Road);
+		const bool bGroundPx = bOnGround && SamplePatch(C, PxGround, Ground);
+		const FLinearColor Hr = bRoadPx ? HsvOf(Road) : FLinearColor::Black;
+		const int32 Dist = bRoadPx && bGroundPx ? FMath::Abs(int32(Road.R) - Ground.R) + FMath::Abs(int32(Road.G) - Ground.G) + FMath::Abs(int32(Road.B) - Ground.B) : 0;
+		const bool bOk = bRoadPx && bGroundPx && Hr.G < 0.25f && Dist > 20;
+		Check(C, FString::Printf(TEXT("%s road: present in the frame, grey, unlike the grass"), *Case), TEXT("road pixel saturation < 0.25 and colour distance to the grass > 20"),
+			FString::Printf(TEXT("road px (%.0f,%.0f) %s sat %.2f; grass px (%.0f,%.0f) %s; distance %d"), PxRoad.X, PxRoad.Y, bRoadPx ? *Road.ToHex() : TEXT("off"), Hr.G, PxGround.X, PxGround.Y, bGroundPx ? *Ground.ToHex() : TEXT("off"), Dist), bOk);
+	});
+}
+
+/** Colour mode: the rendered road pixels are saturated and have the hue the region data gives for the vertex under them (at least 2 of 3 samples). */
+void ExpectColourInFrame(FBuilder& B, const FString& Case, ECPColourMode Mode)
+{
+	B.Wait(4);
+	B.Do(TEXT("check colour in frame"), [Case, Mode](FC& C)
+	{
+		const std::vector<FCPHeatStrip> Strips = C.Sim->GetSim()->HeatStrips(Mode);
+		int32 Good = 0, Tried = 0;
+		FString Log;
+		for (const FCPHeatStrip& S : Strips)
+		{
+			for (int32 K = 1; K <= 3 && S.Centreline.size() > 4; ++K)
+			{
+				const size_t I = S.Centreline.size() * K / 4;
+				const CPFrame::FD3& P = S.Centreline[I];
+				bool bOn = false;
+				const FVector2D Px = ProjectSim(C, P.X, P.Y, P.Z, bOn);
+				FColor Seen;
+				if (!bOn || !SamplePatch(C, Px, Seen)) { Log += TEXT("[off] "); continue; }
+				++Tried;
+				const FLinearColor Want = FLinearColor(S.Rgb[I][0], S.Rgb[I][1], S.Rgb[I][2]).LinearRGBToHSV(), Got = HsvOf(Seen);
+				const bool bThis = Got.G > 0.35f && (Want.G < 0.2f || HueDiff(Want.R, Got.R) < 45.0);
+				Good += bThis ? 1 : 0;
+				Log += FString::Printf(TEXT("[%s want hue %.0f got %s hue %.0f sat %.2f] "), bThis ? TEXT("ok") : TEXT("no"), Want.R, *Seen.ToHex(), Got.R, Got.G);
+			}
+		}
+		Check(C, FString::Printf(TEXT("%s colour: the rendered road is coloured as the region data says"), *Case), TEXT("at least 2 sampled road pixels saturated with the expected hue (45 degrees)"),
+			FString::Printf(TEXT("%d of %d: %s"), Good, Tried, *Log), Tried >= 2 && Good * 3 >= Tried * 2);
+	});
 }
 
 void LeftDown(FBuilder& B) { B.Do(TEXT("left button down"), [](FC& C) { C.Input->MouseButton(EKeys::LeftMouseButton, true); }); B.Wait(2); }
@@ -208,21 +352,24 @@ void CaseIdle(FBuilder& B)
 
 void CaseSiteC(FBuilder& B)
 {
-	const FVector2D P0(38, -346);
-	const FVector2D End = Off(P0.X, P0.Y, 44, 88);
-	Cam(B, DefaultDist, P0.X + 30, P0.Y + 40);
-	B.Pointer(P0.X, P0.Y);
+	// c04 is the prototype's own stroke: three clicks fitted against the real DrawSession HUD on the ported terrain (FITS.md): span 88.0, bearing 44, min R 161, grade 0.6, max 9.5, total 224, z 87.3.
+	Cam(B, 330.0, 250, -610);
+	B.Pointer(176, -694);
 	B.LogHud(TEXT("c03 hover free"));
 	ExpectHud(B, TEXT("c03 hover free"), FExpect{}.Word(TEXT("snap: free")));
 	B.Shot(TEXT("m3r2_c03_hover_free"));
-	B.Click(P0.X, P0.Y);
-	B.Pointer(End.X, End.Y);
+	B.Click(176, -694);
+	B.Click(204, -645.5);
+	B.Click(260.6, -588.9);
+	B.Pointer(322.8, -526.7);
 	B.LogHud(TEXT("c04 midstroke"));
 	FExpect E;
-	E.Span = 88.0; E.Bearing = 44.0; E.Z = 87.3;   // the prototype stroke had two earlier legs (grade 0.6 %, max 9.5 %, total 224 m); this one is a single 88 m leg
+	E.Span = 88.0; E.Bearing = 44.0; E.Grade = 0.6; E.MaxGrade = 9.5; E.Total = 224.0; E.Z = 87.3;
 	ExpectHud(B, TEXT("c04 midstroke"), E);
+	ExpectGhost(B, TEXT("c04 midstroke"), 0);
+	ExpectInFrame(B, TEXT("c04 midstroke"), 322.8, -526.7);
 	B.Shot(TEXT("m3r2_c04_midstroke"));
-	EndCase(B, TEXT("c03/c04"), 0);
+	EndCase(B, TEXT("c03/c04"), 0);   // the three clicks are only a stroke (not finished): Escape cancels it
 }
 
 // ---- site A: R0 and the snap states -----------------------------------------------------------------------------------------
@@ -248,6 +395,7 @@ void CaseSiteA(FBuilder& B)
 	B.CheckGraph(TEXT("c27: R0 finished"), 2, 1, TEXT(""));
 	B.Pointer(276, Y - 60);
 	B.LogHud(TEXT("c27 finished idle"));
+	ExpectRoadInFrame(B, TEXT("c27 finished road"));
 	B.Shot(TEXT("m3r2_c27_finished_idle"));
 	// 05..09: the snap kinds with no stroke open.
 	B.Pointer(276, Y);
@@ -275,22 +423,24 @@ void CaseSiteA(FBuilder& B)
 	{ FExpect E; E.Word(TEXT("snap: free")); ExpectHud(B, TEXT("c09 hover free second"), E); }
 	B.Shot(TEXT("m3r2_c09_hover_free_second"));
 	// 10: angle and length snap, a stroke south of R0.
-	Cam(B, DefaultDist, 190, -715);
-	B.Click(184, -728);
+	Cam(B, DefaultDist, 130, -715);
+	B.Click(119.5, -722.75);
 	{
-		const FVector2D End = Off(184, -728, 105, 48);
+		const FVector2D End = Off(119.5, -722.75, 105, 48);
 		B.Pointer(End.X, End.Y);
 		B.LogHud(TEXT("c10 snap angle length"));
 		FExpect E; E.Span = 48.0; E.Bearing = 105.0; E.Grade = -2.5; E.Z = 71.3; E.Word(TEXT("snap: angle"));
 		ExpectHud(B, TEXT("c10 snap angle and length"), E);
+		ExpectGhost(B, TEXT("c10 snap angle and length"), 0);
+		ExpectInFrame(B, TEXT("c10 snap angle and length"), End.X, End.Y);
 		B.Shot(TEXT("m3r2_c10_snap_angle_length"));
 	}
 	B.Press(EKeys::Escape);
 	// 11: Shift held, snap off.
-	B.Click(106, -722);
+	B.Click(119.5, -722.75);
 	B.ShiftDown();
 	{
-		const FVector2D End = Off(106, -722, 101, 45.9);
+		const FVector2D End = Off(119.5, -722.75, 101, 45.9);
 		B.Pointer(End.X, End.Y);
 		B.LogHud(TEXT("c11 shift snap off"));
 		FExpect E; E.Span = 45.9; E.Bearing = 101.0; E.Z = 71.7; E.Word(TEXT("snap off"));
@@ -321,12 +471,13 @@ void CaseSiteA(FBuilder& B)
 	// 28: a street across R0 whose height differs where they cross (no Shift: 1 m steps; ten steps up).
 	Cam(B, 260.0, 180, -665, 0.0, 0.45);
 	B.ShiftDown();
-	B.Click(180, -722);
+	B.Click(176, -718);
 	B.ShiftUp();   // Shift lands the point where aimed; released, PgUp raises 1 m per press
-	for (int32 I = 0; I < 10; ++I) { B.Press(EKeys::PageUp); }
-	B.Pointer(180, -602);
+	for (int32 I = 0; I < 7; ++I) { B.Press(EKeys::PageUp); }   // fitted: 7 PgUp gives the prototype's z 90.6 and grade 14.5 (FITS.md)
+	B.Pointer(176, -598);
 	B.LogHud(TEXT("c28 error crossing too close"));
 	{ FExpect E; E.Span = 120.0; E.Bearing = 0.0; E.Total = 120.0; ExpectHud(B, TEXT("c28 crossing too close"), E); }
+	ExpectGhost(B, TEXT("c28 crossing"), 1);
 	B.Shot(TEXT("m3r2_c28_error_crossing"));
 	EndCase(B, TEXT("site A"), 1);
 }
@@ -335,18 +486,19 @@ void CaseSiteA(FBuilder& B)
 
 void CaseBRoad(FBuilder& B)
 {
-	Cam(B, 200.0, 140, -720);
+	Cam(B, 200.0, 150, -725);
 	B.Press(EKeys::Two);
 	B.ShiftDown();
-	B.Click(110, -750);
-	B.Click(150, -742);
-	const FVector2D End = Off(150, -742, 32, 49.3);   // chord 32 gives a curve heading of about 15
-	B.Pointer(End.X, End.Y);
+	B.Click(116, -744);
+	B.Click(164, -744);
+	B.Pointer(188, -702.4);   // fitted against the DrawSession HUD (FITS.md): span 49.3, bearing 15, min R 31, grade 10.6, total 99, z 75.5
 	B.LogHud(TEXT("c14 advisory radius"));
 	FExpect E;
-	E.Span = 49.3; E.Bearing = 15.0; E.Grade = 10.6; E.Z = 75.5;
+	E.Span = 49.3; E.Bearing = 15.0; E.Grade = 10.6; E.Total = 99.0; E.Z = 75.5;
 	E.Word(TEXT("radius")).Word(TEXT("grade"));
 	ExpectHud(B, TEXT("c14 radius and grade advisories"), E);
+	ExpectGhost(B, TEXT("c14 B road"), 0);
+	ExpectInFrame(B, TEXT("c14 B road"), 188, -702.4);
 	B.Shot(TEXT("m3r2_c14_advisory_radius"));
 	B.ShiftUp();
 	EndCase(B, TEXT("c14"), 0);
@@ -564,6 +716,7 @@ void CasePanelsAndColours(FBuilder& B)
 		Check(C, TEXT("c29 colour: C once gives curvature"), TEXT("Curvature"), T && T->GetColourMode() == ECPColourMode::Curvature ? TEXT("Curvature") : TEXT("other"), T && T->GetColourMode() == ECPColourMode::Curvature);
 	});
 	B.LogHud(TEXT("c29 curvature"));
+	ExpectColourInFrame(B, TEXT("c29 curvature"), ECPColourMode::Curvature);
 	B.Shot(TEXT("m3r2_c29_colour_curvature"));
 	B.Press(EKeys::C);
 	B.Wait(10);
@@ -573,12 +726,14 @@ void CasePanelsAndColours(FBuilder& B)
 		Check(C, TEXT("c30 colour: C twice gives gradient"), TEXT("Gradient"), T && T->GetColourMode() == ECPColourMode::Gradient ? TEXT("Gradient") : TEXT("other"), T && T->GetColourMode() == ECPColourMode::Gradient);
 	});
 	B.LogHud(TEXT("c30 gradient"));
+	ExpectColourInFrame(B, TEXT("c30 gradient"), ECPColourMode::Gradient);
 	B.Shot(TEXT("m3r2_c30_colour_gradient"));
 	Cam(B, 110.0, 70, -490, 0.5, 1.15);
 	B.Wait(4);
 	B.Shot(TEXT("m3r2_c30_colour_gradient_close"));
 	B.Press(EKeys::C);
 	B.Wait(6);
+	ExpectRoadInFrame(B, TEXT("c29/30 back to plain"));
 	B.Do(TEXT("check plain"), [](FC& C)
 	{
 		UCPToolManager* T = ToolsOf(C);
@@ -604,6 +759,7 @@ void CaseFinished(FBuilder& B)
 	B.CheckGraph(TEXT("c37: viaduct road finished"), 2, 1, TEXT(""));
 	B.Pointer(-32, 140);
 	B.LogHud(TEXT("c37 finished bridge"));
+	ExpectRoadInFrame(B, TEXT("c37 viaduct road"));
 	B.Shot(TEXT("m3r2_c37_finished_bridge_viaduct"));
 	Cam(B, 160.0, -32, 100, 1.5708, 1.4);
 	B.Wait(4);
@@ -624,6 +780,7 @@ void CaseFinished(FBuilder& B)
 	B.CheckGraph(TEXT("c38: tunnel road finished"), 2, 1, TEXT(""));
 	B.Pointer(-84, -440);
 	B.LogHud(TEXT("c38 finished tunnel"));
+	ExpectRoadInFrame(B, TEXT("c38 tunnel road"));
 	B.Shot(TEXT("m3r2_c38_finished_tunnel_portal"));
 	Cam(B, 150.0, -120, -464, 2.2, 1.3);
 	B.Wait(4);
@@ -641,6 +798,7 @@ void CaseFinished(FBuilder& B)
 	B.CheckGraph(TEXT("c40: slope road finished"), 2, 1, TEXT(""));
 	B.Pointer(100, -340);
 	B.LogHud(TEXT("c40 cut and fill"));
+	ExpectRoadInFrame(B, TEXT("c40 slope road"));
 	B.Shot(TEXT("m3r2_c40_finished_cut_fill_walls"));
 	EndCase(B, TEXT("c40"), 1);
 }

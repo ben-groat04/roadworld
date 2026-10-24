@@ -10,7 +10,7 @@ public class CityPainter : ModuleRules
 		CppStandard = CppStandardVersion.Cpp20;
 		PrivateIncludePaths.Add(ModuleDirectory);   // lets files in Tools/ and Playtest/ include each other as "Tools/CPTool.h"
 		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore", "EnhancedInput", "UMG", "Slate", "SlateCore", "CityPainterSim", "CityPainterWorld", "ApplicationCore", "Json" });
-		PrivateDependencyModuleNames.AddRange(new string[] { "RHI" });
+		PrivateDependencyModuleNames.AddRange(new string[] { "RHI", "RenderCore" });
 		if (Target.bBuildEditor)
 		{
 			PrivateDependencyModuleNames.Add("DesktopPlatform");   // the inspect bar file dialog (editor builds only)
