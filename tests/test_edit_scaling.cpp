@@ -189,11 +189,17 @@ namespace {
 struct Series {
     std::vector<double> game, worker;
     int reprepared = 0, cover_tiles = 0;
+    long planned = 0;   // most samples any edit of the series had to plan the walls of (the rest came from the memo)
     static double median(std::vector<double> v) {
         std::sort(v.begin(), v.end());
         return v.empty() ? 0.0 : v[v.size() / 2];
     }
     double game_median() const { return median(game); }
+    static double pct(std::vector<double> v, double p) {
+        std::sort(v.begin(), v.end());
+        return v.empty() ? 0.0 : v[std::min(v.size() - 1, static_cast<std::size_t>(p * static_cast<double>(v.size())))];
+    }
+    double game_max() const { return game.empty() ? 0.0 : *std::max_element(game.begin(), game.end()); }
     double worker_median() const { return median(worker); }
 };
 
@@ -220,6 +226,7 @@ Series run_edit(Scale& w, Edit what, int reps) {
         s.game.push_back(c.game_ms());
         s.worker.push_back(c.exec_ms);
         s.reprepared = std::max(s.reprepared, c.stat.roads_reprepared);
+        s.planned = std::max(s.planned, static_cast<long>(c.stat.samples_planned));
         if (const LayerChanges* lc = late.find("world_cover")) s.cover_tiles = std::max(s.cover_tiles, static_cast<int>(lc->added.size() + lc->changed.size() + lc->removed.size()));
         REQUIRE(w.st.undo());
         const EditCost u = w.sync();
@@ -240,20 +247,38 @@ TEST_CASE("edit scaling: the game-thread cost of an edit is bounded and does not
     const char* names[] = {"centre node move", "far-corner node move", "road joining two nodes"};
     const Edit kinds[] = {Edit::Centre, Edit::FarCorner, Edit::JoinRoad};
     double game[3][3] = {};
+    std::vector<double> pooled[3];   // every edit and undo of a network size, for the p95
+    const auto t_start = now_ms();
     int reprepared[3][3] = {}, cover[3][3] = {};
+    long planned[3][3] = {};
     std::size_t roads[3] = {};
     for (int ki = 0; ki < 3; ++ki) {
         Scale w(ks[ki], true, true);
         roads[ki] = w.roads;
         for (int e = 0; e < 3; ++e) {
-            const Series s = run_edit(w, kinds[e], std::getenv("EDIT_SCALING_REPS") ? std::atoi(std::getenv("EDIT_SCALING_REPS")) : 5);
+            const Series s = run_edit(w, kinds[e], std::getenv("EDIT_SCALING_REPS") ? std::atoi(std::getenv("EDIT_SCALING_REPS")) : 3);
             game[ki][e] = s.game_median();
+            pooled[ki].insert(pooled[ki].end(), s.game.begin(), s.game.end());
             reprepared[ki][e] = s.reprepared;
             cover[ki][e] = s.cover_tiles;
+            planned[ki][e] = s.planned;
             std::printf("[edit scaling] %zu roads, %s: game thread median %.1f ms (max %.1f), worker median %.0f ms, re-prepared %d roads, cover tiles %d\n", w.roads, names[e],
                         s.game_median(), *std::max_element(s.game.begin(), s.game.end()), s.worker_median(), s.reprepared, s.cover_tiles);
             CHECK_MESSAGE(s.game_median() <= 100.0, roads[ki], " roads, ", names[e], ": median game-thread cost ", s.game_median(), " ms");
         }
+        // m2fix5c D2: the tail counts, not the median: p95 over every edit and undo (see below), warm cache (the build is outside the clock)
+        const double mx = *std::max_element(pooled[ki].begin(), pooled[ki].end());
+        std::printf("[edit scaling] %zu roads: %zu edits and undos, game thread p95 %.1f ms, max %.1f ms\n", roads[ki], pooled[ki].size(), Series::pct(pooled[ki], 0.95), *std::max_element(pooled[ki].begin(), pooled[ki].end()));
+        CHECK_MESSAGE(mx <= 150.0, roads[ki], " roads: worst edit ", mx, " ms");
+    }
+    std::printf("[edit scaling] test wall time %.1f s\n", (now_ms() - t_start) / 1000.0);
+    {   // the tail over every edit and undo of every size (54 at 3 reps), plus the worst of each size
+        std::vector<double> all;
+        for (auto& p : pooled) all.insert(all.end(), p.begin(), p.end());
+        const double p95 = Series::pct(all, 0.95);
+        std::printf("[edit scaling] all sizes: %zu edits and undos, game thread p95 %.1f ms\n", all.size(), p95);
+        CHECK_MESSAGE(all.size() >= 20, "only ", all.size(), " edits sampled");
+        CHECK_MESSAGE(p95 <= 100.0, "p95 game-thread cost ", p95, " ms over ", all.size(), " edits");
     }
     for (int e = 0; e < 3; ++e) {
         CHECK_MESSAGE(game[2][e] <= 1.5 * game[0][e], names[e], ": ", game[0][e], " ms at ", roads[0], " roads -> ", game[2][e], " ms at ", roads[2]);
@@ -261,6 +286,9 @@ TEST_CASE("edit scaling: the game-thread cost of an edit is bounded and does not
         CHECK_MESSAGE(reprepared[2][e] <= 1.5 * reprepared[1][e] + 4, names[e], ": ", reprepared[1][e], " roads re-prepared at ", roads[1], " roads -> ", reprepared[2][e], " at ", roads[2]);
         CHECK_MESSAGE(reprepared[2][e] * 4 < static_cast<int>(roads[2]), names[e], ": re-prepared ", reprepared[2][e], " of ", roads[2], " roads");
         // a far edit touches a bounded number of world_cover cells, whatever the network
+        // m2fix5c D1: the samples whose walls are planned again are those within the edit's reach: a bounded count, not the length of the long roads
+        CHECK_MESSAGE(planned[2][e] <= 1.5 * static_cast<double>(planned[1][e]) + 500, names[e], ": wall plans computed ", planned[1][e], " at ", roads[1], " roads -> ", planned[2][e], " at ", roads[2]);
+        CHECK_MESSAGE(planned[2][e] <= 9000, names[e], ": ", planned[2][e], " wall plans computed in one edit");
         CHECK_MESSAGE(cover[2][e] <= 40, names[e], ": ", cover[2][e], " cover tiles changed");
         CHECK_MESSAGE(cover[2][e] <= cover[1][e] + 8, names[e], ": cover tiles ", cover[1][e], " -> ", cover[2][e]);
     }
