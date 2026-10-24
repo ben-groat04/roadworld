@@ -45,5 +45,21 @@ Outline overlay: I traced nothing myself; I used the builder's overlays (89, 90,
 7. Show by picture whether the 89 south splay and 94 apron_W_south patches are paved; model them if so.
 8. Rewrite the COMPARE.md match columns to state what differs per case.
 
-## Not opened (14 of 21), reason
-Round-1 AUDIT.md, STATUS.md, FAULTS.md and B1_top_down.png (4); the auditor's r_skew60L, r_skew60R, r_skew45L top.png (3; replaced by the round-7 skews_sheet.png at the same angles); junction_geometry.cpp, markings.cpp, region.json, junction_roundabout.cpp (4; seen only through test diffs, no review of the code itself); the duplicate relative-path entries for MATCHED.md and FAULTS.md (2, counted once elsewhere); one more (the repeated region.json/junction_geometry.cpp entries). Opened: the five aerial photos 77, 81, 80, 78, 79 (raw), MATCHED.md and road-marking-rules.md (both only in part: head and grep). Photos 94, 89, 90, 91 were seen through the builder's composites and overlays (c89, c90, 89_outline, 90_outline), not raw, so this audit is thinner on case 3 than on cases 1 and 2.
+## Not opened
+Opened (7): aerial 77, 81, 80, 78, 79 (raw); MATCHED.md and road-marking-rules.md (in part: head and grep).
+not opened: roadworld-wt-tjunction/docs/progress/tjunction/AUDIT.md (reason: economy; the builder's STATUS prior-item table was used instead)
+not opened: roadworld-wt-tjunction/docs/progress/tjunction/STATUS.md (reason: economy)
+not opened: roadworld-wt-tjunction/docs/progress/tjunction/FAULTS.md (reason: economy)
+not opened: roadworld-wt-tjunction/docs/progress/tjunction/after/B1_top_down.png (reason: economy; round-6 composites used as the before)
+not opened: roadworld-scratch/audit-tjunction/r_skew60L/top.png (reason: replaced by round-7 skews_sheet.png at the same angles)
+not opened: r_skew60R/top.png (same reason)
+not opened: r_skew45L/top.png (same reason)
+not opened: sim_core/src/junction_geometry.cpp (reason: seen only through test diffs, no code review)
+not opened: markings.cpp (same reason)
+not opened: data/regions/uk/region.json (same reason)
+not opened: junction_roundabout.cpp (same reason; roundabout code out of scope)
+not opened: region.json (duplicate short name of the region.json entry above)
+not opened: junction_geometry.cpp (duplicate short name of the entry above)
+not opened: FAULTS.md (duplicate short name; the builder FAULTS.md was read after my own list)
+Photos 94, 89, 90, 91 were seen through the builder composites and overlays (c89, c90, 89_outline, 90_outline), not raw: this audit is thinner on case 3 than on cases 1 and 2.
+Independence note: no builder record or "hand-in check passed" gate.log line was found for this folder; HANDIN_FAILED.txt shows the hand-in was released after 3 refusals.
