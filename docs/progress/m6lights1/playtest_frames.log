@@ -1,0 +1,29 @@
+# Playtest frames of run -CPPlaytestLights (Run-Playtest.ps1), extracted from game.log and the output folder listing of that run
+# source: roadworld-wt/roadworld-scratch/m6lights1/pt8/game.log (276475 bytes, written 2026-10-24 14:11)
+[2026.10.24-13.11.01:051][155]LogCore: Display: Tracing Screenshot "00_start" taken with size: 1600 x 900
+[2026.10.24-13.11.02:462][256]LogCore: Display: Tracing Screenshot "30_lt_00_empty" taken with size: 1600 x 900
+[2026.10.24-13.11.15:202][198]LogCore: Display: Tracing Screenshot "31_lt_overview_topdown" taken with size: 1600 x 900
+[2026.10.24-13.11.16:727][298]LogCore: Display: Tracing Screenshot "31_lt_A_topdown" taken with size: 1600 x 900
+[2026.10.24-13.11.18:268][398]LogCore: Display: Tracing Screenshot "31_lt_B_topdown" taken with size: 1600 x 900
+[2026.10.24-13.11.19:827][498]LogCore: Display: Tracing Screenshot "31_lt_C_topdown" taken with size: 1600 x 900
+[2026.10.24-13.11.21:117][565]LogCore: Display: Tracing Screenshot "32_lt_A_photo103" taken with size: 1600 x 900
+[2026.10.24-13.11.22:390][632]LogCore: Display: Tracing Screenshot "32_lt_B_photo101" taken with size: 1600 x 900
+[2026.10.24-13.11.23:656][699]LogCore: Display: Tracing Screenshot "32_lt_C_photo102_side" taken with size: 1600 x 900
+[2026.10.24-13.11.24:962][766]LogCore: Display: Tracing Screenshot "32_lt_C_photo113_through" taken with size: 1600 x 900
+[2026.10.24-13.11.26:251][833]LogCore: Display: Tracing Screenshot "32_lt_C_corner" taken with size: 1600 x 900
+[2026.10.24-13.11.27:567][900]LogCore: Display: Tracing Screenshot "32_lt_A_closeup" taken with size: 1600 x 900
+[2026.10.24-13.11.28:867][971]LogCore: Display: Tracing Screenshot "33_lt_A_oblique" taken with size: 1600 x 900
+# frames copied to C:/Users/bgbg0/Documents/Programming/roadworld/docs/reference/_compare/m6lights1 with the prefix render_:
+2026-10-24T14:11 30_lt_00_empty.png -> render_30_lt_00_empty.png (C:/Users/bgbg0/Documents/Programming/roadworld/docs/reference/_compare/m6lights1/render_30_lt_00_empty.png)
+2026-10-24T14:11 31_lt_A_topdown.png -> render_31_lt_A_topdown.png (C:/Users/bgbg0/Documents/Programming/roadworld/docs/reference/_compare/m6lights1/render_31_lt_A_topdown.png)
+2026-10-24T14:11 31_lt_B_topdown.png -> render_31_lt_B_topdown.png (C:/Users/bgbg0/Documents/Programming/roadworld/docs/reference/_compare/m6lights1/render_31_lt_B_topdown.png)
+2026-10-24T14:11 31_lt_C_topdown.png -> render_31_lt_C_topdown.png (C:/Users/bgbg0/Documents/Programming/roadworld/docs/reference/_compare/m6lights1/render_31_lt_C_topdown.png)
+2026-10-24T14:11 31_lt_overview_topdown.png -> render_31_lt_overview_topdown.png (C:/Users/bgbg0/Documents/Programming/roadworld/docs/reference/_compare/m6lights1/render_31_lt_overview_topdown.png)
+2026-10-24T14:11 32_lt_A_closeup.png -> render_32_lt_A_closeup.png (C:/Users/bgbg0/Documents/Programming/roadworld/docs/reference/_compare/m6lights1/render_32_lt_A_closeup.png)
+2026-10-24T14:11 32_lt_A_photo103.png -> render_32_lt_A_photo103.png (C:/Users/bgbg0/Documents/Programming/roadworld/docs/reference/_compare/m6lights1/render_32_lt_A_photo103.png)
+2026-10-24T14:11 32_lt_B_photo101.png -> render_32_lt_B_photo101.png (C:/Users/bgbg0/Documents/Programming/roadworld/docs/reference/_compare/m6lights1/render_32_lt_B_photo101.png)
+2026-10-24T14:11 32_lt_C_corner.png -> render_32_lt_C_corner.png (C:/Users/bgbg0/Documents/Programming/roadworld/docs/reference/_compare/m6lights1/render_32_lt_C_corner.png)
+2026-10-24T14:11 32_lt_C_photo102_side.png -> render_32_lt_C_photo102_side.png (C:/Users/bgbg0/Documents/Programming/roadworld/docs/reference/_compare/m6lights1/render_32_lt_C_photo102_side.png)
+2026-10-24T14:11 32_lt_C_photo113_through.png -> render_32_lt_C_photo113_through.png (C:/Users/bgbg0/Documents/Programming/roadworld/docs/reference/_compare/m6lights1/render_32_lt_C_photo113_through.png)
+2026-10-24T14:11 33_lt_A_oblique.png -> render_33_lt_A_oblique.png (C:/Users/bgbg0/Documents/Programming/roadworld/docs/reference/_compare/m6lights1/render_33_lt_A_oblique.png)
+2026-10-24T14:11 00_start.png -> render_00_start.png (C:/Users/bgbg0/Documents/Programming/roadworld/docs/reference/_compare/m6lights1/render_00_start.png)

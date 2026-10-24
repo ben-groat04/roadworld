@@ -14,8 +14,6 @@
 #include "GameFramework/Actor.h"
 #include "Components/SceneComponent.h"
 
-#if WITH_DEV_AUTOMATION_TESTS
-
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCPInstancePoolTest, "CityPainter.Render.InstancePool",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
 
@@ -87,4 +85,3 @@ bool FCPInstancePoolTest::RunTest(const FString& Parameters)
 	return true;
 }
 
-#endif  // WITH_DEV_AUTOMATION_TESTS

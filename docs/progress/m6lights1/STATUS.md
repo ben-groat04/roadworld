@@ -4,14 +4,16 @@
 
 References opened: 13 of 13 listed
 
-- Not done: curved or hooked arm mesh (photos 102 and 103); the existing kit arm (straight, 8 degree rise) is used. FAULTS item 12.
-- Not done: the per-road lit toggle (decision 8); Edge has no lit field and adding one changes the save format. Later item, FAULTS.md.
-- Not done: column material (no MI_galvanised_steel / painted_steel / lantern_glass instances exist yet), columns render default grey. FAULTS item 11.
-- Unverified: the 50k instance spike ran with -nullrhi, so GPU upload and render proxy costs are not in the numbers. The skinned pool is only created empty in a compile and automation test (stub), no PVE mesh drawn.
+- Known fault: the arm in the renders is the kit's straight bar with an 8 degree rise (tools/blender_kit/lights.py); photos 102 and 103 show a hooked arm, 104 and 113 a straight one (FAULTS item 12).
+- BLOCKED: per-road lit toggle (decision 8) | tried: `grep -n "lit" sim_core/include/cp/road_graph.h` | blocked by: `struct Edge` in `sim_core/include/cp/road_graph.h` has no lit field, adding one changes the save format | see: C:/Users/bgbg0/Documents/Programming/roadworld-wt/m6lights1/docs/progress/m6lights1/HANDOFF.md | needs: main session decides where the toggle lives
+- BLOCKED: column materials | tried: kit import `C:/Users/bgbg0/Documents/Programming/roadworld-wt/roadworld-scratch/m6lights1/import.log` | blocked by: log line "no /Game/Materials/Surfaces/galvanised_steel/MI_galvanised_steel yet" | see: C:/Users/bgbg0/Documents/Programming/roadworld-wt/roadworld-scratch/m6lights1/import.log | needs: the surface material library round
+- BLOCKED: road look in the renders (carriageway mostly hidden, no houses or planting) | tried: playtest `-CPPlaytestLights` at five photo framings, flattest site from the CPGRID lines | blocked by: terrain bumps of 0.3 m bury the road, game log shows no earthworks or world_cover layer, only `Layer 'street_lights'` | see: C:/Users/bgbg0/Documents/Programming/roadworld-wt/m6lights1/docs/progress/m6lights1/playtest_frames.log | needs: the earthworks, world_cover and vegetation rounds
+- Unverified: the 50k instance spike ran with -nullrhi, so GPU upload and render proxy costs are not in the numbers. The skinned pool is only created empty in an automation test (stub), no PVE mesh was drawn.
 - Unverified: spacing 22 m rests on an assumed 65 degree field of view (range 19-26 m); 6 m height in photo 103 is assumed.
-- Failed to match: carriageway partly buried by ground in the renders (no earthworks in the game yet), no houses or planting (no world_cover or vegetation yet); only the column rows compare to the photos (COMPARE.md).
-- Open decisions from phase 1: 8 m raked-bracket style and a narrow two-way residential road type (FAULTS items 5, 6).
+- Open decisions from phase 1: an 8 m raked-bracket style and a narrow two-way residential road type (FAULTS items 5, 6).
 - No Unreal-side test compares the instance count per tile with the sim's street_lights(tile); only the log line and the renders.
+
+Frames (playtest run -CPPlaytestLights, log C:/Users/bgbg0/Documents/Programming/roadworld-wt/m6lights1/docs/progress/m6lights1/playtest_frames.log, extracted from the run's game.log C:/Users/bgbg0/Documents/Programming/roadworld-wt/roadworld-scratch/m6lights1/pt8/game.log): render_32_lt_A_photo103.png, render_32_lt_B_photo101.png, render_32_lt_C_photo102_side.png, render_32_lt_C_photo113_through.png, render_32_lt_A_closeup.png, render_30_lt_00_empty.png, all in C:/Users/bgbg0/Documents/Programming/roadworld/docs/reference/_compare/m6lights1/.
 
 ## Items
 
