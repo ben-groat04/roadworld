@@ -493,6 +493,30 @@ FVector2D UCPToolHudWidget::GetTuningSliderPx(int32 Index, float Fraction) const
 	return ViewportPxOf(Root, *Sliders[Index], FVector2D(Fraction, 0.5), Scale);
 }
 
+FBox2D UCPToolHudWidget::GetPerfRectPx() const
+{
+	FBox2D Out(ForceInit);
+	if (Root && PerfHolder)
+	{
+		const float Scale = FMath::Max(0.01f, UWidgetLayoutLibrary::GetViewportScale(const_cast<UCPToolHudWidget*>(this)));
+		Out += ViewportPxOf(Root, *PerfHolder, FVector2D(0.0, 0.0), Scale);
+		Out += ViewportPxOf(Root, *PerfHolder, FVector2D(1.0, 1.0), Scale);
+	}
+	return Out;
+}
+
+FBox2D UCPToolHudWidget::GetTuningRectPx() const
+{
+	FBox2D Out(ForceInit);
+	if (Root && TuneBlocker)
+	{
+		const float Scale = FMath::Max(0.01f, UWidgetLayoutLibrary::GetViewportScale(const_cast<UCPToolHudWidget*>(this)));
+		Out += ViewportPxOf(Root, *TuneBlocker, FVector2D(0.0, 0.0), Scale);
+		Out += ViewportPxOf(Root, *TuneBlocker, FVector2D(1.0, 1.0), Scale);
+	}
+	return Out;
+}
+
 FString UCPToolHudWidget::GetShownText() const
 {
 	TArray<FString> Parts;

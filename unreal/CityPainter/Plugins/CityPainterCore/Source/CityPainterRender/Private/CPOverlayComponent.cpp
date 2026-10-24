@@ -396,6 +396,8 @@ void UCPOverlayComponent::DrawMarks(const FCPUEToolPreview& Preview)
 		{
 			const double DotR = Theme.PointDotPx * CmPerPx;
 			constexpr int32 DotSides = 20;
+			DotCount = 0;
+			DotSidesDrawn = 0;
 			FCPMeshSection D;
 			if (Preview.ClickedCm.Num() > 0)
 			{
@@ -431,6 +433,18 @@ void UCPOverlayComponent::DrawMarks(const FCPUEToolPreview& Preview)
 					Dots = ICPTileMesh::Create(*DotOwner, FName(TEXT("OverlayDots")));
 				}
 				Dots->SetSection(0, D, DotMat);
+				// Telemetry for the playtest: the first dot's rim radii (centre = vertex 0), so a test can tell a disc from a square.
+				DotCount = Preview.ClickedCm.Num();
+				DotSidesDrawn = DotSides;
+				DotMinRadiusCm = 1e30;
+				DotMaxRadiusCm = 0;
+				for (int32 I = 1; I <= DotSides; ++I)
+				{
+					const double Dx = D.Position[I][0] - D.Position[0][0], Dy = D.Position[I][1] - D.Position[0][1];
+					const double R = FMath::Sqrt(Dx * Dx + Dy * Dy);
+					DotMinRadiusCm = FMath::Min(DotMinRadiusCm, R);
+					DotMaxRadiusCm = FMath::Max(DotMaxRadiusCm, R);
+				}
 			}
 		}
 	}

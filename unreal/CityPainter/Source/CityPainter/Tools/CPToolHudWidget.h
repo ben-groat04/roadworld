@@ -62,6 +62,9 @@ public:
 	/** Viewport pixel (as the controller reports the mouse) of a point inside the tuning header, and of a tuning slider at a fraction of its length. For the playtest's real clicks. */
 	FVector2D GetTuningHeaderPx() const;
 	FVector2D GetTuningSliderPx(int32 Index, float Fraction) const;
+	/** Viewport-pixel rectangles of the frame stats panel and of the Tuning button (panel closed: the whole button), for the playtest's no-overlap check. Invalid (not IsValid) before the first layout. */
+	FBox2D GetPerfRectPx() const;
+	FBox2D GetTuningRectPx() const;
 	/** The lines currently shown, joined with newlines (for logs and tests). */
 	FString GetShownText() const;
 	FString GetProfileText() const;

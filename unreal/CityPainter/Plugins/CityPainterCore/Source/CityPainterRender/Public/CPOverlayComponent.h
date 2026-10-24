@@ -41,6 +41,10 @@ public:
 	bool IsGhostRed() const { return bGhostRed; }
 	/** For tests: the ghost ribbon's vertices in world space (UE cm), to compare with the terrain (a bridge ghost is above it, a tunnel ghost below it). */
 	const TArray<FVector>& GetGhostWorldVertices() const { return GhostWorld; }
+	/** For tests: the placed-point dots of the last preview: how many, polygon sides per dot, and the smallest and largest rim radius (cm). A round disc has many sides and equal radii; a square sprite has 4 sides. */
+	int32 GetDotCount() const { return DotCount; }
+	int32 GetDotSides() const { return DotSidesDrawn; }
+	void GetDotRadiusRangeCm(double& OutMin, double& OutMax) const { OutMin = DotMinRadiusCm; OutMax = DotMaxRadiusCm; }
 	/** True when both ghost materials exist and have depth test disabled; false when a material is missing or tests depth. */
 	bool GhostDepthTestOff() const;
 
@@ -65,4 +69,6 @@ private:
 	int32 GhostVertices = 0;
 	bool bGhostRed = false;
 	TArray<FVector> GhostWorld;
+	int32 DotCount = 0, DotSidesDrawn = 0;
+	double DotMinRadiusCm = 0, DotMaxRadiusCm = 0;
 };
