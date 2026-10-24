@@ -31,7 +31,7 @@ const char* const kCases[] = {"straight_crossfall", "cutting",     "embankment",
                               "wall_steep_side",    "bridge_valley", "tunnel_curved_grade", "dual_pair",
                               "crossing_and_ends",  "steep_pair",
                               "bench_side_hill", "over_height_cliff", "adjacent_levels", "embankment_end", "cutting_toe",
-                              "side_hill_realistic", "stress_gradient_085"};
+                              "side_hill_realistic", "stress_gradient_085", "short_run_between_bridges"};
 
 // Largest slope change per 0.5 m texel between free texels: 0.3 for every case, no exceptions (the r12 comment that tight_curve_high_fill had its own 0.33 was stale: the code never used it).
 // Mask (round 13): the footprint raster g.fp (carriageway AND the hidden wall solids), the toe ditch (a designed feature), every texel pair with a step above 1.2 m, each with a ONE texel ring
@@ -108,6 +108,7 @@ struct Case {
     GradingParams params;
     std::vector<SampledRoad> roads;
     std::vector<GradingRoad> prepared;
+    int proposed_stations = 0;  // stations the planner added to the authored spans (short_run_between_bridges)
 };
 
 std::string read_file(const std::string& path) {
@@ -146,6 +147,19 @@ std::unique_ptr<Case> make_case(const std::string& name) {
     }
     const StructureMode mode = c->g["authored"].is_array() ? StructureMode::Authored : StructureMode::Auto;
     for (SampledRoad& r : c->roads) classify_road(r, c->ground, c->params, mode);
+    if (name == "short_run_between_bridges") {
+        // An authored bridge pair on a hill that the wall cap cannot hold beyond the second bridge: the planner PROPOSES the structure that is required there (owner decision 13)
+        // and the player's own spans stay as they are. The ground is then graded and checked strictly like every other case.
+        for (SampledRoad& r : c->roads)
+            for (const StructureRange& sr : required_structures(r, c->ground, c->params))
+                for (int i = sr.first; i <= sr.last; ++i) {
+                    RoadSample& s = r.samples[static_cast<std::size_t>(i)];
+                    if (s.br || s.tu) continue;
+                    ++c->proposed_stations;
+                    (sr.kind == StructureKind::Bridge ? s.br : s.tu) = true;
+                }
+        for (SampledRoad& r : c->roads) classify_road(r, c->ground, c->params, mode);
+    }
     c->prepared = prepare_grading_roads(c->roads, c->ground, c->params);
     return c;
 }
@@ -1668,4 +1682,23 @@ TEST_CASE("grading case 2: a portal headwall wing stands in the portal plane whe
     CHECK(wing_pts > 0);
     CHECK(worst_over <= 1e-3);
     CHECK(worst_under <= 1e-3);
+}
+
+// An authored pair of bridges on a 0.62 side hill: a hill steeper than the 1:2 fill batter cannot be held by a 3 m wall, so beyond the authored spans the fill side needs
+// a structure. The planner must propose it (or refuse with a reason); here it proposes. Whatever it chooses the ground is clean: the strict invariant tests run this case.
+TEST_CASE("grading: an authored bridge pair on a steep side hill gets the structure the hill needs, or a refusal") {
+    auto c = make_case("short_run_between_bridges");
+    const SampledRoad& r = c->roads[0];
+    CHECK(c->proposed_stations > 20);  // the proposal covers the hill beyond the authored pair
+    for (int i = 10; i <= 20; ++i) CHECK(r.samples[static_cast<std::size_t>(i)].br);  // the player's own spans stay
+    for (int i = 22; i <= 40; ++i) CHECK(r.samples[static_cast<std::size_t>(i)].br);
+    int unresolved = 0, refused = 0;
+    for (const RoadSample& s : r.samples)
+        for (const SidePlan& pl : s.pl) {
+            if (pl.type == SectionType::Refuse) ++refused;
+            if (pl.type == SectionType::Structure && !s.br && !s.tu) ++unresolved;  // a fill side that needs a structure where there is none
+        }
+    std::fprintf(stderr, "[count] short_run proposed %d refused %d unresolved %d%c", c->proposed_stations, refused, unresolved, 10);
+    CHECK(unresolved == 0);
+    CHECK(refused == 0);  // no refusal needed here: a bridge fits (the hill is 0.62, the bridge is under 2.5 wall caps)
 }

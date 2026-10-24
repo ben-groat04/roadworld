@@ -1,0 +1,4 @@
+short_run_between_bridges with the authored spans only (no proposal), strict checks (code state before this commit):
+short_run_between_bridges ground_under_road: 44/1562 bad, worst 2.28776 road 0 station 50
+short_run_between_bridges no_bare_steps: 160/307 bad, worst 3.50995 bare step at 100.000000,-5.250000
+With the proposal (required_structures added to the authored spans, 44 stations): all strict checks pass, refused 0, unresolved 0.
