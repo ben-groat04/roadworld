@@ -138,14 +138,14 @@ TEST_CASE("tjunction4: road types carry the asphalt widths measured on the photo
                          Row{{"rural_minor_5m5", wide_minor81()}, 9.4},      // aerial/81 minor 8.8 to 10.6
                          Row{{"a_road_rural", pocket81()}, 9.1}}) {   // aerial/81 main 8.9
         CAPTURE(w.id.type);
-        CHECK(asphalt_width(r, w.id, true) == doctest::Approx(w.driving).epsilon(0.001));
+        CHECK(asphalt_width(r, w.id, true) == doctest::Approx(w.driving));
     }
     // aerial/90: two 3.65 m lanes and ONE pale hard margin of 2.4 m (village side only) = 9.7 m of asphalt; measured 10.1 m between the pale margin's outer
     // edge and the east asphalt edge on the 12.5 cm photo (+-15 % by eye); round 4 had a margin each side (12.1 m), which the photo does not show
     CHECK(asphalt_width(r, Styled("a_road_rural", solid90()), false) == doctest::Approx(9.7).epsilon(0.01));
     // the old rural widths are kept for every earlier case
-    CHECK(asphalt_width(r, "a_road_rural", true) == doctest::Approx(7.3).epsilon(0.001));
-    CHECK(asphalt_width(r, "b_road_rural", true) == doctest::Approx(6.4).epsilon(0.001));
+    CHECK(asphalt_width(r, "a_road_rural", true) == doctest::Approx(7.3));
+    CHECK(asphalt_width(r, "b_road_rural", true) == doctest::Approx(6.4));
 }
 
 TEST_CASE("tjunction4: a lane of the unmarked set carries the worn give way row but no triangle and no centre line (aerial 89, 94)") {
@@ -215,8 +215,8 @@ TEST_CASE("tjunction4: bellmouths of rural minor roads and aprons are given by t
     for (const Styled& minor : {Styled("rural_apron_9m"), Styled("rural_minor_5m5"), Styled("rural_minor_5m5", wide_minor81())}) {
         INFO(minor.type);
         Built b(Styled("b_road_rural_main"), minor);
-        CHECK(b.radius_of_corners_min() == doctest::Approx(12.6293).epsilon(1e-4));
-        CHECK(b.radius_of_corners_max() == doctest::Approx(12.6293).epsilon(1e-4));
+        CHECK(b.radius_of_corners_min() == doctest::Approx(12.6293));
+        CHECK(b.radius_of_corners_max() == doctest::Approx(12.6293));
     }
     // the mouth along the main edge: 2 x 14.5 m of run-out plus the minor road's asphalt; the photos' mouths (tangent point to tangent point,
     // from the fitted corners) are 32.4 m (aerial 78) and 37.6 m (aerial 79) for the 9 m apron, 33 m on aerial 94: mean 34.3 m, the default 38 m is within 15 %

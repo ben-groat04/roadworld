@@ -140,8 +140,8 @@ TEST_CASE("tjunction5: a corner's reach ratio is the ratio of its two tangent le
         REQUIRE(cc->kerb.size() >= 3);
         const Vec3 p = cc->conic_p, q = cc->conic_q;  // the conic's own tangent points: p on the east arm's kerb line (y = const), q on the minor arm's (x = const); the drawn kerb is cut short of them
         const double lk = std::fabs(q.x - p.x), lj = std::fabs(p.y - q.y);  // tangent lengths from the kerb-line vertex (q.x, p.y)
-        CHECK(lk / lj == doctest::Approx(reach).epsilon(1e-6));
-        CHECK(lk * lj == doctest::Approx(r * r).epsilon(1e-6));  // a circle (reach 1) has both lengths r at a square corner; the product stays r^2
+        CHECK(lk / lj == doctest::Approx(reach));
+        CHECK(lk * lj == doctest::Approx(r * r));  // a circle (reach 1) has both lengths r at a square corner; the product stays r^2
         // tangent at both ends: the first / last kerb segments run along the arm kerb lines
         // the cut is a taper tangent to the curve: no kink where it joins (first / last segment directions agree with the next to within 12 degrees: a leave nearer the vertex than the curve's tangent allows joins by a short chord, rule: no corner reads as a polygon, source: round-6 design bound, kinks measured 5-10 degrees)
         const auto ang = [](Vec3 a, Vec3 b, Vec3 c2) { const Vec2 u = b.xy() - a.xy(), v = c2.xy() - b.xy(); return std::fabs(std::atan2(u.cross(v), u.dot(v))); };
@@ -284,8 +284,8 @@ TEST_CASE("tjunction5: the single-track lane row sweeps the turn-in corner and m
             if (r > big) big = r, big_x = mx;
             small = std::min(small, r);
         }
-        CHECK(big == doctest::Approx(21.0).epsilon(1e-3));
-        CHECK(small == doctest::Approx(std::sqrt(11.0 * 12.0)).epsilon(1e-3));
+        CHECK(big == doctest::Approx(21.0));
+        CHECK(small == doctest::Approx(std::sqrt(11.0 * 12.0)));
         // turn-in corner: left-hand traffic turns left off the major road, so the minor road's corner on the side the traffic comes from
         // (west, x < 0, for a road heading east); mirrored with right-hand traffic.
         CHECK((right ? big_x > 0 : big_x < 0));

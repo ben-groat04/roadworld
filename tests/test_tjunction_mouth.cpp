@@ -172,8 +172,8 @@ TEST_CASE("T junction mouth: junction surface is the carriageway plus the minor 
                 const Vec2 r = p - m.j->pos.xy();
                 if (std::fabs(r.dot(dir) - trim) < 1e-3) lmax = std::max(lmax, r.dot(nl)), lmin = std::min(lmin, r.dot(nl));
             }
-        CHECK(lmax == doctest::Approx(arm.paved_left()).epsilon(1e-3));
-        CHECK(lmin == doctest::Approx(-arm.paved_right()).epsilon(1e-3));
+        CHECK(std::fabs(lmax - arm.paved_left()) < 1e-3);  // within 1 mm: the window the outline points were selected in
+        CHECK(std::fabs(lmin + arm.paved_right()) < 1e-3);
         // mouth width along the main edge, from where the drawn kerb leaves the edge on one side to where it rejoins it on the other: minor road +
         // two kerb returns, 22.9 m (77) and 23.5 m (80) painted runs for a 5.8 to 6.5 m minor road at 90 degrees (measured on the orthophotos)
         if (std::fabs(c.deg) == 90) {
@@ -344,7 +344,7 @@ TEST_CASE("T junction mouth: asphalt beyond the main road's edge line is 0.35 m,
         const double beyond = m.paved - m.edge;
         CHECK(beyond >= 0.15);
         CHECK(beyond <= 0.50);
-        CHECK(beyond == doctest::Approx(0.35).epsilon(1e-3));
+        CHECK(beyond == doctest::Approx(0.35));
         // the minor roads of 77, 80, 81, 78, 79 carry a centre line and no edge lines
         for (const Marking* mk : m.of(MarkingCategory::EdgeLine)) CHECK(mk->edge != m.t.minor);
         bool centre = false;
