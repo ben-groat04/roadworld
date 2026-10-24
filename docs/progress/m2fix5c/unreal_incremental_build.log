@@ -1,0 +1,34 @@
+﻿# Build-Editor.ps1 20261024-093141
+# D:\UE_5.8\Engine\Build\BatchFiles\Build.bat CityPainterEditor Win64 Development -Project="C:\Users\bgbg0\Documents\Programming\roadworld-wt\m2fix5c\unreal\CityPainter\CityPainter.uproject" -WaitMutex -NoHotReload -MaxParallelActions=4
+Using bundled DotNet SDK version: 10.0 win-x64
+Running UnrealBuildTool: dotnet "..\..\Engine\Binaries\DotNET\UnrealBuildTool\UnrealBuildTool.dll" CityPainterEditor Win64 Development -Project="C:\Users\bgbg0\Documents\Programming\roadworld-wt\m2fix5c\unreal\CityPainter\CityPainter.uproject" -WaitMutex -NoHotReload -MaxParallelActions=4
+Log file: C:\Users\bgbg0\AppData\Local\UnrealBuildTool\Log.txt
+Executing up to 4 actions based on MaxProcessorCount override
+UbaServer - Listening on 0.0.0.0:1345
+Building CityPainterEditor...
+===== Toolchain Information =====
+Using ISPC compiler (D:\UE_5.8\Engine\Source\ThirdParty\Intel\ISPC\bin\Windows\ispc.exe)
+  Intel(r) Implicit SPMD Program Compiler (Intel(r) ISPC), 1.24.0 (build commit  @ 20250404, LLVM 18.1.2) 
+Using Visual Studio 14.44.35229 toolchain (C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Tools\MSVC\14.44.35207) and Windows 10.0.22621.0 SDK (C:\Program Files (x86)\Windows Kits\10).
+[Adaptive Build] Excluded from CityPainterWorld unity file: CityPainterWorld.cpp, CPSettings.cpp, CPToolBridge.cpp, CPWorldSubsystem.cpp, CPRoadEditAutomationTest.cpp, CPTerrainAutomationTest.cpp
+[Adaptive Build] Excluded from CityPainterLegacy unity file: CityPainterLegacy.cpp, CPRoadMeshActor.cpp
+[Adaptive Build] Excluded from CityPainterRender unity file: CityPainterRender.cpp, CPGroundLayer.cpp, CPGroundSkirtLayer.cpp, CPMarkingsLayer.cpp, CPMaterialTable.cpp, CPOverlayComponent.cpp, CPProcTileMesh.cpp, CPRenderSettings.cpp, CPRenderSubsystem.cpp, CPRoadSurfaceLayer.cpp, CPTileSectionLayer.cpp
+=================================
+Using Unreal Build Accelerator local executor to run 7 action(s)
+  CPU 8 physical cores, 16 logical cores
+  Memory 15.23 GB physical, 16.71 GB/47.23 GB committed
+  UBA Storage capacity 40 GB
+[1/7] Compile [x64] Wrap_graded_ground.cpp
+[2/7] Link [x64] UnrealEditor-CityPainterSim.lib
+[3/7] Link [x64] UnrealEditor-CityPainterSim.dll
+[4/7] Compile [x64] CPPlaytestConcurrency.cpp
+[5/7] Link [x64] UnrealEditor-CityPainter.lib
+[6/7] Link [x64] UnrealEditor-CityPainter.dll
+[7/7] WriteMetadata CityPainterEditor.target [NoUba]
+
+Total time in Unreal Build Accelerator local executor: 27.09 seconds
+Output binary: D:\UE_5.8\Engine\Binaries\Win64\UnrealEditor.exe
+
+Result: Succeeded
+Total execution time: 50.69 seconds
+Trace written to file C:\Users\bgbg0\AppData\Local\UnrealBuildTool\Trace.uba with size 10.8kb

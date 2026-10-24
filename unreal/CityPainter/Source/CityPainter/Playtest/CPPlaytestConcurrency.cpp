@@ -36,11 +36,15 @@ bool SubmitStraight(FC& C, double X0, double Y0, double X1, double Y1, const cha
 	if (!Tool) { return false; }
 	Tool->SetRoadType(RoadType);
 	const FCPToolModifiers Snap;
-	const FCPToolClickResult C0 = Tool->Click(DownRay(*Sim, X0, Y0), Snap);
-	const FCPToolClickResult C1 = C0.bFinished ? C0 : Tool->Click(DownRay(*Sim, X1, Y1), Snap);
+	FCPToolClickResult C0 = Tool->Click(DownRay(*Sim, X0, Y0), Snap);
 	FCPToolFinishResult Fin;
-	if (C1.bFinished && C1.Finish.bOk) { Fin = C1.Finish; }
-	else if (C1.bAdded) { Fin = Tool->Finish(); }
+	if (C0.bFinished) { Fin = std::move(C0.Finish); }
+	else
+	{
+		FCPToolClickResult C1 = Tool->Click(DownRay(*Sim, X1, Y1), Snap);
+		if (C1.bFinished && C1.Finish.bOk) { Fin = std::move(C1.Finish); }
+		else if (C1.bAdded) { Fin = Tool->Finish(); }
+	}
 	if (!Fin.bOk) { Tool->Cancel(); return false; }
 	return C.Sim->Submit(MoveTemp(Fin.Command)).bOk;
 }
