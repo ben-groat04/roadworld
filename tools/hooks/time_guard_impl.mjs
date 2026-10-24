@@ -8,21 +8,13 @@
 //       (Build-Editor.ps1 up to 5400, the others up to 1800: an Unreal build is allowed to be longer than a suite); in PowerShell `$p = Start-Process -PassThru ...; Wait-Process -Id $p.Id -Timeout <N>`
 //       (N up to 900). `timeout` typed in the PowerShell tool is Windows timeout.exe (a pause, not a limit) and does not count.
 //       `timeout 0` (no limit) and a limit over the cap are refused too. Quick read-only forms are not runs: `--help`, `--version`, `--list-test-cases`, `ctest -N`, `cmake --build --help`.
-//   T2  (gates12) a second copy of a TEST program (sim_core_tests, ctest, *_tests, t_full*) is refused only when it would be a second copy FROM THIS WORKTREE. The guard writes a "start" line to
-//       state/runs.jsonl for every test or suite run it lets through (id, image, worktree root, time, limit, background flag, output files); no end line is written any more (gates13: the runner records the end);
-//       a start line is OPEN while it is inside its limit and has no end line (a background run stays open, its Post fires at once). With an open line of this worktree and this image:
-//       1. the image-name lookup (tasklist, pgrep off Windows) runs, bounded to 300 ms; not running -> allowed; could not tell -> allowed with a FAIL-OPEN line in gate.log;
-//       2. the image IS running: its executable path and command line are read (PowerShell Get-CimInstance, pgrep -a), bounded to 4 s because PowerShell alone needs 0.6 to 1.3 s to start here
-//          (measured 23 Oct 2026); a copy whose path or command line lies under this worktree's root refuses and the refusal names that path; copies under another worktree are ignored; a lookup
-//          that fails is a FAIL-OPEN allow. A run of the same image in another worktree, or after this worktree's own run ended, never refuses.
-//       CP_TIME_GUARD_PROCS="a,b" replaces step 1, CP_TIME_GUARD_PATHS="p1;p2" replaces step 2, CP_TIME_GUARD_PROC_CMD / CP_TIME_GUARD_PATH_CMD='["cmd","arg"]' replace the commands (tests).
+//   T2  a second copy of a TEST program (sim_core_tests, ctest, *_tests, t_full*) is refused when a run_suite run marker (state/running, written by tools/run_suite.mjs) of THIS worktree and program has a live pid and is inside its limit. Markers only: no process listing, no retry, no FAIL-OPEN path.
 //   T3  (gates12) the same walk also knows `xargs [flags] <prog>`, `timeout N -- <prog>`, make / gmake / mingw32-make / nmake, Unreal Build.bat (under Engine/Build/BatchFiles), RunUAT, RunUBT,
 //       UnrealBuildTool (an Unreal build may run up to 5400 s) and the repo's node suites (`node ... test_*.mjs`, `*_test(s).mjs`), which are limited and recorded like the C++ suite.
 // WHAT IT CANNOT SEE: a job started by a script file (`bash run_all.sh`), a variable or command substitution holding the program name, an alias, a `-TimeoutMinutes` backstop typed with no -TimeoutSec
 // (the .ps1 scripts' old parameter stays, but it is not accepted as the limit: the guard wants seconds, like the contract). FAIL OPEN (logged) on any internal error.
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
 import { STATE_DIR, log, readStdin, parseJson } from './lib.mjs';
 import { parseCommand, shellInner, WRAPPER_VERBS, skipRunnerArgs } from './shell_lex.mjs';
 
@@ -192,12 +184,8 @@ export function findRoot(cwd) {
 }
 // one spelling for a path: forward slashes, lower case, no trailing slash, an MSYS "/c/x" read as "c:/x"
 export const normP = (p) => String(p).replace(/\\/g, '/').replace(/^\/([a-zA-Z])\//, '$1:/').replace(/\/+/g, '/').toLowerCase().replace(/\/+$/, '');
-const LOOKUP_MS = 300;       // the image-name lookup (tasklist), run whenever an unfinished run of this worktree is on record
-const RETRY_LOOKUP_MS = 3000; // second try of the image-name lookup when the first 300 ms bound was missed
-const PATH_LOOKUP_MS = 4000; // the executable-path lookup, run only when that image IS running: PowerShell needs 0.6 to 1.3 s to start on this machine, so it cannot fit 300 ms
-// gates16 (item 7): run_suite.mjs writes a RUN MARKER <state>/running/<id>.json { pid, child_pid, name, worktree, started, secs } while its test program runs and removes it when the run ends. A marker is
-// LIVE when its run_suite pid (or the child's) answers process.kill(pid, 0) and it is still inside its limit (+60 s): a signal-0 probe takes microseconds, so the second-copy check decides under any load.
-// The process listing (tasklist, 300 ms) was the part that timed out at 0.4 GB free RAM (12:32-12:34 UTC 24 Oct) and logged FAIL-OPEN.
+// run_suite.mjs writes a RUN MARKER <state>/running/<id>.json { pid, child_pid, name, worktree, started, secs } while its test program runs and removes it when the run ends. run_suite is the only sanctioned runner
+// (contract item 27). A marker is LIVE when its run_suite pid (or the child's) answers process.kill(pid, 0) and it is inside its limit (+60 s). No process listing, no retry, nothing that can fail open.
 export const runningDir = () => path.join(STATE_DIR, 'running');
 export const pidAlive = (pid) => { if (!(Number(pid) > 0)) return false; try { process.kill(Number(pid), 0); return true; } catch (e) { return !!(e && e.code === 'EPERM'); } };
 export function liveMarkers(root, name, now = Date.now()) {
@@ -211,45 +199,6 @@ export function liveMarkers(root, name, now = Date.now()) {
   }
   return out;
 }
-export function processRunning(name, ms = LOOKUP_MS) {
-  // returns true / false / null (null = could not tell within `ms`)
-  const forced = process.env.CP_TIME_GUARD_PROCS;
-  if (forced !== undefined) return forced.split(',').map((x) => x.trim().toLowerCase().replace(/\.exe$/, '')).includes(name);
-  let cmd;
-  try { cmd = process.env.CP_TIME_GUARD_PROC_CMD ? JSON.parse(process.env.CP_TIME_GUARD_PROC_CMD) : (process.platform === 'win32' ? ['tasklist', '/FI', `IMAGENAME eq ${name}.exe`, '/FO', 'CSV', '/NH'] : ['pgrep', '-x', name]); } catch { return null; }
-  const r = spawnSync(cmd[0], cmd.slice(1), { timeout: ms, encoding: 'utf8', windowsHide: true });
-  if (r.error || r.signal) return null;
-  if (process.platform === 'win32' || process.env.CP_TIME_GUARD_PROC_CMD) return String(r.stdout).toLowerCase().includes(name);
-  return r.status === 0;
-}
-// the executable path and command line of every running copy of the image: [{ exe, cmdline }] or null (could not tell). CP_TIME_GUARD_PATHS="p1;p2" replaces the lookup, CP_TIME_GUARD_PATH_CMD='["cmd","arg"]'
-// replaces the command (its stdout: one "<exe>|<command line>" per line), both for tests.
-export function processPaths(name) {
-  const forced = process.env.CP_TIME_GUARD_PATHS;
-  if (forced !== undefined) return forced.split(';').map((x) => x.trim()).filter(Boolean).map((p) => ({ exe: p, cmdline: p }));
-  let cmd;
-  try {
-    cmd = process.env.CP_TIME_GUARD_PATH_CMD ? JSON.parse(process.env.CP_TIME_GUARD_PATH_CMD)
-      : process.platform === 'win32' ? ['powershell', '-NoProfile', '-NonInteractive', '-Command', `Get-CimInstance Win32_Process -Filter "Name='${name}.exe'" | ForEach-Object { $_.ExecutablePath + '|' + $_.CommandLine }`]
-      : ['pgrep', '-a', '-x', name];
-  } catch { return null; }
-  const r = spawnSync(cmd[0], cmd.slice(1), { timeout: PATH_LOOKUP_MS, encoding: 'utf8', windowsHide: true });
-  if (r.error || r.signal) return null;
-  const lines = String(r.stdout).split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-  if (process.platform === 'win32' || process.env.CP_TIME_GUARD_PATH_CMD) return lines.map((l) => { const k = l.indexOf('|'); return { exe: k >= 0 ? l.slice(0, k) : l, cmdline: k >= 0 ? l.slice(k + 1) : l }; });
-  return lines.map((l) => ({ exe: l.replace(/^\d+\s+/, '').split(/\s+/)[0], cmdline: l.replace(/^\d+\s+/, '') }));
-}
-// a copy of this worktree's own image: its executable path or its command line lies under the worktree root
-export function underRoot(procs, root) { const r = normP(root) + '/'; return procs.filter((p) => normP(p.exe).startsWith(r) || normP(p.cmdline).includes(r)); }
-export const runsFile = () => path.join(STATE_DIR, 'runs.jsonl');
-function readRuns(n = 400) { try { return fs.readFileSync(runsFile(), 'utf8').split('\n').filter(Boolean).slice(-n).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean); } catch { return []; } }
-// start records of THIS worktree and image that are inside their time limit and have not ended (a Post hook "end" record with the same id); a background run counts until its limit is over
-export function openRuns(root, name, now = Date.now()) {
-  const all = readRuns(); const ended = new Set(all.filter((o) => o.ev === 'end').map((o) => o.id));
-  return all.filter((o) => o.ev !== 'end' && o.name === name && normP(o.root) === normP(root) && now - o.ts < (o.secs || MAX_SECS) * 1000 && (o.background || !ended.has(o.id)));
-}
-export const recentRuns = openRuns;
-export function recordRun(root, j, extra = {}) { try { fs.mkdirSync(STATE_DIR, { recursive: true }); fs.appendFileSync(runsFile(), JSON.stringify({ ev: 'start', ts: Date.now(), name: j.name, kind: j.kind, root, secs: j.secs || MAX_SECS, ...extra }) + '\n'); } catch { /* never break a command */ } }
 
 export function judge(command, tool, cwd) {
   const shell = /^powershell$/i.test(tool) ? 'ps' : 'bash';
@@ -258,15 +207,6 @@ export function judge(command, tool, cwd) {
   return { jobs, reasons };
 }
 
-// the files a command writes its output to: `> f`, `>> f`, `&> f`, `2> f`, `| tee [-a] f`, Out-File / Set-Content / Add-Content (resolved against cwd)
-export function outputFiles(command, cwd) {
-  const out = new Set(); const c = String(command);
-  const add = (w) => { const p = String(w).replace(/^["']|["']$/g, ''); if (!p || /^(?:\/dev\/null|nul|&\d|\$null)$/i.test(p) || /[$`*?]/.test(p)) return; out.add(path.resolve(cwd || process.cwd(), p)); };
-  for (const m of c.matchAll(/(?:^|[\s;&|(])(?:\d|&)?>{1,2}\s*("[^"]+"|'[^']+'|[^\s;&|<>()]+)/g)) add(m[1]);
-  for (const m of c.matchAll(/\btee\s+(?:-[a-z]+\s+)*("[^"]+"|'[^']+'|[^\s;&|<>()]+)/g)) add(m[1]);
-  for (const m of c.matchAll(/\b(?:Out-File|Set-Content|Add-Content)\s+(?:-(?:FilePath|Path)\s+)?("[^"]+"|'[^']+'|[^\s;&|<>()]+)/gi)) add(m[1]);
-  return [...out];
-}
 
 export async function main() {
   const raw = await readStdin();
@@ -282,25 +222,12 @@ export async function main() {
     const tests = [...new Map(jobs.filter((j) => j.kind === 'test').map((j) => [j.name + '|' + normP(rootOfJob(j, input.cwd)), j])).values()];
     for (const j of tests) {
       const root = rootOfJob(j, input.cwd);
-      const live = liveMarkers(root, j.name);   // gates16: a run marker with a live pid decides at once, no process listing
-      if (live.length) { dup.push(`a copy of \`${j.name}\` from this worktree is still running (run_suite marker: pid ${live[0].child_pid || live[0].pid}, started ${live[0].started}, worktree ${root}). Never start a second copy. Wait for it (its own time limit ends it), or read its log.`); continue; }
-      if (!openRuns(root, j.name).length) continue;       // no unfinished run of this image from this worktree: nothing to compare (a finished run, or one of another worktree, is no reason)
-      let up = processRunning(j.name);
-      if (up === null) up = processRunning(j.name, RETRY_LOOKUP_MS);   // gates16: one retry with a longer bound before giving up
-      if (up === null) { log({ gate: 'time_guard', decision: 'allow', reason: 'FAIL-OPEN: process lookup for ' + j.name + ' timed out or failed (' + LOOKUP_MS + ' ms, then ' + RETRY_LOOKUP_MS + ' ms bound) and no live run marker; second-copy check skipped', cwd: input.cwd }); continue; }
-      if (!up) continue;
-      const procs = processPaths(j.name);
-      if (procs === null) { log({ gate: 'time_guard', decision: 'allow', reason: 'FAIL-OPEN: executable-path lookup for ' + j.name + ' timed out or failed (' + PATH_LOOKUP_MS + ' ms bound); second-copy check skipped', cwd: input.cwd }); continue; }
-      const mine = underRoot(procs, root);
-      if (mine.length) { const rec = openRuns(root, j.name).slice(-1)[0]; dup.push(`a copy of \`${j.name}\` from this worktree is still running: ${mine[0].exe || mine[0].cmdline} (matched under ${root}; its record started ${Math.round((Date.now() - rec.ts) / 1000)} s ago). Never start a second copy. Wait for it (its own time limit ends it), read its log, or find the slow case with filters (-tc, --durations). Copies running from other worktrees are not counted.`); }
+      const live = liveMarkers(root, j.name);
+      if (live.length) dup.push('a copy of ' + j.name + ' from this worktree is still running (run_suite marker: pid ' + (live[0].child_pid || live[0].pid) + ', started ' + live[0].started + ', worktree ' + root + '). Never start a second copy. Wait for it (its own time limit ends it), or read its log.');
     }
   }
   const all = [...reasons, ...dup];
-  if (!all.length) {
-    // gates13: every test program run that passes is recorded as a start line (the second-copy check reads it). The SUITE record that check_handin --phase build reads is written by tools/run_suite.mjs itself when its run ends.
-    for (const j of jobs.filter((x) => x.kind === 'test')) recordRun(rootOfJob(j, input.cwd), j, { id: input.tool_use_id || `${Date.now()}-${process.pid}`, cwd: input.cwd || null, background: !!(input.tool_input && input.tool_input.run_in_background), command: String(command).slice(0, 400), files: outputFiles(command, input.cwd) });
-    return 0;
-  }
+  if (!all.length) return 0;
   log({ gate: 'time_guard', decision: 'deny', reason: dup.length && !reasons.length ? 'second copy of a running test refused' : 'long run without a time limit refused', agent_id: input.agent_id || null, cwd: input.cwd, command: String(command).slice(0, 300), reasons: all });
   process.stderr.write('REFUSED by the time-limit guard (tools/hooks/time_guard.mjs; contract item 26):\n - ' + all.join('\n - ') + '\n');
   return 2;

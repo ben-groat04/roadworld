@@ -498,23 +498,18 @@ def step(s):
 
 
 def write_frame_record(view, path):
-    """gates16: write <frame>.stats.json (source unreal) beside the frame with tools/unreal_frame_record.mjs so the picture gate can accept it.
-    This capture path has no custom-depth or ID-buffer pass, so the record carries a flat 'no mask: <reason>' field, which the gate accepts for Unreal frames."""
+    """Write <frame>.stats.json with tools/unreal_frame_record.mjs, only when a class mask <frame>.mask.png exists (this capture path makes none today, so no record)."""
     import subprocess
+    mask = path[:-4] + ".mask.png"
+    if not os.path.exists(mask):
+        return
     root = os.path.abspath(os.path.join(cp.project_dir(), "..", ".."))
     roll, pitch, yaw = look_at(view[1], view[2])
     cam = ",".join("%.3f" % v for v in (view[1][0], view[1][1], view[1][2], pitch, yaw, roll))
     cmd = ["node", os.path.join(root, "tools", "unreal_frame_record.mjs"), "--frame", path, "--map", LEVEL,
-           "--fov", "%.4f" % focal_to_hfov(view[3]), "--fov-axis", "horizontal", "--camera", cam,
-           "--no-mask", "no mask: screenshot_views.py captures with take_high_res_screenshot, which has no custom-depth or ID-buffer pass"]
-    try:
-        r = subprocess.run(cmd, cwd=root, capture_output=True, text=True, timeout=60)
-        if r.returncode != 0:
-            cp.err("frame record failed for %s: %s" % (path, (r.stderr or r.stdout).strip()))
-        else:
-            cp.log("frame record: %s" % r.stdout.strip())
-    except Exception as e:
-        cp.err("frame record failed for %s: %s" % (path, e))
+           "--fov", "%.4f" % focal_to_hfov(view[3]), "--camera", cam, "--mask", mask]
+    r = subprocess.run(cmd, cwd=root, capture_output=True, text=True, timeout=120)
+    cp.log("frame record: %s" % (r.stdout or r.stderr).strip())
 
 
 def main():

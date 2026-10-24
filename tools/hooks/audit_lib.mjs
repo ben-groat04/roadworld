@@ -106,7 +106,7 @@ export function allBuilders(stateDir = STATE_DIR) {
 }
 
 // Structural check of AUDIT.md text. Returns { problems, auditor, verdict, opened, total }.
-export function parseAudit(raw) {
+export function parseAudit(raw, legacy = false) {   // legacy: an audit written before the fixed NOT OPENED line existed (record_recovery only)
   const t = String(raw || '').replace(/\r\n/g, '\n').replace(/<!--[\s\S]*?-->/g, '');
   const problems = [];
   const head = t.split('\n').filter((l) => l.trim()).slice(0, 12).join('\n');
@@ -117,7 +117,7 @@ export function parseAudit(raw) {
   if (!v) problems.push('first lines must hold "Verdict: accept" or "Verdict: send back"');
   const ro = head.match(/^References opened:[ \t]*(\d+)[ \t]+of[ \t]+(\d+)\b/m);
   if (!ro) problems.push('first lines must hold "References opened: N of M" (integers)');
-  else problems.push(...notOpenedProblems(t, +ro[1], +ro[2], 'AUDIT.md'));
+  else if (!legacy) problems.push(...notOpenedProblems(t, +ro[1], +ro[2], 'AUDIT.md'));
   const heads = [...t.matchAll(/^##[ \t]+(.*)$/gm)];
   const rankedAt = heads.map((h) => /ranked/i.test(h[1])).lastIndexOf(true);
   const fi = rankedAt >= 0 ? rankedAt : heads.map((h) => /fault/i.test(h[1])).lastIndexOf(true);
@@ -131,10 +131,10 @@ export function parseAudit(raw) {
 }
 
 // Problems with one AUDIT.md file. builderId: the recorded builder (must differ); actualId: the finishing agent (must match the claim).
-export function checkAuditFile(file, { builderId = null, actualId = null, notBefore = 0 } = {}) {
+export function checkAuditFile(file, { builderId = null, actualId = null, notBefore = 0, legacy = false } = {}) {
   let raw;
   try { raw = fs.readFileSync(file, 'utf8'); } catch { return [`${AUDIT_FILE} is missing (${file})`]; }
-  const parsed = parseAudit(raw);
+  const parsed = parseAudit(raw, legacy);
   const p = parsed.problems.slice();
   const a = parsed.auditor;
   if (a && builderId && a === sanitizeId(builderId)) p.push(`the auditor id "${a}" is the builder's id: builder and auditor are never the same agent`);
@@ -198,12 +198,26 @@ export function owedInLog(stateDir = STATE_DIR) {
   }
   return [...byDir.values()];
 }
+// The finish gate logs "audit written" (audit_of, builder_id) when an auditor passes. The NOTICE reads those lines, so a round that was audited stops being listed even when its signed record is
+// missing or unreadable (the notice is a reminder; --accept still needs the signed record).
+function auditedInLog(stateDir) {
+  const out = new Map();
+  let lines = []; try { lines = fs.readFileSync(path.join(stateDir, 'gate.log'), 'utf8').split('\n'); } catch { return out; }
+  for (const l of lines) {
+    if (!l.includes('"audit written"')) continue;
+    const e = parseJson(l);
+    if (e && e.reason === 'audit written' && e.audit_of && e.builder_id) out.set(path.resolve(e.audit_of).split(path.sep).join('/').toLowerCase() + '|' + e.builder_id, Date.parse(e.ts));
+  }
+  return out;
+}
 export function auditOwed(stateDir = STATE_DIR, root = ROOT) {
   const out = [];
   const have = allBuilders(stateDir);
   const key = (d) => path.resolve(d).split(path.sep).join('/').toLowerCase();
+  const audited = auditedInLog(stateDir);
   const seen = new Set(have.map((r) => key(r.handin_dir)));
   for (const rec of [...have, ...owedInLog(stateDir).filter((r) => !seen.has(key(r.handin_dir)))]) {
+    if ((audited.get(key(rec.handin_dir) + '|' + rec.agent_id) || 0) >= Date.parse(rec.passed_at) - 2000) continue;   // audited, per the log
     const folders = auditFiles(rec.handin_dir, root).map((f) => path.dirname(f));
     if (!folders.some((d) => fs.existsSync(d))) continue;
     const problems = auditProblems(rec.handin_dir, rec, root, null, { stateDir });
