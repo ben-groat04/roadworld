@@ -27,9 +27,9 @@ BLOCKED: item 11 MSVC warnings | tried: clean MSVC build started | blocked by: s
 BLOCKED: item 13 process | tried: self-audit by fault list only | blocked by: composites not made | see: COMPARE.md | needs: a fresh builder
 
 ## Cases
-Case: s4b_side_hill_realistic | Opened: 46_wall-gabion-retaining-end.jpg, 47, 05_gabion-wall-bank-hazard-sign.jpg
-Case: s4_retaining_wall_run | Opened: 04_cutting-netted-rock-with-wall-end.jpg, 55_wall-bhutan-chelela-paro-145.jpg, 53_wall-slope-netting-retaining.jpg
-Case: s7_adjacent_levels | Opened: 03_wall-stone-weepholes-stepped-end.jpg, 06_gabion-wall-forest-road-stone-end.jpg, 46_wall-gabion-retaining-end.jpg
+Case: s4b_side_hill_realistic | Opened: C:/Users/bgbg0/Documents/Programming/roadworld/docs/reference/street/46_wall-gabion-retaining-end.jpg, C:/Users/bgbg0/Documents/Programming/roadworld/docs/reference/street/05_gabion-wall-bank-hazard-sign.jpg, C:/Users/bgbg0/Documents/Programming/roadworld/docs/reference/street/06_gabion-wall-forest-road-stone-end.jpg
+Case: s4_retaining_wall_run | Opened: C:/Users/bgbg0/Documents/Programming/roadworld/docs/reference/street/04_cutting-netted-rock-with-wall-end.jpg, C:/Users/bgbg0/Documents/Programming/roadworld/docs/reference/street/55_wall-bhutan-chelela-paro-145.jpg, C:/Users/bgbg0/Documents/Programming/roadworld/docs/reference/street/53_wall-slope-netting-retaining.jpg
+Case: s7_adjacent_levels | Opened: C:/Users/bgbg0/Documents/Programming/roadworld/docs/reference/street/03_wall-stone-weepholes-stepped-end.jpg, C:/Users/bgbg0/Documents/Programming/roadworld/docs/reference/street/06_gabion-wall-forest-road-stone-end.jpg, C:/Users/bgbg0/Documents/Programming/roadworld/docs/reference/street/46_wall-gabion-retaining-end.jpg
 References opened: 30 of 30 listed (all opened in this phase, list in the scratch reflist).
 
 ## Suites
