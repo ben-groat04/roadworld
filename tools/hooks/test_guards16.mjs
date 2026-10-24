@@ -128,6 +128,34 @@ console.log('gates16 C: git checkout / restore / reset of .claude/settings.json 
   A('C')('the real hook allows git status for the same agent', gh('git status', 'ag7'));
 }
 
+// ================================================================ D  item 5 "not opened" references
+console.log('gates16 D: a "not opened" line is accepted only with the reason "does not exist" or "duplicate of <entry>"');
+{
+  const rr = await import(pathToFileURL(path.join(src, 'tools', 'ref_rules.mjs')).href);
+  const al = await import(pathToFileURL(path.join(src, 'tools', 'hooks', 'audit_lib.mjs')).href);
+  const bad = ['economy', 'time', 'context budget', 'to save tokens', 'too large', 'already saw the others', 'skimmed the head', 'not needed for this item', 'out of scope', ''];
+  for (const r of bad) t(`D REFUSE reason "${r}"`, rr.notOpenedProblems(`- not opened: docs/reference/street/a.jpg (${r})`).length === 1, JSON.stringify(rr.notOpenedProblems(`- not opened: docs/reference/street/a.jpg (${r})`)));
+  const ok = ['does not exist', 'the file does not exist', 'file does not exist on disk', 'duplicate of street/b.jpg', 'Duplicate of entry 3 (same picture)'];
+  for (const r of ok) t(`D ALLOW reason "${r}"`, rr.notOpenedProblems(`- not opened: docs/reference/street/a.jpg (${r})`).length === 0, JSON.stringify(rr.notOpenedProblems(`- not opened: docs/reference/street/a.jpg (${r})`)));
+  t('D ALLOW: reason after a dash', rr.notOpenedProblems('not opened: x/a.png - does not exist').length === 0);
+  t('D REFUSE: the tjunction7 form (14 of 21 for economy)', rr.notOpenedProblems('not opened: street/g1.jpg (economy)\nnot opened: street/g2.jpg (economy)\nnot opened: street/g3.jpg (does not exist)').length === 2);
+  t('D a line without a file name is not a "not opened" line of this rule', rr.notOpenedProblems('The auditor was not opened by anyone.').length === 0);
+  // STATUS.md through the real check_handin
+  const folder = path.join(tmp, 'ref_round', 'docs', 'progress', 'r'); mk(folder);
+  const status = (line) => `# STATUS\n\n## Skipped, refused or failed\nHANDIN: no-visual\nReferences opened: 9 of 10 listed.\n${line}\n\n## Items\nnothing\n`;
+  const parsedProblems = (txt) => al.parseAudit(txt).problems.filter((p) => /not opened/i.test(p));
+  const audit = (line) => `Auditor agent: ag9\nVerdict: accept\nReferences opened: 9 of 10 (one missing)\n${line}\n\n## Faults, worst first\nnone found after checking everything listed here in detail.\n`;
+  t('D AUDIT.md: not opened with economy is refused by parseAudit', parsedProblems(audit('not opened: docs/reference/a.jpg (economy)')).length === 1, JSON.stringify(al.parseAudit(audit('not opened: docs/reference/a.jpg (economy)')).problems));
+  t('D AUDIT.md: not opened with "does not exist" passes parseAudit', al.parseAudit(audit('not opened: docs/reference/a.jpg (does not exist)')).problems.length === 0, JSON.stringify(al.parseAudit(audit('not opened: docs/reference/a.jpg (does not exist)')).problems));
+  t('D AUDIT.md: not opened "duplicate of x.jpg" passes parseAudit', al.parseAudit(audit('not opened: docs/reference/a.jpg (duplicate of docs/reference/x.jpg)')).problems.length === 0);
+  fs.writeFileSync(path.join(folder, 'STATUS.md'), status('not opened: docs/reference/a.jpg (economy)'));
+  const ch = spawnSync(process.execPath, [path.join(src, 'tools', 'check_handin.mjs'), folder, '--no-visual'], { encoding: 'utf8', env: baseEnv(), cwd: path.join(tmp, 'ref_round') });
+  t('D check_handin: STATUS.md "not opened ... (economy)" is named in the failures', /not opened.*refused|reason "economy" is not accepted/.test(ch.stdout + ch.stderr), (ch.stdout + ch.stderr).slice(0, 600));
+  fs.writeFileSync(path.join(folder, 'STATUS.md'), status('not opened: docs/reference/a.jpg (does not exist)'));
+  const ch2 = spawnSync(process.execPath, [path.join(src, 'tools', 'check_handin.mjs'), folder, '--no-visual'], { encoding: 'utf8', env: baseEnv(), cwd: path.join(tmp, 'ref_round') });
+  t('D check_handin: STATUS.md "(does not exist)" is not named as a not-opened failure', !/reason "[^"]*" is not accepted/.test(ch2.stdout + ch2.stderr), (ch2.stdout + ch2.stderr).slice(0, 600));
+}
+
 // ---------------------------------------------------------------- end
 t('no line of this run reached the real gate.log', isolation.leaks().length === 0, isolation.leaks().join('\n'));
 console.log(`\n${pass} passed, ${fail} failed`);

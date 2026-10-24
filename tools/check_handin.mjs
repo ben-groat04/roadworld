@@ -15,6 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execSync, spawnSync } from 'node:child_process';
 import { imageDims, imageEndOk } from './image_lib.mjs';
+import { notOpenedProblems } from './ref_rules.mjs';
 
 const args = process.argv.slice(2);
 const noVisual = args.includes('--no-visual');
@@ -206,6 +207,7 @@ if (status === null) {
     else if (+ro[1] < +ro[2]) {
       const lines = skipBody.split('\n').filter((l) => /not opened/i.test(l) && /[\w-]+\.\w{2,5}\b/.test(l));
       if (!lines.length) fails.push(`STATUS.md: References opened ${ro[1]} of ${ro[2]}: the Skipped section needs a "not opened" line naming each unopened file with a reason`);
+      fails.push(...notOpenedProblems(skipBody, 'STATUS.md'));   // gates16: only "does not exist" or "duplicate of <entry>" is accepted
     }
   }
   const cases = [...s.matchAll(/^\s*Case:\s*(.*?)\s*\|\s*Opened:\s*(.*)$/gim)];

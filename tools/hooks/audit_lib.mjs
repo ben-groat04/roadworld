@@ -14,6 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { ROOT, STATE_DIR, parseJson, signRecord, verifyRecord } from './lib.mjs';
+import { notOpenedProblems } from '../ref_rules.mjs';
 
 export const AUDIT_FILE = 'AUDIT.md';
 export const sanitizeId = (s) => String(s || '').replace(/[^\w.-]/g, '_');
@@ -119,6 +120,7 @@ export function parseAudit(raw) {
   else if (+ro[1] < +ro[2] && !t.split('\n').some((l) => /not opened/i.test(l) && /[\w-]+\.\w{2,5}\b/.test(l))) {
     problems.push(`References opened ${ro[1]} of ${ro[2]}: add a "not opened: <file> (reason)" line per unopened file`);
   }
+  problems.push(...notOpenedProblems(t, 'AUDIT.md'));   // gates16: only "does not exist" or "duplicate of <entry>" is accepted
   const heads = [...t.matchAll(/^##[ \t]+(.*)$/gm)];
   const rankedAt = heads.map((h) => /ranked/i.test(h[1])).lastIndexOf(true);
   const fi = rankedAt >= 0 ? rankedAt : heads.map((h) => /fault/i.test(h[1])).lastIndexOf(true);
