@@ -194,7 +194,7 @@ TEST_CASE("roundabout island surfaces come from the region pack with defaults") 
     REQUIRE_MESSAGE(uk_pack, uk_pack.error);
     CHECK(uk_pack->roundabout.central_island_surface == "grass");
     CHECK(uk_pack->roundabout.splitter_surface == "grass");  // photos 28, 41, 09, 175143: planted island inside a pale kerb; the dark-tarmac island of GSV Brynich is the exception
-    CHECK(uk_pack->roundabout.island_kerb_upstand == doctest::Approx(0.125));
+    CHECK(uk_pack->roundabout.island_kerb_upstand == doctest::Approx(0.175));
     auto lt = parse_lane_types(kLaneTypes);
     REQUIRE(lt);
     auto bare = parse_region_pack(*lt, kRegion, road_types(R"({"lane":"driving","width_m":3.0})"));
@@ -252,9 +252,9 @@ TEST_CASE("UK rural and urban main road types") {
     }
     const RoadType* a = pack->road_type("a_road_rural");
     CHECK(width(a->half, "driving") == doctest::Approx(3.65));
-    // Asphalt beyond the edge line on a rural single carriageway: measured on aerial 77 (0.48 m), 80 (0.40), 81 (0.15), mean 0.34 m.
-    CHECK(width(a->half, "hard_strip") == doctest::Approx(0.125));
-    CHECK(width(a->half, "hard_strip") + 0.225 == doctest::Approx(0.35).epsilon(0.02));  // + the edge line inset (marking_rules "edge" inset_m): line centre to asphalt edge
+    // Asphalt beyond the edge line on a rural single carriageway: median 0.40 m over aerials 77, 78, 79, 80, 81, 94 (hardstrip.mjs, tjunction8).
+    CHECK(width(a->half, "hard_strip") == doctest::Approx(0.175));
+    CHECK(width(a->half, "hard_strip") + 0.225 == doctest::Approx(0.40));  // + the edge line inset (marking_rules "edge" inset_m): line centre to asphalt edge
     CHECK(a->speed_limit == doctest::Approx(60 * 0.44704));
     CHECK(a->markings == "rural_single");
     const RoadType* b = pack->road_type("b_road_rural");
@@ -343,7 +343,7 @@ TEST_CASE("render, merge, default corner radius, turn-pocket defaults and splitt
     auto plain = with(R"("version":1)");
     REQUIRE_MESSAGE(plain, plain.error);
     CHECK(plain->render.crossfall == doctest::Approx(0.025));
-    CHECK(plain->render.kerb_upstand == doctest::Approx(0.125));
+    CHECK(plain->render.kerb_upstand == doctest::Approx(0.175));
     CHECK(plain->junction.default_corner_radius == doctest::Approx(6));
     CHECK(plain->junction.merge.gore_length == doctest::Approx(10));
     CHECK(plain->junction.merge.taper_length_for(30) == doctest::Approx(75));  // empty table: default_taper_length
@@ -389,7 +389,7 @@ TEST_CASE("render, merge, default corner radius, turn-pocket defaults and splitt
     CHECK(uk->roundabout.splitter_min_taper == doctest::Approx(14));
 }
 
-TEST_CASE("new_build_hard_strip toggle: default off keeps the measured 0.125 m (0.35 m beyond the line centre), on gives the 1.0 m new-build strip") {
+TEST_CASE("new_build_hard_strip toggle: default off keeps the measured 0.175 m (0.40 m beyond the line centre), on gives the 1.0 m new-build strip") {
     namespace fs = std::filesystem;
     const fs::path dir = fs::path(CP_DATA_DIR);
     auto lt = load_lane_types(dir / "lane_types.json");
@@ -412,7 +412,7 @@ TEST_CASE("new_build_hard_strip toggle: default off keeps the measured 0.125 m (
     auto off = parse_region_pack(*lt, region, types);
     REQUIRE_MESSAGE(off, off.error);
     CHECK_FALSE(off->new_build_hard_strip);
-    CHECK(hs(*off, "a_road_rural") == doctest::Approx(0.125));
+    CHECK(hs(*off, "a_road_rural") == doctest::Approx(0.175));
     const std::string key = "\"new_build_hard_strip\": false";
     const auto at = region.find(key);
     REQUIRE(at != std::string::npos);

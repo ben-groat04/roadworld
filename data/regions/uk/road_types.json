@@ -111,15 +111,15 @@
       "corner_radius_m": 15,
       "half": [
         { "lane": "driving",    "width_m": 3.65 },
-        { "lane": "hard_strip", "width_m": 0.125, "new_build_width_m": 1.0 },
+        { "lane": "hard_strip", "width_m": 0.175, "new_build_width_m": 1.0 },
         { "lane": "verge",      "width_m": 2.5 }
       ],
       "one_way_variant": [
         { "lane": "verge",      "width_m": 2.5 },
-        { "lane": "hard_strip", "width_m": 0.125, "new_build_width_m": 1.0 },
+        { "lane": "hard_strip", "width_m": 0.175, "new_build_width_m": 1.0 },
         { "lane": "driving",    "width_m": 3.65, "dir": "forward" },
         { "lane": "driving",    "width_m": 3.65, "dir": "forward" },
-        { "lane": "hard_strip", "width_m": 0.125, "new_build_width_m": 1.0 },
+        { "lane": "hard_strip", "width_m": 0.175, "new_build_width_m": 1.0 },
         { "lane": "verge",      "width_m": 2.5 }
       ],
       "vertical_k": { "crest": 55, "sag": 26 },
@@ -165,15 +165,15 @@
       "corner_radius_m": 12,
       "half": [
         { "lane": "driving", "width_m": 3.3 },
-        { "lane": "hard_strip", "width_m": 0.125, "new_build_width_m": 1 },
+        { "lane": "hard_strip", "width_m": 0.175, "new_build_width_m": 1 },
         { "lane": "verge", "width_m": 2.5 }
       ],
       "one_way_variant": [
         { "lane": "verge", "width_m": 2.5 },
-        { "lane": "hard_strip", "width_m": 0.125, "new_build_width_m": 1 },
+        { "lane": "hard_strip", "width_m": 0.175, "new_build_width_m": 1 },
         { "lane": "driving", "width_m": 3.3, "dir": "forward" },
         { "lane": "driving", "width_m": 3.3, "dir": "forward" },
-        { "lane": "hard_strip", "width_m": 0.125, "new_build_width_m": 1 },
+        { "lane": "hard_strip", "width_m": 0.175, "new_build_width_m": 1 },
         { "lane": "verge", "width_m": 2.5 }
       ],
       "vertical_k": { "crest": 45, "sag": 24 },

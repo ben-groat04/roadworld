@@ -231,5 +231,5 @@ TEST_CASE("tjunction4: bellmouths of rural minor roads and aprons are given by t
     // photo anchored: inside the measured range (32.4 to 37.6 m, aerial 78, 79, 94; 94 is 33 m) and on the mean of 34.3 m within half a pixel row of rounding (0.5 m)
     CHECK(chord(apron) >= 32.4 - 0.5);
     CHECK(chord(apron) <= 37.6 + 0.5);
-    CHECK(chord(apron) == doctest::Approx(34.3).margin(0.5));
+    CHECK(std::fabs(chord(apron) - 34.3) <= 0.5);
 }

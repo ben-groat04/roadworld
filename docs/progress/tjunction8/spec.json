@@ -301,10 +301,10 @@
    "rf": 14,
    "rb": 10
   },
-  "dl": 1.3,
-  "dh": -4.6,
+  "dl": 1.9,
+  "dh": -4,
   "main2": "a_road_rural",
-  "ds": -4.83,
+  "ds": -4.23,
   "fit": {
    "ds": -5.13,
    "minor_h": -11.63,
@@ -313,15 +313,15 @@
   },
   "style_main": {
    "markings": "rural_solid_centre",
-   "margin_left_m": 2.6,
-   "margin_right_m": 0,
-   "lane_width_m": 3.15
+   "margin_left_m": 1.4,
+   "margin_right_m": 1.2,
+   "lane_width_m": 3.75
   },
   "style_main2": {
    "markings": "rural_warning_centre",
-   "margin_left_m": 2.6,
-   "margin_right_m": 0,
-   "lane_width_m": 3.15
+   "margin_left_m": 3.6,
+   "margin_right_m": 1.2,
+   "lane_width_m": 3.75
   },
   "style_minor": {
    "markings": "rural_lane_dashed"
@@ -329,7 +329,8 @@
   "rfr": 1.49,
   "rbr": 0.64,
   "rfl": 19.19,
-  "rbl": 22
+  "rbl": 22,
+  "kapm": -0.25
  },
  "91": {
   "photo": "aerial/91_oxon_ortho_lane_tjunction_single_track_c9_12cm.png",
