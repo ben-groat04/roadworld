@@ -47,15 +47,17 @@ const dg = (command, cwd = proj) => dgm.analyse(command, cwd, 0, null, proj);
 // ================================================================ A  item 4a delete_guard
 console.log('gates16 A: a heredoc that WRITES a script or a note is text until it runs');
 {
-  const body = "import fs from 'node:fs';\nfs.rmSync(process.argv[2], { recursive: true });";
+  const body = "import fs from 'node:fs';\n// the cleanup helper used fs.rmSync(dir, { recursive: true }) before\nconst note = \"fs.rmSync(x, { recursive: true }) and shutil.rmtree(p)\";\nconsole.log(note);";
   t('A ALLOW: heredoc writing a script that holds fs.rmSync, not run', dg(`cat > x.mjs <<'EOF'\n${body}\nEOF`).length === 0, JSON.stringify(dg(`cat > x.mjs <<'EOF'\n${body}\nEOF`)));
   const r1 = dg(`cat > ${SC}/x.mjs <<'EOF'\n${body}\nEOF\nnode ${SC}/x.mjs ${SC}/junk`);
   t('A ALLOW: the same script written and run on a scratch path (the body names no protected path)', r1.length === 0, JSON.stringify(r1));
   const bodyBad = "import fs from 'node:fs';\nfs.rmSync(process.argv[2] + '/docs/reference', { recursive: true });  // " + P + "/docs/reference";
   const r2 = dg(`cat > x.mjs <<'EOF'\n${bodyBad}\nEOF\nnode x.mjs ${P}`);
   t('A REFUSE: a written script whose recursive delete names the protected folder, then run', r2.length > 0);
-  const r3 = dg(`cat > x.mjs <<'EOF'\nrequire('fs').rmSync(computed(), { recursive: true });\nEOF\nnode x.mjs`, proj);
-  t('A ALLOW: written and run in the main checkout, delete target computed, nothing in the text names the main checkout or a reference folder', r3.length === 0, JSON.stringify(r3));
+  const r3 = dg(`cat > x.mjs <<'EOF'\nrequire('fs').rmSync(dirx, { recursive: true });\nEOF\nnode x.mjs`, proj);
+  t('A REFUSE: a REAL recursive delete call with a computed path, written and run in the main checkout (the old rule, guards11 G)', r3.length > 0, JSON.stringify(r3));
+  const r4 = dg(`cat > x.mjs <<'EOF'\nrequire('fs').rmSync('build-tmp', { recursive: true });\nEOF\nnode x.mjs`, proj);
+  t('A ALLOW: a written and run script whose recursive delete has a plain string literal path', r4.length === 0, JSON.stringify(r4));
   const md = `cat > AUDIT.md <<'MDEOF'\nThe guard refused my note: rm -rf docs/reference and fs.rmSync(x,{recursive:true}) as prose.\ncat > s.sh <<EOF\nrm -rf docs/reference\nEOF\nand python -c "import shutil; shutil.rmtree(p)"\nMDEOF`;
   t('A ALLOW: a .md note with a nested heredoc (other tag), rm -rf and rmtree prose', dg(md).length === 0, JSON.stringify(dg(md)));
   t('A REFUSE: a plain rm -rf of the main docs/reference stays refused', dg(`rm -rf ${P}/docs/reference`).length > 0);
@@ -319,6 +321,56 @@ console.log('gates16 F: record_recovery records old releases and audits only fro
     const none = RR.migrate(st, { apply: true, legacySecretFile: path.join(tmp, 'no_such_secret') });
     t('F migrate with no legacy secret file: nothing is touched, the reason says where it looked', none.migrated.length === 0 && none.legacy_found === false && none.unmigrated.some((u) => /no legacy secret found/.test(u.why)), JSON.stringify(none));
   }
+}
+
+// ================================================================ G  item 2 key ordering: the legacy key is never replaced by a fresh one (coordinator, 24 Oct)
+console.log('gates16 G: legacy key present + no home secret + a signing event first: the legacy key is kept, every old record still verifies');
+{
+  const crypto = (await import('node:crypto')).default;
+  const canon = (o) => JSON.stringify(Object.keys(o).filter((k) => k !== 'sig').sort().map((k) => [k, o[k]]));
+  const hsign = (rec, secret) => ({ ...rec, sig: crypto.createHmac('sha256', secret).update(canon(rec)).digest('hex') });
+  const LEG = 'legacy-key-' + 'ab12cd34ef56'.repeat(2);
+  let n = 0;
+  const scen = (o = {}) => {
+    const S = path.join(tmp, 'k_state' + (++n)), Hm = path.join(tmp, 'k_home' + n); mk(S); mk(Hm);
+    if (o.legacy === 'dir') mk(path.join(S, 'ack_secret')); else if (o.legacy === 'empty') fs.writeFileSync(path.join(S, 'ack_secret'), ''); else if (o.legacy !== false) fs.writeFileSync(path.join(S, 'ack_secret'), LEG + '\n');
+    const files = [];
+    if (o.records) for (let i = 0; i < o.records; i++) { const sub = ['builders', 'audits', 'released'][i % 3]; mk(path.join(S, sub)); const rec = hsign({ v: 3, handin_dir: path.join(tmp, 'wt', 'docs', 'progress', 'r' + i), agent_id: 'b' + i, passed_at: '2026-10-2' + (i % 9) + 'T10:00:00.000Z', ...(sub === 'released' ? { released: true } : {}) }, LEG); const f = path.join(S, sub, 'rec' + i + '.json'); fs.writeFileSync(f, JSON.stringify(rec)); files.push(f); }
+    return { S, Hm, files };
+  };
+  // run code in a child with the secret folder redirected (the way the live main works: secret in a home folder, state elsewhere) and NO CP_GATE_STATE_DIR
+  const child = (s, code) => {
+    const ev = baseEnv({ CP_GATE_SECRET_DIR: s.Hm }); delete ev.CP_GATE_STATE_DIR;
+    const pre = `const L = await import(${JSON.stringify(pathToFileURL(path.join(src, 'tools', 'hooks', 'lib.mjs')).href)}); const A = await import(${JSON.stringify(pathToFileURL(path.join(src, 'tools', 'hooks', 'audit_lib.mjs')).href)}); const R = await import(${JSON.stringify(pathToFileURL(path.join(src, 'tools', 'hooks', 'record_recovery.mjs')).href)}); const fs = (await import('node:fs')).default; const S = ${JSON.stringify(s.S)};\n`;
+    const r = spawnSync(process.execPath, ['--input-type=module', '-e', pre + code], { encoding: 'utf8', env: ev, timeout: 60000 });
+    let out = null; try { out = JSON.parse(String(r.stdout).trim().split('\n').pop()); } catch { /* none */ }
+    return { r, out };
+  };
+  const homeSecret = (s) => { try { return fs.readFileSync(path.join(s.Hm, 'ack_secret'), 'utf8').trim(); } catch { return null; } };
+  const verifiesAll = (s) => `JSON.stringify(${JSON.stringify(s.files)}.map((f) => L.verifyRecord(JSON.parse(fs.readFileSync(f, 'utf8')), S)))`;
+  { const s = scen({ records: 9 });
+    const c = child(s, `const rel = A.recordReleased(${JSON.stringify(path.join(tmp, 'wt', 'docs', 'progress', 'new'))}, 'bx', '', S); console.log(JSON.stringify({ ok: L.verifyRecord(rel, S), all: ${verifiesAll(s)} }));`);
+    t('G the FIRST signing event with the legacy key present and no home secret keeps the legacy key (home secret equals it)', homeSecret(s) === LEG, `home ${homeSecret(s)} ${c.r.stderr.slice(0, 300)}`);
+    t('G ... all 9 records signed with the legacy key still verify afterwards', c.out && JSON.parse(c.out.all).length === 9 && JSON.parse(c.out.all).every(Boolean) && c.out.ok === true, JSON.stringify(c.out) + c.r.stderr.slice(0, 300));
+    t('G ... the old file is removed only after the new one holds the same key', !fs.existsSync(path.join(s.S, 'ack_secret'))); }
+  for (const kind of ['dir', 'empty']) {
+    const s = scen({ legacy: kind, records: 3 });
+    const c = child(s, `let e = null; try { L.ensureSecret(S); } catch (x) { e = String(x.message); } console.log(JSON.stringify({ e, home: fs.existsSync(${JSON.stringify(path.join(s.Hm, 'ack_secret'))}) }));`);
+    t(`G a legacy secret that is present but unusable (${kind}) STOPS the signing: no new random key is created`, c.out && /legacy secret|unusable|empty/.test(c.out.e || '') && c.out.home === false && homeSecret(s) === null, JSON.stringify(c.out) + c.r.stderr.slice(0, 300));
+  }
+  { const s = scen({ legacy: false });
+    const c = child(s, `const k = L.ensureSecret(S); console.log(JSON.stringify({ k }));`);
+    t('G no legacy file and no home secret: a new random key is made (first install)', c.out && /^[0-9a-f]{24}$/.test(c.out.k) && homeSecret(s) === c.out.k, JSON.stringify(c.out) + c.r.stderr.slice(0, 200)); }
+  // the migration tool in the same situation
+  { const s = scen({ records: 9 });
+    const d = child(s, `const r = R.migrate(S, { apply: false }); console.log(JSON.stringify({ fine: r.fine.length, migrated: r.migrated.length, un: r.unmigrated.length, pending: r.key_move_pending, moved: !!r.key_moved }));`);
+    t('G migrate DRY RUN with the legacy key still in place: all 9 verify with the legacy key, the key move is pending, nothing moved', d.out && d.out.fine === 9 && d.out.migrated === 0 && d.out.un === 0 && d.out.pending === true && d.out.moved === false && homeSecret(s) === null && fs.existsSync(path.join(s.S, 'ack_secret')), JSON.stringify(d.out) + d.r.stderr.slice(0, 300));
+    const a = child(s, `const r = R.migrate(S, { apply: true }); console.log(JSON.stringify({ fine: r.fine.length, un: r.unmigrated.length, moved: !!r.key_moved, all: ${verifiesAll(s)} }));`);
+    t('G migrate APPLY: records verified with the legacy key FIRST, then the key moved with the same value; all 9 still verify', a.out && a.out.fine === 9 && a.out.moved === true && JSON.parse(a.out.all).every(Boolean) && homeSecret(s) === LEG && !fs.existsSync(path.join(s.S, 'ack_secret')), JSON.stringify(a.out) + a.r.stderr.slice(0, 300));
+    const lg = (() => { try { return fs.readFileSync(path.join(s.S, 'gate.log'), 'utf8'); } catch { return ''; } })();
+    t('G a KEY_MOVED line records how many records verified with the legacy key', /"decision":"KEY_MOVED"/.test(lg) && /"verified_with_legacy_key":9/.test(lg), lg.slice(0, 300));
+    const b = child(s, `const r = R.migrate(S, { apply: true }); console.log(JSON.stringify({ migrated: r.migrated.length, pending: r.key_move_pending, fine: r.fine.length }));`);
+    t('G a second migrate: nothing pending, nothing re-signed, all 9 fine', b.out && b.out.migrated === 0 && b.out.pending === false && b.out.fine === 9, JSON.stringify(b.out) + b.r.stderr.slice(0, 300)); }
 }
 
 // ================================================================ H  item 7 time_guard: run marker, no FAIL-OPEN under a slow process listing

@@ -109,12 +109,18 @@ export function ensureSecret(stateDir = STATE_DIR) {
   const dir = secretDirFor(stateDir); const file = path.join(dir, 'ack_secret');
   fs.mkdirSync(dir, { recursive: true });
   // migration: a secret that still sits in the old place (<state>/ack_secret) moves to the new one, so the records already signed keep verifying; the old copy is removed
-  let s = null; const legacy = path.join(stateDir, 'ack_secret');
-  if (path.resolve(dir) !== path.resolve(stateDir)) { try { s = fs.readFileSync(legacy, 'utf8').trim() || null; } catch { /* none */ } }
+  // gates16: NEVER generate a fresh secret while a legacy one is present (a new random key would orphan every record signed with the old one). A legacy file that exists but cannot be read, or is empty, stops the
+  // signing with an error instead of falling through to a random key; only a legacy file that is truly absent (ENOENT) lets a new key be made.
+  let s = null; const legacy = path.join(stateDir, 'ack_secret'); let legacyPresent = false;
+  if (path.resolve(dir) !== path.resolve(stateDir)) {
+    try { s = fs.readFileSync(legacy, 'utf8').trim() || null; legacyPresent = true; if (!s) throw new Error('the legacy secret ' + legacy + ' is empty: not generating a new key over it'); }
+    catch (e) { if (!(e && e.code === 'ENOENT')) throw new Error('legacy secret present but unusable (' + legacy + '): ' + String((e && e.message) || e) + '; refusing to create a new key (it would orphan the signed records)'); }
+  }
   if (!s) s = crypto.randomBytes(12).toString('hex');
   // exclusive create: two hook processes starting together must end up with ONE secret (the loser reads the winner's), or one of their signed records would not verify
   try { fs.writeFileSync(file, s, { flag: 'wx' }); } catch (e) { const other = readSecret(stateDir); if (other) return other; throw e; }
-  if (path.resolve(dir) !== path.resolve(stateDir)) { try { fs.rmSync(legacy, { force: true }); } catch { /* the main session removes it */ } }
+  // the old copy goes only after the new file reads back with the same key
+  if (legacyPresent && path.resolve(dir) !== path.resolve(stateDir) && readSecret(stateDir) === s) { try { fs.rmSync(legacy, { force: true }); } catch { /* the main session removes it */ } }
   return s;
 }
 const canon = (o) => JSON.stringify(Object.keys(o).filter((k) => k !== 'sig').sort().map((k) => [k, o[k]]));

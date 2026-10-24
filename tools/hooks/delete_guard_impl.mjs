@@ -338,6 +338,9 @@ export function analyse(command, cwd = process.cwd(), depth = 0, ctx = null, mai
   let scanNS = scan; for (const sb of parts.scripts) scanNS = scanNS.replace(sb, '');
   const countOne = (t) => (t.match(ONE_ALL) || []).length - litsOf(t).length;
   if (countOne(scanNS) > 0 && nearText()) reasons.push('a recursive delete written as a script one-liner (rmtree / fs.rmSync recursive / rimraf / Directory.Delete(.., true)) with a path that is not a string literal, in or near the main checkout or a worktree: it follows a docs\\reference junction');
+  // delete text inside a string literal or a comment of the written script is text (the gates15 audit case); a real call whose path is not a literal keeps the old rule (nearText)
+  const stripText = (t) => t.replace(/\/\*[\s\S]*?\*\//g, (m) => (countOne(m) > 0 ? '' : m)).replace(/(^|[^:])\/\/[^\n]*/g, (m, a) => (countOne(m) > 0 ? a : m)).replace(/^[ \t]*#[^\n]*/gm, (m) => (countOne(m) > 0 ? '' : m)).replace(/(["'`])(?:\\.|(?!\1)[^\\\n])*\1/g, (m) => (countOne(m) > 0 ? '""' : m));
+  for (const sb of parts.scripts) if (countOne(stripText(sb)) > 0 && nearText()) reasons.push('a script written by this command and run by it holds a recursive delete (a real call, not text in a string or comment) with a path that is not a string literal, in or near the main checkout or a worktree: it follows a docs\\reference junction');
   for (const sb of parts.scripts) if (countOne(sb) > 0 && bodyMentions(sb)) reasons.push('a script written by this command and run by it holds a recursive delete with a path that is not a string literal, and its text names the main checkout, a worktree or a docs\\reference folder: it follows a docs\\reference junction');
   // heredocs and here-strings handed to a shell run as commands
   for (const m of cmd.replace(/\r\n/g, '\n').matchAll(HEREDOC_RE)) {

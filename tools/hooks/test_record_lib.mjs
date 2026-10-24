@@ -43,3 +43,25 @@ export function logRun(wt, logFile, content, { exit = 0, stateDir = process.env.
   }
   return { run: r, ok: r.status === (Number(exit) || 0), log: logFile };
 }
+
+// gates16 (gates15 audit INFO 4): run directly, the helper checks itself and prints a count line like every other suite ("N passed, M failed"), so a bare exit code is not the only evidence.
+if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+  const os = await import('node:os');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'reclib-'));
+  const stateDir = path.join(tmp, 'state'); fs.mkdirSync(stateDir, { recursive: true });
+  const wt = path.join(tmp, 'wt'); fs.mkdirSync(wt, { recursive: true });
+  const gitEnv = { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' };
+  spawnSync('git', ['-C', wt, 'init', '-q'], { encoding: 'utf8', env: gitEnv });
+  fs.writeFileSync(path.join(wt, 'a.txt'), 'x'); spawnSync('git', ['-C', wt, 'add', '-A'], { env: gitEnv }); spawnSync('git', ['-C', wt, 'commit', '-q', '-m', 'base'], { env: gitEnv });
+  let pass = 0, fail = 0; const t = (name, ok) => { if (ok) { pass++; console.log('  ok   ' + name); } else { fail++; console.log('  FAIL ' + name); } };
+  const logFile = path.join(tmp, 'out', 'suite_x.log');
+  const r = logRun(wt, logFile, '[doctest] test cases: 1 | 1 passed | 0 failed | 0 skipped\n', { stateDir });
+  t('logRun: the fake suite exits 0 through run_suite.mjs', r.ok === true);
+  t('logRun: the log was copied to the wanted place with the wanted text', fs.existsSync(logFile) && /1 passed/.test(fs.readFileSync(logFile, 'utf8')));
+  t('logRun: a signed suite record was written to the state folder', fs.existsSync(path.join(stateDir, 'suite_records.jsonl')));
+  const r2 = logRun(wt, path.join(tmp, 'out', 'suite_y.log'), 'x\n', { stateDir, exit: 3 });
+  t('logRun: a fake suite that exits 3 reports exit 3 (ok = matches the wanted code)', r2.ok === true && r2.run.status === 3);
+  (await import('../test_isolation.mjs')).cleanupTmp(tmp);
+  console.log(`\ntest_record_lib: ${pass} passed, ${fail} failed`);
+  process.exit(fail ? 1 : 0);
+}

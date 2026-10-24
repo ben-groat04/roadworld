@@ -15,7 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import crypto from 'node:crypto';
-import { STATE_DIR, log, parseJson, readSecret, signRecord } from './lib.mjs';
+import { STATE_DIR, log, parseJson, readSecret, signRecord, ensureSecret, secretDirFor } from './lib.mjs';
 import { recordReleased, readReleased, readBuilder, recordAudit, readAudit, launchSeen, checkAuditFile, parseAudit, auditFiles, AUDIT_FILE, sanitizeId } from './audit_lib.mjs';
 
 const NL = String.fromCharCode(10);
@@ -36,8 +36,13 @@ export function migrate(stateDir = STATE_DIR, { apply = false, legacySecretFile 
   let legacy = null;
   const lf = legacySecretFile || path.join(stateDir, 'ack_secret');
   try { legacy = fs.readFileSync(lf, 'utf8').trim() || null; } catch { /* none */ }
-  const current = readSecret(stateDir);
-  const out = { migrated: [], fine: [], unmigrated: [], legacy_found: !!legacy };
+  let current = readSecret(stateDir);
+  // The safe ORDER (coordinator, 24 Oct): the legacy key is still in <state>/ack_secret and no current key exists yet (ensureSecret runs only at the first signing). Every record is checked with the LEGACY
+  // key first; the key is then moved to the new place BY ensureSecret (which copies the legacy value, never generates a new one while a legacy file is present). Same key, so nothing is orphaned.
+  const inPlace = path.resolve(lf) === path.resolve(path.join(stateDir, 'ack_secret'));
+  const keyMovePending = !current && !!legacy && inPlace && secretDirFor(stateDir) !== path.resolve(stateDir);
+  if (keyMovePending) current = legacy;
+  const out = { migrated: [], fine: [], unmigrated: [], legacy_found: !!legacy, key_move_pending: keyMovePending };
   for (const sub of ['builders', 'audits', 'released']) {
     const dir = path.join(stateDir, sub);
     let names = [];
@@ -60,6 +65,12 @@ export function migrate(stateDir = STATE_DIR, { apply = false, legacySecretFile 
       }
       out.unmigrated.push({ id, why: legacy ? 'verifies with neither the current nor the legacy key' : 'no legacy secret found at ' + lf });
     }
+  }
+  if (apply && keyMovePending) {
+    const k = ensureSecret(stateDir);   // copies the legacy value to the new place; removes the old file only after it reads back equal
+    if (k !== legacy || readSecret(stateDir) !== legacy) throw new Error('record_recovery: the moved key differs from the legacy key; stopping (nothing was re-signed)');
+    out.key_moved = true;
+    emit(stateDir, { gate: 'migrate', decision: 'KEY_MOVED', verified_with_legacy_key: out.fine.length, unverified: out.unmigrated.length });
   }
   return out;
 }
@@ -113,7 +124,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
   const li = argv.indexOf('--legacy-secret');
   if (sub === 'migrate') {
     const r = migrate(STATE_DIR, { apply, legacySecretFile: li >= 0 ? argv[li + 1] : null });
-    console.log(`${apply ? 'APPLIED' : 'DRY RUN'}: legacy secret ${r.legacy_found ? 'found' : 'NOT found'}; already fine ${r.fine.length}; migrated ${r.migrated.length}; unmigrated ${r.unmigrated.length}`);
+    console.log(`${apply ? 'APPLIED' : 'DRY RUN'}: legacy secret ${r.legacy_found ? 'found' : 'NOT found'}; already fine ${r.fine.length}; migrated ${r.migrated.length}; unmigrated ${r.unmigrated.length}; legacy key still in the old place, move to the home folder ${r.key_moved ? "DONE" : r.key_move_pending ? "pending (--apply moves it with the same key)" : "not needed"}`);
     for (const m of r.migrated) console.log('  MIGRATED ' + m);
     for (const u of r.unmigrated) console.log(`  UNMIGRATED ${u.id}: ${u.why}`);
   } else if (sub === 'audits') {
