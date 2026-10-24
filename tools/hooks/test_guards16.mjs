@@ -156,6 +156,171 @@ console.log('gates16 D: a "not opened" line is accepted only with the reason "do
   t('D check_handin: STATUS.md "(does not exist)" is not named as a not-opened failure', !/reason "[^"]*" is not accepted/.test(ch2.stdout + ch2.stderr), (ch2.stdout + ch2.stderr).slice(0, 600));
 }
 
+// ================================================================ E  item 3 Unreal frame records
+console.log('gates16 E: an Unreal frame needs a record written by tools/unreal_frame_record.mjs (map, camera, FOV, size, frame hash, mask or "no mask: reason")');
+{
+  const zlib = (await import('node:zlib')).default; const crypto = (await import('node:crypto')).default;
+  const GL = await import(pathToFileURL(path.join(src, 'tools', 'gates_lib.mjs')).href);
+  const UR = await import(pathToFileURL(path.join(src, 'tools', 'unreal_frame_record.mjs')).href);
+  const crcT = (() => { const tb = []; for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; tb[n] = c >>> 0; } return tb; })();
+  const crc32 = (buf) => { let c = 0xffffffff; for (const b of buf) c = crcT[(c ^ b) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+  const chunk = (type, data) => { const len = Buffer.alloc(4); len.writeUInt32BE(data.length); const td = Buffer.concat([Buffer.from(type), data]); const crc = Buffer.alloc(4); crc.writeUInt32BE(crc32(td)); return Buffer.concat([len, td, crc]); };
+  const enc = (w, h, rowFn) => { const rows = []; for (let y = 0; y < h; y++) rows.push(Buffer.concat([Buffer.from([0]), rowFn(y, w)])); const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 2;
+    return Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(Buffer.concat(rows), { level: 0 })), chunk('IEND', Buffer.alloc(0))]); };
+  const noise = (w, h) => enc(w, h, (y, ww) => crypto.randomBytes(ww * 3));
+  const flat = (w, h, f) => enc(w, h, (y, ww) => { const r = Buffer.alloc(ww * 3); for (let x = 0; x < ww; x++) { const c = f(x, y); r[x * 3] = c[0]; r[x * 3 + 1] = c[1]; r[x * 3 + 2] = c[2]; } return r; });
+  const roadMask = (w, h) => flat(w, h, (x, y) => (y > h / 2 ? [255, 0, 0] : y > h / 4 ? [0, 255, 0] : [0, 0, 0]));
+  const sha = (f) => crypto.createHash('sha1').update(fs.readFileSync(f)).digest('hex');
+  const W = 330, H = 190;
+  let n = 0;
+  const fresh = (o = {}) => {
+    const dir = path.join(tmp, 'ue_' + (++n)); mk(dir);
+    const frame = path.join(dir, 'view.png'); fs.writeFileSync(frame, o.frameBytes || noise(W, H));
+    if (o.mask) fs.writeFileSync(path.join(dir, 'view.mask.png'), o.mask === true ? roadMask(W, H) : o.mask);
+    return { dir, frame };
+  };
+  const CAM = '100,200,300,-10,45,0';
+  const make = (o = {}, ro = {}) => {
+    const f = fresh(o);
+    const r = UR.writeRecord(f.frame, { map: '/Game/Maps/Test', fov: 50, fovAxis: 'vertical', camera: CAM, ...(o.mask ? { mask: 'view.mask.png' } : { noMask: 'no mask: custom depth is not enabled in this level' }), ...ro });
+    return { ...f, rec: r.rec, recFile: r.out };
+  };
+  const probs = (dir) => GL.pictureProblems(dir, '', {}).problems;
+  const edit = (m, fn) => { const r = JSON.parse(fs.readFileSync(m.recFile, 'utf8')); fn(r); fs.writeFileSync(m.recFile, JSON.stringify(r)); return m; };
+
+  // good
+  { const m = make({ mask: true }); const p = probs(m.dir); t('E GOOD: frame + mask record (road counted in the mask) passes', p.length === 0, p.join('\n')); t('E the record names source, map, fov, camera, size, hash', m.rec.source === 'unreal' && m.rec.map === '/Game/Maps/Test' && m.rec.fov === 50 && !!m.rec.camera && m.rec.width === W && m.rec.height === H && m.rec.frame_hash === sha(m.frame) && m.rec.png_sha1 === sha(m.frame)); t('E record written beside the frame as <frame>.stats.json', m.recFile === m.frame.replace(/\.png$/, '.stats.json') && fs.existsSync(m.recFile)); }
+  { const m = make(); const p = probs(m.dir); t('E GOOD: frame + "no mask: <reason>" record passes', p.length === 0, p.join('\n')); }
+  { const m = make({}, { camera: null, cameraUnavailable: 'camera not exposed by the screenshot command here' }); t('E GOOD: camera_unavailable with a 20+ character reason passes', probs(m.dir).length === 0, probs(m.dir).join('\n')); }
+  // bad
+  { const m = make({ mask: true }); fs.writeFileSync(m.frame, noise(W, H)); t('E REFUSE: frame edited after the record (hash mismatch)', probs(m.dir).some((x) => /png_sha1 does not match/.test(x)), probs(m.dir).join('\n')); }
+  { const m = make(); edit(m, (r) => { r.frame_hash = 'a'.repeat(40); }); t('E REFUSE: frame_hash differs from the frame', probs(m.dir).some((x) => /frame_hash/.test(x))); }
+  { const m = make(); edit(m, (r) => { delete r.map; }); t('E REFUSE: no map name', probs(m.dir).some((x) => /no map name/.test(x))); }
+  { const m = make(); edit(m, (r) => { r.fov = 400; }); t('E REFUSE: fov outside 1-170', probs(m.dir).some((x) => /fov must be/.test(x))); }
+  { const m = make(); edit(m, (r) => { r.camera = { location: [1, 2], rotation: [0, 0, 0] }; }); t('E REFUSE: camera with two location numbers', probs(m.dir).some((x) => /camera needs/.test(x))); }
+  { const m = make(); edit(m, (r) => { delete r.camera; delete r.camera_unavailable; }); t('E REFUSE: no camera and no camera_unavailable reason', probs(m.dir).some((x) => /no camera transform/.test(x))); }
+  { const m = make(); edit(m, (r) => { delete r.camera; r.camera_unavailable = 'n/a'; }); t('E REFUSE: camera_unavailable "n/a" (under 20 characters)', probs(m.dir).some((x) => /camera_unavailable/.test(x))); }
+  { const m = make(); edit(m, (r) => { delete r.no_mask; }); t('E REFUSE: neither mask nor no_mask field', probs(m.dir).some((x) => /no mask picture and no/.test(x))); }
+  { const m = make(); edit(m, (r) => { r.no_mask = 'no mask: n/a'; }); t('E REFUSE: no_mask reason under 10 characters', probs(m.dir).some((x) => /no_mask/.test(x))); }
+  { const m = make(); edit(m, (r) => { r.no_mask = 'because'; }); t('E REFUSE: no_mask without the "no mask: " prefix', probs(m.dir).some((x) => /no_mask/.test(x))); }
+  { const m = make({ frameBytes: noise(200, 100) }); t('E REFUSE: a 200x100 frame is under 320x180', probs(m.dir).some((x) => /at least 320x180/.test(x)), probs(m.dir).join('\n')); }
+  { const m = make({ frameBytes: Buffer.concat([noise(8, 8)]) }); t('E REFUSE: a tiny frame (a few hundred bytes) is not a real frame', probs(m.dir).some((x) => /bytes/.test(x)), probs(m.dir).join('\n')); }
+  { const m = make({ frameBytes: flat(W, H, () => [10, 20, 30]) }); const p = probs(m.dir); t('E REFUSE: a flat one-colour frame is not a render', p.length > 0, p.join('\n')); }
+  { const m = make({ mask: true }); fs.writeFileSync(path.join(m.dir, 'view.mask.png'), flat(W, H, () => [0, 0, 0])); t('E REFUSE: mask replaced after the record (mask hash mismatch)', probs(m.dir).some((x) => /mask_sha1/.test(x))); }
+  { const m = make({ mask: true }); edit(m, (r) => { r.road_px = 5; }); t('E REFUSE: road_px that the mask does not agree with', probs(m.dir).some((x) => /the mask counted here/.test(x))); }
+  { const blank = flat(W, H, () => [0, 0, 0]); const m = make({ mask: blank }); t('E REFUSE: a mask with no road in it (subject not in the frame)', probs(m.dir).some((x) => /road covers|subject is not in the frame/.test(x)), probs(m.dir).join('\n')); }
+  { const m = make({ mask: true }); fs.copyFileSync(m.frame, path.join(m.dir, 'view.mask.png')); edit(m, (r) => { r.mask_sha1 = sha(m.frame); r.road_px = 100; }); t('E REFUSE: the mask is the frame itself', probs(m.dir).some((x) => /the frame itself/.test(x))); }
+  { const m = make(); fs.rmSync(m.frame); t('E REFUSE: a record whose frame was deleted', probs(m.dir).some((x) => /missing beside the record/.test(x))); }
+  { const f = fresh(); t('E REFUSE: an *_aerial.png style view with no record at all still fails (the old rule stands)', (() => { const a = path.join(f.dir, 'x_aerial.png'); fs.writeFileSync(a, noise(W, H)); return GL.pictureProblems(f.dir, '', {}).problems.some((x) => /has no .*stats\.json/.test(x)); })()); }
+  // the writer CLI end to end
+  { const f = fresh({ mask: true });
+    const r = spawnSync(process.execPath, [path.join(src, 'tools', 'unreal_frame_record.mjs'), '--dir', f.dir, '--map', '/Game/Maps/Cli', '--fov', '60', '--camera', CAM], { encoding: 'utf8', env: baseEnv() });
+    t('E CLI --dir: writes a record for each frame and picks view.mask.png up by name', r.status === 0 && /wrote .*view\.stats\.json/.test(r.stdout) && probs(f.dir).length === 0, r.stdout + r.stderr);
+    const r2 = spawnSync(process.execPath, [path.join(src, 'tools', 'unreal_frame_record.mjs'), '--frame', f.frame, '--fov', '60'], { encoding: 'utf8', env: baseEnv() });
+    t('E CLI: no --map exits non-zero with a message', r2.status !== 0 && /--map is required/.test(r2.stderr), r2.stderr);
+    const f2 = fresh();
+    const r3 = spawnSync(process.execPath, [path.join(src, 'tools', 'unreal_frame_record.mjs'), '--frame', f2.frame, '--map', '/Game/M', '--fov', '60', '--camera-unavailable', 'the editor did not report the camera here', '--no-mask', 'no mask: no custom depth pass enabled'], { encoding: 'utf8', env: baseEnv() });
+    t('E CLI: no-mask + camera-unavailable form passes the picture gate', r3.status === 0 && probs(f2.dir).length === 0, r3.stdout + r3.stderr + probs(f2.dir).join('\n'));
+  }
+  // the scripts call the writer
+  const ps1 = fs.readFileSync(path.join(src, 'unreal', 'tools', 'Run-Playtest.ps1'), 'utf8'), py = fs.readFileSync(path.join(src, 'unreal', 'tools', 'py', 'screenshot_views.py'), 'utf8');
+  t('E Run-Playtest.ps1 calls tools\\unreal_frame_record.mjs with --map, --fov and a mask field', /unreal_frame_record\.mjs/.test(ps1) && /--map/.test(ps1) && /--fov/.test(ps1) && /--no-mask|--mask/.test(ps1));
+  t('E screenshot_views.py calls unreal_frame_record.mjs per frame', /unreal_frame_record\.mjs/.test(py) && /write_frame_record\(/.test(py));
+}
+
+// ================================================================ F  items 1-2 record_recovery (audits from gate.log lines, old-key records migrated)
+console.log('gates16 F: record_recovery records old releases and audits only from gate.log evidence, and re-signs old-key records');
+{
+  const crypto = (await import('node:crypto')).default;
+  const RR = await import(pathToFileURL(path.join(src, 'tools', 'hooks', 'record_recovery.mjs')).href);
+  const AL = await import(pathToFileURL(path.join(src, 'tools', 'hooks', 'audit_lib.mjs')).href);
+  const LB = await import(pathToFileURL(path.join(src, 'tools', 'hooks', 'lib.mjs')).href);
+  const canon = (o) => JSON.stringify(Object.keys(o).filter((k) => k !== 'sig').sort().map((k) => [k, o[k]]));
+  const hsign = (rec, secret) => ({ ...rec, sig: crypto.createHmac('sha256', secret).update(canon(rec)).digest('hex') });
+  const NLc = String.fromCharCode(10);
+  const logLines = (st) => { try { return fs.readFileSync(path.join(st, 'gate.log'), 'utf8').split(NLc).filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
+  const AUDIT = (id, extra = '') => `Auditor agent: ${id}\nVerdict: accept\nReferences opened: 3 of 3 listed\n${extra}\n## Faults, ranked\n\n1. The kerb line in render r3.png misses the photo by about one lane width at the junction mouth.\n`;
+  let n = 0;
+  // one scenario = a state folder with a fake gate.log and a hand-in folder holding AUDIT.md
+  const scen = (o = {}) => {
+    const st = path.join(tmp, 'rr_st' + (++n)); mk(st);
+    const dir = path.join(tmp, 'rr_wt' + n, 'docs', 'progress', 'tjunc'); mk(dir);
+    const a = o.auditor || 'aud1', b = o.builder || 'bld1';
+    const L = [];
+    const ts = (m) => new Date(Date.UTC(2026, 9, 23, 20, m)).toISOString();
+    if (o.inject !== false) L.push({ ts: ts(0), gate: 'inject', decision: 'inject', agent_id: a });
+    if (o.release !== false) L.push({ ts: ts(5), gate: 'handin', decision: 'allow', reason: 'check still failing after 3 blocks; stop allowed', handin_dir: dir, agent_id: o.releaseId || b, agent_type: 'general-purpose' });
+    L.push({ ts: ts(30), gate: 'audit', audit_failed_written: true, failures: 'AUDIT.md was not accepted: no record of who built this folder (the builder never passed)', handin_dir: dir, agent_id: a });
+    fs.writeFileSync(path.join(st, 'gate.log'), L.map((x) => JSON.stringify(x)).join(NLc) + NLc);
+    if (o.audit !== false) fs.writeFileSync(path.join(dir, 'AUDIT.md'), o.audit || AUDIT(o.claim || a));
+    return { st, dir, a, b };
+  };
+  { const s = scen(); const r = RR.recoverAudits(s.st, { apply: false });
+    t('F recover DRY RUN: lists the audit as recovered and writes nothing', r.recovered.length === 1 && r.not_recovered.length === 0 && !AL.readAudit(s.dir, s.st) && !AL.readReleased(s.dir, s.st) && !logLines(s.st).some((x) => x.gate === 'migrate'), JSON.stringify(r)); }
+  { const s = scen(); const r = RR.recoverAudits(s.st, { apply: true });
+    const au = AL.readAudit(s.dir, s.st), rel = AL.readReleased(s.dir, s.st);
+    t('F recover APPLY: a valid signed audit record and a released builder record exist', r.recovered.length === 1 && !!au && !!rel, JSON.stringify(r));
+    t('F the recovered audit names the auditor, the builder and the verdict; launch_seen is true', au && au.auditor_id === 'aud1' && au.builder_id === 'bld1' && au.verdict === 'accept' && au.launch_seen === true, JSON.stringify(au));
+    t('F the released record names the builder and the release time from the log line (not now)', rel && rel.agent_id === 'bld1' && rel.passed_at === '2026-10-23T20:05:00.000Z', JSON.stringify(rel));
+    t('F the audit record time is the auditor finish line time (20:30), after the release', au && au.recorded_at === '2026-10-23T20:30:00.000Z', au && au.recorded_at);
+    t('F a RECOVERED line is logged with the evidence', logLines(s.st).some((x) => x.gate === 'migrate' && x.decision === 'RECOVERED' && /audit_failed_written/.test(x.evidence || '')));
+    t('F the records verify through the normal readers with the current key (readBuilderOrReleased)', !!AL.readBuilderOrReleased(s.dir, s.st) && LB.verifyRecord(au, s.st));
+    const again = RR.recoverAudits(s.st, { apply: true });
+    t('F recover is idempotent: a second apply reports "already has a valid audit record"', again.recovered.length === 1 && /already/.test(again.recovered[0].note || ''), JSON.stringify(again)); }
+  { const s = scen({ inject: false }); const r = RR.recoverAudits(s.st, { apply: true });
+    t('F NOT recovered: no SubagentStart (inject) line for the auditor', r.not_recovered.length === 1 && /inject/.test(r.not_recovered[0].why.join(';')) && !AL.readAudit(s.dir, s.st), JSON.stringify(r)); }
+  { const s = scen({ release: false }); const r = RR.recoverAudits(s.st, { apply: true });
+    t('F NOT recovered: no release line for a builder of the folder', r.not_recovered.length === 1 && /no release line/.test(r.not_recovered[0].why.join(';')) && !AL.readAudit(s.dir, s.st), JSON.stringify(r)); }
+  { const s = scen({ releaseId: 'aud1' }); const r = RR.recoverAudits(s.st, { apply: true });
+    t('F NOT recovered: the released builder id equals the auditor id', r.not_recovered.length === 1 && !AL.readAudit(s.dir, s.st), JSON.stringify(r)); }
+  { const s = scen({ audit: false }); const r = RR.recoverAudits(s.st, { apply: true });
+    t('F NOT recovered: no AUDIT.md in the folder', r.not_recovered.length === 1 && /AUDIT\.md/.test(r.not_recovered[0].why.join(';')), JSON.stringify(r)); }
+  { const s = scen({ claim: 'someoneelse' }); const r = RR.recoverAudits(s.st, { apply: true });
+    t('F NOT recovered: AUDIT.md "Auditor agent:" names another agent', r.not_recovered.length === 1 && /not you/.test(r.not_recovered[0].why.join(';')) && !AL.readAudit(s.dir, s.st), JSON.stringify(r)); }
+  { const s = scen({ audit: AUDIT('aud1', 'not opened: docs/reference/a.jpg (economy)\n') }); const r = RR.recoverAudits(s.st, { apply: true });
+    t('F NOT recovered: an AUDIT.md that fails the (new) not-opened rule is not recorded', r.not_recovered.length === 1 && /not opened/.test(r.not_recovered[0].why.join(';')) && !AL.readAudit(s.dir, s.st), JSON.stringify(r)); }
+  { const s = scen(); fs.writeFileSync(path.join(s.st, 'gate.log'), fs.readFileSync(path.join(s.st, 'gate.log'), 'utf8').split(NLc).filter((l) => !/audit_failed_written/.test(l)).join(NLc) + NLc);
+    const r = RR.recoverAudits(s.st, { apply: true });
+    t('F no failed-audit line in gate.log: nothing is invented (0 recovered, 0 not recovered, no records)', r.recovered.length === 0 && r.not_recovered.length === 0 && !AL.readAudit(s.dir, s.st) && !AL.readReleased(s.dir, s.st), JSON.stringify(r)); }
+  { // the CLI is dry run by default and refuses preloads
+    const s = scen();
+    const run = (args, env = {}) => spawnSync(process.execPath, [path.join(src, 'tools', 'hooks', 'record_recovery.mjs'), ...args], { encoding: 'utf8', env: baseEnv({ CP_GATE_STATE_DIR: s.st, ...env }) });
+    const d = run(['audits']);
+    t('F CLI audits: dry run by default (prints DRY RUN, writes nothing)', d.status === 0 && /DRY RUN: recovered 1/.test(d.stdout) && !AL.readAudit(s.dir, s.st), d.stdout + d.stderr);
+    const nopt = run(['audits', '--apply'], { NODE_OPTIONS: '--max-old-space-size=512' });
+    t('F CLI refuses to run under NODE_OPTIONS', nopt.status === 2 && /refusing/.test(nopt.stderr) && !AL.readAudit(s.dir, s.st), nopt.stdout + nopt.stderr);
+    const ap = run(['audits', '--apply']);
+    t('F CLI audits --apply: records the audit', ap.status === 0 && /APPLIED: recovered 1/.test(ap.stdout) && !!AL.readAudit(s.dir, s.st), ap.stdout + ap.stderr);
+    const bad = run(['frobnicate']); t('F CLI: an unknown subcommand prints usage and exits 1', bad.status === 1 && /usage/.test(bad.stderr)); }
+  // ---- migrate
+  { const st = path.join(tmp, 'rr_mig'); mk(path.join(st, 'builders')); mk(path.join(st, 'audits')); mk(path.join(st, 'released'));
+    const legacyFile = path.join(tmp, 'rr_legacy_secret'); fs.writeFileSync(legacyFile, 'legacy-secret-value-0123456789abcdef\n');
+    const legacy = 'legacy-secret-value-0123456789abcdef';
+    LB.ensureSecret(st);   // the current key (non-live state: inside the folder)
+    const old1 = hsign({ v: 3, handin_dir: path.join(tmp, 'wt', 'docs', 'progress', 'gates11'), agent_id: 'b11', agent_type: '', passed_at: '2026-10-22T10:00:00.000Z' }, legacy);
+    const old2 = hsign({ v: 3, launch_seen: true, handin_dir: path.join(tmp, 'wt', 'docs', 'progress', 'gates13'), auditor_id: 'a13', builder_id: 'b13', verdict: 'accept', sha1: 'x'.repeat(40), recorded_at: '2026-10-22T11:00:00.000Z' }, legacy);
+    const old3 = hsign({ v: 3, released: true, handin_dir: path.join(tmp, 'wt', 'docs', 'progress', 'gates14'), agent_id: 'b14', agent_type: '', passed_at: '2026-10-22T12:00:00.000Z' }, legacy);
+    const alien = hsign({ v: 3, handin_dir: path.join(tmp, 'wt', 'docs', 'progress', 'other'), agent_id: 'zz', agent_type: '', passed_at: '2026-10-22T12:00:00.000Z' }, 'some-other-key-entirely');
+    fs.writeFileSync(path.join(st, 'builders', 'old1.json'), JSON.stringify(old1)); fs.writeFileSync(path.join(st, 'audits', 'old2.json'), JSON.stringify(old2)); fs.writeFileSync(path.join(st, 'released', 'old3.json'), JSON.stringify(old3));
+    fs.writeFileSync(path.join(st, 'builders', 'alien.json'), JSON.stringify(alien)); fs.writeFileSync(path.join(st, 'builders', 'junk.json'), 'not json at all');
+    AL.recordReleased(path.join(tmp, 'wt', 'docs', 'progress', 'newone'), 'bn', '', st);   // already current
+    const dry = RR.migrate(st, { apply: false, legacySecretFile: legacyFile });
+    const verifies = (sub, name) => LB.verifyRecord(JSON.parse(fs.readFileSync(path.join(st, sub, name), 'utf8')), st);
+    t('F migrate DRY RUN: 3 would be migrated, 1 already fine, 2 unmigrated; nothing changed, nothing logged', dry.migrated.length === 3 && dry.fine.length === 1 && dry.unmigrated.length === 2 && !verifies('builders', 'old1.json') && !logLines(st).some((x) => x.gate === 'migrate'), JSON.stringify(dry));
+    const ap = RR.migrate(st, { apply: true, legacySecretFile: legacyFile });
+    t('F migrate APPLY: the three old-key records now verify with the current key', ap.migrated.length === 3 && verifies('builders', 'old1.json') && verifies('audits', 'old2.json') && verifies('released', 'old3.json'), JSON.stringify(ap));
+    const mig = logLines(st).filter((x) => x.gate === 'migrate' && x.decision === 'MIGRATED');
+    t('F migrate logs one MIGRATED line per record (3)', mig.length === 3 && mig.map((x) => x.record).sort().join() === 'audits/old2.json,builders/old1.json,released/old3.json', JSON.stringify(mig));
+    const r1 = JSON.parse(fs.readFileSync(path.join(st, 'builders', 'old1.json'), 'utf8'));
+    t('F migrate changes only the sig (every other field is the same)', Object.keys(old1).filter((k) => k !== 'sig').every((k) => JSON.stringify(r1[k]) === JSON.stringify(old1[k])) && r1.sig !== old1.sig);
+    t('F a record that verifies with neither key stays unmigrated and unchanged; a non-JSON file is listed', ap.unmigrated.some((u) => u.id === 'builders/alien.json' && /neither/.test(u.why)) && ap.unmigrated.some((u) => u.id === 'builders/junk.json') && !verifies('builders', 'alien.json'));
+    const again = RR.migrate(st, { apply: true, legacySecretFile: legacyFile });
+    t('F migrate is idempotent: a second apply migrates nothing and logs nothing more', again.migrated.length === 0 && logLines(st).filter((x) => x.decision === 'MIGRATED').length === 3, JSON.stringify(again));
+    const none = RR.migrate(st, { apply: true, legacySecretFile: path.join(tmp, 'no_such_secret') });
+    t('F migrate with no legacy secret file: nothing is touched, the reason says where it looked', none.migrated.length === 0 && none.legacy_found === false && none.unmigrated.some((u) => /no legacy secret found/.test(u.why)), JSON.stringify(none));
+  }
+}
+
 // ---------------------------------------------------------------- end
 t('no line of this run reached the real gate.log', isolation.leaks().length === 0, isolation.leaks().join('\n'));
 console.log(`\n${pass} passed, ${fail} failed`);
