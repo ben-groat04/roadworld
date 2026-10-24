@@ -289,7 +289,8 @@ double now_ms() {
 
 TEST_CASE("world_cache: first update builds everything, an idle update does nothing") {
     Net n;
-    REQUIRE(n.road({0, 0, 0}, {150, 0, 0}));
+    // b_road, not residential: a residential street has no marks by default now (parking bays are off, tjunction4), and this test needs a marking tile
+    REQUIRE(n.road({0, 0, 0}, {150, 0, 0}, "b_road"));
     REQUIRE(n.road({150, 0, 0}, {300, 40, 0}, "residential", n.g.edges().begin()->second.b));
     CHECK(n.cache->world_version() == 0);
     CHECK(n.cache->layer_names() == std::vector<std::string>{"junctions", "road_mesh", "markings", "street_lights"});
@@ -662,7 +663,7 @@ TEST_CASE("world_cache: versions strictly increase per tile, also across removal
 
 TEST_CASE("world_cache: published snapshots are immutable and survive later updates") {
     Net n;
-    REQUIRE(n.road({0, 0, 0}, {120, 0, 0}));
+    REQUIRE(n.road({0, 0, 0}, {120, 0, 0}, "b_road"));  // b_road: carries marks (a residential street has none by default, tjunction4)
     REQUIRE(n.road({120, 0, 0}, {240, 60, 0}, "residential", n.g.edges().begin()->second.b));
     n.cache->update();
     const TileKey t{0, 0};

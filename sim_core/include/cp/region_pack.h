@@ -40,6 +40,7 @@ struct CrossSectionSlot {
     double width = 0;  // m
     TravelDir dir = TravelDir::None;
     SlotSide side = SlotSide::Nearside;
+    double new_build_width = 0;  // m, "new_build_width_m": the width used instead when RegionPack::new_build_hard_strip is on (0 = none)
 };
 
 // How street light columns are laid out along a road ("street_lights" object of a road type; docs:
@@ -81,6 +82,9 @@ struct RoadType {
     // half: centre -> nearside, one direction (two-way types).
     // one_way_variant, carriageway: offside -> nearside, whole cross-section.
     std::vector<CrossSectionSlot> half;
+    // Optional (two-way types, tjunction5, aerial 90: a pale hard margin on one side only): the cross-section of the half that carries the
+    // backward (b -> a) travel, centre -> its nearside. Empty = the mirror image of `half`.
+    std::vector<CrossSectionSlot> half_backward;
     std::vector<CrossSectionSlot> one_way_variant;
     std::vector<CrossSectionSlot> carriageway;
     double vertical_k_crest = 0;   // m per % grade change
@@ -156,6 +160,21 @@ struct CornerRadiusRule {
     int minor_min = 0, minor_max = 1 << 30;
     int major_min = 0, major_max = 1 << 30;
     double radius = 0;  // m
+    // Bellmouth by its two tangent lengths instead of a radius (tjunction5; aerial 77 to 94): run_out_m = how far the corner curve reaches along
+    // the MAJOR road's kerb line, set_back_m = how far up the MINOR road's, both measured from the kerb-line vertex. The photos' bellmouths have
+    // nearly the same run-out and set-back at every skew angle (run-out 10 to 21 m on eight corners from 38 to 142 degrees), so the radius
+    // follows from the corner angle: tight on the acute corner, sweeping on the obtuse one. The curve is a conic: a circle of radius
+    // sqrt(run_out * set_back) * tan(angle / 2) when the two are equal, an ellipse-like curve (Junction::corner_tapers) when they are not.
+    // 0 = the row gives a radius_m (a circular fillet).
+    double run_out = 0, set_back = 0;
+    // The turn-in corner, the one traffic turning from the major road into the minor one on the driving side passes (a left turn where driving is on
+    // the left), may have its own pair; 0 = the same as the other corner. Single-track lanes need it: on aerial 90, 91 and 94 that corner reaches 21 m
+    // along the major road and 21 m up the lane, the other one about 11 m and 12 m; rural minor roads and aprons (77 to 80) show no difference.
+    double turn_in_run_out = 0, turn_in_set_back = 0;
+    // Where the drawn kerb leaves the major road's kerb line, m from the kerb-line vertex (tangent-length rows only); 0 = JunctionRules::corner_leave.
+    // The painted give way run and the broken edge dashes start there (aerial 77 to 94 measured painted runs).
+    double leave = 0;
+    std::string source;  // the photos or rule the numbers come from (comment only)
 };
 
 // Turn pockets (ghost-island offside-turn lanes) on priority junctions: region.json junction.turn_pockets.
@@ -198,14 +217,28 @@ struct JunctionRules {
     // Default corner radius by the pair of road classes meeting; first match wins, none = the larger of the two
     // road types' own corner_radius. A player override always wins.
     std::vector<CornerRadiusRule> corner_radius;
-    // Skewed corners: the radius is scaled by (corner angle / 90 degrees) clamped to [skew_min, skew_max]
-    // (larger on the obtuse corner, smaller on the acute one). 1 and 1 = off.
-    double skew_min = 1.0, skew_max = 1.0;
+    // Skewed corners: the radius is scaled by (corner angle / 90 degrees) ^ skew_exponent clamped to [skew_min, skew_max].
+    // Exponent +1 (the default): larger on the obtuse corner, smaller on the acute one. min = max = 1 = off. Applies to rows with radius_m only;
+    // a row with run_out_m / set_back_m takes the angle into account through its tangent lengths.
+    double skew_min = 1.0, skew_max = 1.0, skew_exponent = 1.0;
     TurnPocketRules turn_pockets;
+    // A conic bellmouth (rows with run_out_m / set_back_m) is drawn from the point where it first lies this far (m) off the kerb line of each arm it
+    // joins, with a straight run from the kerb line to that point tangent to the curve there: the curve's own shallow tails, a few centimetres off the
+    // edge over ten metres, are not part of the visible kerb, and the markings (the give-way row and broken edge dashes) start and end where the kerb
+    // visibly leaves the major road's edge (aerial 77: 23 m of dashes against 35 m between the conic's virtual tangent points). 0 = the whole conic.
+    double corner_leave = 0.0;
+    // Where the painted marks of a conic bellmouth begin when no row or typed corner gives a distance: the kerb is this far (m) off the major road's kerb line
+    // (tjunction7, 23 Oct: 0.9 m, the offset at which the kerb visibly departs on aerials 77 and 80). > 0 wins over corner_leave; 0 = use corner_leave.
+    double corner_leave_offset = 0.0;
+    // The default leave as stored per corner: a distance (m from the kerb-line vertex), or the NEGATIVE of the offset rule's offset.
+    double default_leave() const { return corner_leave_offset > 0 ? -corner_leave_offset : corner_leave; }
+    std::string corner_leave_source;
 
     // Radius for arms of these road classes (0: no rule matched) and the skew factor for a corner angle.
     double corner_radius_for(int class_a, int class_b) const;
     double skew_factor(double angle) const;
+    // The matching rule row (first match wins), or null.
+    const CornerRadiusRule* corner_rule_for(int class_a, int class_b) const;
 };
 
 // Ground grading and earthwork limits (region.json "grading" object, used by grading.h). The values
@@ -313,6 +346,9 @@ struct RegionPack {
     // bridge soffit over a road; the structure clearance checks (structure_mesh / grading) will read it. Today those
     // use StructureRules::pier_road_clearance and the soffit logic instead.
     double headroom_m = 0;
+    // Region toggle ("new_build_hard_strip", default false): slots that state a "new_build_width_m" take that width, e.g. the 1.0 m hard
+    // strip of a newly built rural single carriageway. Default off: the asphalt beyond the edge line is the 0.35 m measured on aerial 77, 80, 81.
+    bool new_build_hard_strip = false;
     RenderRules render;
     RoadToolRules road_tool;
     double plan_crossing_junction_dz_m = 0;

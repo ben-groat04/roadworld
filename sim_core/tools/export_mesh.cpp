@@ -34,12 +34,14 @@ struct FlatGround final : cp::GroundSampler {
 int main(int argc, char** argv) {
     std::string data = CP_DATA_DIR, out_dir, name, layout_file;
     cp::RenderMeshParams params;
+    double wear_scale = -1;  // < 0: marks keep their default wear and are drawn solid; >= 0: MarkingParams::wear_scale, and the wear is drawn (file "wear")
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
         if (a == "--data" && i + 1 < argc) data = argv[++i];
         else if (a == "--out" && i + 1 < argc) out_dir = argv[++i];
         else if (a == "--layout" && i + 1 < argc) layout_file = argv[++i];
         else if (a == "--tol" && i + 1 < argc) params.chord_tolerance = std::atof(argv[++i]);
+        else if (a == "--wear_scale" && i + 1 < argc) wear_scale = std::atof(argv[++i]);
         else name = a;
     }
     if ((name.empty() == layout_file.empty()) || out_dir.empty()) {
@@ -100,6 +102,7 @@ int main(int argc, char** argv) {
         if (!rules) {
             std::fprintf(stderr, "export_mesh: markings skipped: %s\n", rules.error.c_str());
         } else {
+            if (wear_scale >= 0) mark_params.wear_scale = wear_scale;
             mark_params.roundabouts = &rr;  // splitter outlines and approach hatching (as the world cache does)
             const cp::MarkingSet ms = cp::generate_markings(*graph, *region, *rules, js, mark_params).merged();
             for (const auto& w : ms.warnings) std::fprintf(stderr, "export_mesh: marking warning: %s\n", w.c_str());
@@ -110,7 +113,9 @@ int main(int argc, char** argv) {
                                  cp::marking_category_name(m.category), ms.points(m)[0].x, ms.points(m)[0].y);
                     continue;
                 }
-                cp::WorldMesh& wm = mark_meshes[ms.colour_id(m)];
+                std::string key = ms.colour_id(m);
+                if (wear_scale >= 0) key += "~w" + std::to_string(std::clamp(static_cast<int>(std::lround(m.wear * 10)), 0, 10));  // tenths of eroded paint
+                cp::WorldMesh& wm = mark_meshes[key];
                 const auto base = static_cast<std::uint32_t>(wm.positions.size());
                 for (const auto& v : ms.points(m)) {
                     wm.positions.push_back({v.x, v.y, v.z + kMarkingLift});
@@ -142,7 +147,7 @@ int main(int argc, char** argv) {
     std::filesystem::create_directories(out_dir, ec);
     std::string files_json;
     auto write_obj = [&](const std::string& file, const std::string& kind, const std::string& id,
-                         const cp::WorldMesh& m) -> bool {
+                         const cp::WorldMesh& m, double wear = -1) -> bool {
         const std::filesystem::path p = std::filesystem::path(out_dir) / file;
         std::FILE* f = std::fopen(p.string().c_str(), "wb");
         if (!f) {
@@ -163,6 +168,7 @@ int main(int argc, char** argv) {
         std::printf("%s: %zu vertices, %zu triangles\n", p.string().c_str(), m.positions.size(), m.indices.size() / 3);
         if (!files_json.empty()) files_json += ",\n";
         files_json += "    {\"file\": " + cp::tools::json_string(file) + ", \"kind\": " + cp::tools::json_string(kind) +
+                      (wear >= 0 ? ", \"wear\": " + std::to_string(wear) : std::string()) +
                       ", \"id\": " + cp::tools::json_string(id) + ", \"triangles\": " +
                       std::to_string(m.indices.size() / 3) + "}";
         return true;
@@ -170,7 +176,11 @@ int main(int argc, char** argv) {
     for (const auto& [surface, m] : all)
         if (!write_obj(name + "_" + surface + ".obj", "surface", surface, m)) return 1;
     for (const auto& [colour, m] : mark_meshes)
-        if (!write_obj("markings_" + colour + ".obj", "marking", colour, m)) return 1;
+    {
+        const std::size_t t = colour.find('~');
+        const double wear = t == std::string::npos ? -1.0 : std::atoi(colour.c_str() + t + 2) / 10.0;
+        if (!write_obj("markings_" + colour + ".obj", "marking", colour.substr(0, t), m, wear)) return 1;
+    }
     for (const auto& [surface, m] : structs.meshes)
         if (!write_obj(name + "_structure_" + surface + ".obj", "structure", surface, m)) return 1;
 

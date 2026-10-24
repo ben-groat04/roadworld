@@ -57,6 +57,10 @@ std::uint64_t edge_key(const Edge& e) {
     }
     for (const char c : e.road_type) mix(h, static_cast<std::uint64_t>(c));
     mix(h, static_cast<std::uint64_t>(e.one_way));
+    for (const char c : e.style.markings) mix(h, static_cast<std::uint64_t>(c));
+    mix(h, e.style.lane_width_m);
+    mix(h, e.style.margin_left_m);
+    mix(h, e.style.margin_right_m);
     return h;
 }
 

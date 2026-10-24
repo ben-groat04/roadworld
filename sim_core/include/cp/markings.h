@@ -140,10 +140,19 @@ struct Strand {
     double mark = 1;
     double gap = 0;
 };
+// Slanted cross bars repeated along every mark of a style's first strand (the ladder / hatched centre of aerial/80: two long lines with
+// diagonal bars between them). pitch: along the line from the mark's start; half_span: lateral reach of a bar each side of the line.
+struct Rungs {
+    double pitch = 0;  // m; 0 = none
+    double angle_deg = 35;
+    double width = 0.12;
+    double half_span = 0.95;
+};
 struct LineStyle {
     std::string id;
     std::string colour;
     std::vector<Strand> strands;  // 1 = single line, 2 = double, ...
+    Rungs rungs;                  // optional cross bars (see Rungs)
     double min_mark = 0;          // 0 = MarkingRules::min_mark_m
     bool fill = false;            // polygon style (stripes, arrows, triangle): colour only, no strands
     std::string source;
@@ -172,6 +181,9 @@ struct BoundaryRule {
     double inset_m = 0;  // line shifted this far into the lane that carries traffic
     double keepout_m = 0;  // parking_bay lines: stop this far short of a junction at an open chain end (Highway Code rule 243: 10 m)
     std::vector<ZoneRule> zones;  // first covering zone wins
+    // Centre lines only (tjunction5): the style that carries this line across a side-road mouth (aerial 94: the ladder runs on; aerial 80:
+    // the two rails run on without rungs; aerial 90: the bold solid line). Empty = the approach zone's style, else the base style.
+    StyleSel through;
     std::string source;
 };
 
@@ -194,6 +206,9 @@ struct RuleSet {
     std::vector<BoundaryRule> boundaries;
     std::vector<BayRule> bays;
     std::optional<TriangleMode> give_way_triangle;  // overrides GiveWayRule::triangle_mode for minor arms of this set
+    bool give_way_line = true;                      // false: a minor arm of this set gets no give way line and no triangle (aerial 89: the lane joins unmarked)
+    bool give_way_row_minor_width = false;          // the give way row across the mouth spans the minor road's own carriageway only, not the main edge between the kerb's tangent points (aerial 89)
+    std::optional<int> arrows_min_lanes;            // overrides ArrowRule::min_inbound_lanes for the arms of this set (aerial 81, 90: plain lane arrows on a one-lane approach)
 };
 
 
@@ -212,6 +227,17 @@ struct GiveWayRule {
     double triangle_base_m = 1.8;
     double triangle_height_m = 3.0;
     double triangle_stroke_m = 0.2;
+    // Priority-junction mouth (aerial 77, 80, gsv 180653, street/26): the line is laid ALONG the major road's edge line from one fillet
+    // tangent point to the other (a chord between the two through arms' trim lines, any skew angle), centred on the edge line; the near
+    // edge line is replaced by it across the mouth. Two rows over the inbound half of the mouth (from the minor road's centre line out to
+    // the corner), one row over the other half. The minor road's centre line runs on to the line and stops centre_stub_end_m short of it.
+    bool at_major_edge = false;      // lay the line as that chord (else perpendicular to the minor arm at the trim, the old placement)
+    bool single_row_outbound = true; // only the first strand over the half of the mouth beyond the minor centre line
+    // A minor arm whose road type has no marking set (a single-track lane) gets no give way line or triangle (aerial 89, 91: the lane mouth is
+    // unmarked; aerial 90 is a counter-example). The through road's broken edge line then crosses the mouth instead (mouth_edge).
+    bool skip_unmarked = false;
+    bool centre_stub = false;        // approach centre/warning line carried from the trim on to the line
+    double centre_stub_end_m = 0.3;  // ... stopping this far before the line's near strand
     // Junctions whose arms all share one road class: the straightest pair of arms is the through route
     // and the rest give way ("straightest_pair_has_priority"), or nobody is marked ("none"). The pair must
     // be within equal_class_max_deviation_deg of straight, so a symmetric Y stays unmarked.

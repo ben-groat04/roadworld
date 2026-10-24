@@ -1,0 +1,20 @@
+TEST CASE:  tjunction6: the acute corner of a skew T is tight and the obtuse one sweeping (60 and 45 degrees)
+C:\Users\bgbg0\Documents\Programming\roadworld-wt\tjunction6\tests\test_tjunction6.cpp(185): ERROR: CHECK( t.j->corner_radii[k] == doctest::Approx(want).epsilon(0.03) ) is NOT correct!
+  values: CHECK( 8 == Approx( 7.29155 ) )
+  logged: minor at 60 degrees
+C:\Users\bgbg0\Documents\Programming\roadworld-wt\tjunction6\tests\test_tjunction6.cpp(185): ERROR: CHECK( t.j->corner_radii[k] == doctest::Approx(want).epsilon(0.03) ) is NOT correct!
+  values: CHECK( 16 == Approx( 21.8746 ) )
+  logged: minor at 60 degrees
+C:\Users\bgbg0\Documents\Programming\roadworld-wt\tjunction6\tests\test_tjunction6.cpp(194): ERROR: CHECK( acute == doctest::Approx(want_rr * std::tan(deg * kDeg6 / 2)).epsilon(0.03) ) is NOT correct!
+  values: CHECK( 8 == Approx( 7.29155 ) )
+  logged: minor at 60 degrees
+C:\Users\bgbg0\Documents\Programming\roadworld-wt\tjunction6\tests\test_tjunction6.cpp(195): ERROR: CHECK( obtuse == doctest::Approx(want_rr * std::tan((180 - deg) * kDeg6 / 2)).epsilon(0.03) ) is NOT correct!
+  values: CHECK( 16 == Approx( 21.8746 ) )
+  logged: minor at 60 degrees
+C:\Users\bgbg0\Documents\Programming\roadworld-wt\tjunction6\tests\test_tjunction6.cpp(185): ERROR: CHECK( t.j->corner_radii[k] == doctest::Approx(want).epsilon(0.03) ) is NOT correct!
+  values: CHECK( 7.2 == Approx( 5.23124 ) )
+  logged: minor at 45 degrees
+C:\Users\bgbg0\Documents\Programming\roadworld-wt\tjunction6\tests\test_tjunction6.cpp(185): ERROR: CHECK( t.j->corner_radii[k] == doctest::Approx(want).epsilon(0.03) ) is NOT correct!
+  values: CHECK( 18 == Approx( 30.4899 ) )
+  logged: minor at 45 degrees
+C:\Users\bgbg0\Documents\Programming\roadworld-wt\tjunction6\tests\test_tjunction6.cpp(194): ERROR: CHECK( acute == doctest::Approx(want_rr * std::tan(deg * kDeg6 / 2)).epsilon(0.03) ) is NOT correct!

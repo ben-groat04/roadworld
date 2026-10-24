@@ -11,7 +11,8 @@
 
 namespace cp {
 
-std::vector<double> compute_trims(const std::vector<JunctionArm>& arms, const std::vector<double>& radii) {
+std::vector<double> compute_trims(const std::vector<JunctionArm>& arms, const std::vector<double>& radii,
+                                  const std::vector<double>* tapers) {
     const std::size_t n = arms.size();
     if (radii.size() != n) return {};
     std::vector<double> trims(n, 0.0);
@@ -20,11 +21,12 @@ std::vector<double> compute_trims(const std::vector<JunctionArm>& arms, const st
         double theta = arms[j].heading_out - arms[k].heading_out;
         if (theta <= 0) theta += 2 * kPi;
         if (theta >= kPi - 0.01) continue;  // straight or reflex: no corner
-        const double a = arms[k].kerb_left + arms[k].flare.spread_left, b = arms[j].kerb_right + arms[j].flare.spread_right;
+        const double a = arms[k].paved_left() + arms[k].flare.spread_left, b = arms[j].paved_right() + arms[j].flare.spread_right;
         const double sn = std::sin(theta), cot = std::cos(theta) / sn;
         const double fillet = radii[k] / std::tan(theta / 2);
-        trims[k] = std::max(trims[k], a * cot + b / sn + fillet);
-        trims[j] = std::max(trims[j], a / sn + b * cot + fillet);
+        const double reach = tapers && tapers->size() == n && (*tapers)[k] > 0.05 ? std::sqrt((*tapers)[k]) : 1.0;
+        trims[k] = std::max(trims[k], a * cot + b / sn + fillet * reach);
+        trims[j] = std::max(trims[j], a / sn + b * cot + fillet / reach);
     }
     for (std::size_t i = 0; i < n; ++i)
         trims[i] = std::clamp(trims[i], 0.0, std::min(arms[i].edge_length / 2, kArmSampleLength));
@@ -65,10 +67,14 @@ struct Corner {
     bool fillet = false;
     double angle = 0, radius = 0;
     double sp = 0, sq = 0;     // s of the tangent points on arm k (left kerb) and arm j (right kerb)
-    Vec3 p, q;                 // those points
+    Vec3 p, q;                 // those points (the points where the drawn kerb leaves the kerb lines: after a conic is cut, see JunctionRules::corner_leave)
+    Vec3 full_p, full_q;       // the corner's own tangent points (= p, q: the kerb is no longer cut, tjunction7)
+    double paint_p = 0, paint_q = 0;  // arm parameters where the painted marks begin on arm k / arm j (0 = at the tangent point)
     Vec2 centre;
     double a0 = 0, sweep = 0;  // arc start angle and signed sweep about `centre`
     std::vector<Vec3> kerb;    // fillet polyline P..Q (empty when sharp or no corner)
+    bool conic = false;        // an asymmetric conic corner (reach ratio != 1), not a circular fillet
+    Vec2 vertex;               // conic: where the tangent lines at P and Q meet
 };
 
 Vec3 arc_point(const Corner& c, double r, int i, int n) {
@@ -163,6 +169,22 @@ Solve solve_fillet(const JunctionArm& ak, const JunctionArm& aj, double a, doubl
     return outside || !stalled ? Solve::Outside : Solve::Unsolved;
 }
 
+// Closest distance of q to the kerb line of an arm (lateral lat, s from 0 to smax), and the arm parameter of the closest point.
+double kerb_line_distance(const JunctionArm& arm, double lat, Vec2 q, double smax, double& s_out) {
+    const auto d = [&](double s) { return (arm_point(arm, s, flared_lateral(arm, s, lat)).pos.xy() - q).length(); };
+    double best = 1e18, bs = 0;
+    for (double s = 0; s <= smax + 1e-9; s += 0.5)
+        if (d(s) < best) best = d(s), bs = s;
+    double lo = std::max(0.0, bs - 0.5), hi = std::min(smax, bs + 0.5);
+    for (int i = 0; i < 40; ++i) {  // golden-section refinement of the (unimodal) distance near the coarse minimum
+        const double m1 = lo + (hi - lo) * 0.382, m2 = lo + (hi - lo) * 0.618;
+        if (d(m1) < d(m2)) hi = m2;
+        else lo = m1;
+    }
+    s_out = 0.5 * (lo + hi);
+    return d(s_out);
+}
+
 int arc_segments(double sweep) { return std::max(2, static_cast<int>(std::ceil(std::fabs(sweep) / kFilletStep))); }
 
 int sgn(double v) { return v > 1e-9 ? 1 : (v < -1e-9 ? -1 : 0); }
@@ -237,7 +259,7 @@ void flag_degraded(Junction& j, const std::string& why) {
 
 }  // namespace
 
-void generate_geometry(Junction& junction, const RoadGraph&, const RegionPack&, const JunctionOverrides& overrides) {
+void generate_geometry(Junction& junction, const RoadGraph&, const RegionPack& region, const JunctionOverrides& overrides) {
     junction.corners.clear();
     junction.carriageway.clear();
     junction.pavements.clear();
@@ -246,7 +268,7 @@ void generate_geometry(Junction& junction, const RoadGraph&, const RegionPack&, 
     const std::size_t n = arms.size();
     if (n < 2) return;
     if (junction.corner_radii.size() != n) junction.corner_radii = resolve_corner_radii(junction.node, arms, overrides);
-    if (junction.trims.size() != n) junction.trims = compute_trims(arms, junction.corner_radii);
+    if (junction.trims.size() != n) junction.trims = compute_trims(arms, junction.corner_radii, &junction.corner_tapers);
     const std::vector<double>& trims = junction.trims;
 
     // ---- corners
@@ -258,18 +280,24 @@ void generate_geometry(Junction& junction, const RoadGraph&, const RegionPack&, 
         double theta = aj.heading_out - ak.heading_out;
         if (theta <= 0) theta += 2 * kPi;
         c.angle = theta;
-        const double a = ak.kerb_left + ak.flare.spread_left, b = aj.kerb_right + aj.flare.spread_right;
+        const double a = ak.paved_left() + ak.flare.spread_left, b = aj.paved_right() + aj.flare.spread_right;
         c.fillet = theta < kNoCornerAngle;
         const double requested = std::max(0.0, junction.corner_radii[k]);
         if (c.fillet) {
             const double sn = std::sin(theta), cot = std::cos(theta) / sn, th = std::tan(theta / 2);
             const double base_k = a * cot + b / sn, base_j = a / sn + b * cot;
             enum class Fit { Unsolved, Outside, Ok };
+            // An asymmetric corner (reach ratio tau != 1) is first solved as the circle of the same geometric-mean tangent length; its tangent
+            // points may lie beyond a trim by the factor the conic then takes back (L*sqrt(tau) along arm k, L/sqrt(tau) along arm j).
+            const double tau = junction.corner_tapers.size() == n && junction.corner_tapers[k] > 0.05 ? junction.corner_tapers[k] : 1.0;
+            const double reach_k = std::sqrt(tau);
+            const double cap_k = tau == 1.0 ? trims[k] : base_k + std::max(0.0, trims[k] - base_k) / reach_k;
+            const double cap_j = tau == 1.0 ? trims[j] : base_j + std::max(0.0, trims[j] - base_j) * reach_k;
             // Solve for radius r on the real kerb lines; Outside = a tangent point lies beyond a trim.
             const auto attempt = [&](double r, double& sp, double& sq) {
                 sp = base_k + r / th;
                 sq = base_j + r / th;
-                switch (solve_fillet(ak, aj, a, b, r, trims[k], trims[j], sp, sq)) {
+                switch (solve_fillet(ak, aj, a, b, r, cap_k, cap_j, sp, sq)) {
                     case Solve::Found: return Fit::Ok;
                     case Solve::Outside: return Fit::Outside;
                     case Solve::Unsolved: break;
@@ -316,6 +344,23 @@ void generate_geometry(Junction& junction, const RoadGraph&, const RegionPack&, 
                                                     ": fillet solver did not converge, radius may be smaller than needed");
                 }
             }
+            // An asymmetric corner (reach ratio tau != 1): the same kerb-line vertex, tangent lengths L*sqrt(tau) along arm k and
+            // L/sqrt(tau) along arm j (L = the circular fillet's), joined by a conic with the circle's shoulder weight.
+            if (std::fabs(tau - 1.0) > 1e-3 && c.radius > 1e-6) {
+                double bs = base_k, bt = base_j;
+                {
+                    double zs = base_k, zt = base_j;
+                    if (attempt(0.0, zs, zt) == Fit::Ok) bs = zs, bt = zt;
+                }
+                const double reach = reach_k, lk = std::max(0.0, sp - bs) * reach, lj = std::max(0.0, sq - bt) / reach;
+                double f = 1.0;
+                if (lk > 1e-9) f = std::min(f, (trims[k] - bs) / lk);
+                if (lj > 1e-9) f = std::min(f, (trims[j] - bt) / lj);
+                f = std::clamp(f, 0.05, 1.0);
+                sp = bs + lk * f;
+                sq = bt + lj * f;
+                c.conic = true;
+            }
             c.sp = sp;
             c.sq = sq;
         } else {
@@ -323,7 +368,71 @@ void generate_geometry(Junction& junction, const RoadGraph&, const RegionPack&, 
         }
         c.p = arm_point(ak, c.sp, a).pos;
         c.q = arm_point(aj, c.sq, -b).pos;
-        if (c.fillet) {
+        c.full_p = c.p, c.full_q = c.q;
+        // Where the PAINTED marks and the visible kerb return begin (tjunction7). The corner kerb c.kerb (a rational quadratic from c.p over c.vertex
+        // to c.q) is drawn WHOLE and tangent to both kerb lines, so it is one smooth convex curve (tjunction6 cut it short and joined it to the kerb
+        // line by a blend; where the wanted leave lay nearer the vertex than the curve's shoulder tangent allows, that blend doubled back on itself:
+        // the nub beside the minor road). The marks start 'leave' m from the kerb-line vertex along the kerb line of arm k (arm j's: in proportion to
+        // the two tangent lengths); where the curve is within centimetres of the kerb line the paint and the kerb coincide.
+        const auto clip_corner = [&](double /*w*/, double /*phi*/) {
+            double leave = junction.corner_leave.size() == n && junction.corner_leave[k] != 0 ? junction.corner_leave[k] : (c.conic ? region.junction.default_leave() : 0.0);
+            if (leave == 0) return;
+            double s_vk = 0, s_vj = 0;
+            kerb_line_distance(ak, a, c.vertex, std::max(trims[k], c.sp) + 1.0, s_vk);
+            kerb_line_distance(aj, -b, c.vertex, std::max(trims[j], c.sq) + 1.0, s_vj);
+            const double run_k = c.sp - s_vk, run_j = c.sq - s_vj;
+            if (leave < 0) {
+                // offset rule: the marks begin where the kerb is -leave m off the kerb line of each arm, walking in from the tangent points
+                const double off = -leave;
+                const auto walk = [&](const JunctionArm& arm, double lat, double smax, bool from_front, double& s_out) {
+                    double prev_s = from_front ? c.sp : c.sq, prev_d = 0;
+                    const std::size_t m = c.kerb.size();
+                    for (std::size_t i = 0; i < m; ++i) {
+                        const Vec3& pt = c.kerb[from_front ? i : m - 1 - i];
+                        double sa = 0;
+                        const double d = kerb_line_distance(arm, lat, pt.xy(), smax, sa);
+                        if (d >= off) {
+                            const double u = d > prev_d + 1e-9 ? (off - prev_d) / (d - prev_d) : 1.0;
+                            s_out = prev_s + (sa - prev_s) * std::clamp(u, 0.0, 1.0);
+                            return true;
+                        }
+                        prev_s = sa, prev_d = d;
+                    }
+                    return false;
+                };
+                double pk = 0, pj = 0;
+                if (walk(ak, a, std::max(trims[k], c.sp) + 1.0, true, pk) && walk(aj, -b, std::max(trims[j], c.sq) + 1.0, false, pj)) {
+                    if (pk > s_vk + 0.5 && pj > s_vj + 0.5 && pk < c.sp && pj < c.sq) c.paint_p = pk, c.paint_q = pj;
+                }
+                return;
+            }
+            const double leave_k = leave, leave_j = leave * run_j / std::max(run_k, 1e-6);
+            if (run_k > leave_k + 0.5 && run_j > leave_j + 0.5) c.paint_p = s_vk + leave_k, c.paint_q = s_vj + leave_j;
+        };
+        if (c.fillet && c.conic) {
+            const double hp = arm_point(ak, c.sp, a).heading_out, hq = arm_point(aj, c.sq, -b).heading_out;
+            const Vec2 dpv{-std::cos(hp), -std::sin(hp)}, dvq{std::cos(hq), std::sin(hq)};  // P toward the vertex, vertex toward Q
+            const double den = dpv.cross(dvq);
+            const Vec2 pq = c.q.xy() - c.p.xy();
+            if (std::fabs(den) > 1e-6) {
+                const double t = pq.cross(dvq) / den;
+                c.vertex = c.p.xy() + dpv * t;
+                const double cosphi = std::clamp(dpv.dot(dvq), -1.0, 1.0), phi = std::acos(cosphi), w = std::cos(phi / 2);
+                c.sweep = wrap_angle(hq - hp - kPi);  // sign only; the number of segments follows the turn angle phi
+                const int segs = arc_segments(phi);
+                for (int i = 0; i <= segs; ++i) {
+                    const double s = static_cast<double>(i) / segs, b0 = (1 - s) * (1 - s), b1 = 2 * w * s * (1 - s), b2 = s * s, sum = b0 + b1 + b2;
+                    const Vec2 pt = (c.p.xy() * b0 + c.vertex * b1 + c.q.xy() * b2) * (1.0 / sum);
+                    c.kerb.push_back({pt.x, pt.y, c.p.z + (c.q.z - c.p.z) * s});
+                }
+                c.kerb.front() = c.p;
+                c.kerb.back() = c.q;
+                clip_corner(w, phi);
+            } else {
+                c.conic = false;
+            }
+        }
+        if (c.fillet && !c.conic) {
             const double hp = arm_point(ak, c.sp, a).heading_out, hq = arm_point(aj, c.sq, -b).heading_out;
             const Vec2 c1 = c.p.xy() + left_normal(hp) * c.radius;
             const Vec2 c2 = c.q.xy() - left_normal(hq) * c.radius;
@@ -335,6 +444,14 @@ void generate_geometry(Junction& junction, const RoadGraph&, const RegionPack&, 
                 for (int i = 0; i <= segs; ++i) c.kerb.push_back(arc_point(c, c.radius, i, segs));
                 c.kerb.front() = c.p;
                 c.kerb.back() = c.q;
+                // A circular fillet is the same rational quadratic (weight cos(phi / 2)): cut its tails short too.
+                const Vec2 dpv{-std::cos(hp), -std::sin(hp)}, dvq{std::cos(hq), std::sin(hq)};
+                const double den = dpv.cross(dvq);
+                if (std::fabs(den) > 1e-3 && junction.corner_leave.size() == n && junction.corner_leave[k] != 0) {
+                    c.vertex = c.p.xy() + dpv * ((c.q.xy() - c.p.xy()).cross(dvq) / den);
+                    const double phi = std::acos(std::clamp(dpv.dot(dvq), -1.0, 1.0));
+                    clip_corner(std::cos(phi / 2), phi);
+                }
             }
         }
         CornerCurve cc;
@@ -347,6 +464,12 @@ void generate_geometry(Junction& junction, const RoadGraph&, const RegionPack&, 
         cc.requested_radius = requested;
         cc.overridden = overrides.corner_radius.count(CornerKey{junction.node, aj.edge, ak.edge}) > 0;
         cc.kerb = c.kerb;
+        cc.conic_p = c.full_p;
+        cc.conic_q = c.full_q;
+        cc.s_right = c.sp;
+        cc.s_left = c.sq;
+        cc.paint_right = c.paint_p;
+        cc.paint_left = c.paint_q;
         junction.corners.push_back(std::move(cc));
     }
 
@@ -357,8 +480,8 @@ void generate_geometry(Junction& junction, const RoadGraph&, const RegionPack&, 
         const Corner& prev = corners[(i + n - 1) % n];
         const Corner& next = corners[i];
         const double t = trims[i];
-        run(arm, std::min(prev.sq, t), t, -arm.kerb_right, outline);
-        run(arm, t, std::min(next.sp, t), arm.kerb_left, outline);
+        run(arm, std::min(prev.sq, t), t, -arm.paved_right(), outline);
+        run(arm, t, std::min(next.sp, t), arm.paved_left(), outline);
         if (next.fillet && !next.kerb.empty()) outline.insert(outline.end(), next.kerb.begin(), next.kerb.end());
         else {
             outline.push_back(next.p);
@@ -379,29 +502,43 @@ void generate_geometry(Junction& junction, const RoadGraph&, const RegionPack&, 
     for (std::size_t k = 0; k < n; ++k) {
         const std::size_t j = (k + 1) % n;
         const JunctionArm &ak = arms[k], &aj = arms[j];
-        const double wk = ak.half_width_left - ak.kerb_left, wj = aj.half_width_right - aj.kerb_right;
+        const double wk = ak.half_width_left - ak.kerb_left, wj = aj.half_width_right - aj.kerb_right;  // footway width beyond a kerb (0 on a kerbless side)
         const double w = std::max(wk, wj);
         if (w < 1e-3) continue;
         const Corner& c = corners[k];
         std::vector<Vec3> band;
         const double s_end_k = std::min(c.sp, trims[k]), s_end_j = std::min(c.sq, trims[j]);
-        run(ak, trims[k], s_end_k, ak.kerb_left, band);
+        run(ak, trims[k], s_end_k, ak.paved_left(), band);
         if (c.fillet && !c.kerb.empty()) band.insert(band.end(), c.kerb.begin(), c.kerb.end());
         else {
             band.push_back(c.p);
             band.push_back(c.q);
         }
-        run(aj, s_end_j, trims[j], -aj.kerb_right, band);
+        run(aj, s_end_j, trims[j], -aj.paved_right(), band);
         // Outer edge, back from arm j to arm k. The pavement lies on the fillet centre's side of
         // the kerb arc, so its outer arc has radius r - w; when that vanishes the offset lines meet
-        // in a mitre.
+        // in a mitre. The strip is as wide as the footway of the arm it starts on (wk, wj: 0 on a kerbless arm) and narrows along the
+        // arc from one to the other, so beside a kerbless through road it dies away along the kerb return instead of ending square.
+        const auto width_at = [&](int i, int segs) { return wk + (wj - wk) * (static_cast<double>(i) / segs); };
         double sk_out = s_end_k, sj_out = s_end_j;
         std::vector<Vec3> mid;
-        if (c.fillet && c.radius > w + 1e-6) {
+        if (c.fillet && c.conic && !c.kerb.empty()) {
+            // asymmetric corner: the kerb curve moved w away from the vertex along its own normals
+            for (std::size_t i = c.kerb.size(); i-- > 0;) {
+                const double wi = width_at(static_cast<int>(i), static_cast<int>(c.kerb.size()) - 1);
+                const Vec2 pr = c.kerb[i > 0 ? i - 1 : 0].xy(), nx = c.kerb[i + 1 < c.kerb.size() ? i + 1 : i].xy();
+                Vec2 tg = nx - pr;
+                const double tl = tg.length();
+                tg = tl > 1e-9 ? tg * (1.0 / tl) : Vec2{1, 0};
+                Vec2 nm = left_normal(std::atan2(tg.y, tg.x));
+                if (nm.dot(c.vertex - c.kerb[i].xy()) > 0) nm = nm * -1.0;
+                mid.push_back({c.kerb[i].x + nm.x * wi, c.kerb[i].y + nm.y * wi, c.kerb[i].z});
+            }
+        } else if (c.fillet && c.radius > w + 1e-6) {
             const int segs = arc_segments(c.sweep);
-            for (int i = segs; i >= 0; --i) mid.push_back(arc_point(c, c.radius - w, i, segs));
+            for (int i = segs; i >= 0; --i) mid.push_back(arc_point(c, c.radius - width_at(i, segs), i, segs));
         } else if (c.fillet) {
-            const ArmPoint o1 = arm_point(ak, c.sp, flared_lateral(ak, c.sp, ak.kerb_left + w)), o2 = arm_point(aj, c.sq, flared_lateral(aj, c.sq, -(aj.kerb_right + w)));
+            const ArmPoint o1 = arm_point(ak, c.sp, flared_lateral(ak, c.sp, ak.paved_left() + w)), o2 = arm_point(aj, c.sq, flared_lateral(aj, c.sq, -(aj.paved_right() + w)));
             const Vec2 hk{std::cos(o1.heading_out), std::sin(o1.heading_out)};
             const Vec2 hj{std::cos(o2.heading_out), std::sin(o2.heading_out)};
             const double den = hk.cross(hj);
@@ -413,12 +550,12 @@ void generate_geometry(Junction& junction, const RoadGraph&, const RegionPack&, 
                 mid.push_back({o1.pos.x + hk.x * t, o1.pos.y + hk.y * t, o1.pos.z});
             }
         } else {
-            mid.push_back(arm_point(aj, 0, flared_lateral(aj, 0, -(aj.kerb_right + w))).pos);
-            mid.push_back(arm_point(ak, 0, flared_lateral(ak, 0, ak.kerb_left + w)).pos);
+            mid.push_back(arm_point(aj, 0, flared_lateral(aj, 0, -(aj.paved_right() + wj))).pos);
+            mid.push_back(arm_point(ak, 0, flared_lateral(ak, 0, ak.paved_left() + wk)).pos);
         }
-        run(aj, trims[j], sj_out, -(aj.kerb_right + w), band);
+        run(aj, trims[j], sj_out, -(aj.paved_right() + wj), band);
         band.insert(band.end(), mid.begin(), mid.end());
-        run(ak, sk_out, trims[k], ak.kerb_left + w, band);
+        run(ak, sk_out, trims[k], ak.paved_left() + wk, band);
         // Straight bands are kept as drawn; one that crosses itself (curved arms, tight fillets)
         // goes through a Clipper union to normalise it.
         std::vector<Vec2> raw;
@@ -448,7 +585,7 @@ void generate_geometry(Junction& junction, const RoadGraph&, const RegionPack&, 
         cs.s = s;
         cs.centre = ap.pos;
         cs.heading = wrap_angle(ap.heading_out + kPi / 2);
-        cs.length = arm.kerb_left + arm.kerb_right;
+        cs.length = arm.paved_left() + arm.paved_right();
         junction.crossings.push_back(cs);
     }
 }

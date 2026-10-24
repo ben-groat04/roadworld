@@ -1,0 +1,7 @@
+[
+  { "name": "B1_top_down", "pos": [0, -3, 75], "target": [0, 0, 0], "fov": 50, "near": 1, "shadow": 80, "exposure": 0.9, "width": 1600, "height": 1200 },
+  { "name": "B1b_oblique_aerial15", "pos": [-6, -48, 38], "target": [0, 2, 0], "fov": 45, "near": 1, "shadow": 80, "exposure": 0.9, "width": 1600, "height": 1200 },
+  { "name": "B2_street26_at_the_line", "pos": [-4.2, -9.5, 1.5], "target": [3, 3, 0.1], "fov": 48, "near": 0.2, "shadow": 80, "exposure": 0.9, "width": 1600, "height": 1200 },
+  { "name": "B2c_gsv180653_back", "pos": [-1.7, -14, 2.4], "target": [7, 7, 0.4], "fov": 49, "near": 0.2, "shadow": 80, "exposure": 0.9, "width": 1917, "height": 866 },
+  { "name": "B2d_gsv180248_back", "pos": [-1.7, -20, 2.4], "target": [4, 6, 0.6], "fov": 49, "near": 0.2, "shadow": 80, "exposure": 0.9, "width": 1917, "height": 835 }
+]

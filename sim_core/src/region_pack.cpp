@@ -177,6 +177,7 @@ std::vector<CrossSectionSlot> parse_slots(const json* arr, const std::string& ct
             for (const auto& u : lt->second.users) car = car || u == "car";
             s.dir = (car && !lt->second.may_park) ? TravelDir::Forward : TravelDir::None;
         }
+        if (member(e, "new_build_width_m")) s.new_build_width = get_number(e, "new_build_width_m", sctx, err);
         if (member(e, "side")) {
             const std::string d = get_string(e, "side", sctx, err);
             if (d == "nearside") s.side = SlotSide::Nearside;
@@ -249,8 +250,10 @@ RoadType parse_road_type(const json& e, double speed_to_mps, const LaneTypeTable
         rt.carriageway =
             parse_slots(require(e, "carriageway", ctx, err), ctx + ".carriageway", lane_types, err);
     } else {
-        if (rt.two_way)
+        if (rt.two_way) {
             rt.half = parse_slots(require(e, "half", ctx, err), ctx + ".half", lane_types, err);
+            if (member(e, "half_backward")) rt.half_backward = parse_slots(require(e, "half_backward", ctx, err), ctx + ".half_backward", lane_types, err);
+        }
         rt.one_way_variant = parse_slots(require(e, "one_way_variant", ctx, err),
                                          ctx + ".one_way_variant", lane_types, err);
     }
@@ -426,15 +429,30 @@ void parse_junction_rules(const json& jr, JunctionRules& r, Err& err) {
             k.minor_max = static_cast<int>(opt_number(row, "minor_max", k.minor_max, rctx, err));
             k.major_min = static_cast<int>(opt_number(row, "major_min", k.major_min, rctx, err));
             k.major_max = static_cast<int>(opt_number(row, "major_max", k.major_max, rctx, err));
-            k.radius = get_number(row, "radius_m", rctx, err);
+            k.radius = opt_number(row, "radius_m", 0.0, rctx, err);
+            k.run_out = opt_number(row, "run_out_m", 0.0, rctx, err);
+            k.set_back = opt_number(row, "set_back_m", 0.0, rctx, err);
+            k.turn_in_run_out = opt_number(row, "turn_in_run_out_m", 0.0, rctx, err);
+            k.turn_in_set_back = opt_number(row, "turn_in_set_back_m", 0.0, rctx, err);
+            k.leave = opt_number(row, "leave_m", 0.0, rctx, err);
+            if (const json* so = member(row, "source"); so && so->is_string()) k.source = so->get<std::string>();
             if (err.failed()) return;
-            if (k.radius < 0) {
-                err.set(rctx + ": radius_m must not be negative");
+            if (k.radius < 0 || k.run_out < 0 || k.set_back < 0 || k.turn_in_run_out < 0 || k.turn_in_set_back < 0 || k.leave < 0) {
+                err.set(rctx + ": radius_m, run_out_m, set_back_m and the turn_in_ values must not be negative");
+                return;
+            }
+            if ((k.run_out > 0) != (k.set_back > 0) || (k.turn_in_run_out > 0) != (k.turn_in_set_back > 0)) {
+                err.set(rctx + ": run_out_m and set_back_m (and the two turn_in_ values) go together");
                 return;
             }
             r.corner_radius.push_back(k);
         }
     }
+    r.corner_leave = opt_number(jr, "corner_leave_m", r.corner_leave, c, err);
+    r.corner_leave_offset = opt_number(jr, "corner_leave_offset_m", r.corner_leave_offset, c, err);
+    if (const json* so = member(jr, "corner_leave_source"); so && so->is_string()) r.corner_leave_source = so->get<std::string>();
+    if (!err.failed() && r.corner_leave < 0) err.set(c + ": corner_leave_m must not be negative");
+    if (!err.failed() && r.corner_leave_offset < 0) err.set(c + ": corner_leave_offset_m must not be negative");
     r.default_corner_radius = opt_number(jr, "default_corner_radius_m", r.default_corner_radius, c, err);
     if (!err.failed() && !(r.default_corner_radius > 0)) err.set(c + ": default_corner_radius_m must be positive");
     if (const json* mg = member(jr, "merge")) {
@@ -449,6 +467,7 @@ void parse_junction_rules(const json& jr, JunctionRules& r, Err& err) {
     if (const json* sk = member(jr, "skew_factor")) {
         r.skew_min = opt_number(*sk, "min", r.skew_min, c + ".skew_factor", err);
         r.skew_max = opt_number(*sk, "max", r.skew_max, c + ".skew_factor", err);
+        r.skew_exponent = opt_number(*sk, "exponent", r.skew_exponent, c + ".skew_factor", err);
         if (!err.failed() && (!(r.skew_min > 0.1) || r.skew_max < r.skew_min || r.skew_max > 4))
             err.set(c + ".skew_factor: need 0.1 < min <= max <= 4");
     }
@@ -492,6 +511,7 @@ RegionPack do_parse_region(const LaneTypeTable& lane_types, const std::string& r
     const double speed_to_mps = err.failed() ? 1.0 : speed_unit_to_mps(unit, err);
     pack.headroom_m = opt_number(rj, "headroom_m", 0, "region", err);
     pack.plan_crossing_junction_dz_m = opt_number(rj, "plan_crossing_junction_dz_m", 0, "region", err);
+    if (const json* v = member(rj, "new_build_hard_strip")) { if (v->is_boolean()) pack.new_build_hard_strip = v->get<bool>(); else err.set("region.new_build_hard_strip: expected a boolean"); }
     if (const json* rb = member(rj, "roundabout")) {
         RoundaboutRules& r = pack.roundabout;
         const std::string c = "region.roundabout";
@@ -616,6 +636,10 @@ RegionPack do_parse_region(const LaneTypeTable& lane_types, const std::string& r
     }
     for (const json& e : *arr) {
         RoadType rt = parse_road_type(e, speed_to_mps, lane_types, err);
+        if (pack.new_build_hard_strip && !err.failed())
+            for (auto* v : {&rt.half, &rt.half_backward, &rt.one_way_variant, &rt.carriageway})
+                for (CrossSectionSlot& s : *v)
+                    if (s.new_build_width > 0) s.width = s.new_build_width;
         if (!err.failed() && pack.road_types.count(rt.id))
             err.set("duplicate road type id \"" + rt.id + "\"");
         if (err.failed()) return pack;
@@ -687,8 +711,16 @@ double JunctionRules::corner_radius_for(int class_a, int class_b) const {
     return 0;
 }
 
+const CornerRadiusRule* JunctionRules::corner_rule_for(int class_a, int class_b) const {
+    const int minor = std::min(class_a, class_b), major = std::max(class_a, class_b);
+    for (const CornerRadiusRule& r : corner_radius)
+        if (minor >= r.minor_min && minor <= r.minor_max && major >= r.major_min && major <= r.major_max) return &r;
+    return nullptr;
+}
+
 double JunctionRules::skew_factor(double angle) const {
-    return std::clamp(angle / (3.14159265358979323846 / 2), skew_min, skew_max);
+    const double x = angle / (3.14159265358979323846 / 2);
+    return std::clamp(skew_exponent == 1.0 ? x : std::pow(x, skew_exponent), skew_min, skew_max);
 }
 
 Loaded<LaneTypeTable> parse_lane_types(const std::string& json_text) {

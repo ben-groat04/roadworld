@@ -1,0 +1,166 @@
+[doctest] doctest version is "2.4.11"
+[doctest] run with "--help" for options
+===============================================================================
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/tjunction7/tests/test_tjunction6.cpp:471:
+TEST CASE:  tjunction7: no corner kerb has a nub; each stays inside its P-V-Q triangle and turns one way (cases 77-94, skews)
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/tjunction7/tests/test_tjunction6.cpp:460: ERROR: CHECK( k.contained ) is NOT correct!
+  values: CHECK( false )
+  logged: aerial 77 corner 0 angle 101.68 deg, worst outside 0.415415 m
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/tjunction7/tests/test_tjunction6.cpp:461: ERROR: CHECK( k.one_way ) is NOT correct!
+  values: CHECK( false )
+  logged: aerial 77 corner 0 angle 101.68 deg, worst outside 0.415415 m
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/tjunction7/tests/test_tjunction6.cpp:461: ERROR: CHECK( k.one_way ) is NOT correct!
+  values: CHECK( false )
+  logged: aerial 77 corner 1 angle 78.32 deg, worst outside 0 m
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/tjunction7/tests/test_tjunction6.cpp:461: ERROR: CHECK( k.one_way ) is NOT correct!
+  values: CHECK( false )
+  logged: aerial 78 corner 1 angle 92.73 deg, worst outside 0 m
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/tjunction7/tests/test_tjunction6.cpp:461: ERROR: CHECK( k.one_way ) is NOT correct!
+  values: CHECK( false )
+  logged: aerial 78 corner 2 angle 87.27 deg, worst outside 0 m
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/tjunction7/tests/test_tjunction6.cpp:460: ERROR: CHECK( k.contained ) is NOT correct!
+  values: CHECK( false )
+  logged: aerial 79 corner 1 angle 94.32 deg, worst outside 1.78406 m
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/tjunction7/tests/test_tjunction6.cpp:461: ERROR: CHECK( k.one_way ) is NOT correct!
+  values: CHECK( false )
+  logged: aerial 79 corner 1 angle 94.32 deg, worst outside 1.78406 m
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/tjunction7/tests/test_tjunction6.cpp:460: ERROR: CHECK( k.contained ) is NOT correct!
+  values: CHECK( false )
+  logged: aerial 79 corner 2 angle 85.68 deg, worst outside 1.02932 m
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/tjunction7/tests/test_tjunction6.cpp:461: ERROR: CHECK( k.one_way ) is NOT correct!
+  values: CHECK( false )
+  logged: aerial 79 corner 2 angle 85.68 deg, worst outside 1.02932 m
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/tjunction7/tests/test_tjunction6.cpp:461: ERROR: CHECK( k.one_way ) is NOT correct!
+  values: CHECK( false )
+  logged: aerial 80 corner 0 angle 90.74 deg, worst outside 0 m
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/tjunction7/tests/test_tjunction6.cpp:461: ERROR: CHECK( k.one_way ) is NOT correct!
+  values: CHECK( false )
+  logged: aerial 80 corner 2 angle 89.26 deg, worst outside 0 m
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/tjunction7/tests/test_tjunction6.cpp:460: ERROR: CHECK( k.contained ) is NOT correct!
+  values: CHECK( false )
+  logged: aerial 81 corner 1 angle 123 deg, worst outside 0.57481 m
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/tjunction7/tests/test_tjunction6.cpp:461: ERROR: CHECK( k.one_way ) is NOT correct!
+  values: CHECK( false )
+  logged: aerial 81 corner 1 angle 123 deg, worst outside 0.57481 m
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/tjunction7/tests/test_tjunction6.cpp:460: ERROR: CHECK( k.contained ) is NOT correct!
+  values: CHECK( false )
+  logged: aerial 81 corner 2 angle 57 deg, worst outside 1.85911 m
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/tjunction7/tests/test_tjunction6.cpp:461: ERROR: CHECK( k.one_way ) is NOT correct!
+  values: CHECK( false )
+  logged: aerial 90 corner 0 angle 52.02 deg, worst outside 0 m
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/tjunction7/tests/test_tjunction6.cpp:461: ERROR: CHECK( k.one_way ) is NOT correct!
+  values: CHECK( false )
+  logged: aerial 90 corner 1 angle 127.98 deg, worst outside 0 m
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/tjunction7/tests/test_tjunction6.cpp:461: ERROR: CHECK( k.one_way ) is NOT correct!
+  values: CHECK( false )
+  logged: aerial 91 corner 1 angle 87.5571 deg, worst outside 0 m
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/tjunction7/tests/test_tjunction6.cpp:460: ERROR: CHECK( k.contained ) is NOT correct!
+  values: CHECK( false )
+  logged: aerial 91 corner 2 angle 92.4429 deg, worst outside 1.07399 m
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/tjunction7/tests/test_tjunction6.cpp:461: ERROR: CHECK( k.one_way ) is NOT correct!
+  values: CHECK( false )
+  logged: aerial 91 corner 2 angle 92.4429 deg, worst outside 1.07399 m
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/tjunction7/tests/test_tjunction6.cpp:461: ERROR: CHECK( k.one_way ) is NOT correct!
+  values: CHECK( false )
+  logged: aerial 94 corner 1 angle 112.26 deg, worst outside 0 m
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/tjunction7/tests/test_tjunction6.cpp:461: ERROR: CHECK( k.one_way ) is NOT correct!
+  values: CHECK( false )
+  logged: aerial 94 corner 2 angle 67.74 deg, worst outside 0 m
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/tjunction7/tests/test_tjunction6.cpp:460: ERROR: CHECK( k.contained ) is NOT correct!
+  values: CHECK( false )
+  logged: skew 90.000000 corner 0 angle 90 deg, worst outside 0.66114 m
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/tjunction7/tests/test_tjunction6.cpp:461: ERROR: CHECK( k.one_way ) is NOT correct!
+  values: CHECK( false )
+  logged: skew 90.000000 corner 0 angle 90 deg, worst outside 0.66114 m
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/tjunction7/tests/test_tjunction6.cpp:461: ERROR: CHECK( k.one_way ) is NOT correct!
+  values: CHECK( false )
+  logged: skew 90.000000 corner 1 angle 90 deg, worst outside 0 m
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/tjunction7/tests/test_tjunction6.cpp:460: ERROR: CHECK( k.contained ) is NOT correct!
+  values: CHECK( false )
+  logged: skew 75.000000 corner 0 angle 75 deg, worst outside 1.08688 m
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/tjunction7/tests/test_tjunction6.cpp:461: ERROR: CHECK( k.one_way ) is NOT correct!
+  values: CHECK( false )
+  logged: skew 75.000000 corner 0 angle 75 deg, worst outside 1.08688 m
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/tjunction7/tests/test_tjunction6.cpp:461: ERROR: CHECK( k.one_way ) is NOT correct!
+  values: CHECK( false )
+  logged: skew 75.000000 corner 1 angle 105 deg, worst outside 0 m
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/tjunction7/tests/test_tjunction6.cpp:460: ERROR: CHECK( k.contained ) is NOT correct!
+  values: CHECK( false )
+  logged: skew 60.000000 corner 0 angle 60 deg, worst outside 1.64764 m
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/tjunction7/tests/test_tjunction6.cpp:461: ERROR: CHECK( k.one_way ) is NOT correct!
+  values: CHECK( false )
+  logged: skew 60.000000 corner 0 angle 60 deg, worst outside 1.64764 m
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/tjunction7/tests/test_tjunction6.cpp:461: ERROR: CHECK( k.one_way ) is NOT correct!
+  values: CHECK( false )
+  logged: skew 60.000000 corner 1 angle 120 deg, worst outside 0 m
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/tjunction7/tests/test_tjunction6.cpp:460: ERROR: CHECK( k.contained ) is NOT correct!
+  values: CHECK( false )
+  logged: skew 45.000000 corner 0 angle 45 deg, worst outside 2.33556 m
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/tjunction7/tests/test_tjunction6.cpp:461: ERROR: CHECK( k.one_way ) is NOT correct!
+  values: CHECK( false )
+  logged: skew 45.000000 corner 1 angle 135 deg, worst outside 0 m
+
+===============================================================================
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/tjunction7/tests/test_tjunction6.cpp:504:
+TEST CASE:  tjunction7: a right-hand-driving tee has the same corners, no nub, and its give way row stays in the minor road
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/tjunction7/tests/test_tjunction6.cpp:460: ERROR: CHECK( k.contained ) is NOT correct!
+  values: CHECK( false )
+  logged: right-hand skew 90.000000 corner 0 angle 90 deg, worst outside 0.66114 m
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/tjunction7/tests/test_tjunction6.cpp:461: ERROR: CHECK( k.one_way ) is NOT correct!
+  values: CHECK( false )
+  logged: right-hand skew 90.000000 corner 0 angle 90 deg, worst outside 0.66114 m
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/tjunction7/tests/test_tjunction6.cpp:461: ERROR: CHECK( k.one_way ) is NOT correct!
+  values: CHECK( false )
+  logged: right-hand skew 90.000000 corner 1 angle 90 deg, worst outside 0 m
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/tjunction7/tests/test_tjunction6.cpp:460: ERROR: CHECK( k.contained ) is NOT correct!
+  values: CHECK( false )
+  logged: right-hand skew 60.000000 corner 0 angle 60 deg, worst outside 1.64764 m
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/tjunction7/tests/test_tjunction6.cpp:461: ERROR: CHECK( k.one_way ) is NOT correct!
+  values: CHECK( false )
+  logged: right-hand skew 60.000000 corner 0 angle 60 deg, worst outside 1.64764 m
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/tjunction7/tests/test_tjunction6.cpp:461: ERROR: CHECK( k.one_way ) is NOT correct!
+  values: CHECK( false )
+  logged: right-hand skew 60.000000 corner 1 angle 120 deg, worst outside 0 m
+
+===============================================================================
+[doctest] test cases:   4 |   2 passed |  2 failed | 473 skipped
+[doctest] assertions: 481 | 443 passed | 38 failed |
+[doctest] Status: FAILURE!

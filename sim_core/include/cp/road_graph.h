@@ -37,6 +37,17 @@ struct StructureSpan {
     friend bool operator==(const StructureSpan&, const StructureSpan&) = default;
 };
 
+// Per-edge deviations from the road type: one stretch of road that differs from its type (a wider carriageway, a pale margin on one side,
+// a different centre-line pattern) carries the difference as data here instead of as a road type of its own. Defaults = the type as written.
+struct EdgeStyle {
+    std::string markings;           // marking set id replacing the type's (empty = the type's)
+    double lane_width_m = 0;        // replaces the width of every driving slot (0 = the type's)
+    double margin_left_m = -1;      // width of the hard strip on the left of travel a -> b (-1 = the type's; 0 = none)
+    double margin_right_m = -1;     // same, on the right
+    friend bool operator==(const EdgeStyle&, const EdgeStyle&) = default;
+    bool is_default() const { return *this == EdgeStyle{}; }
+};
+
 struct Edge {
     EdgeId id;
     NodeId a, b;
@@ -45,6 +56,7 @@ struct Edge {
     std::optional<double> heading_b;
     std::string road_type;
     bool one_way = false;                // true: travel a -> b only
+    EdgeStyle style;                     // deviations from the road type (see EdgeStyle)
 
     // Fitted geometry, stored so it stays stable; refit only on edit.
     ClothoidChain horizontal;

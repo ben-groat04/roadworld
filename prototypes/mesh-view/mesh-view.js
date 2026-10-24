@@ -111,6 +111,8 @@ for (const f of exportInfo.files) {
       color: MARK_COLOURS[f.id] ?? 0xe8e6de, roughness: 0.7, metalness: 0,
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
     });
+    // export_mesh --wear_scale: f.wear = share of the paint eroded; the paint fades towards the asphalt grey (no geometry change)
+    if (f.wear > 0) mat.color.lerp(new THREE.Color(0x4a4a4c), Math.min(0.9, f.wear * 0.9));
   } else {
     const slot = SLOT[f.id];
     if (slot) {

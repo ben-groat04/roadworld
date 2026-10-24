@@ -40,26 +40,63 @@ std::vector<Lane> centred(const std::vector<CrossSectionSlot>& slots, DrivingSid
 }
 
 // Half cross-section (centre -> nearside) for forward travel, mirrored for backward.
-std::vector<Lane> two_way(const std::vector<CrossSectionSlot>& half, DrivingSide side) {
+std::vector<Lane> two_way(const std::vector<CrossSectionSlot>& half, const std::vector<CrossSectionSlot>& backward, DrivingSide side) {
     std::vector<Lane> out;
+    const double sgn = nearside_sign(side);
     double d = 0;
     for (std::size_t i = 0; i < half.size(); ++i) {
         const double centre = d + half[i].width / 2;
-        const int src = static_cast<int>(i);
-        const double sgn = nearside_sign(side);
-        out.push_back(make_lane(half[i], src, sgn * centre, half[i].dir));
-        out.push_back(make_lane(half[i], src, -sgn * centre, flip(half[i].dir)));
+        out.push_back(make_lane(half[i], static_cast<int>(i), sgn * centre, half[i].dir));
+        if (backward.empty()) out.push_back(make_lane(half[i], static_cast<int>(i), -sgn * centre, flip(half[i].dir)));
         d += half[i].width;
     }
+    d = 0;
+    for (std::size_t i = 0; i < backward.size(); ++i) {  // an unmirrored second half (aerial 90: one-sided hard margin)
+        const double centre = d + backward[i].width / 2;
+        out.push_back(make_lane(backward[i], static_cast<int>(i), -sgn * centre, flip(backward[i].dir)));
+        d += backward[i].width;
+    }
     return out;
+}
+
+// The edge's own deviations (EdgeStyle) applied to one half cross-section: driving slots take lane_width, the hard strip takes margin
+// (inserted before the verge when the half has none, removed for 0; margin < 0 keeps the type's).
+std::vector<CrossSectionSlot> styled(std::vector<CrossSectionSlot> half, double lane_width, double margin) {
+    if (lane_width > 0)
+        for (CrossSectionSlot& s : half)
+            if (s.lane_type == "driving") s.width = lane_width;
+    if (margin >= 0) {
+        auto hs = std::find_if(half.begin(), half.end(), [](const CrossSectionSlot& s) { return s.lane_type == "hard_strip"; });
+        if (hs != half.end()) {
+            hs->width = margin;
+            hs->new_build_width = 0;
+            if (margin <= 0) half.erase(hs);
+        } else if (margin > 0) {
+            CrossSectionSlot s;
+            s.lane_type = "hard_strip";
+            s.width = margin;
+            auto at = std::find_if(half.begin(), half.end(), [](const CrossSectionSlot& v) { return v.lane_type == "verge"; });
+            half.insert(at, s);
+        }
+    }
+    return half;
 }
 
 }  // namespace
 
 std::vector<Lane> instantiate_lanes(const Edge& e, const RoadType& type, DrivingSide side) {
     std::vector<Lane> lanes;
+    const EdgeStyle& st = e.style;
     if (type.dual) lanes = centred(type.carriageway, side);
-    else if (type.two_way && !e.one_way) lanes = two_way(type.half, side);
+    else if (type.two_way && !e.one_way) {
+        if (st.lane_width_m > 0 || st.margin_left_m >= 0 || st.margin_right_m >= 0) {
+            // the half given in the type lies on the nearside of a -> b (the left with driving on the left); the other half mirrors it unless the type lists its own
+            const double m_near = side == DrivingSide::Left ? st.margin_left_m : st.margin_right_m, m_off = side == DrivingSide::Left ? st.margin_right_m : st.margin_left_m;
+            lanes = two_way(styled(type.half, st.lane_width_m, m_near), styled(type.half_backward.empty() ? type.half : type.half_backward, st.lane_width_m, m_off), side);
+        } else {
+            lanes = two_way(type.half, type.half_backward, side);
+        }
+    } else if (st.lane_width_m > 0) lanes = centred(styled(type.one_way_variant, st.lane_width_m, -1), side);
     else lanes = centred(type.one_way_variant, side);
     std::stable_sort(lanes.begin(), lanes.end(),
                      [](const Lane& a, const Lane& b) { return a.offset > b.offset; });

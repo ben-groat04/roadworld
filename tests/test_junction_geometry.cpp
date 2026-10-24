@@ -364,11 +364,11 @@ TEST_CASE("geometry: curved-arm fuzz (3-5 arms)") {
         if (j.degraded) continue;
         CHECK(j.carriageway.size() == 1);
         check_valid(j);
-        // The outline meets every trim line (both kerb points) within 1 mm.
+        // The outline meets every trim line (both paved-edge points; a kerbless road's verge is not carriageway: aerial 77, 80) within 1 mm.
         for (std::size_t i = 0; i < na; ++i) {
             const JunctionArm& a = j.arms[i];
-            CHECK(ring_distance(j.carriageway[0], arm_point(a, j.trims[i], a.kerb_left).pos.xy()) < 1e-3);
-            CHECK(ring_distance(j.carriageway[0], arm_point(a, j.trims[i], -a.kerb_right).pos.xy()) < 1e-3);
+            CHECK(ring_distance(j.carriageway[0], arm_point(a, j.trims[i], a.paved_left()).pos.xy()) < 1e-3);
+            CHECK(ring_distance(j.carriageway[0], arm_point(a, j.trims[i], -a.paved_right()).pos.xy()) < 1e-3);
         }
         for (std::size_t k = 0; k < na; ++k) {
             const std::size_t jj = (k + 1) % na;
@@ -385,8 +385,8 @@ TEST_CASE("geometry: curved-arm fuzz (3-5 arms)") {
             const Vec3 first = cc.kerb.empty() ? Vec3{} : cc.kerb.front();
             const Vec3 last = cc.kerb.empty() ? Vec3{} : cc.kerb.back();
             if (cc.kerb.size() >= 2) {
-                CHECK(kerb_distance(ak, ak.kerb_left, first, j.trims[k] + 0.5, sp) < 2e-3);
-                CHECK(kerb_distance(aj, -aj.kerb_right, last, j.trims[jj] + 0.5, sq) < 2e-3);
+                CHECK(kerb_distance(ak, ak.paved_left(), first, j.trims[k] + 0.5, sp) < 2e-3);
+                CHECK(kerb_distance(aj, -aj.paved_right(), last, j.trims[jj] + 0.5, sq) < 2e-3);
                 CHECK(sp <= j.trims[k] + 2e-3);
                 CHECK(sq <= j.trims[jj] + 2e-3);
                 // Tangent: the arc leaves/enters along the kerb headings (chord is within half a step).

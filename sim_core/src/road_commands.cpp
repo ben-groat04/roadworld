@@ -319,8 +319,36 @@ private:
     Edge before_;
 };
 
+// Sets the edge's EdgeStyle and refits it (lane widths feed the cross-section; the edge and both end nodes are marked dirty).
+class SetEdgeStyle : public RoadCommand {
+public:
+    SetEdgeStyle(EdgeId id, EdgeStyle style) : id_(id), style_(std::move(style)) {}
+    bool apply(RoadGraph& g) override {
+        const Edge* e = g.edge(id_);
+        if (!e || e->style == style_) return false;
+        before_ = *e;
+        Edge changed = *e;
+        changed.style = style_;
+        if (!g.refit(changed)) return false;
+        g.erase_edge(id_);
+        g.insert_edge(changed);
+        return true;
+    }
+    void revert(RoadGraph& g) override {
+        g.erase_edge(id_);
+        g.insert_edge(before_);
+    }
+    std::string name() const override { return "set edge style"; }
+
+private:
+    EdgeId id_;
+    EdgeStyle style_;
+    Edge before_;
+};
+
 }  // namespace
 
+RoadCommandPtr make_set_edge_style(EdgeId id, EdgeStyle style) { return std::make_unique<SetEdgeStyle>(id, std::move(style)); }
 RoadCommandPtr make_change_road_type(EdgeId id, std::string road_type) {
     return std::make_unique<ChangeRoadType>(id, std::move(road_type));
 }

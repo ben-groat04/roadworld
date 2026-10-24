@@ -1,0 +1,20 @@
+TEST CASE:  tjunction6: ladder centres have no stub fragments (aerials 80, 94)
+C:\Users\bgbg0\Documents\Programming\roadworld-wt\tjunction6\tests\test_tjunction6.cpp(273): ERROR: CHECK( false ) is NOT correct!
+  values: CHECK( false )
+  logged: aerial 80 style ladder_centre mark of length 0.398132
+C:\Users\bgbg0\Documents\Programming\roadworld-wt\tjunction6\tests\test_tjunction6.cpp(273): ERROR: CHECK( false ) is NOT correct!
+  values: CHECK( false )
+  logged: aerial 80 style ladder_centre mark of length 0.398132
+C:\Users\bgbg0\Documents\Programming\roadworld-wt\tjunction6\tests\test_tjunction6.cpp(273): ERROR: CHECK( false ) is NOT correct!
+  values: CHECK( false )
+  logged: aerial 80 style ladder_centre mark of length 0.398132
+C:\Users\bgbg0\Documents\Programming\roadworld-wt\tjunction6\tests\test_tjunction6.cpp(273): ERROR: CHECK( false ) is NOT correct!
+  values: CHECK( false )
+  logged: aerial 80 style ladder_centre mark of length 0.398132
+C:\Users\bgbg0\Documents\Programming\roadworld-wt\tjunction6\tests\test_tjunction6.cpp(273): ERROR: CHECK( false ) is NOT correct!
+  values: CHECK( false )
+  logged: aerial 80 style ladder_centre mark of length 0.541903
+C:\Users\bgbg0\Documents\Programming\roadworld-wt\tjunction6\tests\test_tjunction6.cpp(273): ERROR: CHECK( false ) is NOT correct!
+  values: CHECK( false )
+  logged: aerial 80 style ladder_centre mark of length 0.541903
+C:\Users\bgbg0\Documents\Programming\roadworld-wt\tjunction6\tests\test_tjunction6.cpp(273): ERROR: CHECK( false ) is NOT correct!

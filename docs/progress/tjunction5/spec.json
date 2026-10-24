@@ -1,0 +1,318 @@
+{
+ "77": {
+  "photo": "aerial/77_oxon_ortho_tjunction_rural_t15_12cm.png",
+  "axis": [
+   125,
+   66,
+   129.07
+  ],
+  "node": [
+   295,
+   267
+  ],
+  "minor_h": 50.75,
+  "kap": 0,
+  "main": "b_road_rural_main",
+  "minor": "rural_minor_5m5",
+  "rf": null,
+  "rb": null,
+  "thr": 3,
+  "tag": "x",
+  "old": {
+   "main": "a_road_rural",
+   "minor": "b_road_rural",
+   "rf": 7.7,
+   "rb": 8.3
+  },
+  "ds": 0,
+  "fit": {
+   "rf": 10,
+   "rb": 14.4,
+   "rfr": 1.06,
+   "rbr": 2.25,
+   "ds": 0,
+   "minor_h": 50.75,
+   "rms_m": 0.29,
+   "note": "per-corner fit to the hand-read kerb traces (fit2.mjs, old penalty); rf = corner between the minor and the +main direction, rb = with the -main direction; r*r = reach ratio (tangent length along the main edge / along the minor edge)"
+  }
+ },
+ "78": {
+  "photo": "aerial/78_oxon_ortho_tjunction_triangle_t16_12cm.png",
+  "axis": [
+   91.8,
+   511.6,
+   49.57
+  ],
+  "node": [
+   270,
+   272
+  ],
+  "minor_h": 143,
+  "kap": 0,
+  "main": "b_road_rural_main",
+  "minor": "rural_access_9m",
+  "rf": null,
+  "rb": null,
+  "thr": 4,
+  "dl": -0.25,
+  "tag": "x",
+  "old": {
+   "main": "a_road_rural",
+   "minor": "b_road_rural",
+   "rf": 8.5,
+   "rb": 8.5
+  },
+  "dh": 0.7,
+  "ds": -1.31,
+  "fit": {
+   "rf": 8.89,
+   "rb": 10.67,
+   "rfr": 1.5,
+   "rbr": 1.35,
+   "ds": -1.31,
+   "minor_h": 143,
+   "rms_m": 0.79,
+   "note": "per-corner fit to the hand-read kerb traces (fit2.mjs, old penalty); rf = corner between the minor and the +main direction, rb = with the -main direction; r*r = reach ratio (tangent length along the main edge / along the minor edge)"
+  }
+ },
+ "79": {
+  "photo": "aerial/79_oxon_ortho_tjunction_triangle_t36_12cm.png",
+  "axis": [
+   89.1,
+   507.6,
+   49.83
+  ],
+  "node": [
+   285,
+   262
+  ],
+  "minor_h": 143.75,
+  "kap": 0,
+  "main": "rural_b_main_noedge",
+  "minor": "rural_apron_9m",
+  "rf": null,
+  "rb": null,
+  "thr": 4,
+  "dl": 0.15,
+  "tag": "x",
+  "old": {
+   "main": "a_road_rural",
+   "minor": "b_road_rural",
+   "rf": 11,
+   "rb": 16
+  },
+  "dh": -0.4,
+  "fit": {
+   "rf": 16,
+   "rb": 10.35,
+   "rfr": 1.5,
+   "rbr": 0.89,
+   "ds": -1.94,
+   "minor_h": 143.75,
+   "rms_m": 0.59,
+   "note": "per-corner fit to the hand-read kerb traces (fit2.mjs, old penalty); rf = corner between the minor and the +main direction, rb = with the -main direction; r*r = reach ratio (tangent length along the main edge / along the minor edge)"
+  },
+  "ds": -1.94
+ },
+ "80": {
+  "photo": "aerial/80_oxon_ortho_tjunction_rural_hatched_edge_t8_12cm.png",
+  "axis": [
+   31.1,
+   83.7,
+   -41.74
+  ],
+  "node": [
+   239,
+   307
+  ],
+  "minor_h": -133.63,
+  "kap": 0,
+  "main": "b_road_rural_hatched",
+  "minor": "rural_minor_5m5",
+  "rf": null,
+  "rb": null,
+  "thr": 4,
+  "dl": 2.2,
+  "tag": "x",
+  "old": {
+   "main": "a_road_rural_hatched",
+   "minor": "b_road_rural",
+   "rf": 7.5,
+   "rb": 9
+  },
+  "dh": 0.35,
+  "ds": 2.31,
+  "fit": {
+   "rf": 16.88,
+   "rb": 13.5,
+   "rfr": 1.5,
+   "rbr": 0.93,
+   "ds": 2.31,
+   "minor_h": -133.63,
+   "rms_m": 0.2,
+   "note": "per-corner fit to the hand-read kerb traces (fit2.mjs, old penalty); rf = corner between the minor and the +main direction, rb = with the -main direction; r*r = reach ratio (tangent length along the main edge / along the minor edge)"
+  }
+ },
+ "81": {
+  "photo": "aerial/81_oxon_ortho_tjunction_rural_t7_12cm.png",
+  "axis": [
+   255.5,
+   298.6,
+   49.5
+  ],
+  "node": [
+   285,
+   218
+  ],
+  "minor_h": 178,
+  "kap": 0,
+  "main": "a_road_rural_pocket",
+  "minor": "rural_wide_minor_9m",
+  "rf": null,
+  "rb": null,
+  "thr": 6,
+  "tag": "x",
+  "half": 170,
+  "dl": 0.05,
+  "old": {
+   "main": "a_road_rural",
+   "minor": "b_road_rural",
+   "rf": 10,
+   "rb": 3
+  },
+  "dh": -0.5,
+  "rfr": null,
+  "rbr": null,
+  "ds": 0,
+  "note": "lower corner: kerb trace doubtful (shadow); mask IoU (gamma 0.45) 0.848 default vs 0.641 with the traced tight corners, so the default sweep stays"
+ },
+ "89": {
+  "photo": "aerial/89_oxon_ortho_lane_tjunction_single_track_c3_12cm.png",
+  "axis": [
+   450,
+   288.4,
+   -0.38
+  ],
+  "node": [
+   301,
+   288
+  ],
+  "minor_h": 81,
+  "kap": -6.59,
+  "main": "rural_b_main_noedge",
+  "minor": "rural_lane_5m_unmarked",
+  "rf": 9,
+  "rb": 13.5,
+  "thr": 6,
+  "dl": 0,
+  "tag": "x",
+  "old": {
+   "main": "b_road_rural",
+   "minor": "country_lane",
+   "rf": 7,
+   "rb": 7
+  },
+  "dh": 0.2,
+  "ds": -1,
+  "rfr": 1.42,
+  "rbr": 0.79,
+  "override_reason": "89 contradicts the lane turn-in rule: its turn-in corner is 10.3 m / 13.0 m (tight), the other 12.5 / 8.8; default rows give trace RMS 1.64 m, typed corners 0.14 m"
+ },
+ "90": {
+  "photo": "aerial/90_oxon_ortho_lane_tjunction_single_track_c11_12cm.png",
+  "axis": [
+   174,
+   147.6,
+   -58.55
+  ],
+  "node": [
+   310,
+   300
+  ],
+  "minor_h": -11.63,
+  "kap": 0,
+  "main": "a_road_rural_wide",
+  "minor": "rural_lane_5m_dashed",
+  "rf": null,
+  "rb": null,
+  "thr": 6,
+  "tag": "x",
+  "half": 170,
+  "old": {
+   "main": "a_road_rural",
+   "minor": "country_lane",
+   "rf": 14,
+   "rb": 10
+  },
+  "dl": 1.5,
+  "dh": -5.1,
+  "main2": "a_road_rural_wide_dashed",
+  "ds": -5.13,
+  "fit": {
+   "ds": -5.13,
+   "minor_h": -11.63,
+   "rms_m": 1.61,
+   "note": "default corners (lane row), main axis re-registered by paint correlation (dl 1.5, dh -5.1); earlier registration put the render lines up to 5 m off the photo lines"
+  }
+ },
+ "91": {
+  "photo": "aerial/91_oxon_ortho_lane_tjunction_single_track_c9_12cm.png",
+  "axis": [
+   270,
+   481.3,
+   83.98
+  ],
+  "node": [
+   258,
+   262
+  ],
+  "minor_h": 171,
+  "kap": -3.19,
+  "main": "rural_lane_5m",
+  "minor": "rural_track_5m",
+  "rf": null,
+  "rb": null,
+  "thr": 6,
+  "tag": "x",
+  "half": 170,
+  "dl": -1.75,
+  "dh": -0.2,
+  "old": {
+   "main": "b_road_rural",
+   "minor": "country_lane",
+   "rf": 9,
+   "rb": 9
+  },
+  "ds": -0.88
+ },
+ "94": {
+  "photo": "aerial/94_oxon_ortho_tjunction_wide_mouth_a41_12cm.png",
+  "axis": [
+   151.9,
+   516.3,
+   64.04
+  ],
+  "node": [
+   222,
+   262
+  ],
+  "minor_h": 167.25,
+  "kap": 0,
+  "main": "a_road_rural_hatched",
+  "minor": "rural_apron_concrete_6m",
+  "rf": null,
+  "rb": null,
+  "thr": 4,
+  "half": 170,
+  "ds": 1.88,
+  "tag": "x",
+  "old": {
+   "main": "a_road_rural_hatched",
+   "minor": "b_road_rural",
+   "rf": 4,
+   "rb": 20
+  },
+  "dl": -0.45,
+  "dh": 0.2
+ }
+}
