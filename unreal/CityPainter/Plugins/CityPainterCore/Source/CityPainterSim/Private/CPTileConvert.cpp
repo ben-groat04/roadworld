@@ -222,6 +222,43 @@ FCPChangeSet ConvertChanges(const cp::WorldCache& Cache, const cp::ChangeList& C
 	return Set;
 }
 
+void ConvertStructures(const cp::StructureMeshes& Meshes, std::uint64_t Version, FCPChangeSet& Set, std::set<std::pair<std::int64_t, std::int64_t>>& Known)
+{
+	const std::map<cp::TileKey, cp::MeshChunk> Chunks = cp::build_structure_chunks(Meshes);
+	std::set<std::pair<std::int64_t, std::int64_t>> Now;
+	for (const auto& [Key, Chunk] : Chunks)
+	{
+		FCPLayerTile T = MakeTile(CPLayer::Structures, Key, Version, ECPTileChange::Added);
+		const std::pair<std::int64_t, std::int64_t> K{Key.i, Key.j};
+		T.Change = Known.count(K) ? ECPTileChange::Changed : ECPTileChange::Added;
+		for (const auto& [Class, Buffers] : Chunk.surfaces)
+		{
+			if (Buffers.indices.empty())
+			{
+				continue;
+			}
+			FCPKeyedSection& Sec = T.Sections.emplace_back();
+			Sec.Key = Class;
+			SetOrigin(Sec.Mesh, Chunk.origin);
+			ConvertSurface(Buffers, Sec.Mesh, Set.Warnings, Class);
+		}
+		if (T.Sections.empty())
+		{
+			continue;
+		}
+		Now.insert(K);
+		Set.Tiles.push_back(std::move(T));
+	}
+	for (const std::pair<std::int64_t, std::int64_t>& K : Known)
+	{
+		if (!Now.count(K))
+		{
+			Set.Tiles.push_back(MakeTile(CPLayer::Structures, cp::TileKey{static_cast<std::int32_t>(K.first), static_cast<std::int32_t>(K.second)}, Version, ECPTileChange::Removed));
+		}
+	}
+	Known = std::move(Now);
+}
+
 FCPChangeSet SnapshotAll(const cp::WorldCache& Cache)
 {
 	FCPChangeSet Set;

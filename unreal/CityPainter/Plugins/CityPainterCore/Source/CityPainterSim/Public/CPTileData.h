@@ -18,6 +18,7 @@ namespace CPLayer
 {
 inline constexpr const char* RoadMesh = "road_mesh";
 inline constexpr const char* Markings = "markings";
+inline constexpr const char* Structures = "structures";   // bridges, tunnels, retaining walls (built by the facade from the graph, not a world cache layer)
 }  // namespace CPLayer
 
 struct FCPKeyedSection

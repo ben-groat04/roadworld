@@ -28,8 +28,26 @@ struct FCPUEIssue
 	FString Text;
 };
 
+struct FCPUEPreviewLine
+{
+	TArray<FVector> PolylineCm;
+	uint32 Rgb = 0xffffff;
+	bool bSelected = false;
+};
+
+struct FCPUEPreviewHandle
+{
+	FVector PosCm = FVector::ZeroVector;
+	bool bHover = false;
+	bool bNode = false;
+};
+
 struct FCPUEToolPreview
 {
+	bool bEditMode = false;
+	bool bDragging = false;
+	TArray<FCPUEPreviewLine> EditLines;
+	TArray<FCPUEPreviewHandle> Handles;
 	bool bHasPick = false;
 	FVector CursorCm = FVector::ZeroVector;
 	ECPSnapKind Snap = ECPSnapKind::Free;
@@ -58,6 +76,15 @@ struct FCPUEHeatStrip
 	TArray<FLinearColor> Colours;           // linear, converted from the sRGB values of the region data
 	double WidthM = 0;
 	double LiftCm = 6.0;                    // above the road surface (connector lines sit higher than road strips)
+};
+
+/** A filled polygon (junction carriageway, pavement, island, gore) as triangles, in Unreal's frame; one colour. */
+struct FCPUEHeatPoly
+{
+	TArray<FVector> VertsCm;
+	TArray<int32> Tris;                     // triples of indices into VertsCm
+	FLinearColor Colour = FLinearColor::White;
+	double LiftCm = 4.0;
 };
 
 namespace CPToolBridge

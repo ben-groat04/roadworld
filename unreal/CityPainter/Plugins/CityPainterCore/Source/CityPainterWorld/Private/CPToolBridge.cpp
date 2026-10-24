@@ -94,6 +94,26 @@ FCPUEToolPreview PreviewToUE(const FCPToolPreview& In)
 	Out.bRoadTypeDual = In.bRoadTypeDual;
 	Out.bRefusalActive = In.bRefusalActive;
 	Out.HudLines = In.HudLines;
+	Out.bEditMode = In.bEditMode;
+	Out.bDragging = In.bDragging;
+	for (const FCPPreviewLine& L : In.EditLines)
+	{
+		FCPUEPreviewLine& Line = Out.EditLines.AddDefaulted_GetRef();
+		Line.PolylineCm = ToUE(L.Polyline);
+		Line.Rgb = L.Rgb;
+		Line.bSelected = L.bSelected;
+	}
+	for (const FCPPreviewHandle& H : In.Handles)
+	{
+		FCPUEPreviewHandle& Handle = Out.Handles.AddDefaulted_GetRef();
+		Handle.PosCm = ToUE(H.Pos);
+		Handle.bHover = H.bHover;
+		Handle.bNode = H.bNode;
+	}
+	if (In.bEditMode)
+	{
+		Out.Profile = In.Profile;   // the edit tool shows the selected / hovered road's profile even without a pick
+	}
 	if (!In.bHasPick)
 	{
 		return Out;

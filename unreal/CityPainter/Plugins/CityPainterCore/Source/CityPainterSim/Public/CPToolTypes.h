@@ -67,8 +67,29 @@ struct FCPPreviewReadouts
 	bool bG2 = true;                        // the curvature-continuous solve succeeded (false: G1 fallback)
 };
 
+/** Edit mode: a road line to draw (the hovered road, the selected road), one colour (0xRRGGBB, from the theme). */
+struct FCPPreviewLine
+{
+	std::vector<CPFrame::FD3> Polyline;
+	std::uint32_t Rgb = 0xffffff;
+	bool bSelected = false;
+};
+
+/** Edit mode: one control point of the selected road (a white handle; gold and larger when hovered). */
+struct FCPPreviewHandle
+{
+	CPFrame::FD3 Pos;
+	bool bHover = false;
+	bool bNode = false;                     // a junction / road end: moving it moves every road at the node
+};
+
 struct FCPToolPreview
 {
+	bool bEditMode = false;                 // the edit tool made this preview (EditLines and Handles are used, the ring and dots are not)
+	bool bDragging = false;                 // edit mode: a handle is being dragged (Ribbons is the changed road, Errors say a release is refused)
+	bool bHasSelection = false;
+	std::vector<FCPPreviewLine> EditLines;
+	std::vector<FCPPreviewHandle> Handles;
 	bool bHasPick = false;                  // the ray hit something; the rest is meaningless otherwise
 	CPFrame::FD3 Cursor;                    // resolved (snapped) cursor point
 	ECPSnapKind Snap = ECPSnapKind::Free;
@@ -95,6 +116,8 @@ struct FCPToolFinishResult
 	bool bOk = false;
 	std::string Error;                      // why not (kept visible by the host)
 	FCPCommandHandle Command;               // set when bOk: the host submits it to the sim world
+	bool bMadeJunction = false;             // an edit that made junctions: the edited road's id is gone after the command, reselect at Anchor
+	CPFrame::FD3 Anchor;
 };
 
 struct FCPToolClickResult

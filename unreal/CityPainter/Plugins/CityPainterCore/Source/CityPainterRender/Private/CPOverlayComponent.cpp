@@ -212,10 +212,11 @@ void UCPOverlayComponent::Clear()
 	if (Dots)
 	{
 		Dots->ClearSection(0);
+		Dots->ClearSection(1);
 	}
 }
 
-void UCPOverlayComponent::SetHeat(const TArray<FCPUEHeatStrip>& Strips)
+void UCPOverlayComponent::SetHeat(const TArray<FCPUEHeatStrip>& Strips, const TArray<FCPUEHeatPoly>* Polys)
 {
 	EnsureObjects();
 	AActor* Owner = GetOwner();
@@ -231,7 +232,7 @@ void UCPOverlayComponent::SetHeat(const TArray<FCPUEHeatStrip>& Strips)
 		}
 	}
 	HeatSections = 0;
-	if (Strips.Num() == 0)
+	if (Strips.Num() == 0 && (!Polys || Polys->Num() == 0))
 	{
 		return;
 	}
@@ -294,13 +295,59 @@ void UCPOverlayComponent::SetHeat(const TArray<FCPUEHeatStrip>& Strips)
 		}
 		Heat->SetSection(HeatSections++, M, HeatMaterial);
 	}
+	if (!Polys)
+	{
+		return;
+	}
+	for (const FCPUEHeatPoly& P : *Polys)
+	{
+		if (P.VertsCm.Num() < 3 || P.Tris.Num() < 3)
+		{
+			continue;
+		}
+		FCPMeshSection M;
+		const FVector Origin = P.VertsCm[0];
+		M.OriginUeCm[0] = Origin.X;
+		M.OriginUeCm[1] = Origin.Y;
+		M.OriginUeCm[2] = Origin.Z;
+		const FColor C = P.Colour.ToFColor(false);
+		for (const FVector& V : P.VertsCm)
+		{
+			const FVector L = V + FVector(0, 0, P.LiftCm) - Origin;
+			M.Position.push_back({static_cast<float>(L.X), static_cast<float>(L.Y), static_cast<float>(L.Z)});
+			M.Normal.push_back({0.f, 0.f, 1.f});
+			M.TangentX.push_back({0.f, 1.f, 0.f});
+			M.UV0.push_back({0.f, 0.f});
+			M.Colour.push_back({C.R, C.G, C.B, 255});
+		}
+		for (int32 I = 0; I + 2 < P.Tris.Num(); I += 3)
+		{
+			const std::int32_t A = P.Tris[I], B = P.Tris[I + 1], Cc = P.Tris[I + 2];
+			const bool bUp = SignedAreaUp(M.Position[A], M.Position[B], M.Position[Cc]) > 0.f;
+			M.Indices.insert(M.Indices.end(), bUp ? std::initializer_list<std::int32_t>{A, B, Cc} : std::initializer_list<std::int32_t>{A, Cc, B});
+		}
+		Heat->SetSection(HeatSections++, M, HeatMaterial);
+	}
 }
 
 void UCPOverlayComponent::SetPreview(const FCPUEToolPreview& Preview)
 {
 	EnsureObjects();
 	Clear();
-	if (!Preview.bHasPick || !Lines)
+	if (!Lines)
+	{
+		return;
+	}
+	if (Preview.bEditMode)
+	{
+		if (Preview.bHasPick)
+		{
+			DrawRibbon(Preview);   // a drag's ghost: the changed road
+		}
+		DrawEditMarks(Preview);
+		return;
+	}
+	if (!Preview.bHasPick)
 	{
 		return;
 	}
@@ -496,4 +543,82 @@ void UCPOverlayComponent::DrawMarks(const FCPUEToolPreview& Preview)
 		Marks = ICPTileMesh::Create(*Owner, FName(TEXT("OverlayRing")));
 	}
 	Marks->SetSection(0, M, Material);
+}
+
+void UCPOverlayComponent::DrawEditMarks(const FCPUEToolPreview& Preview)
+{
+	const FCPUiTheme& Theme = CPToolUi::Theme();
+	const double CmPerPx = FMath::Max(Preview.MetresPerPixel, 0.01) * 100.0;
+	constexpr float EditLineLiftCm = 30.f;
+	// The hovered road and the selected road: lines along the centreline (the prototype's yellow-white lines).
+	for (const FCPUEPreviewLine& L : Preview.EditLines)
+	{
+		const FLinearColor Colour = Srgb(L.Rgb);
+		for (int32 I = 0; I + 1 < L.PolylineCm.Num(); ++I)
+		{
+			Lines->DrawLine(L.PolylineCm[I] + FVector(0, 0, EditLineLiftCm), L.PolylineCm[I + 1] + FVector(0, 0, EditLineLiftCm), Colour, Foreground, L.bSelected ? 24.f : 16.f);
+		}
+	}
+	// Handles: discs 7 px in radius, 10 px and gold when hovered (the prototype's HandlePx / HandleHoverPx).
+	AActor* Owner = GetOwner();
+	if (!Owner || Preview.Handles.Num() == 0)
+	{
+		return;
+	}
+	if (!Dots)
+	{
+		Dots = ICPTileMesh::Create(*Owner, FName(TEXT("OverlayDots")));
+	}
+	for (int32 Section = 0; Section < 2; ++Section)
+	{
+		const bool bHoverSection = Section == 1;
+		UMaterialInstanceDynamic* Mat = RingMaterial(bHoverSection ? Theme.HandleHover : Theme.Handle);
+		if (!Mat)
+		{
+			continue;
+		}
+		const double Radius = (bHoverSection ? Theme.HandleHoverPx : Theme.HandlePx) * CmPerPx;
+		FCPMeshSection D;
+		bool bAny = false;
+		constexpr int32 Sides = 20;
+		for (const FCPUEPreviewHandle& H : Preview.Handles)
+		{
+			if (H.bHover != bHoverSection)
+			{
+				continue;
+			}
+			const FVector P = H.PosCm + FVector(0, 0, 50.0);   // handles sit 0.5 m above the point
+			if (!bAny)
+			{
+				D.OriginUeCm[0] = P.X;
+				D.OriginUeCm[1] = P.Y;
+				D.OriginUeCm[2] = P.Z;
+				bAny = true;
+			}
+			const FVector C0(P.X - D.OriginUeCm[0], P.Y - D.OriginUeCm[1], P.Z - D.OriginUeCm[2]);
+			const std::int32_t Base = static_cast<std::int32_t>(D.Position.size());
+			D.Position.push_back({static_cast<float>(C0.X), static_cast<float>(C0.Y), static_cast<float>(C0.Z)});
+			D.Normal.push_back({0.f, 0.f, 1.f});
+			D.TangentX.push_back({0.f, 1.f, 0.f});
+			D.UV0.push_back({0.f, 0.f});
+			for (int32 I = 0; I < Sides; ++I)
+			{
+				const double A = 2.0 * PI * I / Sides;
+				D.Position.push_back({static_cast<float>(C0.X + FMath::Cos(A) * Radius), static_cast<float>(C0.Y + FMath::Sin(A) * Radius), static_cast<float>(C0.Z)});
+				D.Normal.push_back({0.f, 0.f, 1.f});
+				D.TangentX.push_back({0.f, 1.f, 0.f});
+				D.UV0.push_back({0.f, 0.f});
+			}
+			for (int32 I = 0; I < Sides; ++I)
+			{
+				const std::int32_t A0 = Base + 1 + I, A1 = Base + 1 + (I + 1) % Sides;
+				const bool bUp = SignedAreaUp(D.Position[Base], D.Position[A0], D.Position[A1]) > 0.f;
+				D.Indices.insert(D.Indices.end(), bUp ? std::initializer_list<std::int32_t>{Base, A0, A1} : std::initializer_list<std::int32_t>{Base, A1, A0});
+			}
+		}
+		if (bAny)
+		{
+			Dots->SetSection(Section, D, Mat);
+		}
+	}
 }

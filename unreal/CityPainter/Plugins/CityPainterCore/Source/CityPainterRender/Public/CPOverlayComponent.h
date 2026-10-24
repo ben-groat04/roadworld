@@ -32,7 +32,7 @@ public:
 	/** Hides the preview. (The colour-mode strips stay: they are not part of the tool's hover.) */
 	void Clear();
 	/** The colour-mode road strips; an empty array removes them. */
-	void SetHeat(const TArray<FCPUEHeatStrip>& Strips);
+	void SetHeat(const TArray<FCPUEHeatStrip>& Strips, const TArray<FCPUEHeatPoly>* Polys = nullptr);
 
 	virtual void OnComponentDestroyed(bool bDestroyingHierarchy) override;
 
@@ -52,6 +52,8 @@ private:
 	void EnsureObjects();
 	void DrawRibbon(const FCPUEToolPreview& Preview);
 	void DrawMarks(const FCPUEToolPreview& Preview);
+	/** Edit mode: the hovered and selected road lines and the handles (round discs, constant size on screen). */
+	void DrawEditMarks(const FCPUEToolPreview& Preview);
 	UMaterialInstanceDynamic* RingMaterial(uint32 Rgb);
 
 	UPROPERTY(Transient) TObjectPtr<ULineBatchComponent> Lines;

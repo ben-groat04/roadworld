@@ -15,6 +15,7 @@
 #include "CPMeshData.h"
 #include "CPSimApi.h"
 #include "CPTileData.h"
+#include "CPEditSession.h"
 #include "CPToolSession.h"
 
 #include <cstdint>
@@ -108,6 +109,8 @@ public:
 
 	/** The road-drawing tool (one per sim world); null without roads. */
 	FCPToolSession* ToolSession() const;
+	/** The road-editing tool session (Tab). */
+	FCPEditSession* EditSession() const;
 
 	// ---- tuning panel (cp/tool_tuning.h) ----
 	/** The eight fields in panel order with their values; empty without roads. */

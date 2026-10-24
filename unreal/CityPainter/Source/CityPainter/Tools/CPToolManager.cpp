@@ -2,6 +2,7 @@
 #include <cctype>
 
 #include "CPCameraPawn.h"
+#include "Tools/CPEditTool.h"
 #include "Tools/CPRoadDrawTool.h"
 #include "Tools/CPToolActions.h"
 #include "Tools/CPToolHudWidget.h"
@@ -49,6 +50,7 @@ UCPToolManager* UCPToolManager::Create(APlayerController* Controller, UEnhancedI
 	M->Actions = NewObject<UCPToolActions>(M);
 	M->Actions->Build();
 	M->RoadDraw = NewObject<UCPRoadDrawTool>(M);
+	M->Edit = NewObject<UCPEditTool>(M);
 	M->BindInput(Input);
 	return M;
 }
@@ -372,7 +374,7 @@ void UCPToolManager::RefreshHeat(const FCPToolContext& Context)
 			Strips.Append(Scene->ConnectorStrips);
 		}
 	}
-	Overlay->SetHeat(Strips);
+	Overlay->SetHeat(Strips, Scene.IsValid() ? &Scene->JunctionPolys : nullptr);
 }
 
 void UCPToolManager::UpdatePerf(const FCPToolContext& Context, float DeltaTime)
@@ -538,7 +540,23 @@ void UCPToolManager::OnPrimary(bool bPressed)
 			PrimaryGesture.Reset();   // a panel took it
 			return;
 		}
+		if (ActiveTool && ActiveTool->OnPrimaryDown(MakeContext()))
+		{
+			PrimaryGesture.Reset();
+			bPrimaryCaptured = true;   // a handle drag: the release commits it
+			LastSignature = FHoverSignature();
+			return;
+		}
 		PrimaryGesture.Press(P);
+	}
+	else if (bPrimaryCaptured)
+	{
+		bPrimaryCaptured = false;
+		if (ActiveTool)
+		{
+			ActiveTool->OnPrimaryUp(MakeContext());
+		}
+		LastSignature = FHoverSignature();
 	}
 	else if (PrimaryGesture.Release(P) && ActiveTool)
 	{
@@ -629,6 +647,10 @@ void UCPToolManager::OnKeyAction(FKey Key)
 	{
 		ToggleConnectors();
 	}
+	else if (Key == EKeys::Tab)
+	{
+		ToggleEditMode();
+	}
 	else if (Key == EKeys::Escape)
 	{
 		ActiveTool->OnCancel(MakeContext());
@@ -636,6 +658,24 @@ void UCPToolManager::OnKeyAction(FKey Key)
 	else
 	{
 		ActiveTool->OnKey(Key, MakeContext());
+	}
+}
+
+bool UCPToolManager::IsEditMode() const
+{
+	return ActiveTool && ActiveTool == Edit;
+}
+
+void UCPToolManager::ToggleEditMode()
+{
+	SetActiveTool(IsEditMode() ? static_cast<UCPTool*>(RoadDraw) : static_cast<UCPTool*>(Edit));
+	UWorld* World = Controller ? Controller->GetWorld() : nullptr;
+	if (UCPRenderSubsystem* Render = World ? World->GetSubsystem<UCPRenderSubsystem>() : nullptr)
+	{
+		if (UCPOverlayComponent* Overlay = Render->GetOverlay())
+		{
+			Overlay->Clear();   // the other tool's preview is not ours
+		}
 	}
 }
 

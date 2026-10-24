@@ -54,6 +54,9 @@ public:
 	virtual void OnHover(const FCPToolContext& Context) {}
 	/** Primary button released without dragging. */
 	virtual void OnClick(const FCPToolContext& Context) {}
+	/** Primary button pressed (before it is known to be a click). Return true to capture it: the tool then gets OnPrimaryUp on release and no OnClick (a drag of a handle). */
+	virtual bool OnPrimaryDown(const FCPToolContext& Context) { return false; }
+	virtual void OnPrimaryUp(const FCPToolContext& Context) {}
 	/** A second primary click within the double-click time and distance (the second click itself is not sent as a click). */
 	virtual void OnDoubleClick(const FCPToolContext& Context) {}
 	/** Secondary button released without dragging (a drag is the camera's). */

@@ -19,6 +19,7 @@
 #include "CPToolManager.generated.h"
 
 class APlayerController;
+class UCPEditTool;
 class UCPRoadDrawTool;
 class UCPToolActions;
 class UCPToolHudWidget;
@@ -46,6 +47,9 @@ public:
 	/** Plain entry points (the input bindings call these; the playtest and tests may too). */
 	void DoUndo();
 	void DoRedo();
+	/** Tab: switches between the road tool and the edit tool. */
+	void ToggleEditMode();
+	bool IsEditMode() const;
 	/** C: plain / curvature / gradient road colours. */
 	void CycleColour();
 	ECPColourMode GetColourMode() const;
@@ -89,10 +93,12 @@ private:
 	UPROPERTY(Transient) TObjectPtr<APlayerController> Controller;
 	UPROPERTY(Transient) TObjectPtr<UCPToolActions> Actions;
 	UPROPERTY(Transient) TObjectPtr<UCPRoadDrawTool> RoadDraw;
+	UPROPERTY(Transient) TObjectPtr<UCPEditTool> Edit;
 	UPROPERTY(Transient) TObjectPtr<UCPTool> ActiveTool;
 	UPROPERTY(Transient) TObjectPtr<UCPToolHudWidget> Hud;
 
 	FCPClickGesture PrimaryGesture, SecondaryGesture;
+	bool bPrimaryCaptured = false;      // the active tool took the press (a handle drag): the release goes to OnPrimaryUp
 	double LastClickTime = -100.0;
 	FVector2D LastClickPx = FVector2D::ZeroVector;
 

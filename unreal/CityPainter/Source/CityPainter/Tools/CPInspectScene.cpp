@@ -4,6 +4,7 @@
 #include "CPToolUi.h"
 #include "CPWorldSubsystem.h"
 
+#include "Algo/Reverse.h"
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
 #include "Misc/FileHelper.h"
@@ -54,6 +55,76 @@ uint32 TurnColour(const FString& Turn, const FCPUiTheme& T)
 	if (K == TEXT("merge")) return T.TurnMerge;
 	if (K == TEXT("diverge")) return T.TurnDiverge;
 	return T.TurnOther;
+}
+
+double RingArea(const TArray<FVector2D>& R)
+{
+	double A = 0;
+	for (int32 I = 0; I < R.Num(); ++I)
+	{
+		const FVector2D& P = R[I];
+		const FVector2D& Q = R[(I + 1) % R.Num()];
+		A += P.X * Q.Y - Q.X * P.Y;
+	}
+	return A * 0.5;
+}
+
+// Ear clipping of one simple ring (the prototype triangulates every ring as its own polygon). Returns index triples.
+void EarClip(TArray<FVector2D> Pts, TArray<int32>& OutTris, TArray<int32>& Map)
+{
+	const int32 N = Pts.Num();
+	TArray<int32> Idx;
+	for (int32 I = 0; I < N; ++I)
+	{
+		Idx.Add(I);
+	}
+	auto Cross = [&](int32 A, int32 B, int32 C) { return (Pts[B].X - Pts[A].X) * (Pts[C].Y - Pts[A].Y) - (Pts[B].Y - Pts[A].Y) * (Pts[C].X - Pts[A].X); };
+	int32 Guard = N * N + 8;
+	while (Idx.Num() > 3 && Guard-- > 0)
+	{
+		bool bClipped = false;
+		for (int32 K = 0; K < Idx.Num(); ++K)
+		{
+			const int32 A = Idx[(K + Idx.Num() - 1) % Idx.Num()], B = Idx[K], C = Idx[(K + 1) % Idx.Num()];
+			if (Cross(A, B, C) <= 1e-12)
+			{
+				continue;
+			}
+			bool bInside = false;
+			for (int32 J : Idx)
+			{
+				if (J == A || J == B || J == C)
+				{
+					continue;
+				}
+				if (Cross(A, B, J) >= 0 && Cross(B, C, J) >= 0 && Cross(C, A, J) >= 0)
+				{
+					bInside = true;
+					break;
+				}
+			}
+			if (bInside)
+			{
+				continue;
+			}
+			OutTris.Add(Map[A]);
+			OutTris.Add(Map[B]);
+			OutTris.Add(Map[C]);
+			Idx.RemoveAt(K);
+			bClipped = true;
+			break;
+		}
+		if (!bClipped)
+		{
+			break;   // degenerate remainder: drop it rather than loop
+		}
+	}
+	if (Idx.Num() == 3)
+	{
+		OutTris.Add(Map[Idx[0]]);
+		OutTris.Add(Map[Idx[1]]);
+		OutTris.Add(Map[Idx[2]]);
+	}
 }
 
 FString IdString(const TSharedPtr<FJsonValue>& V)
@@ -272,6 +343,94 @@ bool CPInspectScene::Load(const FString& Path, const UCPWorldSubsystem& World, F
 			++Out.Connectors;
 			Out.DisabledConnectors += bEnabled ? 0 : 1;
 			Out.ConnectorStrips.Add(MoveTemp(Strip));
+		}
+	}
+
+	// Junction surfaces: each ring its own polygon, as the prototype's inspect.js does.
+	const FLinearColor ColCw = Asphalt, ColPave = Lin(0xbdbcb7), ColGrass = Lin(0x4f7a32), ColPaving = Lin(0xa9a8a2), ColGore = Lin(0xe8e6df);
+	for (const TSharedPtr<FJsonValue>& JV : Juncs)
+	{
+		const TSharedPtr<FJsonObject> J = JV->AsObject();
+		if (!J.IsValid())
+		{
+			continue;
+		}
+		static const TCHAR* Keys[4] = {TEXT("carriageway"), TEXT("pavements"), TEXT("islands"), TEXT("gore")};
+		static const double Lifts[4] = {5.0, 12.0, 16.0, 8.0};
+		for (int32 Kind = 0; Kind < 4; ++Kind)
+		{
+			const TArray<TSharedPtr<FJsonValue>>* Set = nullptr;
+			if (!J->TryGetArrayField(Keys[Kind], Set) || Set->Num() == 0)
+			{
+				continue;
+			}
+			// One ring ([[x,y,z],..]) or a list of rings.
+			TArray<const TArray<TSharedPtr<FJsonValue>>*> Rings;
+			if ((*Set)[0]->Type == EJson::Array && (*Set)[0]->AsArray().Num() > 0 && (*Set)[0]->AsArray()[0]->Type == EJson::Number)
+			{
+				Rings.Add(Set);
+			}
+			else
+			{
+				for (const TSharedPtr<FJsonValue>& RV : *Set)
+				{
+					if (RV->Type == EJson::Array)
+					{
+						Rings.Add(&RV->AsArray());
+					}
+				}
+			}
+			for (const TArray<TSharedPtr<FJsonValue>>* Ring : Rings)
+			{
+				TArray<FVector2D> Pts;
+				TArray<FVector> World;
+				for (const TSharedPtr<FJsonValue>& PV : *Ring)
+				{
+					const TArray<TSharedPtr<FJsonValue>>& P = PV->AsArray();
+					if (P.Num() < 2)
+					{
+						continue;
+					}
+					const FVector2D Q(P[0]->AsNumber(), P[1]->AsNumber());
+					if (Pts.Num() && FVector2D::Distance(Pts.Last(), Q) < 1e-3)
+					{
+						continue;
+					}
+					const bool bHasZ = P.Num() > 2 && P[2]->Type == EJson::Number && FMath::IsFinite(P[2]->AsNumber());
+					Pts.Add(Q);
+					World.Add(ToUE(Q.X + OffX, Q.Y + OffY, bHasZ ? P[2]->AsNumber() + OffZ : Ground(Q.X, Q.Y)));
+				}
+				while (Pts.Num() > 1 && FVector2D::Distance(Pts[0], Pts.Last()) < 1e-3)
+				{
+					Pts.Pop();
+					World.Pop();
+				}
+				if (Pts.Num() < 3)
+				{
+					continue;
+				}
+				if (RingArea(Pts) < 0)
+				{
+					Algo::Reverse(Pts);
+					Algo::Reverse(World);
+				}
+				FCPUEHeatPoly Poly;
+				Poly.VertsCm = World;
+				TArray<int32> Map;
+				for (int32 I = 0; I < Pts.Num(); ++I)
+				{
+					Map.Add(I);
+				}
+				EarClip(Pts, Poly.Tris, Map);
+				if (Poly.Tris.Num() < 3)
+				{
+					continue;
+				}
+				Poly.LiftCm = Lifts[Kind];
+				Poly.Colour = Kind == 0 ? ColCw : Kind == 1 ? ColPave : Kind == 3 ? ColGore : (FMath::Abs(RingArea(Pts)) > 20.0 ? ColGrass : ColPaving);
+				++Out.JunctionRings[Kind];
+				Out.JunctionPolys.Add(MoveTemp(Poly));
+			}
 		}
 	}
 	return true;

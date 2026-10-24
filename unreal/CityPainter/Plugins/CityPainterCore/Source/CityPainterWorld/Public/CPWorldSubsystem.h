@@ -65,6 +65,7 @@ public:
 	FCPEditResult Redo();
 	/** The road tool session, or null when roads are unavailable. */
 	FCPToolSession* GetToolSession() const { return Sim ? Sim->ToolSession() : nullptr; }
+	FCPEditSession* GetEditSession() const { return Sim ? Sim->EditSession() : nullptr; }
 	/** Fired after every edit that changed exported tiles; the change set is valid during the call. */
 	FCPOnTilesChanged& OnTilesChanged() { return TilesChanged; }
 

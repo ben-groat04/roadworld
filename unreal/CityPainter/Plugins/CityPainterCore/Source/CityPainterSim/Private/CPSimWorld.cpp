@@ -6,6 +6,7 @@
 #include "CPGroundColour.h"
 #include "CPTerrainMesher.h"
 #include "CPTileConvert.h"
+#include "CPEditSessionImpl.h"
 #include "CPToolSessionImpl.h"
 
 #include <chrono>
@@ -90,13 +91,24 @@ struct FCPSimWorld::FImpl
 	std::unique_ptr<cp::CommandStack<cp::RoadGraph>> Stack;
 	std::unique_ptr<cp::WorldCache> Cache;
 	std::unique_ptr<FCPToolSession> Session;
+	std::unique_ptr<FCPEditSession> Edit;
 	std::shared_ptr<const cp::RegionPack> TunedRegion;   // the graph's region while a tuning is applied (Region stays the base pack)
 	// Displayed ground (bGradeGround): the prepared roads and their boxes, redone after every graph change.
 	bool bGradeGround = false;
 	cp::GradingParams GradeParams;
 	std::vector<cp::GradingRoad> Prepared;
 	std::vector<cp::Box2> GradeBoxes;
+	std::vector<cp::StructureWallRun> WallRuns;                   // retaining walls of the graded roads (cut and fill walls)
+	std::set<std::pair<std::int64_t, std::int64_t>> StructureKeys; // tiles the structure layer currently shows
 };
+
+// The structures of the whole graph: every bridge and tunnel, and the retaining walls of the graded ground.
+cp::StructureMeshes BuildStructureMeshes(const cp::RoadGraph& Graph, const cp::Heightfield& Terrain, const std::vector<cp::StructureWallRun>* Walls)
+{
+	const cp::RegionPack& Region = *Graph.region();
+	const cp::HeightfieldGround Ground(Terrain, Region.road_tool.water_level);
+	return cp::build_structures(Graph, Region, Ground, cp::structure_params_for(Region), Walls);
+}
 
 FCPSimWorld::FCPSimWorld() : Impl(std::make_unique<FImpl>()) {}
 FCPSimWorld::~FCPSimWorld() = default;
@@ -211,6 +223,11 @@ std::unique_ptr<FCPSimWorld> FCPSimWorld::Create(const FCPSimWorldConfig& Config
 	SessionImpl->Tuning = cp::default_tuning(I.Region.get());   // the panel's start values come from the region pack
 	cp::apply_tuning(SessionImpl->Tuning, SessionImpl->Session.params());
 	I.Session = std::make_unique<FCPToolSession>(std::move(SessionImpl));
+	auto EditImpl = std::make_unique<FCPEditSession::FImpl>(I.Graph, *I.Bundle.terrain);
+	EditImpl->Region = I.Region.get();
+	EditImpl->Draw = I.Session.get();
+	EditImpl->Session.params().water_level = I.Region ? I.Region->road_tool.water_level : 14.0;
+	I.Edit = std::make_unique<FCPEditSession>(std::move(EditImpl));
 	return W;
 }
 
@@ -326,12 +343,23 @@ std::uint64_t FCPSimWorld::WorldVersion() const
 
 FCPChangeSet FCPSimWorld::SnapshotAll() const
 {
-	return Impl->Cache ? CPTile::SnapshotAll(*Impl->Cache) : FCPChangeSet();
+	FCPChangeSet Set = Impl->Cache ? CPTile::SnapshotAll(*Impl->Cache) : FCPChangeSet();
+	if (Impl->Cache && Impl->Graph.region())
+	{
+		std::set<std::pair<std::int64_t, std::int64_t>> NoneKnown;
+		CPTile::ConvertStructures(BuildStructureMeshes(Impl->Graph, *Impl->Bundle.terrain, Impl->bGradeGround && !Impl->WallRuns.empty() ? &Impl->WallRuns : nullptr), Set.WorldVersion, Set, NoneKnown);
+	}
+	return Set;
 }
 
 FCPToolSession* FCPSimWorld::ToolSession() const
 {
 	return Impl->Session.get();
+}
+
+FCPEditSession* FCPSimWorld::EditSession() const
+{
+	return Impl->Edit.get();
 }
 
 std::vector<FCPTuningField> FCPSimWorld::TuningFields() const
@@ -599,6 +627,24 @@ FCPEditResult FCPSimWorld::RunCacheUpdate(double ExtraMs)
 		const cp::GroundFn Gf = [NatPtr](double X, double Y) { return NatPtr->height(X, Y); };
 		Impl->Prepared = cp::prepare_grading_roads(Roads, Gf, Impl->GradeParams);
 		Impl->GradeBoxes.clear();
+		Impl->WallRuns.clear();
+		for (const cp::SampledRoad& Road : Roads)
+		{
+			for (const cp::WallRun& Wr : cp::wall_runs(Road, Gf, Impl->GradeParams))
+			{
+				cp::StructureWallRun Out;
+				Out.side = Wr.side;
+				Out.tier = Wr.tier;
+				Out.cut = Wr.cut;
+				Out.lo = Wr.lo;
+				Out.hi = Wr.hi;
+				for (const cp::WallPoint& P : Wr.pts)
+				{
+					Out.pts.push_back({P.x, P.y, P.zTop, P.zBot, P.top, P.h});
+				}
+				Impl->WallRuns.push_back(std::move(Out));
+			}
+		}
 		for (const cp::SampledRoad& Road : Roads)
 		{
 			if (Road.samples.size() >= 2)
@@ -609,8 +655,13 @@ FCPEditResult FCPSimWorld::RunCacheUpdate(double ExtraMs)
 			}
 		}
 	}
+	if (Impl->Graph.region())
+	{
+		CPTile::ConvertStructures(BuildStructureMeshes(Impl->Graph, *Impl->Bundle.terrain, Impl->bGradeGround && !Impl->WallRuns.empty() ? &Impl->WallRuns : nullptr), Changes.world_version, R.Changes, Impl->StructureKeys);
+	}
 	R.Graph = GraphStats();
 	R.UpdateMs = ExtraMs + (NowMs() - T0);
 	Impl->Session->Invalidate();
+	Impl->Edit->Invalidate();
 	return R;
 }

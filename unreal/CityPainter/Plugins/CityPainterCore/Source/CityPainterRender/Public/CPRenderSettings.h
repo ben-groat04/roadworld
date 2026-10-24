@@ -36,4 +36,8 @@ public:
 	/** The ground continues this far (metres) beyond the edge of the world at the edge height, so the world does not end in a void. 0 = off. */
 	UPROPERTY(Config, EditAnywhere, Category = "Ground", meta = (ClampMin = "0"))
 	double SkirtDistanceM = 20000.0;
+
+	/** Water surface material (unreal/tools/py/make_water_material.py): parameters ShallowColor, DeepColor. */
+	UPROPERTY(Config, EditAnywhere, Category = "Ground")
+	TSoftObjectPtr<UMaterialInterface> WaterMaterial = TSoftObjectPtr<UMaterialInterface>(FSoftObjectPath(TEXT("/Game/CityPainter/Materials/M_Water.M_Water")));
 };

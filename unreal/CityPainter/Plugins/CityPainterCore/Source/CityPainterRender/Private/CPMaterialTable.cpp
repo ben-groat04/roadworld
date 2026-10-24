@@ -22,6 +22,13 @@ constexpr FSurfaceRow SurfaceTable[] = {
 	{TEXT("kerb"), TEXT("/Game/CityPainter/Materials/MI_Kerb.MI_Kerb")},
 	{TEXT("grass"), TEXT("/Game/CityPainter/Materials/MI_Ground.MI_Ground")},
 	{TEXT("island"), TEXT("/Game/CityPainter/Materials/MI_Ground.MI_Ground")},
+	// Structures (sim_core structure_mesh.h surface classes): concrete-like surfaces share the kerb concrete until they get their own materials.
+	{TEXT("structural_concrete"), TEXT("/Game/CityPainter/Materials/MI_Kerb.MI_Kerb")},
+	{TEXT("parapet"), TEXT("/Game/CityPainter/Materials/MI_Kerb.MI_Kerb")},
+	{TEXT("tunnel_lining"), TEXT("/Game/CityPainter/Materials/MI_Kerb.MI_Kerb")},
+	{TEXT("wall_facing"), TEXT("/Game/CityPainter/Materials/MI_Kerb.MI_Kerb")},
+	{TEXT("coping"), TEXT("/Game/CityPainter/Materials/MI_Kerb.MI_Kerb")},
+	{TEXT("wall_joint"), TEXT("/Game/CityPainter/Materials/MI_Kerb.MI_Kerb")},
 };
 // Markings: MI_Marking_<colour id> (white, yellow); a colour without an asset falls back to the default material.
 }  // namespace
