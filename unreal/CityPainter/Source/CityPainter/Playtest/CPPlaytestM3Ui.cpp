@@ -29,6 +29,10 @@
 #include "CPRenderSubsystem.h"
 #include "RenderingThread.h"
 #include "UnrealClient.h"
+#include "IImageWrapper.h"
+#include "IImageWrapperModule.h"
+#include "Misc/FileHelper.h"
+#include "Modules/ModuleManager.h"
 
 namespace
 {
@@ -49,21 +53,43 @@ void Check(FC& C, const FString& What, const FString& Expect, const FString& Obs
 
 // ---- what the FRAME shows (decisions 5, 6): pixels read back from the viewport, projected from sim positions ----
 
-/** Mean colour of a 5 x 5 patch of the rendered frame at a viewport pixel; false when the pixel is outside the frame. */
+/** The last saved screenshot, decoded (ReadPixels returns black under -RenderOffscreen, so the saved PNG is the readback). */
+struct FShotImage { int32 W = 0, H = 0; TArray<FColor> Pix; };
+FShotImage GShotImage;
+
+bool LoadShotImage(FC& C, const FString& Name)
+{
+	GShotImage = FShotImage();
+	TArray<uint8> Bytes;
+	if (!FFileHelper::LoadFileToArray(Bytes, *FPaths::Combine(C.Results->GetOutputDir(), Name + TEXT(".png")))) { return false; }
+	IImageWrapperModule& Mod = FModuleManager::LoadModuleChecked<IImageWrapperModule>(TEXT("ImageWrapper"));
+	TSharedPtr<IImageWrapper> W = Mod.CreateImageWrapper(EImageFormat::PNG);
+	if (!W.IsValid() || !W->SetCompressed(Bytes.GetData(), Bytes.Num())) { return false; }
+	TArray64<uint8> Raw;
+	if (!W->GetRaw(ERGBFormat::BGRA, 8, Raw)) { return false; }
+	GShotImage.W = W->GetWidth();
+	GShotImage.H = W->GetHeight();
+	GShotImage.Pix.SetNumUninitialized(GShotImage.W * GShotImage.H);
+	FMemory::Memcpy(GShotImage.Pix.GetData(), Raw.GetData(), GShotImage.W * GShotImage.H * 4);
+	return true;
+}
+
+/** Mean colour of a 5 x 5 patch of the last loaded screenshot at a viewport pixel; false when outside the frame. */
 bool SamplePatch(FC& C, const FVector2D& Px, FColor& Out)
 {
 	UGameViewportClient* VC = C.PC->GetWorld() ? C.PC->GetWorld()->GetGameViewport() : nullptr;
 	FViewport* Vp = VC ? VC->Viewport : nullptr;
-	if (!Vp) { return false; }
+	if (!Vp || GShotImage.W <= 0) { return false; }
 	const FIntPoint Sz = Vp->GetSizeXY();
-	const int32 X = FMath::RoundToInt(Px.X), Y = FMath::RoundToInt(Px.Y);
-	if (X < 3 || Y < 3 || X > Sz.X - 4 || Y > Sz.Y - 4) { return false; }
-	FlushRenderingCommands();
-	TArray<FColor> Pix;
-	if (!Vp->ReadPixels(Pix, FReadSurfaceDataFlags(), FIntRect(X - 2, Y - 2, X + 3, Y + 3)) || Pix.Num() == 0) { return false; }
-	uint32 R = 0, G = 0, Bl = 0;
-	for (const FColor& P : Pix) { R += P.R; G += P.G; Bl += P.B; }
-	Out = FColor(static_cast<uint8>(R / Pix.Num()), static_cast<uint8>(G / Pix.Num()), static_cast<uint8>(Bl / Pix.Num()));
+	const int32 X = FMath::RoundToInt(Px.X * GShotImage.W / FMath::Max(1, Sz.X)), Y = FMath::RoundToInt(Px.Y * GShotImage.H / FMath::Max(1, Sz.Y));
+	if (X < 3 || Y < 3 || X > GShotImage.W - 4 || Y > GShotImage.H - 4) { return false; }
+	uint32 R = 0, G = 0, Bl = 0, N = 0;
+	for (int32 Dy = -2; Dy <= 2; ++Dy) { for (int32 Dx = -2; Dx <= 2; ++Dx)
+	{
+		const FColor& P = GShotImage.Pix[(Y + Dy) * GShotImage.W + X + Dx];
+		R += P.R; G += P.G; Bl += P.B; ++N;
+	} }
+	Out = FColor(static_cast<uint8>(R / N), static_cast<uint8>(G / N), static_cast<uint8>(Bl / N));
 	return true;
 }
 
@@ -124,9 +150,13 @@ void ExpectGhost(FBuilder& B, const FString& Case, int32 RedWanted = -1)
 /** The finished road is in the frame and reads as a road: grey and unlike the grass beside it. Samples the middle of the first road. */
 void ExpectRoadInFrame(FBuilder& B, const FString& Case)
 {
+	const FString Png = TEXT("px_") + Case.Replace(TEXT(" "), TEXT("_")).Replace(TEXT("/"), TEXT("_"));
 	B.Wait(4);
-	B.Do(TEXT("check road in frame"), [Case](FC& C)
+	B.Shot(Png);
+	B.Wait(10);
+	B.Do(TEXT("check road in frame"), [Case, Png](FC& C)
 	{
+		LoadShotImage(C, Png);
 		const std::vector<FCPHeatStrip> Strips = C.Sim->GetSim()->HeatStrips(ECPColourMode::Curvature);
 		if (Strips.empty() || Strips[0].Centreline.size() < 3)
 		{
@@ -140,15 +170,25 @@ void ExpectRoadInFrame(FBuilder& B, const FString& Case)
 		const double Len = FMath::Max(1e-6, FMath::Sqrt(Tx * Tx + Ty * Ty));
 		Tx /= Len;
 		Ty /= Len;
-		bool bOnRoad = false, bOnGround = false;
+		bool bOnRoad = false;
 		const FVector2D PxRoad = ProjectSim(C, P.X, P.Y, P.Z, bOnRoad);
-		const double GE = P.X - Ty * 30.0, GN = P.Y + Tx * 30.0;
-		const FVector2D PxGround = ProjectSim(C, GE, GN, C.Sim->GetSim()->HeightM(GE, GN), bOnGround);
 		FColor Road, Ground;
 		const bool bRoadPx = bOnRoad && SamplePatch(C, PxRoad, Road);
-		const bool bGroundPx = bOnGround && SamplePatch(C, PxGround, Ground);
+		// the grass: 45 m to each side of the road, the side that is further from the road colour counts (a viaduct looks down on grass, not along it)
+		int32 Dist = 0;
+		bool bGroundPx = false;
+		FVector2D PxGround = FVector2D::ZeroVector;
+		for (double Side : {-1.0, 1.0})
+		{
+			bool bOn = false;
+			const double GE = P.X - Ty * 45.0 * Side, GN = P.Y + Tx * 45.0 * Side;
+			const FVector2D Px = ProjectSim(C, GE, GN, C.Sim->GetSim()->HeightM(GE, GN), bOn);
+			FColor G;
+			if (!bOn || !bRoadPx || !SamplePatch(C, Px, G)) { continue; }
+			const int32 D = FMath::Abs(int32(Road.R) - G.R) + FMath::Abs(int32(Road.G) - G.G) + FMath::Abs(int32(Road.B) - G.B);
+			if (!bGroundPx || D > Dist) { Dist = D; Ground = G; PxGround = Px; bGroundPx = true; }
+		}
 		const FLinearColor Hr = bRoadPx ? HsvOf(Road) : FLinearColor::Black;
-		const int32 Dist = bRoadPx && bGroundPx ? FMath::Abs(int32(Road.R) - Ground.R) + FMath::Abs(int32(Road.G) - Ground.G) + FMath::Abs(int32(Road.B) - Ground.B) : 0;
 		const bool bOk = bRoadPx && bGroundPx && Hr.G < 0.25f && Dist > 20;
 		Check(C, FString::Printf(TEXT("%s road: present in the frame, grey, unlike the grass"), *Case), TEXT("road pixel saturation < 0.25 and colour distance to the grass > 20"),
 			FString::Printf(TEXT("road px (%.0f,%.0f) %s sat %.2f; grass px (%.0f,%.0f) %s; distance %d"), PxRoad.X, PxRoad.Y, bRoadPx ? *Road.ToHex() : TEXT("off"), Hr.G, PxGround.X, PxGround.Y, bGroundPx ? *Ground.ToHex() : TEXT("off"), Dist), bOk);
@@ -158,9 +198,13 @@ void ExpectRoadInFrame(FBuilder& B, const FString& Case)
 /** Colour mode: the rendered road pixels are saturated and have the hue the region data gives for the vertex under them (at least 2 of 3 samples). */
 void ExpectColourInFrame(FBuilder& B, const FString& Case, ECPColourMode Mode)
 {
+	const FString Png = TEXT("px_") + Case.Replace(TEXT(" "), TEXT("_")).Replace(TEXT("/"), TEXT("_"));
 	B.Wait(4);
-	B.Do(TEXT("check colour in frame"), [Case, Mode](FC& C)
+	B.Shot(Png);
+	B.Wait(10);
+	B.Do(TEXT("check colour in frame"), [Case, Mode, Png](FC& C)
 	{
+		LoadShotImage(C, Png);
 		const std::vector<FCPHeatStrip> Strips = C.Sim->GetSim()->HeatStrips(Mode);
 		int32 Good = 0, Tried = 0;
 		FString Log;
