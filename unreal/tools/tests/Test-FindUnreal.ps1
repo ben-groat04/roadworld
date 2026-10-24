@@ -27,7 +27,7 @@ try {
     Set-Content $dat ('{"InstallationList":[{"InstallLocation":"C:\\x\\UE_5.7","AppName":"UE_5.7"},{"InstallLocation":"' + $partJ + '","AppName":"UE_5.8"},{"InstallLocation":"C:\\Games\\Foo","AppName":"Foo"}]}')
     $c = @(Get-UnrealCandidatesFromLauncherDat -Path $dat -Version '5.8')
     Check 'dat parse selects only UE_5.8' ($c.Count -eq 1 -and $c[0] -eq $partial)
-    Check 'incomplete detected' ((Test-UnrealRoot $partial).Count -eq 2)
+    Check 'incomplete detected' ((Test-UnrealRoot $partial).Count -eq 3)
 
     $e = ''
     try { Find-UnrealEngine -LauncherDat $dat -Quiet -EngineRoot (Join-Path $tmp 'nope') } catch { $e = $_.Exception.Message }
@@ -48,6 +48,19 @@ try {
     Set-Content $dat '{ not json'
     $r3 = Find-UnrealEngine -LauncherDat $dat -EngineRoot $good -Quiet
     Check 'corrupt dat tolerated' ($r3.Root -eq $good)
+
+    # A launcher folder without Build.version is rejected
+    $nover = Join-Path $tmp 'UE_nover'
+    foreach ($rel in $script:RequiredFiles) { if ($rel -notmatch 'Build\.version$') { $f = Join-Path $nover $rel; New-Item -ItemType Directory -Force -Path (Split-Path $f) | Out-Null; Set-Content $f 'x' } }
+    Check 'missing Build.version -> incomplete' ((Test-UnrealRoot $nover) -contains 'Engine\Build\Build.version')
+
+    # UE_ROOT wins over the launcher entry
+    $noverJ = $nover.Replace('\', '\\')
+    Set-Content $dat ('{"InstallationList":[{"InstallLocation":"' + $noverJ + '","AppName":"UE_5.8"}]}')
+    $env:UE_ROOT = $good
+    $r5 = Find-UnrealEngine -LauncherDat $dat -Quiet
+    Check 'UE_ROOT first, before a launcher entry' (($r5.Root -eq $good) -and ($r5.Source -match 'UE_ROOT'))
+    Remove-Item Env:\UE_ROOT
 
     Set-Content $dat '{"InstallationList":[]}'
     $env:UE_ROOT = $good

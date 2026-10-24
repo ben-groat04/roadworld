@@ -25,19 +25,31 @@ param(
     [int]$TimeoutMinutes = 25,
     [string]$LocalDdcPath = 'C:\UEDDC',
     [Nullable[int]]$GraphicsAdapter = $null,
-    [string[]]$ExtraArgs = @()
+    [string[]]$ExtraArgs = @(),
+    [switch]$CheckOutOnly   # dry run: validate -Out (refuse an unsafe folder), touch nothing, exit
 )
 $ErrorActionPreference = 'Stop'
-
-try { $ue = & (Join-Path $PSScriptRoot 'Find-Unreal.ps1') -EngineRoot $EngineRoot -Quiet }
-catch { Write-Host "Cannot find Unreal: $_"; exit 2 }
 
 $projectDir = Resolve-Path (Join-Path $PSScriptRoot '..\CityPainter')
 $uproject = Join-Path $projectDir 'CityPainter.uproject'
 if (-not $Out) { $Out = Join-Path $projectDir 'Saved\Playtest\latest' }
 $Out = [IO.Path]::GetFullPath($Out)
+# Safety: this script deletes the previous contents of -Out. It only does so for a folder it created itself
+# (it holds the marker file below) or an empty one. Anything else (a scratch folder, a repo, a drive root) is refused.
+$OutMarker = Join-Path $Out '.cp-playtest-out'
+if (Test-Path -LiteralPath $Out) {
+    $hasItems = $null -ne (Get-ChildItem -LiteralPath $Out -Force -ErrorAction SilentlyContinue | Select-Object -First 1)
+    if ($hasItems -and -not (Test-Path -LiteralPath $OutMarker)) {
+        Write-Host "REFUSED: -Out '$Out' exists, is not empty and has no .cp-playtest-out marker, so this script did not create it. Nothing was deleted. Choose a new or empty folder."
+        exit 2
+    }
+}
+if ($CheckOutOnly) { Write-Host "OUT-OK: '$Out' is safe to use"; exit 0 }
+try { $ue = & (Join-Path $PSScriptRoot 'Find-Unreal.ps1') -EngineRoot $EngineRoot -Quiet }
+catch { Write-Host "Cannot find Unreal: $_"; exit 2 }
 if (Test-Path -LiteralPath $Out) { Remove-Item -LiteralPath $Out -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $Out | Out-Null
+Set-Content -LiteralPath $OutMarker -Value ("created by Run-Playtest.ps1 " + (Get-Date -Format s))
 if (-not [Environment]::GetEnvironmentVariable('UE-LocalDataCachePath')) { ${env:UE-LocalDataCachePath} = $LocalDdcPath }
 
 $editor = $ue.EditorExe
