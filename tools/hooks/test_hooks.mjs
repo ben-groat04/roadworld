@@ -21,7 +21,7 @@ const root = path.join(tmp, 'main');
 const wt = path.join(tmp, 'wt');
 const cp = (rel) => { const d = path.join(root, rel); fs.mkdirSync(path.dirname(d), { recursive: true }); fs.copyFileSync(path.join(src, rel), d); };
 ['tools/hooks/guard.mjs', 'tools/hooks/root.mjs', 'tools/hooks/shell_lex.mjs', 'tools/hooks/delete_guard.mjs', 'tools/hooks/delete_guard_impl.mjs', 'tools/hooks/git_guard.mjs', 'tools/hooks/time_guard.mjs', 'tools/hooks/time_guard_impl.mjs', 'tools/hooks/suite_record.mjs', 'tools/hooks/lock_guard.mjs', 'tools/hooks/lock_guard_impl.mjs', 'tools/hooks/lock_extra.mjs', 'tools/hooks/phase_marks.mjs', 'tools/hooks/git_guard_impl.mjs', 'tools/hooks/state_guard.mjs', 'tools/hooks/state_guard_impl.mjs', 'tools/hooks/guard_paths.mjs', 'tools/lane_lock.mjs', 'tools/hooks/ref_log.mjs', 'tools/hooks/ref_log_impl.mjs', 'tools/hooks/ref_lib.mjs', 'tools/ref_seed.mjs', 'tools/hooks/brief_gate_impl.mjs', 'tools/hooks/handin_gate_impl.mjs', 'tools/hooks/gate_notice_impl.mjs', 'tools/hooks/contract_inject_impl.mjs', 'tools/check_wrappers.mjs', 'tools/hooks/lib.mjs', 'tools/hooks/root.mjs', 'tools/hooks/audit_lib.mjs', 'tools/hooks/brief_gate.mjs', 'tools/hooks/handin_gate.mjs', 'tools/hooks/contract_inject.mjs', 'tools/hooks/notice_lib.mjs', 'tools/hooks/gate_notice.mjs', 'tools/hooks/gate_ack.mjs',
-  'tools/check_handin.mjs', 'tools/image_lib.mjs', 'tools/phase_lib.mjs', 'tools/make_brief.mjs', 'tools/gates_lib.mjs', 'docs/AGENT_CONTRACT.md', 'docs/templates/BRIEF.md', 'docs/templates/AUDIT_BRIEF.md'].forEach(cp);
+  'tools/check_handin.mjs', 'tools/ref_rules.mjs', 'tools/image_lib.mjs', 'tools/phase_lib.mjs', 'tools/make_brief.mjs', 'tools/gates_lib.mjs', 'docs/AGENT_CONTRACT.md', 'docs/templates/BRIEF.md', 'docs/templates/AUDIT_BRIEF.md'].forEach(cp);
 // three reference files in the temp main checkout
 for (const f of ['aerial/a.jpg', 'street/b.jpg', 'gsv/c.jpg']) { const p = path.join(root, 'docs/reference', f); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, 'photo ' + f); }
 fs.mkdirSync(path.join(root, '.git'), { recursive: true }); // main-checkout marker for make_brief's canary
@@ -269,7 +269,7 @@ console.log('audit gate');
   r = auditStop('a6'); t('AUDIT.md without "References opened: N of M": blocked', J(r.out).decision === 'block' && /References opened/.test(J(r.out).reason));
   fs.writeFileSync(af, auditText('a7', { n: 2, m: 3 }));
   r = auditStop('a7'); t('References opened 2 of 3 without a "not opened" line: blocked', J(r.out).decision === 'block' && /not opened/.test(J(r.out).reason));
-  fs.writeFileSync(af, auditText('a8', { n: 2, m: 3, extra: '\nnot opened: gsv/c.jpg (file could not be decoded)\n' }));
+  fs.writeFileSync(af, auditText('a8', { n: 2, m: 3, extra: '\nnot opened: gsv/c.jpg (does not exist)\n' }));
   r = auditStop('a8'); t('References opened 2 of 3 WITH a "not opened: file (reason)" line: allowed', r.code === 0 && r.out === '' && lastLog().reason === 'audit written', r.out);
   fs.writeFileSync(af, auditText('a9', { faults: 'ok' }));
   r = auditStop('a9'); t('faults section under 40 characters: blocked', J(r.out).decision === 'block' && /faults section/.test(J(r.out).reason));
@@ -363,7 +363,7 @@ console.log('audit gate');
 
   // -- ack cannot clear it (own temp checkout so the shared log keeps its counts)
   const rootA = path.join(tmp, 'mainAudit');
-  ['tools/hooks/lib.mjs', 'tools/hooks/root.mjs', 'tools/hooks/audit_lib.mjs', 'tools/hooks/notice_lib.mjs', 'tools/hooks/gate_notice.mjs', 'tools/hooks/gate_notice_impl.mjs', 'tools/hooks/guard.mjs', 'tools/hooks/gate_ack.mjs'].forEach((rel) => { const d = path.join(rootA, rel); fs.mkdirSync(path.dirname(d), { recursive: true }); fs.copyFileSync(path.join(src, rel), d); });
+  ['tools/hooks/lib.mjs', 'tools/hooks/root.mjs', 'tools/hooks/audit_lib.mjs', 'tools/ref_rules.mjs', 'tools/hooks/notice_lib.mjs', 'tools/hooks/gate_notice.mjs', 'tools/hooks/gate_notice_impl.mjs', 'tools/hooks/guard.mjs', 'tools/hooks/gate_ack.mjs'].forEach((rel) => { const d = path.join(rootA, rel); fs.mkdirSync(path.dirname(d), { recursive: true }); fs.copyFileSync(path.join(src, rel), d); });
   fs.mkdirSync(path.join(rootA, '.git'), { recursive: true });
   const folderA = path.join(tmp, 'wtA', 'docs', 'progress', 'ackround'); fs.mkdirSync(folderA, { recursive: true });
   fs.mkdirSync(path.join(rootA, '.claude/state'), { recursive: true }); fs.writeFileSync(path.join(rootA, '.claude/state/ack_secret'), 'abcdef0123456789abcdef');
@@ -483,7 +483,7 @@ console.log('gate_notice, gate_ack, canary');
   n = prompt(); t('refused acks do not clear the notice', ptxt(n.stdout).startsWith('GATE NOTICE'));
   t('refused ack writes nothing to the log', !fs.readFileSync(logPath, 'utf8').includes('"gate":"ack"'));
   // a root that never showed a notice has no secret: ack refused
-  const rootS = path.join(tmp, 'mainS'); ['tools/hooks/lib.mjs', 'tools/hooks/root.mjs', 'tools/hooks/audit_lib.mjs', 'tools/hooks/notice_lib.mjs', 'tools/hooks/gate_ack.mjs'].forEach((rel) => { const d = path.join(rootS, rel); fs.mkdirSync(path.dirname(d), { recursive: true }); fs.copyFileSync(path.join(src, rel), d); });
+  const rootS = path.join(tmp, 'mainS'); ['tools/hooks/lib.mjs', 'tools/hooks/root.mjs', 'tools/hooks/audit_lib.mjs', 'tools/ref_rules.mjs', 'tools/hooks/notice_lib.mjs', 'tools/hooks/gate_ack.mjs'].forEach((rel) => { const d = path.join(rootS, rel); fs.mkdirSync(path.dirname(d), { recursive: true }); fs.copyFileSync(path.join(src, rel), d); });
   fs.mkdirSync(path.join(rootS, '.git'), { recursive: true }); fs.mkdirSync(path.join(rootS, '.claude/state'), { recursive: true });
   fs.writeFileSync(path.join(rootS, '.claude/state/gate.log'), JSON.stringify({ ts: new Date().toISOString(), gate: 'brief', reason: 'FAIL-OPEN: x' }) + '\n');
   const prevSec = process.env.CP_GATE_SECRET_DIR; process.env.CP_GATE_SECRET_DIR = path.join(tmp, 'no_secret_here');
@@ -531,7 +531,7 @@ console.log('gate_notice, gate_ack, canary');
   n = prompt(); t('garbage line in the log is skipped, valid FAIL-OPEN after it still reported', n.status === 0 && /FAIL-OPEN x1/.test(ptxt(n.stdout)));
   ackAll('garbage log line test, nothing to fix here at all');
   // unreadable state: gate.log missing entirely
-  const rootN = path.join(tmp, 'mainN'); ['tools/hooks/lib.mjs', 'tools/hooks/root.mjs', 'tools/hooks/audit_lib.mjs', 'tools/hooks/notice_lib.mjs', 'tools/hooks/gate_notice.mjs', 'tools/hooks/gate_notice_impl.mjs', 'tools/hooks/guard.mjs'].forEach((rel) => { const d = path.join(rootN, rel); fs.mkdirSync(path.dirname(d), { recursive: true }); fs.copyFileSync(path.join(src, rel), d); });
+  const rootN = path.join(tmp, 'mainN'); ['tools/hooks/lib.mjs', 'tools/hooks/root.mjs', 'tools/hooks/audit_lib.mjs', 'tools/ref_rules.mjs', 'tools/hooks/notice_lib.mjs', 'tools/hooks/gate_notice.mjs', 'tools/hooks/gate_notice_impl.mjs', 'tools/hooks/guard.mjs'].forEach((rel) => { const d = path.join(rootN, rel); fs.mkdirSync(path.dirname(d), { recursive: true }); fs.copyFileSync(path.join(src, rel), d); });
   n = prompt(rootN); t('no gate.log yet: exit 0, output empty', n.status === 0 && n.stdout === '');
   // state dir is a file: the log cannot be written; hook must still exit 0
   fs.rmSync(path.join(rootN, '.claude'), { recursive: true, force: true }); fs.writeFileSync(path.join(rootN, '.claude'), 'i am a file');
@@ -562,7 +562,7 @@ console.log('gate_notice, gate_ack, canary');
   // ---- canary through the real tools
   const mkRoot = (name) => {
     const rt = path.join(tmp, name);
-    ['tools/hooks/lib.mjs', 'tools/hooks/root.mjs', 'tools/hooks/audit_lib.mjs', 'tools/hooks/notice_lib.mjs', 'tools/hooks/gate_notice.mjs', 'tools/hooks/gate_ack.mjs', 'tools/make_brief.mjs', 'tools/check_handin.mjs', 'tools/image_lib.mjs', 'tools/phase_lib.mjs', 'tools/gates_lib.mjs', 'docs/AGENT_CONTRACT.md', 'docs/templates/BRIEF.md', 'docs/templates/AUDIT_BRIEF.md']
+    ['tools/hooks/lib.mjs', 'tools/hooks/root.mjs', 'tools/hooks/audit_lib.mjs', 'tools/hooks/notice_lib.mjs', 'tools/hooks/gate_notice.mjs', 'tools/hooks/gate_ack.mjs', 'tools/make_brief.mjs', 'tools/check_handin.mjs', 'tools/ref_rules.mjs', 'tools/image_lib.mjs', 'tools/phase_lib.mjs', 'tools/gates_lib.mjs', 'docs/AGENT_CONTRACT.md', 'docs/templates/BRIEF.md', 'docs/templates/AUDIT_BRIEF.md']
       .forEach((rel) => { const d = path.join(rt, rel); fs.mkdirSync(path.dirname(d), { recursive: true }); fs.copyFileSync(path.join(src, rel), d); });
     fs.mkdirSync(path.join(rt, '.git'), { recursive: true });
     fs.mkdirSync(path.join(rt, '.claude/state'), { recursive: true });
@@ -680,7 +680,7 @@ console.log('hand-in freshness, counter reset, owner quotes, COMPARE relevance, 
   t('canary RULE 3: exempt-type skips (decision skip) are not agent starts', c3([at3(0, { gate: 'inject', decision: 'skip', reason: 'exempt type' })], 9 * H).length === 0);
   t('canary RULE 3: audit-gate lines (gate audit) do not count as hand-in lines', c3([at3(0, { gate: 'inject', decision: 'inject', agent_id: 'zz' }), at3(100, { gate: 'audit', decision: 'owed' })], 9 * H).length === 1);
   const rC3 = path.join(tmp, 'mainC3');
-  ['tools/hooks/lib.mjs', 'tools/hooks/root.mjs', 'tools/hooks/audit_lib.mjs', 'tools/hooks/notice_lib.mjs', 'tools/make_brief.mjs', 'tools/check_handin.mjs', 'tools/image_lib.mjs', 'tools/phase_lib.mjs', 'tools/gates_lib.mjs', 'docs/AGENT_CONTRACT.md', 'docs/templates/BRIEF.md'].forEach((rel) => { const d = path.join(rC3, rel); fs.mkdirSync(path.dirname(d), { recursive: true }); fs.copyFileSync(path.join(src, rel), d); });
+  ['tools/hooks/lib.mjs', 'tools/hooks/root.mjs', 'tools/hooks/audit_lib.mjs', 'tools/hooks/notice_lib.mjs', 'tools/make_brief.mjs', 'tools/check_handin.mjs', 'tools/ref_rules.mjs', 'tools/image_lib.mjs', 'tools/phase_lib.mjs', 'tools/gates_lib.mjs', 'docs/AGENT_CONTRACT.md', 'docs/templates/BRIEF.md'].forEach((rel) => { const d = path.join(rC3, rel); fs.mkdirSync(path.dirname(d), { recursive: true }); fs.copyFileSync(path.join(src, rel), d); });
   fs.mkdirSync(path.join(rC3, '.git'), { recursive: true }); fs.mkdirSync(path.join(rC3, '.claude/state'), { recursive: true });
   const oldL = (h, e) => JSON.stringify({ ts: new Date(Date.now() - h * 3600000).toISOString(), ...e }) + '\n';
   fs.writeFileSync(path.join(rC3, '.claude/state/gate.log'), oldL(8, { gate: 'inject', decision: 'inject', agent_id: 'old1', agent_type: 'general-purpose' }) + oldL(0.1, { gate: 'notice', reason: 'ran' }));
@@ -789,7 +789,7 @@ console.log('gates3 hooks');
   const mkCheckout = (name) => {
     const rt = path.join(tmp, name);
     for (const f of fs.readdirSync(path.join(src, 'tools/hooks')).filter((n) => n.endsWith('.mjs') && !/^test_/.test(n))) { fs.mkdirSync(path.join(rt, 'tools/hooks'), { recursive: true }); fs.copyFileSync(path.join(src, 'tools/hooks', f), path.join(rt, 'tools/hooks', f)); }
-    for (const f of ['tools/check_handin.mjs', 'tools/image_lib.mjs', 'tools/phase_lib.mjs', 'tools/make_brief.mjs', 'tools/gates_lib.mjs', 'tools/check_wrappers.mjs', 'docs/AGENT_CONTRACT.md', 'docs/templates/BRIEF.md']) { fs.mkdirSync(path.dirname(path.join(rt, f)), { recursive: true }); fs.copyFileSync(path.join(src, f), path.join(rt, f)); }
+    for (const f of ['tools/check_handin.mjs', 'tools/ref_rules.mjs', 'tools/image_lib.mjs', 'tools/phase_lib.mjs', 'tools/make_brief.mjs', 'tools/gates_lib.mjs', 'tools/check_wrappers.mjs', 'docs/AGENT_CONTRACT.md', 'docs/templates/BRIEF.md']) { fs.mkdirSync(path.dirname(path.join(rt, f)), { recursive: true }); fs.copyFileSync(path.join(src, f), path.join(rt, f)); }
     fs.mkdirSync(path.join(rt, '.git'), { recursive: true });
     return rt;
   };
