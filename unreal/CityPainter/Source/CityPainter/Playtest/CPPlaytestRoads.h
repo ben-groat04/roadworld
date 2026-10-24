@@ -13,3 +13,6 @@ void AppendCPPlaytestRoadScenarios(TArray<FCPPlaytestStep>& Out);
 
 /** Every road tool state of the prototype screenshots 02..28, one picture each (CPPlaytestRoadStates.cpp). Leaves the world empty. */
 void AppendCPPlaytestRoadStates(TArray<FCPPlaytestStep>& Out);
+
+/** Case 1 of the street lights (round m6lights1): three residential streets drawn through the tool, photographed at the photo framings (CPPlaytestLights.cpp). */
+void AppendCPPlaytestLights(TArray<FCPPlaytestStep>& Out);

@@ -523,6 +523,11 @@ void BuildCPPlaytestScript(TArray<FCPPlaytestStep>& Out)
 {
 	FBuilder B{Out};
 	ScenarioStartup(B);
+	if (FParse::Param(FCommandLine::Get(), TEXT("CPPlaytestLights")))
+	{
+		AppendCPPlaytestLights(Out);   // M6 street lights photo framings (Playtest/CPPlaytestLights.cpp); only this scenario runs
+		return;
+	}
 	// -CPPlaytestM2Only skips the milestone 1 camera / picking scenarios (faster iteration on the road tool).
 	if (!FParse::Param(FCommandLine::Get(), TEXT("CPPlaytestM2Only")))
 	{

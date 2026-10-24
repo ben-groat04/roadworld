@@ -61,6 +61,20 @@ void ACPCameraPawn::SetView(const FVector& TargetCm, double DistanceM, double In
 	ApplyRig();
 }
 
+void ACPCameraPawn::SetFreePose(const FVector& LocationCm, const FRotator& Rotation, double VerticalFovDegrees)
+{
+	bFreePose = true;
+	// Same conversion as the constructor: the FieldOfView property is the horizontal angle at the camera aspect ratio.
+	Camera->SetFieldOfView(static_cast<float>(FMath::RadiansToDegrees(2.0 * FMath::Atan(FMath::Tan(FMath::DegreesToRadians(VerticalFovDegrees) * 0.5) * Camera->AspectRatio))));
+	SetActorLocationAndRotation(LocationCm, Rotation);
+}
+
+void ACPCameraPawn::ClearFreePose()
+{
+	bFreePose = false;
+	Camera->SetFieldOfView(static_cast<float>(FMath::RadiansToDegrees(2.0 * FMath::Atan(FMath::Tan(FMath::DegreesToRadians(static_cast<double>(VerticalFovDeg)) * 0.5) * Camera->AspectRatio))));
+}
+
 void ACPCameraPawn::AddOrbit(double DeltaAzimuth, double DeltaPolar)
 {
 	Azimuth += DeltaAzimuth;
@@ -117,6 +131,10 @@ void ACPCameraPawn::Tick(float DeltaSeconds)
 
 void ACPCameraPawn::ApplyRig()
 {
+	if (bFreePose)
+	{
+		return;
+	}
 	const UCPWorldSubsystem* Sub = WorldSub();
 	const FBox2D Bounds = Sub ? Sub->WorldBoundsCm() : FBox2D(ForceInit);
 	if (Bounds.bIsValid)

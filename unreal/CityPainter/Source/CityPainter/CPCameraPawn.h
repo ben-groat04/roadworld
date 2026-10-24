@@ -23,6 +23,10 @@ public:
 
 	/** Places the rig. Target is in Unreal centimetres (Z is replaced by the ground height); angles in radians. */
 	void SetView(const FVector& TargetCm, double DistanceM, double Azimuth, double Polar);
+	/** Free pose (test and photo-framing tool, not a player control): the camera sits exactly here, at any height and pitch, with the
+	 *  given VERTICAL field of view, until ClearFreePose. Location in Unreal centimetres. */
+	void SetFreePose(const FVector& LocationCm, const FRotator& Rotation, double VerticalFovDegrees);
+	void ClearFreePose();
 	void AddOrbit(double DeltaAzimuth, double DeltaPolar);
 	/** Drag in screen pixels; ViewportHeight scales it like the prototype's OrbitControls. */
 	void AddPanDrag(double DxPixels, double DyPixels, double ViewportHeight);
@@ -53,4 +57,5 @@ private:
 	FVector2D KeyMove = FVector2D::ZeroVector;
 	double KeyRotate = 0;
 	bool bKeyFast = false;
+	bool bFreePose = false;
 };
