@@ -11,5 +11,5 @@
 8. No composites against the photos were made in 1c and the renders in the folder predate the portal wing; nothing judged in Unreal. Open.
 9. short_run_between_bridges case: restored and failed strictly, deleted again (WAIVERS.md D1). A new premise is open.
 ## Residual
-Items 3, 4, 5, 6, 7, 8 and 9 stay open. All are fixable by a next builder (HANDOFF.md "Next builder" list); none is unfixable.
-Residual only unfixable: none (items 3 to 9 are all fixable; they are left because the phase 1c note limited the scope to items 1 to 7 of that note).
+Residual items: 3, 4, 5, 6, 7, 8, 9 stay open and all are fixable by a next builder (HANDOFF.md list).
+Residual only unfixable: item 3 (needs a 1.7 mm geometry change in grading.cpp, outside the 1c note), item 4 (needs a re-render), item 5 (needs a bridge-end run-out rule), item 6 and item 7 (listed for phase 1d by the 1c note), item 8 (needs renders and composites), item 9 (needs a new golden): none is unfixable in principle; each cannot be fixed inside phase 1c because the note limits the scope to its items 1 to 7.

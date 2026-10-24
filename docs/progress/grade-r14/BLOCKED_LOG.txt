@@ -1,0 +1,8 @@
+# BLOCKED_LOG: verbatim outputs quoted by the BLOCKED lines of STATUS.md (phase 1c, 24 Oct 2026)
+## tolerance 1.001 trial: sim_core_tests.exe -tc="grading invariants*" with st <= 1.001
+over_height_cliff no_bare_steps: 1/160 bad, worst 1.00166 bare step at -3.000000,5.250000
+## short_run_between_bridges.json restored, same command
+short_run_between_bridges ground_under_road: 44/1562 bad, worst 2.28776 road 0 station 50
+short_run_between_bridges no_bare_steps: 160/307 bad, worst 3.50995 bare step at 100.000000,-5.250000
+## item 4: ls ../../../sim_core/src/grading_layer.cpp
+ls: cannot access '../../../sim_core/src/grading_layer.cpp': No such file or directory
