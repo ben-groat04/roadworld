@@ -57,24 +57,25 @@ if(CP_TEST_SHARDS)
   # ONE place to edit: for each named shard, its doctest test-case patterns (CP_SHARD_<n>_TC) and/or source-file patterns
   # (CP_SHARD_<n>_SF), and its ctest timeout in seconds (CP_SHARD_<n>_TIMEOUT). The last shard, "rest", is built from the same
   # lists as "everything the named shards do not match", so a new test case always lands in some shard.
-  # Timeouts = 2 x the shard's time measured on MSVC under load (24 Oct 2026, docs/progress/suitespeed/AUDIT.md: roadtool 31 s, rest 38,
-  # vegetation 58, fuzz_planar_others 62, interchange 64, timing 68, fuzz_planar_seed2 108, coverage 0.5), so that the SERIAL worst case
-  # (every shard running to its limit one after another) is 62+76+116+124+128+136+216+30 = 888 s, within the 15 minutes of contract item 26.
+  # Timeouts: 2 x the shard time with the machine to itself, rounded and widened where a loaded run came close (gcc, 24 Oct 2026, docs/progress/suitespeed2/SLOW_CASES.md: roadtool_and_grading 45 s,
+  # rest 30, vegetation 44, interchange 53, timing_and_unrestricted 50, fuzz_planar_others 64, fuzz_planar_seed2 70-110), so that the SERIAL worst case
+  # (every shard running to its limit one after another) is 80+80+100+130+130+130+220+20 coverage = 890 s, within the 15 minutes of contract item 26.
+  # Under heavy load from other agents a shard can take 2x its alone time (interchange took 106 s, seed 2 174 s on 24 Oct 14:20): raise a limit only with a new measurement.
   set(CP_SHARD_NAMES interchange fuzz_planar_seed2 fuzz_planar_others timing_and_unrestricted vegetation roadtool_and_grading)
   set(CP_SHARD_interchange_TC "world_cache: interchange*")
-  set(CP_SHARD_interchange_TIMEOUT 128)
+  set(CP_SHARD_interchange_TIMEOUT 130)
   set(CP_SHARD_fuzz_planar_seed2_TC "world_cache: planar fuzz*seed 2")
-  set(CP_SHARD_fuzz_planar_seed2_TIMEOUT 216)
+  set(CP_SHARD_fuzz_planar_seed2_TIMEOUT 220)
   set(CP_SHARD_fuzz_planar_others_TC "world_cache: planar fuzz*seed 1" "world_cache: planar fuzz*seed 3" "world_cache: planar fuzz*seed 4"
       "world_cache: planar fuzz*seed 5" "world_cache: planar fuzz*seed 6")
-  set(CP_SHARD_fuzz_planar_others_TIMEOUT 124)
+  set(CP_SHARD_fuzz_planar_others_TIMEOUT 130)
   set(CP_SHARD_timing_and_unrestricted_TC "world_cache: timing*" "world_cache: fuzz without*" "world_cache: unrestricted fuzz*")
-  set(CP_SHARD_timing_and_unrestricted_TIMEOUT 136)
+  set(CP_SHARD_timing_and_unrestricted_TIMEOUT 130)
   set(CP_SHARD_vegetation_SF "*test_vegetation.cpp")
-  set(CP_SHARD_vegetation_TIMEOUT 116)
+  set(CP_SHARD_vegetation_TIMEOUT 100)
   set(CP_SHARD_roadtool_and_grading_SF "*test_road_tool.cpp" "*test_grading.cpp")
-  set(CP_SHARD_roadtool_and_grading_TIMEOUT 62)
-  set(CP_SHARD_rest_TIMEOUT 76)
+  set(CP_SHARD_roadtool_and_grading_TIMEOUT 80)
+  set(CP_SHARD_rest_TIMEOUT 80)
   # Filters are comma-separated in doctest, so a test case name must not contain a comma if a shard names it.
   set(_all_tc "")
   set(_all_sf "")
@@ -108,7 +109,7 @@ if(CP_TEST_SHARDS)
   file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/shards.txt "${_lines}")
   add_test(NAME sim_core_tests.coverage
     COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:sim_core_tests> -DSHARDS=${CMAKE_CURRENT_BINARY_DIR}/shards.txt -P ${CMAKE_CURRENT_SOURCE_DIR}/check_shards.cmake)
-  set_tests_properties(sim_core_tests.coverage PROPERTIES TIMEOUT 30)
+  set_tests_properties(sim_core_tests.coverage PROPERTIES TIMEOUT 20)
 else()
   # CP_TEST_SHARDS=OFF: one ctest test running the whole exe (about 430 s serial on gcc).
   add_test(NAME sim_core_tests COMMAND sim_core_tests)
