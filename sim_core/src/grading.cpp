@@ -704,6 +704,7 @@ void plan_sides(RoadPlan& rp, const GradingParams& p, const GroundFn& ground) {
             if (h > 0) {
                 const double hn = std::max(0.0, (P.cut ? 1.0 : -1.0) * (P.at(p.wall_thickness) - P.zf));
                 bool nat = h >= hn - 0.05;
+                if (nat && hn > p.wall_max_height + 1e-9 && h <= p.wall_max_height + 1e-9) nat = false;  // a free-standing wall is never taller than wall_max_height: no snap up to the ground by a few cm
                 if (nat) h = hn;
                 if (h < kWallPlan) {
                     h = 0;
