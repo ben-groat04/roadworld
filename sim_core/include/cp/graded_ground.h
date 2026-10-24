@@ -63,6 +63,12 @@ struct GroundTile {
     double vertex(int a, int b) const { return static_cast<double>(grid.at(a + 1, b + 1)); }
 };
 
+// What the executing half remembers of a tile it graded (bounded: the most recent tiles): the grid before the imprint and the final one.
+// A later regrade of the tile grades only the blocks an edit can have changed, takes the others from here and imprints only around them.
+struct TileCache {
+    HeightGrid graded, final_;
+};
+
 struct GradedGroundUpdate {
     std::vector<TileKey> rebuilt;   // tiles whose graded heights changed (graded again or newly graded)
     std::vector<TileKey> restored;  // tiles that went back to the natural terrain
@@ -73,6 +79,8 @@ struct GradedGroundUpdate {
     // Re-prepare cost (m2fix5c): per-sample wall classifications computed vs taken from the road's memory, over the roads that were prepared.
     // The count a doctest pins as bounded: it follows the edit's reach, not the length of the roads it touches.
     long samples_planned = 0, samples_reused = 0;
+    // Regrade cost (m2fix5c): blocks of the graded tiles that were graded again vs copied from the tile's previous result.
+    int blocks_graded = 0, blocks_copied = 0;
     double ms_total = 0, ms_sample = 0, ms_prepare = 0, ms_plan = 0, ms_grade = 0, ms_imprint = 0;   // ms_plan: sample + prepare + choosing and copying the tiles (executor)
 };
 
@@ -81,12 +89,15 @@ struct GradedGroundUpdate {
 // plans one at a time in seq order) does everything else: resamples the roads, re-prepares their neighbourhood, picks the tiles to
 // regrade, grades and imprints them. The owner then publishes the finished plan and applies its tiles (apply_job / apply_restore).
 struct GradingPlan {
-    struct Block { int a0, a1, b0, b1; };
+    struct Block { int a0, a1, b0, b1; bool copy = false; };   // copy: no edit reaches it, take it from the tile's previous result
     struct Job {
         GroundTile tile;                      // the grid is filled by execute()
         std::vector<GradingRoad> roads;
         std::vector<Block> blocks;
         ImprintSources sources;               // the road surfaces the imprint reads
+        std::shared_ptr<const TileCache> prev;   // the tile as the executor last graded it (null: grade every block)
+        HeightGrid graded;                    // filled by execute(): the grid before the imprint (what the tile cache keeps)
+        int ra0 = 0, ra1 = -1, rb0 = 0, rb1 = -1;   // with prev: the vertices the imprint recomputes (the dirty blocks and a ring around them)
     };
     struct EdgeIn {
         EdgeId id;
@@ -173,7 +184,13 @@ private:
     void footprint_of(Rec& r, std::vector<TileKey>& out) const;
     using Block = GradingPlan::Block;
     using Job = GradingPlan::Job;
-    void make_job(const TileKey& key, const GradingPlan& plan, Job& job);
+    // What an edit can have changed in a tile: boxes (sim metres, already grown by the smoothing halo) or the whole tile.
+    struct TileDirty {
+        bool whole = false;
+        std::vector<Box2> boxes;
+    };
+    using DirtyMap = std::map<TileKey, TileDirty>;
+    void make_job(const TileKey& key, const GradingPlan& plan, Job& job, const TileDirty& dirty);
     // The executing half of a plan: applies its edits to the road state, re-prepares what they reach and picks the tiles to grade.
     void plan_tiles(GradingPlan& plan);
     void grade_block(Job& job, const Block& blk, GradeWorkspace& ws, std::vector<float>& scratch) const;
@@ -187,9 +204,10 @@ private:
     void query_boxes(const Box2& box, double margin, std::set<EdgeId>& out) const;
     // Prepares `members` (all in recs_) with everything within two overlap hops of them as context.
     // Marks the tiles whose ground can change because a road's prepared form went from `old` (null: first time) to its current one.
-    void mark_prepared_change(const Rec& r, const GradingRoad* old, std::set<TileKey>& dirty_tiles) const;
-    void mark_box_tiles(const Box2& box, std::set<TileKey>& dirty_tiles) const;
-    void prepare_batch(const std::vector<EdgeId>& members, GradedGroundUpdate& stat, std::set<TileKey>& dirty_tiles);
+    void mark_prepared_change(const Rec& r, const GradingRoad* old, DirtyMap& dirty_tiles) const;
+    void mark_box_tiles(const Box2& box, DirtyMap& dirty_tiles) const;
+    void mark_tile_whole(const TileKey& key, DirtyMap& dirty_tiles) const;
+    void prepare_batch(const std::vector<EdgeId>& members, GradedGroundUpdate& stat, DirtyMap& dirty_tiles);
 
     const Heightfield& hf_;
     const RoadGraph& graph_;
@@ -207,6 +225,9 @@ private:
     std::map<TileKey, std::shared_ptr<const MeshChunk>> mesh_;   // executor: the world cache's road-surface chunks as of the last executed plan
     std::map<TileKey, std::vector<EdgeId>> index_;
     std::vector<GradeWorkspace> ws_pool_;
+    std::map<TileKey, std::shared_ptr<const TileCache>> tcache_;   // executor: the last result per tile (see TileCache); bounded by kTileCacheMax
+    std::map<TileKey, std::uint64_t> tcache_use_;
+    std::uint64_t tcache_clock_ = 0;
 };
 
 }  // namespace cp

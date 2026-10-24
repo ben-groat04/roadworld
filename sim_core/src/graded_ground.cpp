@@ -79,6 +79,12 @@ bool same_road_wide(const GradingRoad& a, const GradingRoad& b) {
     return true;
 }
 
+Box2 grow(const Box2& b, double m) { return Box2{b.x0 - m, b.y0 - m, b.x1 + m, b.y1 + m}; }
+// Tiles kept by the executor for block-wise regrades (about 0.5 MB each).
+constexpr std::size_t kTileCacheMax = 128;
+// The imprint of a vertex reads graded ground and surfaces within ~6 m: the vertices around the regraded blocks it recomputes.
+constexpr int kImprintRingVerts = 8;
+
 }  // namespace
 
 GradedGround::GradedGround(const Heightfield& terrain, const RoadGraph& graph, GradedGroundParams params)
@@ -232,7 +238,7 @@ void GradedGround::query_road(EdgeId id, double margin, std::set<EdgeId>& out) c
     for (const Box2& c : recs_.at(id).chunks) query_boxes(c, margin, out);
 }
 
-void GradedGround::mark_box_tiles(const Box2& box, std::set<TileKey>& dirty_tiles) const {
+void GradedGround::mark_box_tiles(const Box2& box, DirtyMap& dirty_tiles) const {
     const double tm = params_.tile_cells * hf_.cell();
     const int i0 = static_cast<int>(std::floor((box.x0 - hf_.origin().x) / tm)), i1 = static_cast<int>(std::floor((box.x1 - hf_.origin().x) / tm));
     const int j0 = static_cast<int>(std::floor((box.y0 - hf_.origin().y) / tm)), j1 = static_cast<int>(std::floor((box.y1 - hf_.origin().y) / tm));
@@ -240,13 +246,17 @@ void GradedGround::mark_box_tiles(const Box2& box, std::set<TileKey>& dirty_tile
         for (int i = i0; i <= i1; ++i) {
             double x0, y0;
             int nx, ny;
-            if (tile_extent(i, j, x0, y0, nx, ny)) dirty_tiles.insert({i, j});
+            if (tile_extent(i, j, x0, y0, nx, ny)) dirty_tiles[{i, j}].boxes.push_back(box);
         }
 }
 
-void GradedGround::mark_prepared_change(const Rec& r, const GradingRoad* old, std::set<TileKey>& dirty_tiles) const {
-    if (!old || !same_road_wide(*old, r.graded)) {   // new, or something that applies along the whole road changed: its whole footprint
-        dirty_tiles.insert(r.footprint.begin(), r.footprint.end());
+void GradedGround::mark_tile_whole(const TileKey& key, DirtyMap& dirty_tiles) const { dirty_tiles[key].whole = true; }
+
+void GradedGround::mark_prepared_change(const Rec& r, const GradingRoad* old, DirtyMap& dirty_tiles) const {
+    if (!old || !same_road_wide(*old, r.graded)) {   // new, or something that applies along the whole road changed: all of its reach (not whole tiles)
+        for (const TileKey& k : r.footprint) dirty_tiles[k];
+        for (const Box2& c : r.chunks) mark_box_tiles(grow(c, kReachMarginM + 8.0), dirty_tiles);
+        for (const Box2& c : r.graded.chunks) mark_box_tiles(grow(c, kReachMarginM + 8.0), dirty_tiles);
         return;
     }
     // Only stations changed: the tiles within the road's reach of each changed station (and of its neighbours along the road).
@@ -262,7 +272,7 @@ void GradedGround::mark_prepared_change(const Rec& r, const GradingRoad* old, st
     }
 }
 
-void GradedGround::prepare_batch(const std::vector<EdgeId>& members, GradedGroundUpdate& stat, std::set<TileKey>& dirty_tiles) {
+void GradedGround::prepare_batch(const std::vector<EdgeId>& members, GradedGroundUpdate& stat, DirtyMap& dirty_tiles) {
     const auto t0 = Clock::now();
     // One prepare call over `active` roads with the roads `context_of` reaches (their direct neighbours) as geometry-only context.
     // Returns the prepared roads of `active` in ascending id order and, per active road, whether it has shared-structure samples.
@@ -358,7 +368,7 @@ void GradedGround::prepare_batch(const std::vector<EdgeId>& members, GradedGroun
     stat.ms_prepare += ms_since(t0);
 }
 
-void GradedGround::make_job(const TileKey& key, const GradingPlan& plan, Job& job) {
+void GradedGround::make_job(const TileKey& key, const GradingPlan& plan, Job& job, const TileDirty& dirty) {
     double x0 = 0, y0 = 0;
     int nx = 0, ny = 0;
     tile_extent(static_cast<int>(key.i), static_cast<int>(key.j), x0, y0, nx, ny);
@@ -391,12 +401,36 @@ void GradedGround::make_job(const TileKey& key, const GradingPlan& plan, Job& jo
         job.sources = collect_imprint_surfaces(job.tile.grid, plan.mesh_tile_size, [this](TileKey k) { const auto it = mesh_.find(k); return it == mesh_.end() ? std::shared_ptr<const MeshChunk>() : it->second; }, params_.imprint_params);
     const int V = nx + 3, W = ny + 3;
     const int bv = std::max(8, params_.block_verts);
+    // Block-wise regrade: with the tile's previous result at hand (same grid) a block no dirty box reaches is copied, not graded.
+    const auto pit = tcache_.find(key);
+    if (pit != tcache_.end() && !dirty.whole && pit->second->graded.nx == V && pit->second->graded.ny == W && pit->second->final_.nx == V && pit->second->final_.ny == W) job.prev = pit->second;
+    int da0 = V, da1 = -1, db0 = W, db1 = -1;
     for (int b0 = 0; b0 < W; b0 += bv)
-        for (int a0 = 0; a0 < V; a0 += bv) job.blocks.push_back({a0, std::min(a0 + bv - 1, V - 1), b0, std::min(b0 + bv - 1, W - 1)});
+        for (int a0 = 0; a0 < V; a0 += bv) {
+            Block blk{a0, std::min(a0 + bv - 1, V - 1), b0, std::min(b0 + bv - 1, W - 1), false};
+            if (job.prev) {
+                const Box2 bb{job.tile.grid.x(blk.a0), job.tile.grid.y(blk.b0), job.tile.grid.x(blk.a1), job.tile.grid.y(blk.b1)};
+                bool hit = false;
+                for (const Box2& d : dirty.boxes)
+                    if (boxes_overlap(bb, d)) { hit = true; break; }
+                blk.copy = !hit;
+                if (hit) { da0 = std::min(da0, blk.a0); da1 = std::max(da1, blk.a1); db0 = std::min(db0, blk.b0); db1 = std::max(db1, blk.b1); }
+            }
+            job.blocks.push_back(blk);
+        }
+    if (job.prev) {   // the imprint recomputes the dirty blocks and a ring around them; elsewhere the previous final heights stay
+        job.ra0 = std::max(0, da0 - kImprintRingVerts); job.ra1 = std::min(V - 1, da1 + kImprintRingVerts);
+        job.rb0 = std::max(0, db0 - kImprintRingVerts); job.rb1 = std::min(W - 1, db1 + kImprintRingVerts);
+    }
 }
 
 void GradedGround::grade_block(Job& job, const Block& blk, GradeWorkspace& ws, std::vector<float>& scratch) const {
     HeightGrid& grid = job.tile.grid;
+    if (blk.copy) {
+        for (int b = blk.b0; b <= blk.b1; ++b)
+            for (int a = blk.a0; a <= blk.a1; ++a) grid.at(a, b) = job.prev->graded.at(a, b);
+        return;
+    }
     const double res = params_.mesh_res;
     const double bx0 = grid.x(blk.a0), bx1 = grid.x(blk.a1), by0 = grid.y(blk.b0), by1 = grid.y(blk.b1);
     if (!block_near(job.roads, bx0, by0, bx1, by1, kReachMarginM)) {
@@ -504,22 +538,18 @@ void GradedGround::plan_tiles(GradingPlan& plan) {
     if (plan.all)
         for (const auto& [id, r] : recs_) dirty.insert(id);   // roads the graph no longer has
 
-    std::set<TileKey> dirty_tiles;
-    // The imprint follows the drawn road surfaces: the tiles the rebuilt road-surface chunks reach (a junction node's mesh, a kerb
-    // line, anything the cache redrew) are regraded whether or not a road's grading changed.
-    if (!plan.all) {
-        const double ts = plan.mesh_tile_size;
-        for (const TileKey& k : plan.mesh_tiles)
-            mark_box_tiles(Box2{k.i * ts - kImprintReachM, k.j * ts - kImprintReachM, (k.i + 1) * ts + kImprintReachM, (k.j + 1) * ts + kImprintReachM}, dirty_tiles);
-    }
+    DirtyMap dirty_tiles;
     std::vector<Box2> changed_boxes;
     const auto t_sample = Clock::now();
     for (const EdgeId& id : dirty) {
         const auto old = recs_.find(id);
         if (old != recs_.end()) {
             for (const TileKey& k : old->second.footprint) {
-                dirty_tiles.insert(k);
-                if (--refs_[k] <= 0) refs_.erase(k);
+                dirty_tiles[k];
+                if (--refs_[k] <= 0) {
+                    refs_.erase(k);
+                    mark_tile_whole(k, dirty_tiles);   // no road reaches it any more: it goes back to the natural terrain
+                }
             }
             changed_boxes.insert(changed_boxes.end(), old->second.chunks.begin(), old->second.chunks.end());
             index_remove(id, old->second.chunks);
@@ -531,7 +561,7 @@ void GradedGround::plan_tiles(GradingPlan& plan) {
             if (resample(*e->second, r)) {
                 ++stat.roads_resampled;
                 for (const TileKey& k : r.footprint) {
-                    dirty_tiles.insert(k);
+                    dirty_tiles[k];
                     ++refs_[k];
                 }
                 changed_boxes.insert(changed_boxes.end(), r.chunks.begin(), r.chunks.end());
@@ -541,6 +571,15 @@ void GradedGround::plan_tiles(GradingPlan& plan) {
         }
     }
     stat.ms_sample = ms_since(t_sample);
+    // The roads that changed reach as far as their (old and new) grading boxes plus the smoothing halo: the blocks there are regraded.
+    // The imprint follows the drawn road surfaces: the surfaces the cache redrew belong to the changed roads (their boxes cover the junction
+    // and kerb work around them), and when only road-surface chunks were rebuilt (no edge changed) the whole chunks are marked.
+    for (const Box2& cb : changed_boxes) mark_box_tiles(grow(cb, kReachMarginM + 8.0), dirty_tiles);
+    if (!plan.all && changed_boxes.empty()) {
+        const double ts = plan.mesh_tile_size;
+        for (const TileKey& k : plan.mesh_tiles)
+            mark_box_tiles(Box2{k.i * ts - kImprintReachM, k.j * ts - kImprintReachM, (k.i + 1) * ts + kImprintReachM, (k.j + 1) * ts + kImprintReachM}, dirty_tiles);
+    }
     {   // A road's remembered wall answers hold only while the roads around its samples are as they were: forget the samples near any changed box.
         std::set<EdgeId> near;
         for (const Box2& cb : changed_boxes) query_boxes(cb, 2 * kBoxSlackM + 32.0, near);
@@ -575,12 +614,16 @@ void GradedGround::plan_tiles(GradingPlan& plan) {
     }
 
     // The dirty tiles a road still reaches are graded (with the roads that reach them); the others go back to the natural terrain.
-    for (const TileKey& k : dirty_tiles) {
+    if (plan.all)
+        for (auto& [k, td] : dirty_tiles) td.whole = true;   // everything is graded again from scratch
+    for (const auto& [k, td] : dirty_tiles) {
         if (refs_.count(k)) {
             plan.jobs.emplace_back();
-            make_job(k, plan, plan.jobs.back());
+            make_job(k, plan, plan.jobs.back(), td);
         } else {
             plan.restores.push_back(k);
+            tcache_.erase(k);
+            tcache_use_.erase(k);
         }
     }
     stat.ms_plan = ms_since(t_all);
@@ -596,16 +639,49 @@ void GradedGround::execute(GradingPlan& plan) {
         const auto t0 = Clock::now();
         std::vector<std::pair<std::size_t, std::size_t>> blocks;   // (job, block)
         for (std::size_t j = 0; j < jobs.size(); ++j)
-            for (std::size_t b = 0; b < jobs[j].blocks.size(); ++b) blocks.emplace_back(j, b);
+            for (std::size_t b = 0; b < jobs[j].blocks.size(); ++b) {
+                blocks.emplace_back(j, b);
+                (jobs[j].blocks[b].copy ? stat.blocks_copied : stat.blocks_graded) += 1;
+            }
         if (ws_pool_.size() < nthreads) ws_pool_.resize(nthreads);
         std::vector<std::vector<float>> scratch(nthreads);
         run_parallel(nthreads, blocks.size(), [&](std::size_t i, std::size_t t) { grade_block(jobs[blocks[i].first], jobs[blocks[i].first].blocks[blocks[i].second], ws_pool_[t], scratch[t]); });
         stat.ms_grade += ms_since(t0);
     }
-    if (params_.imprint) {
+    // The grid so far is the graded ground (clean blocks copied from the tile's last result). Keep it for the tile cache, then imprint: the whole grid, or
+    // with a previous result only the dirty blocks and a ring around them (the other vertices keep their previous final heights).
+    {
         const auto t0 = Clock::now();
-        run_parallel(nthreads, jobs.size(), [&](std::size_t i, std::size_t) { imprint_road_surfaces(jobs[i].tile.grid, jobs[i].sources, params_.imprint_params); });
+        run_parallel(nthreads, jobs.size(), [&](std::size_t i, std::size_t) {
+            Job& j = jobs[i];
+            j.graded = j.tile.grid;
+            if (!params_.imprint) return;
+            if (!j.prev) {
+                imprint_road_surfaces(j.tile.grid, j.sources, params_.imprint_params);
+                return;
+            }
+            HeightGrid& g = j.tile.grid;
+            g.h = j.prev->final_.h;   // previous final heights everywhere, the graded ground inside the imprint region
+            for (int b = j.rb0; b <= j.rb1; ++b)
+                for (int a = j.ra0; a <= j.ra1; ++a) g.at(a, b) = j.graded.at(a, b);
+            imprint_road_surfaces_region(g, j.graded, j.sources, params_.imprint_params, j.ra0, j.ra1, j.rb0, j.rb1);
+        });
         stat.ms_imprint += ms_since(t0);
+    }
+    for (Job& j : jobs) {   // remember the tiles for the next block-wise regrade (the most recent kTileCacheMax)
+        auto tc = std::make_shared<TileCache>();
+        tc->graded = std::move(j.graded);
+        tc->final_ = j.tile.grid;
+        tcache_[j.tile.key] = std::move(tc);
+        tcache_use_[j.tile.key] = ++tcache_clock_;
+        j.prev.reset();
+    }
+    while (tcache_.size() > kTileCacheMax) {
+        auto oldest = tcache_use_.begin();
+        for (auto it = tcache_use_.begin(); it != tcache_use_.end(); ++it)
+            if (it->second < oldest->second) oldest = it;
+        tcache_.erase(oldest->first);
+        tcache_use_.erase(oldest);
     }
     stat.tiles_graded = static_cast<int>(jobs.size());
 }

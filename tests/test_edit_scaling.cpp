@@ -216,7 +216,7 @@ Series run_edit(Scale& w, Edit what, int reps) {
         }
         const EditCost c = w.sync();
         const ChangeList late = w.cache->poll(true);
-        if (std::getenv("EDIT_SCALING_VERBOSE")) std::printf("      worker: sample %.0f prepare %.0f plan(total in executor) %.0f grade %.0f imprint %.0f ms, %d tiles graded\n", c.stat.ms_sample, c.stat.ms_prepare, c.stat.ms_plan, c.stat.ms_grade, c.stat.ms_imprint, c.stat.tiles_graded);
+        if (std::getenv("EDIT_SCALING_VERBOSE")) std::printf("      worker: sample %.0f prepare %.0f plan(total in executor) %.0f grade %.0f imprint %.0f ms, %d tiles graded, blocks graded %d copied %d, wall plans computed %ld reused %ld\n", c.stat.ms_sample, c.stat.ms_prepare, c.stat.ms_plan, c.stat.ms_grade, c.stat.ms_imprint, c.stat.tiles_graded, c.stat.blocks_graded, c.stat.blocks_copied, c.stat.samples_planned, c.stat.samples_reused);
         s.game.push_back(c.game_ms());
         s.worker.push_back(c.exec_ms);
         s.reprepared = std::max(s.reprepared, c.stat.roads_reprepared);

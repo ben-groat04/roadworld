@@ -93,11 +93,13 @@ double smooth_fade(double d, double blend) {
 
 }  // namespace
 
-void imprint_road_surfaces(HeightGrid& grid, const std::vector<ImprintSurface>& surfaces, const ImprintParams& p) {
+namespace {
+void imprint_impl(HeightGrid& grid, const HeightGrid& graded, const std::vector<ImprintSurface>& surfaces, const ImprintParams& p, int ra0, int ra1, int rb0, int rb1) {
     if (grid.nx < 1 || grid.ny < 1 || surfaces.empty()) return;
+    ra0 = std::max(ra0, 0); rb0 = std::max(rb0, 0); ra1 = std::min(ra1, grid.nx - 1); rb1 = std::min(rb1, grid.ny - 1);
+    if (ra0 > ra1 || rb0 > rb1) return;
     const std::size_t count = grid.h.size();
-    Nearest asphalt(count), other(count), any(count, true);
-    const HeightGrid graded = grid;   // sim_core's ground, read at the nearest surface points
+    Nearest asphalt(count), other(count), any(count, true);   // (graded: sim_core's ground, read at the nearest surface points)
     const double gx1 = grid.x0 + (grid.nx - 1) * grid.res, gy1 = grid.y0 + (grid.ny - 1) * grid.res;
     // How far a triangle can matter: the fade ends at blend; the ceiling beside asphalt stops binding where it clears any target that
     // is within max_ceiling_correction of the asphalt (rise_slope per metre beyond the slack).
@@ -119,10 +121,10 @@ void imprint_road_surfaces(HeightGrid& grid, const std::vector<ImprintSurface>& 
             const double minx = std::min({xs[0], xs[1], xs[2]}) - reach, maxx = std::max({xs[0], xs[1], xs[2]}) + reach;
             const double miny = std::min({ys[0], ys[1], ys[2]}) - reach, maxy = std::max({ys[0], ys[1], ys[2]}) + reach;
             if (maxx < grid.x0 || minx > gx1 || maxy < grid.y0 || miny > gy1) continue;
-            const int a0 = std::max(0, static_cast<int>(std::ceil((minx - grid.x0) / grid.res)));
-            const int a1 = std::min(grid.nx - 1, static_cast<int>(std::floor((maxx - grid.x0) / grid.res)));
-            const int b0 = std::max(0, static_cast<int>(std::ceil((miny - grid.y0) / grid.res)));
-            const int b1 = std::min(grid.ny - 1, static_cast<int>(std::floor((maxy - grid.y0) / grid.res)));
+            const int a0 = std::max(ra0, static_cast<int>(std::ceil((minx - grid.x0) / grid.res)));
+            const int a1 = std::min(ra1, static_cast<int>(std::floor((maxx - grid.x0) / grid.res)));
+            const int b0 = std::max(rb0, static_cast<int>(std::ceil((miny - grid.y0) / grid.res)));
+            const int b1 = std::min(rb1, static_cast<int>(std::floor((maxy - grid.y0) / grid.res)));
             for (int bb = b0; bb <= b1; ++bb) {
                 for (int aa = a0; aa <= a1; ++aa) {
                     const TriHit h = triangle_hit(grid.x(aa), grid.y(bb), xs, ys, zs, den);
@@ -134,7 +136,9 @@ void imprint_road_surfaces(HeightGrid& grid, const std::vector<ImprintSurface>& 
             }
         }
     }
-    for (std::size_t n = 0; n < count; ++n) {
+    for (int bb = rb0; bb <= rb1; ++bb)
+      for (int aa = ra0; aa <= ra1; ++aa) {
+        const std::size_t n = grid.index(aa, bb);
         const double da = asphalt.dist[n] < 1e29f ? static_cast<double>(asphalt.dist[n]) : 1e30;
         const double dany = any.dist[n] < 1e29f ? static_cast<double>(any.dist[n]) : 1e30;
         const double g = static_cast<double>(graded.h[n]);
@@ -168,6 +172,17 @@ void imprint_road_surfaces(HeightGrid& grid, const std::vector<ImprintSurface>& 
         const double applied = std::copysign(std::min(gap, p.max_step - gap), delta);   // a tent: follows the gap up to max_step / 2, then falls back at the same slope
         grid.h[n] = static_cast<float>(g + w * applied);
     }
+}
+}  // namespace
+
+void imprint_road_surfaces(HeightGrid& grid, const std::vector<ImprintSurface>& surfaces, const ImprintParams& p) {
+    if (grid.nx < 1 || grid.ny < 1 || surfaces.empty()) return;
+    const HeightGrid graded = grid;
+    imprint_impl(grid, graded, surfaces, p, 0, grid.nx - 1, 0, grid.ny - 1);
+}
+
+void imprint_road_surfaces_region(HeightGrid& grid, const HeightGrid& graded, const ImprintSources& sources, const ImprintParams& p, int a0, int a1, int b0, int b1) {
+    imprint_impl(grid, graded, sources.surfaces, p, a0, a1, b0, b1);
 }
 
 ImprintSources collect_imprint_surfaces(const HeightGrid& grid, const WorldCache& cache, const ImprintParams& p) {

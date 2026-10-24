@@ -106,5 +106,9 @@ ImprintSources collect_imprint_surfaces(const HeightGrid& grid, const WorldCache
 // The same from any lookup of the world cache's road-surface chunks (what a worker thread that keeps its own snapshot of them uses); `tile` is the cache's tile size.
 ImprintSources collect_imprint_surfaces(const HeightGrid& grid, double tile, const std::function<std::shared_ptr<const MeshChunk>(TileKey)>& road_mesh, const ImprintParams& p = {});
 void imprint_road_surfaces(HeightGrid& grid, const ImprintSources& sources, const ImprintParams& p = {});
+// The same for the vertices a0..a1 x b0..b1 only (inclusive), reading the graded ground from `graded` (same extent as grid) instead of from grid
+// itself: every other vertex of `grid` is left as it is. Because the imprint is a function of the vertex position, the graded ground near it and the
+// surfaces near it, the vertices inside the region come out exactly as in a whole-grid imprint of `graded`.
+void imprint_road_surfaces_region(HeightGrid& grid, const HeightGrid& graded, const ImprintSources& sources, const ImprintParams& p, int a0, int a1, int b0, int b1);
 
 }  // namespace cp
