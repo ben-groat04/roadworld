@@ -620,6 +620,7 @@ void plan_sides(RoadPlan& rp, const GradingParams& p, const GroundFn& ground) {
                 if (q0 < 0 || q0 >= n || S[static_cast<std::size_t>(q0)].br || S[static_cast<std::size_t>(q0)].tu || skip[static_cast<std::size_t>(q0)]) continue;
                 const Stn& a = S[static_cast<std::size_t>(q0)];
                 if (a.pick[side] == PRock || a.pick[side] == PStruct) continue;
+                if (a.mec[side] > 0 && std::abs(a.mz[side] - a.zf) < kEqualLevel) continue;  // a road at the same level beside: its slope lands here and the ground between is graded flat, there is no hill for a wing to retain
                 const double H = std::min(p.wall_cap, a.C[side].HT);
                 if (H < kWallVisible) continue;
                 const double D = 2.0 * H / rate;
