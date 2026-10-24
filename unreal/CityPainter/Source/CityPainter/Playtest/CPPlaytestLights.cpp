@@ -99,20 +99,26 @@ void ScenarioLights(FBuilder& B)
 	B.Press(EKeys::O);
 	B.ShiftDown();
 	B.Wait(4);
-	Stroke(B, 60, -90, 390, -90, 30);
+	B.View(420.0, 0.0, 0.2, 225.0, -90.0);
+	B.Wait(30);
+	Stroke(B, 60, -90, 390, -90, 55);
 	B.Press(EKeys::Enter);
 	B.Wait(4);
 	B.Press(EKeys::O);   // back to two-way for the next streets
 	B.CheckGraph(TEXT("lights A: one-way street drawn"), 2, 1, TEXT(""));
 
 	// B (photo 101): two-way, 200 m.
-	Stroke(B, 0, 40, 200, 40, 25);
+	B.View(300.0, 0.0, 0.2, 100.0, 40.0);
+	B.Wait(30);
+	Stroke(B, 0, 40, 200, 40, 50);
 	B.Press(EKeys::Enter);
 	B.Wait(4);
 	B.CheckGraph(TEXT("lights B: two-way street drawn"), 4, 2, TEXT(""));
 
 	// C (photos 102, 113): through street, then the side street from its far end onto the through street (snap on: a T).
-	Stroke(B, -240, 240, -40, 240, 25);
+	B.View(300.0, 0.0, 0.2, -140.0, 280.0);
+	B.Wait(30);
+	Stroke(B, -240, 240, -40, 240, 50);
 	B.Press(EKeys::Enter);
 	B.Wait(4);
 	Stroke(B, -140, 320, -140, 265, 27.5);
