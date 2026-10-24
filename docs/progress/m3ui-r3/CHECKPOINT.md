@@ -1,0 +1,1 @@
+CHECKPOINT: graded ground, ghost film, mouse-loss fix, pixel-asserted playtest, 3 consecutive 114/114 runs | images: docs/progress/m3ui-r3/px_c30_gradient.png, docs/progress/m3ui-r3/px_c27_finished_road.png

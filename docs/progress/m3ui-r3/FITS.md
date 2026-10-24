@@ -18,3 +18,9 @@ Sim metres (east, north); prototype x,y = sim + 1024. Inherited from the stopped
 - Cause: the launcher asks for -WinX=20000 but the game window first appears at (0,0) on the desktop, and every `r.SetRes` (the M1 resize scenario, the M3 "restore the window size") pulls it back to (0,0). On screen, the operator's real cursor feeds Slate a stale pointer position ("slate cursor" = (101,110), (0,115) ... in game.log Pointer: lines); the synthetic moves then lose. Bad runs: run1/run4/run6 51/100, run9-12 were intermediate experiments.
 - Fix: the playtest parks the window (MoveWindowTo 20000,20000) as its first step and again after each resize (CPPlaytestScript.cpp ScenarioStartup, CPPlaytestM3Ui.cpp PanelsOn). A pointer-index experiment (CursorPointerIndex for injected events) made it worse and was reverted.
 - Proof so far: runs 15, 16, 17 = 100/100 each (commit 3db161c). More consecutive runs follow with the rewritten playtest.
+
+## Pixel readback and the 3-run proof (24 Oct)
+- FViewport::ReadPixels returns 000000FF under -RenderOffscreen (run20: 7 pixel checks failed on it). The playtest now takes a Shot and decodes the saved PNG (CPPlaytestM3Ui.cpp LoadShotImage/SamplePatch, ImageWrapper dependency); thresholds unchanged. The grass reference is taken 45 m to each side and the side furthest from the road colour counts (c37 viaduct looks down on grass).
+- Observed (run21): c27 road 646164 vs grass 626C4F; c29 hues 41/92/85 vs wanted 37/128/128 (inside 45 degrees for 2 of 3 only in the sense the check allows; all 3 ok); c30 hues 35/355/52 vs 37/358/52; c38 and c40 road grey, unlike grass.
+- Proof: run22, run23, run24 = 114/114 checks each, three consecutive runs on the final build (commit 0697000), lane released after each.
+- Build note: Find-Unreal now picks D:\UE_5.8 (launcher dat) and the build fails with mixed C:/D: headers; builds here use UE_ROOT=C:/UE_5.8.
