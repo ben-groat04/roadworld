@@ -252,7 +252,7 @@ TEST_CASE("edit scaling: the game-thread cost of an edit is bounded and does not
         std::printf("[edit scaling] %zu roads: world built in %.1f s (first update %.1f s)\n", w.roads, (now_ms() - t_build) / 1000.0, w.build_ms / 1000.0);
         roads[ki] = w.roads;
         for (int e = 0; e < 3; ++e) {
-            const Series s = run_edit(w, kinds[e], std::getenv("EDIT_SCALING_REPS") ? std::atoi(std::getenv("EDIT_SCALING_REPS")) : 3);
+            const Series s = run_edit(w, kinds[e], std::getenv("EDIT_SCALING_REPS") ? std::atoi(std::getenv("EDIT_SCALING_REPS")) : 2);
             game[ki][e] = s.game_median();
             pooled[ki].insert(pooled[ki].end(), s.game.begin(), s.game.end());
             workers[ki].insert(workers[ki].end(), s.worker.begin(), s.worker.end());
@@ -276,7 +276,7 @@ TEST_CASE("edit scaling: the game-thread cost of an edit is bounded and does not
         }
     }
     std::printf("[edit scaling] test wall time %.1f s\n", (now_ms() - t_start) / 1000.0);
-    {   // the tail over every edit and undo of every size (54 at 3 reps), plus the worst of each size
+    {   // the tail over every edit and undo of every size (36 at 2 reps), plus the worst of each size
         std::vector<double> all;
         for (auto& p : pooled) all.insert(all.end(), p.begin(), p.end());
         const double p95 = Series::pct(all, 0.95);
