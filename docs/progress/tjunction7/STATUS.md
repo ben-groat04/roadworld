@@ -1,6 +1,6 @@
 ## Skipped, refused or failed
 
-References opened: 14 of 14 listed (aerial 77, 81, 80, 78, 79; MATCHED.md; tjunction round 1 AUDIT.md, STATUS.md, FAULTS.md; after/B1_top_down.png; auditor r_skew60L, r_skew60R, r_skew45L top.png; road-marking-rules.md). Also opened: aerial 89, 90, 91, 94 (case 3 and the third photo of case 2), the round-6 AUDIT.md, STATUS.md, FAULTS.md, FIT.md, HANDOFF.md, and every composite and outline overlay listed in COMPARE.md. Source files named in the brief (junction_geometry.cpp, junction.cpp, markings.cpp, region.json) were read and edited by me.
+References opened: 18 of 18 listed (the brief lists 14; I added aerial 89, 90, 91, 94 from MATCHED.md and opened all 18) (aerial 77, 81, 80, 78, 79; MATCHED.md; tjunction round 1 AUDIT.md, STATUS.md, FAULTS.md; after/B1_top_down.png; auditor r_skew60L, r_skew60R, r_skew45L top.png; road-marking-rules.md). Also opened: aerial 89, 90, 91, 94 (case 3 and the third photo of case 2), the round-6 AUDIT.md, STATUS.md, FAULTS.md, FIT.md, HANDOFF.md, and every composite and outline overlay listed in COMPARE.md. Source files named in the brief (junction_geometry.cpp, junction.cpp, markings.cpp, region.json) were read and edited by me.
 
 Not met (the photo is the target; evidence under "Own fault list"):
 - 90 main road edges: per-edge numbers main_W 2.0, main_E_south 2.1, main_E_north 1.9 m (target 0.5), whole-view overlap 0.755 (floor 0.85 from decision 2; it held at 0.853 only inside the small round-6 window, the widened window of decision 4 exposes the rest). Tried: widened the traced window to 440 px (done); `node hill.mjs 90 --skip corner_L,corner_U,mouth_taper --params dh,dl,ds,ml,mr,lw --rounds 2` (log roadworld-scratch/tjunction7/hill_90_main.txt: objective 12.99 to 11.75, edges stay 1.9-2.1 m); earlier axis, offset and width fits. The photo carriageway there is a flared right-turn lane with a hatched ghost island and a paved parking strip on the west; the generator has no feature for either (ghost lanes are excluded from this round by the brief). The corners and mouth of 90 are within 0.33 / 0.44 / 0.62 m.
@@ -43,9 +43,12 @@ Round-6 AUDIT.md "For the next builder" and fault list, plus the main-session it
 
 ## Reference files opened
 
-Case: 1 plain rural T | Opened: aerial/77_oxon_ortho_tjunction_rural_t15_12cm.png, aerial/81_oxon_ortho_tjunction_rural_t7_12cm.png, aerial/80_oxon_ortho_tjunction_rural_hatched_edge_t8_12cm.png
-Case: 2 triangle or wide mouth | Opened: aerial/78_oxon_ortho_tjunction_triangle_t16_12cm.png, aerial/79_oxon_ortho_tjunction_triangle_t36_12cm.png, aerial/94_oxon_ortho_tjunction_wide_mouth_a41_12cm.png (third photo, from MATCHED.md)
-Case: 3 single-track lane | Opened: aerial/89_oxon_ortho_lane_tjunction_single_track_c3_12cm.png, aerial/90_oxon_ortho_lane_tjunction_single_track_c11_12cm.png, aerial/91_oxon_ortho_lane_tjunction_single_track_c9_12cm.png (from MATCHED.md)
+Case: 1 plain rural T | Opened: C:/Users/bgbg0/Documents/Programming/roadworld/docs/reference/aerial/77_oxon_ortho_tjunction_rural_t15_12cm.png, C:/Users/bgbg0/Documents/Programming/roadworld/docs/reference/aerial/81_oxon_ortho_tjunction_rural_t7_12cm.png, C:/Users/bgbg0/Documents/Programming/roadworld/docs/reference/aerial/80_oxon_ortho_tjunction_rural_hatched_edge_t8_12cm.png
+Case: 2 triangle or wide mouth | Opened: C:/Users/bgbg0/Documents/Programming/roadworld/docs/reference/aerial/78_oxon_ortho_tjunction_triangle_t16_12cm.png, C:/Users/bgbg0/Documents/Programming/roadworld/docs/reference/aerial/79_oxon_ortho_tjunction_triangle_t36_12cm.png, C:/Users/bgbg0/Documents/Programming/roadworld/docs/reference/aerial/94_oxon_ortho_tjunction_wide_mouth_a41_12cm.png
+Case: 3 single-track lane | Opened: C:/Users/bgbg0/Documents/Programming/roadworld/docs/reference/aerial/89_oxon_ortho_lane_tjunction_single_track_c3_12cm.png, C:/Users/bgbg0/Documents/Programming/roadworld/docs/reference/aerial/90_oxon_ortho_lane_tjunction_single_track_c11_12cm.png, C:/Users/bgbg0/Documents/Programming/roadworld/docs/reference/aerial/91_oxon_ortho_lane_tjunction_single_track_c9_12cm.png
+Case: brief documents and auditor renders | Opened: C:/Users/bgbg0/Documents/Programming/roadworld/docs/reference/MATCHED.md, C:/Users/bgbg0/Documents/Programming/roadworld-wt-tjunction/docs/progress/tjunction/AUDIT.md, C:/Users/bgbg0/Documents/Programming/roadworld-wt-tjunction/docs/progress/tjunction/STATUS.md, C:/Users/bgbg0/Documents/Programming/roadworld-wt-tjunction/docs/progress/tjunction/FAULTS.md, C:/Users/bgbg0/Documents/Programming/roadworld-wt-tjunction/docs/progress/tjunction/after/B1_top_down.png, C:/Users/bgbg0/Documents/Programming/roadworld-scratch/audit-tjunction/r_skew60L/top.png, C:/Users/bgbg0/Documents/Programming/roadworld-scratch/audit-tjunction/r_skew60R/top.png, C:/Users/bgbg0/Documents/Programming/roadworld-scratch/audit-tjunction/r_skew45L/top.png, C:/Users/bgbg0/Documents/Programming/roadworld/docs/road-marking-rules.md
+
+Notes: 94 is the third photo of case 2 and 90, 91 are the extra photos of case 3, all from MATCHED.md.
 
 ## Own fault list and residual
 
@@ -56,7 +59,7 @@ Full passes in FAULTS.md. Residual: 90 main edges (generator has no flared-lane 
 - `sim_core/src/junction_geometry.cpp` `generate_geometry`: kerb return whole and tangent; paint extents separate (phase 1).
 - `sim_core/include/cp/junction.h`, `junction.cpp`, `markings.cpp`, `region_pack.h/.cpp`, `data/regions/uk/region.json`: paint extents and the offset rule (0.9 m) for the default leave (phase 1).
 - `sim_core/tools/export_mesh.cpp`: `--wear_scale k`; `prototypes/mesh-view/mesh-view.js`: worn paint fades toward asphalt.
-- `tests/test_tjunction6.cpp`: four round-7 tests, three skipped probe tests removed, lambda renamed `turn_of`; `tests/test_tjunction_mouth.cpp` adjusted for the offset rule.
+- `tests/test_tjunction6.cpp`: four round-7 tests, three disabled probe tests deleted, lambda renamed `turn_of`; `tests/test_tjunction_mouth.cpp` adjusted for the offset rule.
 - `docs/progress/tjunction7/`: hill.mjs (fitter), go.mjs (wear), skews.mjs (region defaults), spec.json and `data/layouts/photo_cases/aerial_<n>.layout.json` (refits of 77, 78, 79, 81, 89, 90, 91, 94; paint leave per case 78 6.36, 79 8.87, 81 4.57, 91 7.8).
 
 ## Images that carry each claim
@@ -72,11 +75,11 @@ Full passes in FAULTS.md. Residual: 90 main edges (generator has no flared-lane 
 
 - gcc (MinGW, Ninja, Release): `sim_core_tests.exe` direct run, 473 test cases, 473 passed, 1 skipped; 3441524 assertions, 3441520 passed, 4 failed (2 pier should_fail, 2 may_fail roundabout strip, owned elsewhere).
 - scene check: 20/21 (baseline).
-- MSVC: MSVC_PLACEHOLDER
+- MSVC (Visual Studio 18 2026, Release, clean rebuild with --clean-first, 0 errors): `sim_core_tests.exe` direct run, 473 test cases, 473 passed, 1 skipped; 3441524 assertions, 4 failed (same 4 as gcc).
 
 ## Next step
 
-Auditor (fresh): open c90 and 90_outline first. A later round may add a flared turn-lane and ghost-island feature so 90 reaches 0.5 m.
+Fresh auditor: open c90.png and 90_outline.png first; the 90 main edges are the one shape item not closed.
 
 ## Test-waiver findings from rounds 1-6 (branch unmerged; none introduced in round 7)
 
