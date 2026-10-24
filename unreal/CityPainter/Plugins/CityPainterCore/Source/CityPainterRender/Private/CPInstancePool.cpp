@@ -24,7 +24,7 @@ public:
 		C->SetMobility(EComponentMobility::Static);
 		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		C->SetStaticMesh(Mesh);
-		C->SetupAttachment(Owner.GetRootComponent());
+		// Not attached: the root is not static (attaching a static component to it is refused); the world location is set directly.
 		C->SetWorldLocation(OriginCm);
 		C->RegisterComponent();
 		Component = C;
@@ -80,7 +80,7 @@ public:
 		{
 			C->SetSkinnedAssetAndUpdate(Mesh);
 		}
-		C->SetupAttachment(Owner.GetRootComponent());
+		// Not attached: the root is not static (attaching a static component to it is refused); the world location is set directly.
 		C->SetWorldLocation(OriginCm);
 		C->RegisterComponent();
 		Component = C;
