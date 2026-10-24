@@ -45,7 +45,7 @@ class Runner:
                 if os.path.exists(self.path): os.remove(self.path)
                 unreal.AutomationLibrary.take_high_res_screenshot(s.get("w",1920), s.get("h",1080), self.path)
                 self.phase="wait_file"; self.t0=time.time()
-                last=self.times[-30:]; s["ms"]=1000*sum(last)/max(1,len(last))
+                last=self.times[-120:]; s["ms"]=1000*sum(last)/max(1,len(last))
         elif self.phase=="wait_file":
             if os.path.exists(self.path) and os.path.getsize(self.path)>1000:
                 log("SHOT %s ms=%.1f" % (self.shots[self.i]["name"], self.shots[self.i].get("ms",0)))

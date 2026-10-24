@@ -25,7 +25,7 @@ def box(x,y,z,sx,sy,sz,color,mesh="/Engine/BasicShapes/Cube.Cube",yaw=0):
     a=eas.spawn_actor_from_class(unreal.StaticMeshActor, unreal.Vector(x,y,z), unreal.Rotator(0,0,yaw))
     a.get_component_by_class(unreal.StaticMeshComponent).set_static_mesh(unreal.load_asset(mesh)); a.set_actor_scale3d(unreal.Vector(sx,sy,sz))
     _mat(a,color); return a
-def floor(w, color=(0.03,0.10,0.012)):
+def floor(w, color=(0.012,0.04,0.004)):
     return box(0,0,-5,400,400,0.1,color,"/Engine/BasicShapes/Cube.Cube")
 def figure(x,y):
     out=[]

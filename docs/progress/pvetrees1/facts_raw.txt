@@ -1,0 +1,76 @@
+CVARS foliage=1 voxels=0 skinned=1 assemblies=0
+== DeciduousTree_01/PVE_Deciduous_Tree_01 class=SkeletalMesh
+  NaniteTriangles = 5944954
+  NaniteVertices = 4935017
+  Triangles = 3053
+  Vertices = 9159
+  Bones = 1564
+  LODs = 1
+  NaniteEnabled = True
+  bounds: <Struct 'BoxSphereBounds' (0x0000029EC6B48500) {origin: {x: -29.278305, y: -1.394012, z: 606.729431}, box_extent: {x: 474.977112, y: 447.307068, z: 608.498962}, sphere_radius: 892.164703}>
+  slots: ['MI_PVE_Tree_01_Bark', 'MI_LeafTree_01_Foliage', 'MI_LeafTree_01_Bark']
+  nanite enabled=True shape_pres=<NaniteShapePreservation.VOXELIZE: 2>
+  uasset bytes=6856616
+== ConiferTree_01/PVE_Conifer_01 class=SkeletalMesh
+  NaniteTriangles = 53031865
+  NaniteVertices = 36051005
+  Triangles = 2266
+  Vertices = 6198
+  Bones = 938
+  LODs = 1
+  NaniteEnabled = True
+  bounds: <Struct 'BoxSphereBounds' (0x0000029EC6B47040) {origin: {x: -13.947876, y: -4.404312, z: 1169.885376}, box_extent: {x: 424.849060, y: 488.185791, z: 1170.909302}, sphere_radius: 1337.853013}>
+  slots: ['MI_PVE_ConiferTree_01_Bark', 'MI_Conifer_Bark_01', 'MI_Conifer_Foliage_01']
+  nanite enabled=True shape_pres=<NaniteShapePreservation.VOXELIZE: 2>
+  uasset bytes=4423931
+== Deciduous_Shrub_01/PVE_Deciduous_Shrub_01 class=SkeletalMesh
+  NaniteTriangles = 4451789
+  NaniteVertices = 3743184
+  Triangles = 2483
+  Vertices = 7449
+  Bones = 747
+  LODs = 1
+  NaniteEnabled = True
+  bounds: <Struct 'BoxSphereBounds' (0x0000029EC6B4A340) {origin: {x: 28.601448, y: 22.257164, z: 149.531387}, box_extent: {x: 240.709625, y: 250.164886, z: 157.727127}, sphere_radius: 381.315408}>
+  slots: ['MI_PVE_Tree_01_Bark', 'MI_LeafTree_01_Foliage', 'MI_LeafTree_01_Bark']
+  nanite enabled=True shape_pres=<NaniteShapePreservation.VOXELIZE: 2>
+  uasset bytes=3517360
+== Plant_01/PVE_Plant_01 class=SkeletalMesh
+  NaniteTriangles = 17399
+  NaniteVertices = 10155
+  Triangles = 501
+  Vertices = 394
+  Bones = 6
+  LODs = 1
+  NaniteEnabled = True
+  bounds: <Struct 'BoxSphereBounds' (0x0000029EC6B4A380) {origin: {x: 3.345045, y: 0.612427, z: 31.648542}, box_extent: {x: 39.983238, y: 40.632889, z: 31.717264}, sphere_radius: 65.235541}>
+  slots: ['MI_PVE_Plant_01']
+  nanite enabled=True shape_pres=<NaniteShapePreservation.VOXELIZE: 2>
+  uasset bytes=316885
+== DeciduousTree_01/Instances/SKM_Leaf_Twig_01 class=SkeletalMesh
+  NaniteTriangles = 7688
+  NaniteVertices = 6506
+  Triangles = 7688
+  Vertices = 6506
+  Bones = 1
+  LODs = 1
+  NaniteEnabled = True
+  bounds: <Struct 'BoxSphereBounds' (0x0000029EC6B4B640) {origin: {x: -2.960925, y: 6.389816, z: 26.084232}, box_extent: {x: 14.525466, y: 11.880074, z: 26.111626}, sphere_radius: 32.154973}>
+  slots: ['MI_LeafTree_01_Foliage', 'MI_LeafTree_01_Bark']
+  nanite enabled=True shape_pres=<NaniteShapePreservation.VOXELIZE: 2>
+  uasset bytes=1459982
+== DeciduousTree_01/Instances/Leaf_Twig_01 class=StaticMesh
+  NaniteTriangles = 7688
+  NaniteVertices = 6000
+  Triangles = 1124
+  Vertices = 791
+  LODs = 1
+  NaniteEnabled = True
+  bounds: <Struct 'BoxSphereBounds' (0x0000029EC6B46A80) {origin: {x: -2.997300, y: 6.430839, z: 26.081568}, box_extent: {x: 14.484352, y: 11.839051, z: 26.081568}, sphere_radius: 27.423281}>
+  nanite enabled=True shape_pres=<NaniteShapePreservation.VOXELIZE: 2>
+  uasset bytes=290952
+DIR DeciduousTree_01 total bytes=228099504
+DIR ConiferTree_01 total bytes=166249294
+DIR Deciduous_Shrub_01 total bytes=3812625
+DIR Plant_01 total bytes=6074635
+RHI=1

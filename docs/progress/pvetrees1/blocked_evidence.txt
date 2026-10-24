@@ -1,0 +1,9 @@
+# evidence for BLOCKED lines (source grep, 24 Oct)
+./ProceduralVegetationEditor/Private/Exporter/PVExporter.h:77:class FPVExporter
+./ProceduralVegetationEditor/Private/PVEditor.cpp:802:void FPVEditor::OnExport()
+
+../Content/SampleAssets/Tree_Common_Hazel_01/Instances/Broadleaf_Hazel_01.json
+../Content/SampleAssets/Tree_Common_Hazel_01/Instances/Broadleaf_Hazel_02.json
+../Content/SampleAssets/Tree_Common_Hazel_01/Instances/Broadleaf_Hazel_03.json
+../Content/SampleAssets/Tree_Common_Hazel_01/Instances/Broadleaf_Hazel_04.json
+../Content/SampleAssets/Tree_Common_Hazel_01/Instances/Broadleaf_Hazel_05.json
