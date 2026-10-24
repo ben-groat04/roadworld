@@ -117,10 +117,7 @@ export function parseAudit(raw) {
   if (!v) problems.push('first lines must hold "Verdict: accept" or "Verdict: send back"');
   const ro = head.match(/^References opened:[ \t]*(\d+)[ \t]+of[ \t]+(\d+)\b/m);
   if (!ro) problems.push('first lines must hold "References opened: N of M" (integers)');
-  else if (+ro[1] < +ro[2] && !t.split('\n').some((l) => /not opened/i.test(l) && /[\w-]+\.\w{2,5}\b/.test(l))) {
-    problems.push(`References opened ${ro[1]} of ${ro[2]}: add a "not opened: <file> (reason)" line per unopened file`);
-  }
-  problems.push(...notOpenedProblems(t, 'AUDIT.md'));   // gates16: only "does not exist" or "duplicate of <entry>" is accepted
+  else problems.push(...notOpenedProblems(t, +ro[1], +ro[2], 'AUDIT.md'));
   const heads = [...t.matchAll(/^##[ \t]+(.*)$/gm)];
   const rankedAt = heads.map((h) => /ranked/i.test(h[1])).lastIndexOf(true);
   const fi = rankedAt >= 0 ? rankedAt : heads.map((h) => /fault/i.test(h[1])).lastIndexOf(true);

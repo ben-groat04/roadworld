@@ -552,9 +552,7 @@ export const RENDER_TOOLS = {
   'prototypes/mesh-view/render.mjs': { classes: { road: [255, 0, 0], marking: [0, 255, 0], needs: [0, 0, 255], rock: [255, 255, 0], ground: [255, 0, 255], other: [128, 128, 128] }, debug: ['needs', 'rock'] },
   'prototypes/road-draw/tools/scene.mjs': { classes: { road: [255, 0, 0], structure: [0, 255, 0], other: [255, 0, 255] }, debug: [] },
 };
-// gates16 (decision 3): Unreal frames get a record too. tools/unreal_frame_record.mjs writes <frame>.stats.json beside the frame: { source:"unreal", written_by, map, camera:{location:[x,y,z],rotation:[pitch,yaw,roll]}
-// (or camera_unavailable:"<reason>"), fov, width, height, png_sha1, frame_hash (same bytes hashed), and EITHER mask_png + mask_sha1 + road_px (an ID-buffer / custom-depth class picture in UNREAL_MASK_CLASSES) OR
-// no_mask:"no mask: <reason>". The gate re-hashes the frame, re-reads its size, and counts the mask itself; typed numbers never decide. WHAT IT CANNOT SEE: a hand-made frame with a matching record (same limit as the browser tools).
+// Unreal frames: tools/unreal_frame_record.mjs writes <frame>.stats.json { source:"unreal", map, fov, camera or camera_unavailable, width, height, png_sha1, mask_png, mask_sha1, road_px }. The gate re-hashes the frame and counts the mask itself.
 export const UNREAL_MASK_CLASSES = { road: [255, 0, 0], vegetation: [0, 255, 0], ground: [255, 0, 255], other: [128, 128, 128] };
 export function unrealRecordProblems(pngFile, s, { minRoad = 0.01, b = path.basename(pngFile) } = {}) {
   const problems = []; const bad = (m) => { problems.push(`${b}.stats.json (unreal): ${m}`); return { problems }; };
@@ -563,7 +561,6 @@ export function unrealRecordProblems(pngFile, s, { minRoad = 0.01, b = path.base
   if (!imageDecodable(pngFile)) return bad(`${path.basename(pngFile)} is not a complete decodable picture (bad header or cut off)`);
   const sha = sha1File(pngFile);
   if (typeof s.png_sha1 !== 'string' || sha !== s.png_sha1) return bad('png_sha1 does not match the frame beside it: the record must be written for exactly this frame (do not edit the PNG afterwards)');
-  if (s.frame_hash !== sha) return bad('frame_hash is missing or differs from the frame');
   const sz = pngSize(pngFile);
   if (!sz) return bad('the frame is not a readable PNG');
   if (sz.width !== s.width || sz.height !== s.height) return bad(`the record says ${s.width}x${s.height} but the frame is ${sz.width}x${sz.height}`);
@@ -576,25 +573,22 @@ export function unrealRecordProblems(pngFile, s, { minRoad = 0.01, b = path.base
   else if (!(typeof s.camera_unavailable === 'string' && s.camera_unavailable.trim().length >= 20)) return bad('no camera transform and no camera_unavailable reason of 20+ characters');
   const pc = colourCountOf(decodePng(pngFile));
   if (pc.decoded && pc.colours < 16) return bad(`the frame has ${pc.colours} distinct colours: a flat or blank picture is not a render of the subject`);
-  if (typeof s.mask_png === 'string') {
-    if (path.basename(s.mask_png) !== s.mask_png || typeof s.mask_sha1 !== 'string') return bad('mask_png must be a file name beside the frame, with mask_sha1');
-    const maskFile = path.join(path.dirname(pngFile), s.mask_png);
-    if (!fs.existsSync(maskFile)) return bad(`the mask ${s.mask_png} is missing`);
-    const ms = sha1File(maskFile);
-    if (ms !== s.mask_sha1) return bad(`${s.mask_png} does not match mask_sha1`);
-    if (ms === sha) return bad('the mask is the frame itself (identical bytes)');
-    const mask = decodePng(maskFile);
-    if (!mask.decoded) return bad(`${s.mask_png} is not a plain 8-bit PNG the gate can read`);
-    if (mask.width !== s.width || mask.height !== s.height) return bad(`the mask is ${mask.width}x${mask.height}, the frame ${s.width}x${s.height}`);
-    const mm = measureMask(mask, UNREAL_MASK_CLASSES);
-    if (mm.stray > 0.05) return bad(`${(mm.stray * 100).toFixed(1)}% of the mask is neither black nor an Unreal class colour (road red, vegetation green, ground magenta, other grey)`);
-    const px = s.width * s.height, road = mm.counts.road || 0;
-    if (typeof s.road_px !== 'number' || Math.abs(road - s.road_px) > 0.01 * px) return bad(`the record says road ${s.road_px} px, the mask counted here has ${road} px`);
-    if (road / px < minRoad) return bad(`road covers ${(road / px * 100).toFixed(2)}% of the frame, counted in ${s.mask_png} (need at least ${(minRoad * 100).toFixed(1)}%): the subject is not in the frame; if there is no mask, say so with no_mask`);
-    return { problems, note: `${b} (unreal): road ${(road / px * 100).toFixed(1)}%, vegetation ${((mm.counts.vegetation || 0) / px * 100).toFixed(1)}% (counted in the mask)` };
-  }
-  if (!(typeof s.no_mask === 'string' && /^no mask: .{10,}/.test(s.no_mask))) return bad('no mask picture and no `no_mask: "no mask: <reason, 10+ characters>"` field');
-  return { problems, note: `${b} (unreal): ${s.no_mask}` };
+  if (typeof s.mask_png !== 'string') return bad('no mask_png: an Unreal record needs a class mask picture (run tools/unreal_frame_record.mjs with --mask)');
+  if (path.basename(s.mask_png) !== s.mask_png || typeof s.mask_sha1 !== 'string') return bad('mask_png must be a file name beside the frame, with mask_sha1');
+  const maskFile = path.join(path.dirname(pngFile), s.mask_png);
+  if (!fs.existsSync(maskFile)) return bad(`the mask ${s.mask_png} is missing`);
+  const ms = sha1File(maskFile);
+  if (ms !== s.mask_sha1) return bad(`${s.mask_png} does not match mask_sha1`);
+  if (ms === sha) return bad('the mask is the frame itself (identical bytes)');
+  const mask = decodePng(maskFile);
+  if (!mask.decoded) return bad(`${s.mask_png} is not a plain 8-bit PNG the gate can read`);
+  if (mask.width !== s.width || mask.height !== s.height) return bad(`the mask is ${mask.width}x${mask.height}, the frame ${s.width}x${s.height}`);
+  const mm = measureMask(mask, UNREAL_MASK_CLASSES);
+  if (mm.stray > 0.05) return bad(`${(mm.stray * 100).toFixed(1)}% of the mask is neither black nor an Unreal class colour (road red, vegetation green, ground magenta, other grey)`);
+  const px = s.width * s.height, road = mm.counts.road || 0;
+  if (typeof s.road_px !== 'number' || Math.abs(road - s.road_px) > 0.01 * px) return bad(`the record says road ${s.road_px} px, the mask counted here has ${road} px`);
+  if (road / px < minRoad) return bad(`road covers ${(road / px * 100).toFixed(2)}% of the frame, counted in ${s.mask_png} (need at least ${(minRoad * 100).toFixed(1)}%): the subject is not in the frame`);
+  return { problems, note: `${b} (unreal): road ${(road / px * 100).toFixed(1)}%, vegetation ${((mm.counts.vegetation || 0) / px * 100).toFixed(1)}% (counted in the mask)` };
 }
 // Counts the pixels of every class in a mask picture (tolerance 24 per channel, like the tools). Black is empty/sky. `stray` = share of pixels that are neither black nor a class colour.
 export function measureMask(maskImg, palette, tol = 24) {

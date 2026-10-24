@@ -1,6 +1,6 @@
 Auditor agent: <your agent id, from the top of your context>
 Verdict: accept | send back
-References opened: N of M listed   <!-- If N < M add a line "not opened: <file> (reason)" per unopened file. -->
+References opened: N of M listed   <!-- If N < M add per unopened file a line "NOT OPENED: <path> | does not exist" or "NOT OPENED: <path> | duplicate of <path>" (no other reason). -->
 
 <!-- The three lines above must be the first lines of the file. The finish gate (tools/hooks/handin_gate.mjs) and
      `node tools/check_handin.mjs <folder> --accept` refuse the file without them, or when the id is the builder's. -->

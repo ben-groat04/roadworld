@@ -204,11 +204,7 @@ if (status === null) {
     if (skipBody.trim().length < 10) fails.push('STATUS.md: "Skipped, refused or failed" section is empty');
     const ro = s.match(/References opened:\s*(\d+)\s+of\s+(\d+)/i);
     if (!ro) fails.push('STATUS.md: no "References opened: N of M" line (integers)');
-    else if (+ro[1] < +ro[2]) {
-      const lines = skipBody.split('\n').filter((l) => /not opened/i.test(l) && /[\w-]+\.\w{2,5}\b/.test(l));
-      if (!lines.length) fails.push(`STATUS.md: References opened ${ro[1]} of ${ro[2]}: the Skipped section needs a "not opened" line naming each unopened file with a reason`);
-      fails.push(...notOpenedProblems(skipBody, 'STATUS.md'));   // gates16: only "does not exist" or "duplicate of <entry>" is accepted
-    }
+    else fails.push(...notOpenedProblems(skipBody, +ro[1], +ro[2], 'STATUS.md'));
   }
   const cases = [...s.matchAll(/^\s*Case:\s*(.*?)\s*\|\s*Opened:\s*(.*)$/gim)];
   if (!cases.length) fails.push('STATUS.md: no "Case: <name> | Opened: <file>, <file>, <file>" lines');
