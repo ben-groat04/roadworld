@@ -1563,6 +1563,75 @@ std::vector<WallRun> wall_runs(const SampledRoad& road, const GroundFn& ground, 
             last_ref = ref;
         }
     }
+    // The portal wings (decision 1, 24 Oct): a tunnel portal that meets a cut face of any type (soil slope, wall and slope, rock face) gets a headwall wing across the portal
+    // plane from the stub's outer face (lateral hw + wall_thickness, built by the structure mesh) out to where the cut daylights: the hill over the tunnel stands behind it
+    // (its top is the natural ground directly behind the wall, so the top never stands above the retained ground; coping and parapet come with the wall mesh), the open cutting
+    // is in front. The wing's height at lateral e is the natural ground less the design level of the neighbouring open station's section; a run closes where it falls below
+    // kWallVisible. Where the ground behind is lower than the portal crown the structure mesh's own headwall (crown + margin) is the higher one: this wing never is.
+    for (int i = 0; i < n; ++i) {
+        const RoadSample& Pt = S[static_cast<std::size_t>(i)];
+        if (!(Pt.tu && Pt.portal)) continue;
+        const int j = (i > 0 && !S[static_cast<std::size_t>(i - 1)].tu) ? i - 1 : (i + 1 < n && !S[static_cast<std::size_t>(i + 1)].tu) ? i + 1 : -1;
+        if (j < 0) continue;
+        const RoadSample& O = S[static_cast<std::size_t>(j)];
+        const double hw = road.half_width, T = p.wall_thickness;
+        double ox = Pt.x - O.x, oy = Pt.y - O.y;  // from the open side towards the bore: behind the headwall
+        const double ol = std::hypot(ox, oy);
+        if (ol < 1e-9) continue;
+        ox /= ol;
+        oy /= ol;
+        const double nlx = -std::sin(Pt.h), nly = std::cos(Pt.h);  // left of the road
+        const double hdx = oy, hdy = -ox;                           // the wing's heading (its left normal is the outward direction (ox, oy))
+        const double ord = nlx * hdx + nly * hdy > 0 ? 1.0 : -1.0;  // points follow the wing's heading: increasing lateral q when the heading runs left
+        for (int sd = 0; sd < 2; ++sd) {
+            const SidePlan& nb = O.pl[sd];
+            if (nb.n < 2 || !nb.cut || nb.shared) continue;
+            if (!nb.wall_nat && nb.e_end - nb.daylight_e < 1e-3) continue;  // a section that lands on a neighbouring road's footprint has that road's earthworks to meet at the plane: no wing there
+            if (nb.type != SectionType::Slope && nb.type != SectionType::WallSlope && nb.type != SectionType::RockFace) continue;
+            const double sg = sd == 0 ? 1.0 : -1.0;
+            std::vector<WallPoint> pts;
+            auto point = [&](double e, double top, double bot) {
+                const double q = sg * (hw + e);
+                WallPoint wp;
+                wp.x = Pt.x + nlx * q;
+                wp.y = Pt.y + nly * q;
+                wp.h = std::atan2(-ox, oy);
+                wp.nat = true;
+                wp.zTop = top;
+                wp.zBot = bot;
+                wp.top = top + 0.4 + std::max(0.0, 0.5 - (top - bot));
+                return wp;
+            };
+            bool open = false;
+            for (double e = T; e <= nb.e_end + 1e-9; e += 1.0) {
+                int c = 0;
+                const double front = sp_eval(nb, e, &c);
+                const double q = sg * (hw + e);
+                const double gx = Pt.x + nlx * q, gy = Pt.y + nly * q;
+                double top = ground(gx, gy);  // the retained ground behind the wall: the highest natural ground across its band (the hill rises behind a portal)
+                for (const double d : {0.5 * T, T}) top = std::max(top, ground(gx + ox * d, gy + oy * d));
+                const double h = std::min(top - front, p.wall_cap);
+                if (h >= kWallVisible) {
+                    pts.push_back(point(e, top, top - h));
+                    open = true;
+                } else if (open) {
+                    pts.push_back(point(e, std::max(top, front), std::max(top, front)));  // closes: height 0 at the first point past the daylight
+                    break;
+                }
+            }
+            if (pts.size() >= 2) {
+                if (ord * sg < 0) std::reverse(pts.begin(), pts.end());
+                WallRun r;
+                r.side = 'L';
+                r.cut = true;
+                r.lo = 0;
+                r.hi = T;
+                for (const WallPoint& w : pts) r.over = r.over || (w.zTop - w.zBot) > p.wall_max_height + 1e-6;
+                r.pts = std::move(pts);
+                runs.push_back(std::move(r));
+            }
+        }
+    }
     // The headwall of a free end (round 12): the end continues the wall of the cut / fill section beside it across the end plane (a wall across the end, its solid band
     // the front texels of grade_tile_into), where the ground there is above / below the formation by at least kWallVisible. It reaches round the corner only where the side
     // beside it is the same kind of wall.
