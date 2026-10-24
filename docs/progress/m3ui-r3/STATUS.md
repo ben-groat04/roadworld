@@ -45,51 +45,21 @@ BLOCKED: c37-c40 bridge, portal and wall meshes | tried: `docs/unreal-game-plan.
 
 ## Reference files opened
 
-Case: 01_idle_help | Opened: C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\01_idle_help.png
-Case: 02_idle | Opened: C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\02_idle.png
-Case: 03_hover_free | Opened: C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\03_hover_free.png
-Case: 04_midstroke | Opened: C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\04_midstroke.png
-Case: 05_snap_end | Opened: C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\05_snap_end.png
-Case: 06_snap_road | Opened: C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\06_snap_road.png
-Case: 07_snap_extension_guide | Opened: C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\07_snap_extension_guide.png
-Case: 08b_snap_offset_guide_3x | Opened: C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\08b_snap_offset_guide_3x.png
-Case: 08_snap_parallel_offset_guide | Opened: C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\08_snap_parallel_offset_guide.png
-Case: 09_hover_free_second | Opened: C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\09_hover_free_second.png
-Case: 10_snap_angle_length | Opened: C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\10_snap_angle_length.png
-Case: 11_shift_snap_off | Opened: C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\11_shift_snap_off.png
-Case: 12_error_min_span | Opened: C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\12_error_min_span.png
-Case: 13_error_too_tight | Opened: C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\13_error_too_tight.png
-Case: 14_advisory_radius | Opened: C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\14_advisory_radius.png
-Case: 15_advisory_grade | Opened: C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\15_advisory_grade.png
-Case: 16_advisory_bridge | Opened: C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\16_advisory_bridge.png
-Case: 17_advisory_tunnel | Opened: C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\17_advisory_tunnel.png
-Case: 18_type3_dual_ghost | Opened: C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\18_type3_dual_ghost.png
-Case: 19_type4_motorway_ghost | Opened: C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\19_type4_motorway_ghost.png
-Case: 20_type3_single_carriageway_O | Opened: C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\20_type3_single_carriageway_O.png
-Case: 21_type1_oneway | Opened: C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\21_type1_oneway.png
-Case: 22_type2_b_road_ghost | Opened: C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\22_type2_b_road_ghost.png
-Case: 23_tuning_panel_open | Opened: C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\23_tuning_panel_open.png
-Case: 24_perf_panel_F | Opened: C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\24_perf_panel_F.png
-Case: 25_profile_hidden_P | Opened: C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\25_profile_hidden_P.png
-Case: 26_stroke_3pts_before_finish | Opened: C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\26_stroke_3pts_before_finish.png
-Case: 27_finished_road_idle | Opened: C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\27_finished_road_idle.png
-Case: 28_error_crossing_too_close | Opened: C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\28_error_crossing_too_close.png
-Case: 29_colour_curvature | Opened: C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\29_colour_curvature.png
-Case: 30_colour_gradient | Opened: C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\30_colour_gradient.png
-Case: 31_edit_hover_road | Opened: C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\31_edit_hover_road.png
-Case: 32_edit_selected_handles | Opened: C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\32_edit_selected_handles.png
-Case: 33_edit_handle_hover | Opened: C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\33_edit_handle_hover.png
-Case: 34_edit_handle_dragging | Opened: C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\34_edit_handle_dragging.png
-Case: 35_edit_after_drag | Opened: C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\35_edit_after_drag.png
-Case: 36_edit_after_delete | Opened: C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\36_edit_after_delete.png
-Case: 37_finished_bridge_viaduct | Opened: C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\37_finished_bridge_viaduct.png
-Case: 38_finished_tunnel_portal | Opened: C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\38_finished_tunnel_portal.png
-Case: 39_finished_tunnel_portal_side | Opened: C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\39_finished_tunnel_portal_side.png
-Case: 40_finished_cut_fill_walls | Opened: C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\40_finished_cut_fill_walls.png
-Case: 41_edit_select_viaduct_profile | Opened: C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\41_edit_select_viaduct_profile.png
-Case: 42_edit_select_tunnel_profile | Opened: C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\42_edit_select_tunnel_profile.png
-Case: 43_inspect_scene_loaded_connectors | Opened: C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\43_inspect_scene_loaded_connectors.png
-Case: 44_inspect_connectors_off | Opened: C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\44_inspect_connectors_off.png
+Case: screenshots 01 to 03 | Opened: C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\01_idle_help.png, C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\02_idle.png, C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\03_hover_free.png
+Case: screenshots 04 to 06 | Opened: C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\04_midstroke.png, C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\05_snap_end.png, C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\06_snap_road.png
+Case: screenshots 07 to 08 | Opened: C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\07_snap_extension_guide.png, C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\08b_snap_offset_guide_3x.png, C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\08_snap_parallel_offset_guide.png
+Case: screenshots 09 to 11 | Opened: C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\09_hover_free_second.png, C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\10_snap_angle_length.png, C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\11_shift_snap_off.png
+Case: screenshots 12 to 14 | Opened: C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\12_error_min_span.png, C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\13_error_too_tight.png, C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\14_advisory_radius.png
+Case: screenshots 15 to 17 | Opened: C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\15_advisory_grade.png, C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\16_advisory_bridge.png, C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\17_advisory_tunnel.png
+Case: screenshots 18 to 20 | Opened: C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\18_type3_dual_ghost.png, C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\19_type4_motorway_ghost.png, C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\20_type3_single_carriageway_O.png
+Case: screenshots 21 to 23 | Opened: C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\21_type1_oneway.png, C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\22_type2_b_road_ghost.png, C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\23_tuning_panel_open.png
+Case: screenshots 24 to 26 | Opened: C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\24_perf_panel_F.png, C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\25_profile_hidden_P.png, C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\26_stroke_3pts_before_finish.png
+Case: screenshots 27 to 29 | Opened: C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\27_finished_road_idle.png, C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\28_error_crossing_too_close.png, C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\29_colour_curvature.png
+Case: screenshots 30 to 32 | Opened: C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\30_colour_gradient.png, C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\31_edit_hover_road.png, C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\32_edit_selected_handles.png
+Case: screenshots 33 to 35 | Opened: C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\33_edit_handle_hover.png, C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\34_edit_handle_dragging.png, C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\35_edit_after_drag.png
+Case: screenshots 36 to 38 | Opened: C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\36_edit_after_delete.png, C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\37_finished_bridge_viaduct.png, C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\38_finished_tunnel_portal.png
+Case: screenshots 39 to 41 | Opened: C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\39_finished_tunnel_portal_side.png, C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\40_finished_cut_fill_walls.png, C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\41_edit_select_viaduct_profile.png
+Case: screenshots 42 to 44 | Opened: C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\42_edit_select_tunnel_profile.png, C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\43_inspect_scene_loaded_connectors.png, C:\Users\bgbg0\Documents\Programming\roadworld\docs\progress\2026-10-11-prototype-ui\44_inspect_connectors_off.png
 Documents read: docs/progress/m2/STATUS.md, docs/progress/m2/COMPARE.md, docs/unreal-game-plan.md, docs/unreal-ui-parity.md, docs/progress/roadtool3/AUDIT.md, prototypes/road-draw/src/ui.js
 
 ## Own fault list and residual
