@@ -13,6 +13,7 @@
 #include "cp/lanes.h"
 #include "cp/road_commands.h"
 #include "cp/street_lights.h"
+#include "cp/tile_key.h"
 #include "scene_fixture.h"
 
 using namespace cp;
@@ -653,4 +654,175 @@ TEST_CASE("street lights: interchange fixture") {
     CHECK(island == 1);
     CHECK(corners >= 6);
     (void)bridge;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// m6lights1, case 1 (residential street). Every expected value below names its source:
+//   [BS6.1.3]  BS 5489-1:2020 section 6.1.3 Table 1, set-back to the column face: 30 mph 0.8 m, 40-50 mph 1.0 m, 60-70 mph 1.5 m
+//   [BRK4.9]   Bracknell Forest S38 lighting specification 4.9, outreach caps by column height
+//   [BS6.2.1]  BS 5489-1 section 6.2.1 Note 2, column heights (5-6 m residential)
+//   [P101..]   docs/progress/m6lights1/MEASURE.md measurements of reference photos 101-104 and 113
+//   [D8]       main-session decision 8 in docs/tasks/m6lights.md: lit by default when the speed limit is 30 mph or less
+
+TEST_CASE("street lights case 1: region tables follow BS 5489-1 6.1.3 and the Bracknell Forest caps") {
+    Net n;
+    const StreetLightRegionRules& t = n.region->street_lights;
+    const double mph = 0.44704;
+    // [BS6.1.3] face clearance by speed limit, plus half the shaft base diameter to the column centre.
+    REQUIRE(t.column_half_base > 0.04);
+    REQUIRE(t.column_half_base < 0.1);  // BS shaft 0.1-0.19 m across at the base
+    CHECK(t.setback_for(20 * mph) == doctest::Approx(0.8 + t.column_half_base));
+    CHECK(t.setback_for(30 * mph) == doctest::Approx(0.8 + t.column_half_base));
+    CHECK(t.setback_for(40 * mph) == doctest::Approx(1.0 + t.column_half_base));
+    CHECK(t.setback_for(50 * mph) == doctest::Approx(1.0 + t.column_half_base));
+    CHECK(t.setback_for(60 * mph) == doctest::Approx(1.5 + t.column_half_base));
+    CHECK(t.setback_for(70 * mph) == doctest::Approx(1.5 + t.column_half_base));
+    // [BRK4.9] outreach caps: 5-6 m post top 0.7, 8 m 1.0, 10-12 m 1.5.
+    CHECK(t.outreach_cap_for(5) == doctest::Approx(0.7));
+    CHECK(t.outreach_cap_for(6) == doctest::Approx(0.7));
+    CHECK(t.outreach_cap_for(8) == doctest::Approx(1.0));
+    CHECK(t.outreach_cap_for(10) == doctest::Approx(1.5));
+    CHECK(t.outreach_cap_for(12) == doctest::Approx(1.5));
+    // Every lit UK type is inside its cap (the loader also refuses a pack that is not: checked below).
+    for (const auto& [id, rt] : n.region->road_types)
+        if (rt.street_lights.lit)
+            CHECK_MESSAGE(rt.street_lights.outreach <= t.outreach_cap_for(rt.street_lights.mounting_height) + 1e-9, id);
+    // The photo-measured case 1 values are the ones in the data.
+    const StreetLightRules& res = n.region->road_type("residential")->street_lights;
+    CHECK(res.mounting_height == doctest::Approx(6));      // [BS6.2.1], [P102], [P103]
+    CHECK(res.spacing == doctest::Approx(22));             // [P103]: about 3.8 column heights on a 6 m column
+    CHECK(res.staggered_min_width == doctest::Approx(8));  // [P103] narrow single row against [P101] wide staggered
+    CHECK(res.footway_inset == doctest::Approx(0.3));      // [BS6.1.3] rear of the footway, [P101] [P103] [P104]
+    CHECK(n.region->road_type("main_street")->street_lights.outreach == doctest::Approx(1.0));  // [BRK4.9], was 1.2 m on 8 m
+}
+
+TEST_CASE("street lights case 1: lit follows the speed limit unless the type says so") {
+    Net n;
+    // [D8] 30 mph and under: lit with no "lit" key; above: unlit; explicit keys override either way.
+    CHECK(n.region->road_type("residential")->street_lights.lit);          // 30 mph, key omitted
+    CHECK(n.region->road_type("main_street")->street_lights.lit);          // 30 mph, key omitted
+    CHECK(n.region->road_type("roundabout_ring")->street_lights.lit);      // 20 mph, key omitted
+    CHECK_FALSE(n.region->road_type("a_road_rural")->street_lights.lit);   // 60 mph
+    CHECK_FALSE(n.region->road_type("b_road_rural")->street_lights.lit);   // 60 mph
+    CHECK_FALSE(n.region->road_type("country_lane")->street_lights.lit);   // 40 mph, over the 30 mph limit
+    CHECK_FALSE(n.region->road_type("motorway")->street_lights.lit);       // 70 mph
+    CHECK(n.region->road_type("b_road")->street_lights.lit);               // 40 mph, "lit": true
+    CHECK(n.region->road_type("a_road_dual")->street_lights.lit);          // 70 mph, "lit": true
+
+    // Loader: the same type at several speeds, with and without the key.
+    auto lanes = load_lane_types(std::string(CP_DATA_DIR) + "/lane_types.json");
+    REQUIRE_MESSAGE(lanes, lanes.error);
+    const std::string rj = R"({"id":"x","driving_side":"left","speed_unit":"mph","street_lights":{"lit_max_speed":30,
+        "column_half_base_m":0.075,"setback_by_speed":[{"max_speed":30,"clearance_m":0.8},{"max_speed":50,"clearance_m":1.0},{"clearance_m":1.5}],
+        "outreach_cap_by_height":[{"max_height_m":6,"max_outreach_m":0.7},{"max_height_m":15,"max_outreach_m":1.5}]}})";
+    const auto road = [](int mph_limit, const std::string& sl) {
+        return std::string(R"({"road_types":[{"id":"r","two_way":true,"speed_limit":)") + std::to_string(mph_limit) +
+               R"(,"design_speed_kph":50,"half":[{"lane":"driving","width_m":3},{"lane":"verge","width_m":3}],
+            "one_way_variant":[{"lane":"driving","width_m":3}],"vertical_k":{"crest":10,"sag":9},"street_lights":)" + sl + "}]}";
+    };
+    const std::string base = R"("spacing_m":30,"mounting_height_m":6,"outreach_m":0.6,"style":"s")";
+    const auto rules_of = [&](int m, const std::string& extra) {
+        auto p = parse_region_pack(*lanes, rj, road(m, "{" + base + extra + "}"));
+        REQUIRE_MESSAGE(p, p.error);
+        return p->road_types.at("r").street_lights;
+    };
+    CHECK(rules_of(30, "").lit);
+    CHECK_FALSE(rules_of(40, "").lit);
+    CHECK(rules_of(40, R"(,"lit":true)").lit);
+    CHECK_FALSE(rules_of(30, R"(,"lit":false)").lit);
+    // Set-back from the speed table, and an explicit setback_m wins.
+    CHECK(rules_of(30, "").setback == doctest::Approx(0.8 + 0.075));  // [BS6.1.3]
+    CHECK(rules_of(40, "").setback == doctest::Approx(1.0 + 0.075));
+    CHECK(rules_of(70, "").setback == doctest::Approx(1.5 + 0.075));
+    CHECK(rules_of(30, R"(,"setback_m":2.0)").setback == doctest::Approx(2.0));
+    // An outreach over the cap for its height is refused (0.9 m on a 6 m column; [BRK4.9] 0.7 m).
+    CHECK_FALSE(parse_region_pack(*lanes, rj, road(30, R"({"spacing_m":30,"mounting_height_m":6,"outreach_m":0.9,"style":"s"})")));
+}
+
+TEST_CASE("street lights case 1: verge columns stand at the speed-limit set-back from the carriageway edge") {
+    // No footway: the column goes to carriageway edge + [BS6.1.3] clearance + half the base (resolved from the speed limit).
+    auto lanes = load_lane_types(std::string(CP_DATA_DIR) + "/lane_types.json");
+    REQUIRE_MESSAGE(lanes, lanes.error);
+    const double expect_face[3] = {0.8, 1.0, 1.5};
+    const int mph[3] = {30, 40, 70};
+    for (int k = 0; k < 3; ++k) {
+        const std::string rj = R"({"id":"x","driving_side":"left","speed_unit":"mph","street_lights":{"lit_max_speed":30,
+            "column_half_base_m":0.075,"setback_by_speed":[{"max_speed":30,"clearance_m":0.8},{"max_speed":50,"clearance_m":1.0},{"clearance_m":1.5}]}})";
+        const std::string rt = std::string(R"({"road_types":[{"id":"r","two_way":true,"speed_limit":)") + std::to_string(mph[k]) +
+                               R"(,"design_speed_kph":50,"half":[{"lane":"driving","width_m":3},{"lane":"verge","width_m":3}],
+            "one_way_variant":[{"lane":"driving","width_m":3}],"vertical_k":{"crest":10,"sag":9},
+            "street_lights":{"lit":true,"spacing_m":30,"mounting_height_m":6,"outreach_m":0.6,"style":"s"}}]})";
+        auto p = parse_region_pack(*lanes, rj, rt);
+        REQUIRE_MESSAGE(p, p.error);
+        Net n;
+        n.region = std::make_shared<const RegionPack>(*p);
+        n.g.set_region(n.region);
+        n.road({0, 0, 0}, {240, 0, 0}, "r");
+        const std::vector<StreetLight> v = all_lights(n, n.junctions());
+        REQUIRE(v.size() >= 6);
+        for (const StreetLight& l : v) CHECK(std::abs(lateral_of(n.g, l)) == doctest::Approx(3.0 + expect_face[k] + 0.075));
+    }
+}
+
+TEST_CASE("street lights case 1: golden instance counts per 256 m tile on the residential street") {
+    // A 600 m two-way residential street along +x from x = 100 (spans tiles 0, 1, 2 of a 256 m grid).
+    // Rule: plan_light_pattern(600, 22) = 27 cells of 22.222 m (|cell/22 - 1| = 1%), a column at each cell centre;
+    // 22 m is photo 103's spacing [P103]; the road is 10 m kerb to kerb so it is staggered [P101].
+    // By hand: x = 100 + (i + 0.5) * 22.222; tile 0 holds x < 256 -> i = 0..6 (7), tile 1 holds 256 <= x < 512 -> i = 7..18 (12, since i = 18
+    // is x = 100 + 18.5 * 22.222 = 511.1 < 512), tile 2 the other 8. These per-tile counts are the instance-count golden for the render layer.
+    Net n;
+    n.road({100, 0, 0}, {700, 0, 0}, "residential");
+    const std::vector<StreetLight> v = all_lights(n, n.junctions());
+    REQUIRE(v.size() == 27);
+    std::map<std::int64_t, int> per_tile;
+    for (const StreetLight& l : v) per_tile[tile_of(l.position.xy(), 256.0).i]++;
+    CHECK(per_tile[0] == 7);
+    CHECK(per_tile[1] == 12);
+    CHECK(per_tile[2] == 8);
+    for (std::size_t i = 0; i < v.size(); ++i) {
+        CHECK(v[i].position.x == doctest::Approx(100 + (static_cast<double>(i) + 0.5) * 600.0 / 27));
+        CHECK(v[i].mounting_height == doctest::Approx(6));
+        CHECK(v[i].outreach == doctest::Approx(0.6));
+        CHECK(v[i].style == "residential_column_6m");
+        CHECK((v[i].position.y > 0) == (i % 2 == 0));  // staggered, nearside (left, +y) first
+        CHECK(std::abs(v[i].position.y) == doctest::Approx(3.0 + 2.0 + 0.15 + 2.0 - 0.3));  // back of the footway [P101] [P103] [P104]
+    }
+    // The one-way street (7.25 m, photo 103's narrow road) is single sided: same cell count rule, one row.
+    Net m;
+    m.road({100, 0, 0}, {700, 0, 0}, "residential", true);
+    const std::vector<StreetLight> w = all_lights(m, m.junctions());
+    REQUIRE(w.size() == 27);
+    for (const StreetLight& l : w) CHECK(l.position.y > 0);
+}
+
+TEST_CASE("street lights case 1: residential T junction and the driving-side mirror") {
+    // Residential street with a residential side road; the mirror drawn with y negated and the driving side flipped
+    // gives the exact mirror of every column (position, height, heading) [decision 12].
+    const auto tee = [](DrivingSide side, double ysign) {
+        auto n = std::make_unique<Net>(side);
+        n->spokes({0, 180, 90 * ysign}, 130, "residential");
+        return n;
+    };
+    auto l = tee(DrivingSide::Left, 1.0);
+    auto r = tee(DrivingSide::Right, -1.0);
+    const std::vector<StreetLight> a = all_lights(*l, l->junctions());
+    const std::vector<StreetLight> b = all_lights(*r, r->junctions());
+    REQUIRE(a.size() == b.size());
+    // Photos 102 and 113 show a column at the mouth of a side road: the T has corner columns on arms
+    // (the two corners beside the stem, as in the existing b_road T test) and pattern columns along the arms.
+    CHECK(of_origin(a, LightOrigin::JunctionCorner).size() == 2);
+    CHECK(of_origin(a, LightOrigin::EdgePattern).size() >= 8);
+    for (const StreetLight& p : a) {
+        int found = 0;
+        for (const StreetLight& q : b) {
+            if (std::abs(p.position.x - q.position.x) > 1e-6 || std::abs(p.position.y + q.position.y) > 1e-6) continue;
+            ++found;
+            CHECK(p.origin == q.origin);
+            CHECK(p.style == q.style);
+            CHECK(p.mounting_height == doctest::Approx(q.mounting_height));
+            CHECK(p.outreach == doctest::Approx(q.outreach));
+            CHECK(wrap_angle(p.heading + q.heading) == doctest::Approx(0).epsilon(1e-6));
+        }
+        CHECK(found == 1);
+    }
 }
