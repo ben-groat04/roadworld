@@ -529,6 +529,53 @@ double end_clear(const Ctx& c, const Piece& p, bool at_run_start) {
     return 0;
 }
 
+// A T junction: three arms, two of them roughly collinear (the through road) and one stem. BS 5489-1 7.2: at a T
+// the through road keeps its lighting pattern across the mouth and a column stands opposite the side road.
+struct Tee {
+    std::size_t through[2] = {0, 0};
+    std::size_t stem = 0;
+};
+constexpr double kTeeStraightTol = 0.35;  // rad: through arms closer than this to collinear
+
+std::optional<Tee> tee_of(const Junction& j) {
+    if (j.arms.size() != 3) return std::nullopt;
+    for (std::size_t s = 0; s < 3; ++s) {
+        const std::size_t a = (s + 1) % 3, b = (s + 2) % 3;
+        if (std::abs(wrap_angle(j.arms[a].heading_out - j.arms[b].heading_out)) > kPi - kTeeStraightTol) {
+            Tee t;
+            t.through[0] = a;
+            t.through[1] = b;
+            t.stem = s;
+            return t;
+        }
+    }
+    return std::nullopt;
+}
+
+// Is the stem on the left of the outward direction of arm `ai`?
+bool stem_left_of_arm(const Junction& j, const Tee& t, std::size_t ai) {
+    return wrap_angle(j.arms[t.stem].heading_out - j.arms[ai].heading_out) > 0;
+}
+
+// When the run end at this piece is a through arm of a T: the side of the edge (a -> b frame, true = left) the
+// stem is on. nullopt otherwise.
+std::optional<bool> tee_stem_side(const Ctx& c, const Piece& p, bool at_run_start) {
+    const bool at_a = at_run_start ? p.fwd : !p.fwd;
+    const NodeId n = at_a ? p.e->a : p.e->b;
+    const Junction* j = real_junction(c, n);
+    if (!j) return std::nullopt;
+    const std::optional<Tee> t = tee_of(*j);
+    if (!t) return std::nullopt;
+    for (std::size_t k = 0; k < 2; ++k) {
+        const std::size_t ai = t->through[k];
+        if (j->arms[ai].edge == p.e->id && j->arms[ai].at_a == at_a) {
+            const bool left_out = stem_left_of_arm(*j, *t, ai);
+            return at_a ? left_out : !left_out;
+        }
+    }
+    return std::nullopt;
+}
+
 // ---------------------------------------------------------------- median partner
 
 std::optional<Partner> find_partner(Ctx& c, const Edge& owner, double s) {
@@ -570,7 +617,7 @@ std::optional<Partner> find_partner(Ctx& c, const Edge& owner, double s) {
 
 // ---------------------------------------------------------------- edge patterns
 
-void emit_pattern_column(Ctx& c, const Piece& p, const StreetLightRules& r, double s_run, int index,
+void emit_pattern_column(Ctx& c, const Piece& p, const StreetLightRules& r, double s_run, int index, bool flip,
                          std::vector<StreetLight>& out) {
     const Edge& e = *p.e;
     const double s_local = p.fwd ? s_run - p.off : p.len - (s_run - p.off);
@@ -598,7 +645,7 @@ void emit_pattern_column(Ctx& c, const Piece& p, const StreetLightRules& r, doub
 
     switch (arrangement) {
         case LightArrangement::SingleSide: single(near_left, true); break;
-        case LightArrangement::Staggered: single(index % 2 == 0 ? near_left : !near_left, false); break;
+        case LightArrangement::Staggered: single((index % 2 == 0) != flip ? near_left : !near_left, false); break;
         case LightArrangement::Opposite:
             single(true, false);
             single(false, false);
@@ -647,8 +694,12 @@ void compute_run(Ctx& c, const Edge& e) {
     }
     const Run run = build_run(c, e);
     for (const Piece& p : run.pieces) c.pattern_done.insert(p.e->id);
-    const double cs = run.closed ? 0.0 : end_clear(c, run.pieces.front(), true);
-    const double ce = run.closed ? 0.0 : end_clear(c, run.pieces.back(), false);
+    // A through arm of a T is lit right up to the node (the pattern continues across the mouth, BS 5489-1 7.2);
+    // the stem side near the mouth is cleared by the corner-kerb and crossing tests of make_light.
+    const bool tee_s = !run.closed && tee_stem_side(c, run.pieces.front(), true).has_value();
+    const bool tee_e = !run.closed && tee_stem_side(c, run.pieces.back(), false).has_value();
+    const double cs = run.closed || tee_s ? 0.0 : end_clear(c, run.pieces.front(), true);
+    const double ce = run.closed || tee_e ? 0.0 : end_clear(c, run.pieces.back(), false);
     const LightPattern pat = plan_light_pattern(run.length - cs - ce, r->spacing, c.P.spacing_tolerance);
     // Corner columns of the junctions at the run's ends: a pattern column right beside one on the same side would
     // be two columns a few metres apart, which none of the residential photos (101-104) shows.
@@ -669,12 +720,79 @@ void compute_run(Ctx& c, const Edge& e) {
                 if (sr >= 0) corners.push_back({l.edge, l.side, sr});
             }
         }
-    for (int i = 0; i < pat.count; ++i) {
-        const double s_run = cs + (i + 0.5) * pat.cell;
+    // Column positions along the run. A run end at a junction is "anchored" by the junction's own column on that edge
+    // (a corner column, or for the through road of a T the column opposite the mouth, which stands at the node):
+    // the pattern is spaced from the anchor, one cell per column, with the stagger starting on the anchor's side,
+    // so no gap along the road is bigger than a cell. Unanchored ends (dead ends, no corner column) keep the
+    // half-cell margin.
+    struct Slot {
+        double s_run;
+        int index;
+        bool flip;
+    };
+    struct End {
+        bool anchored = false;
+        bool left_edge = false;  // side of the anchor column, in the a -> b frame of the end piece's edge
+        double pos = 0;          // run coordinate of the anchor column (the farthest junction column on that edge)
+    };
+    const bool near_left = nearside_sign(c.region.driving_side) > 0;
+    const auto anchor_of = [&](const Piece& p, bool at_start) {
+        End en;
+        if (run.closed) return en;
+        const bool at_a = at_start ? p.fwd : !p.fwd;
+        const NodeId n = at_a ? p.e->a : p.e->b;
+        if (!real_junction(c, n)) return en;
+        const std::vector<StreetLight> jl = junction_lights(c, n);
+        // The column opposite a T's mouth stands on one of the two through arms; it anchors both of them (at the node).
+        if (const std::optional<bool> st = tee_stem_side(c, p, at_start))
+            if (std::any_of(jl.begin(), jl.end(), [](const StreetLight& l) { return l.origin == LightOrigin::JunctionOpposite; })) {
+                en.anchored = true;
+                en.left_edge = !*st;
+                en.pos = at_start ? 0.0 : run.length;
+            }
+        for (const StreetLight& l : jl) {
+            if (l.edge != p.e->id) continue;
+            const double sr = run_s_of(run, l.edge, l.s);
+            if (sr < 0) continue;
+            if (!en.anchored || (at_start ? sr > en.pos : sr < en.pos)) {
+                en.anchored = true;
+                en.left_edge = l.side == LightSide::Left;
+                en.pos = sr;
+            }
+        }
+        return en;
+    };
+    const auto flip_for = [&](const Piece& p, const End& en) {
+        const bool left_run = p.fwd ? en.left_edge : !en.left_edge;
+        return near_left != left_run;  // index 0 (the anchor) on the anchor's side
+    };
+    const End e_s = anchor_of(run.pieces.front(), true), e_e = anchor_of(run.pieces.back(), false);
+    std::vector<Slot> slots;
+    const double a0 = e_s.anchored ? e_s.pos : cs, b0 = e_e.anchored ? e_e.pos : run.length - ce, avail = b0 - a0;
+    const LightPattern pa = plan_light_pattern(avail, r->spacing, c.P.spacing_tolerance);
+    if (!e_s.anchored && !e_e.anchored) {
+        for (int i = 0; i < pat.count; ++i) slots.push_back({cs + (i + 0.5) * pat.cell, i, false});
+    } else if (e_s.anchored && e_e.anchored) {
+        if (pa.count >= 2) {
+            const double cell = avail / pa.count;
+            for (int k = 1; k < pa.count; ++k) slots.push_back({a0 + k * cell, k, flip_for(run.pieces.front(), e_s)});
+        }
+    } else if (pa.count >= 2) {
+        const double cell = avail / (pa.count - 0.5);
+        if (e_s.anchored) {
+            const bool fl = flip_for(run.pieces.front(), e_s);
+            for (int k = 1; k < pa.count; ++k) slots.push_back({a0 + k * cell, k, fl});
+        } else {
+            const bool fl = flip_for(run.pieces.back(), e_e);
+            for (int k = 1; k < pa.count; ++k) slots.push_back({b0 - k * cell, k, fl});
+        }
+    }
+    for (const Slot& sl : slots) {
+        const double s_run = sl.s_run;
         std::size_t pi = 0;
         while (pi + 1 < run.pieces.size() && s_run >= run.pieces[pi].off + run.pieces[pi].len) ++pi;
         std::vector<StreetLight> cols;
-        emit_pattern_column(c, run.pieces[pi], *r, s_run, i, cols);
+        emit_pattern_column(c, run.pieces[pi], *r, s_run, sl.index, sl.flip, cols);
         std::erase_if(cols, [&](const StreetLight& l) {
             if (l.side == LightSide::Median) return false;
             for (const Corner& k : corners)
@@ -737,6 +855,37 @@ std::vector<StreetLight> junction_lights(Ctx& c, NodeId node) {
             if (!try_arm(k, true)) try_arm((k + 1) % n, false);
         } else {
             if (!try_arm((k + 1) % n, false)) try_arm(k, true);
+        }
+    }
+
+    // BS 5489-1 7.2: a column on the through road opposite the mouth of the side road, within half a spacing
+    // of the stem's centre line (offsets 0, +1, -1, +2, -2 ... m along the through road).
+    if (std::optional<Tee> tee = tee_of(*j)) {
+        // The lower edge id hosts the column (arm order is CCW and so not mirror invariant).
+        if (j->arms[tee->through[1]].edge < j->arms[tee->through[0]].edge) std::swap(tee->through[0], tee->through[1]);
+        const Edge* ea = c.graph.edge(j->arms[tee->through[0]].edge);
+        const StreetLightRules* r = ea ? c.rules(*ea) : nullptr;
+        if (r) {
+            const int reach = static_cast<int>(0.5 * r->spacing);
+            for (int step = 0; step <= 2 * reach; ++step) {
+                const int t = (step + 1) / 2 * (step % 2 == 1 ? 1 : -1);  // 0, +1, -1, +2, -2 ...
+                const std::size_t ai = tee->through[t >= 0 ? 0 : 1];
+                const JunctionArm& arm = j->arms[ai];
+                const Edge* e = c.graph.edge(arm.edge);
+                const StreetLightRules* re = e ? c.rules(*e) : nullptr;
+                if (!e || !re || c.ring_edges.count(e->id) != 0) continue;
+                const double s_out = std::abs(static_cast<double>(t));
+                if (s_out > arm.edge_length - 1) continue;
+                const double len = e->horizontal.length();
+                const double s = arm.at_a ? s_out : len - s_out;
+                const bool left_out = !stem_left_of_arm(*j, *tee, ai);  // the side opposite the stem
+                const bool left = arm.at_a ? left_out : !left_out;
+                StreetLight l;
+                if (make_light(c, *e, *re, s, left, LightOrigin::JunctionOpposite, node, l)) {
+                    out.push_back(l);
+                    break;
+                }
+            }
         }
     }
     return out;

@@ -834,3 +834,45 @@ TEST_CASE("street lights case 1: residential T junction and the driving-side mir
         CHECK(found == 1);
     }
 }
+
+TEST_CASE("street lights case 1: a T keeps the pattern across the mouth and lights the side opposite the side road") {
+    // Sources: [BS7.2] BS 5489-1:2020 section 7.2, at a T junction a column stands opposite the mouth of the side road
+    // and the through road keeps its spacing across it (main-session decision A, 24 Oct 2026); the spacing is the rule's
+    // 22 m [P103]; one cell may differ from it by the pattern tolerance (20 %, StreetLightParams::spacing_tolerance).
+    for (DrivingSide side : {DrivingSide::Left, DrivingSide::Right}) {
+        for (double ysign : {1.0, -1.0}) {
+            Net n(side);
+            n.spokes({0, 180, 90 * ysign}, 130, "residential");
+            const std::vector<EdgeId> ids = [&] {
+                std::vector<EdgeId> v;
+                for (const auto& [id, e] : n.g.edges()) v.push_back(id);
+                return v;
+            }();
+            REQUIRE(ids.size() == 3);
+            const double spacing = n.region->road_type("residential")->street_lights.spacing;
+            const std::vector<StreetLight> v = all_lights(n, n.junctions());
+
+            // One column opposite the mouth: on the far side from the side road, within half a spacing of the stem's centre line.
+            const std::vector<StreetLight> opp = of_origin(v, LightOrigin::JunctionOpposite);
+            REQUIRE(opp.size() == 1);
+            CHECK(std::abs(opp[0].position.x) <= 0.5 * spacing);
+            CHECK(opp[0].position.y * ysign < 0);
+            CHECK(opp[0].edge != ids[2]);  // on the through road
+
+            // Through road: along x, no gap bigger than one cell (1.2 x spacing) anywhere on the merged sequence.
+            std::vector<double> xs;
+            for (const StreetLight& l : v)
+                if (l.edge == ids[0] || l.edge == ids[1]) xs.push_back(l.position.x);
+            std::sort(xs.begin(), xs.end());
+            REQUIRE(xs.size() >= 10);
+            for (std::size_t i = 1; i < xs.size(); ++i) CHECK_MESSAGE(xs[i] - xs[i - 1] <= 1.2 * spacing + 1e-6, "gap " << xs[i - 1] << " to " << xs[i]);
+            // Stem: corner column then pattern, same rule.
+            std::vector<double> ys;
+            for (const StreetLight& l : v)
+                if (l.edge == ids[2]) ys.push_back(std::abs(l.position.y));
+            std::sort(ys.begin(), ys.end());
+            REQUIRE(ys.size() >= 4);
+            for (std::size_t i = 1; i < ys.size(); ++i) CHECK_MESSAGE(ys[i] - ys[i - 1] <= 1.2 * spacing + 1e-6, "stem gap " << ys[i - 1] << " to " << ys[i]);
+        }
+    }
+}

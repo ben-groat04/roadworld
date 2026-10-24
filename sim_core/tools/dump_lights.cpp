@@ -3,6 +3,7 @@
 // Scenes (all built through commands, like a player edit):
 //   narrow  one-way residential street, 330 m (7.25 m kerb to kerb: single row, photo 103)
 //   wide    two-way residential street with parking, 330 m (10 m kerb to kerb: staggered, photo 101)
+//   tee_south  the same with the side road on the south side (mirror of tee, for driving-side checks)
 //   tee     the wide street with a side road joining it at the middle on the north side (photos 102, 113)
 // Tooling only; not part of the sim_core library.
 #include <cmath>
@@ -56,14 +57,14 @@ int main(int argc, char** argv) {
     CommandStack<RoadGraph> st{g};
     if (scene == "narrow") draw(g, st, {0, 0, 0}, {330, 0, 0}, true);
     else if (scene == "wide") draw(g, st, {0, 0, 0}, {330, 0, 0}, false);
-    else if (scene == "tee") {
+    else if (scene == "tee" || scene == "tee_south") {
         // Spokes from one centre node so the side road shares the junction node.
         draw(g, st, {165, 0, 0}, {330, 0, 0}, false);
         const NodeId centre = g.edges().begin()->second.a;
         draw(g, st, {165, 0, 0}, {0, 0, 0}, false, centre);
-        draw(g, st, {165, 0, 0}, {165, 165, 0}, false, centre);
+        draw(g, st, {165, 0, 0}, {165, scene == "tee" ? 165.0 : -165.0, 0}, false, centre);
     } else {
-        std::fprintf(stderr, "scene must be narrow, wide or tee\n");
+        std::fprintf(stderr, "scene must be narrow, wide, tee or tee_south\n");
         return 2;
     }
     JunctionSet js = build_plain_junctions(g, *region, {});

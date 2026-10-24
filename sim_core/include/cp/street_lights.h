@@ -39,6 +39,7 @@ enum class LightSide { Left, Right, Median };
 enum class LightOrigin {
     EdgePattern,      // regular spacing along an edge
     JunctionCorner,   // near a junction corner, on an arm
+    JunctionOpposite, // on the through road of a T, opposite the side road mouth (BS 5489-1 7.2)
     RoundaboutRing,   // round the outside of a roundabout ring
     RoundaboutIsland, // on the central island
 };
