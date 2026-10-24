@@ -5,6 +5,7 @@
 #include "MaterialDomain.h"
 #include "Materials/Material.h"
 #include "Materials/MaterialInterface.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "UObject/UObjectGlobals.h"
 
 namespace
@@ -25,6 +26,23 @@ constexpr FSurfaceRow SurfaceTable[] = {
 // Markings: MI_Marking_<colour id> (white, yellow); a colour without an asset falls back to the default material.
 }  // namespace
 
+UMaterialInterface* CPSoftGroundMaterial(UMaterialInterface* Base)
+{
+	if (!Base)
+	{
+		return Base;
+	}
+	UMaterialInstanceDynamic* Mid = UMaterialInstanceDynamic::Create(Base, GetTransientPackage());
+	if (Mid)
+	{
+		Mid->SetScalarParameterValue(TEXT("DetailFadeStartM"), 15.f);   // the texture detail is gone by 70 m (it was 120 to 500 m: the lattice showed at the game's 230 m camera)
+		Mid->SetScalarParameterValue(TEXT("DetailFadeEndM"), 70.f);
+		Mid->SetScalarParameterValue(TEXT("SoilAmount"), 0.1f);          // the dark blotches (was 0.45)
+		return Mid;
+	}
+	return Base;
+}
+
 UMaterialInterface* FCPMaterialTable::Resolve(const FString& CacheKey, const FString& ObjectPath)
 {
 	if (const TStrongObjectPtr<UMaterialInterface>* Hit = Cache.Find(CacheKey))
@@ -34,6 +52,7 @@ UMaterialInterface* FCPMaterialTable::Resolve(const FString& CacheKey, const FSt
 	UMaterialInterface* Material = ObjectPath.IsEmpty() ? nullptr : LoadObject<UMaterialInterface>(nullptr, *ObjectPath, nullptr, LOAD_NoWarn | LOAD_Quiet);
 	if (Material)
 	{
+		if (CacheKey == TEXT("surface:grass") || CacheKey == TEXT("surface:island")) { Material = CPSoftGroundMaterial(Material); }
 		UE_LOG(LogCPRender, Log, TEXT("Material '%s' -> %s"), *CacheKey, *ObjectPath);
 	}
 	else

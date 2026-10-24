@@ -7,6 +7,7 @@
 
 #include "HAL/PlatformTime.h"
 #include "Materials/MaterialInterface.h"
+#include "CPMaterialTable.h"
 
 void FCPGroundLayer::BuildTile(const FCPRenderContext& Context, int32 I, int32 J)
 {
@@ -34,7 +35,7 @@ void FCPGroundLayer::Build(const FCPRenderContext& Context)
 	}
 	Ctx = Context;
 	const UCPRenderSettings* Settings = GetDefault<UCPRenderSettings>();
-	Material.Reset(Settings->GroundMaterial.LoadSynchronous());
+	Material.Reset(CPSoftGroundMaterial(Settings->GroundMaterial.LoadSynchronous()));
 	if (!Material.IsValid())
 	{
 		UE_LOG(LogCPRender, Warning, TEXT("Ground material %s not found; tiles use the default material"), *Settings->GroundMaterial.ToString());

@@ -9,6 +9,10 @@
 
 class UMaterialInterface;
 
+/** The ground material with its fine texture detail faded out at game camera distances: the 2 m grass tile and the 7 m soil blotches read as a lattice and dark dots from 100+ m (m3ui-r3 item 5);
+ *  the prototype's ground is soft tint patches only. Returns a dynamic instance of Base (Base itself when it is null). Material parameters of M_Ground (unreal/tools/py/mat_defs.py): DetailFadeStartM, DetailFadeEndM, SoilAmount. */
+CITYPAINTERRENDER_API UMaterialInterface* CPSoftGroundMaterial(UMaterialInterface* Base);
+
 class CITYPAINTERRENDER_API FCPMaterialTable
 {
 public:
