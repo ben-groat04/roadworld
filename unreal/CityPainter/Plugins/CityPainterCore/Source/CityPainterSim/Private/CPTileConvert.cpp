@@ -134,6 +134,36 @@ bool ConvertMarkings(const cp::WorldCache& Cache, cp::TileKey Tile, FCPLayerTile
 	return true;
 }
 
+// Street lights: one instance per column. The sim's heading is the direction the bracket points (rad CCW from +x). The
+// kit mesh's bracket points its local +Y; a UE yaw of -heading turns local +Y to the sim direction (derivation in
+// docs/progress/m6lights1/HANDOFF.md). Position is the column base on the surface.
+bool ConvertStreetLights(const cp::WorldCache& Cache, cp::TileKey Tile, FCPLayerTile& Out, std::vector<std::string>&)
+{
+	const std::shared_ptr<const cp::StreetLightGroup> Group = Cache.street_lights(Tile);
+	if (!Group)
+	{
+		return false;
+	}
+	const CPFrame::FD3 O = CPFrame::SimToUE({Group->origin.x, Group->origin.y, Group->origin.z});
+	Out.InstanceOriginUeCm[0] = O.X;
+	Out.InstanceOriginUeCm[1] = O.Y;
+	Out.InstanceOriginUeCm[2] = O.Z;
+	Out.Instances.reserve(Group->lights.size());
+	for (const cp::StreetLight& L : Group->lights)
+	{
+		FCPInstance& I = Out.Instances.emplace_back();
+		I.Module = L.style;
+		const CPFrame::FD3 U = CPFrame::SimToUE({L.position.x, L.position.y, L.position.z});
+		I.Location[0] = static_cast<float>(U.X - O.X);
+		I.Location[1] = static_cast<float>(U.Y - O.Y);
+		I.Location[2] = static_cast<float>(U.Z - O.Z);
+		I.YawDeg = static_cast<float>(-L.heading * 180.0 / 3.14159265358979323846);
+		I.Param[0] = static_cast<float>(L.mounting_height);
+		I.Param[1] = static_cast<float>(L.outreach);
+	}
+	return true;
+}
+
 struct FRow
 {
 	std::string_view Layer;
@@ -144,6 +174,7 @@ struct FRow
 constexpr FRow Table[] = {
 	{cp::kLayerRoadMesh, &ConvertRoadMesh},
 	{cp::kLayerMarkings, &ConvertMarkings},
+	{cp::kLayerStreetLights, &ConvertStreetLights},
 };
 
 const FRow* Find(std::string_view Layer)

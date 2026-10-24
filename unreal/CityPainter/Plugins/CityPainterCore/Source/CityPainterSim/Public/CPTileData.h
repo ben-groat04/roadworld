@@ -18,6 +18,7 @@ namespace CPLayer
 {
 inline constexpr const char* RoadMesh = "road_mesh";
 inline constexpr const char* Markings = "markings";
+inline constexpr const char* StreetLights = "street_lights";
 }  // namespace CPLayer
 
 struct FCPKeyedSection
@@ -25,6 +26,19 @@ struct FCPKeyedSection
 	std::string Key;                       // surface class ("asphalt", "kerb", ...) or marking colour id ("white", ...)
 	std::array<float, 3> Rgb = {1, 1, 1};  // markings: sRGB 0..1 from the marking rules; surfaces: unused
 	FCPMeshSection Mesh;
+};
+
+// One placed instance of a kit module (a lighting column, later a tree or a hedge shrub). Location is UE centimetres
+// RELATIVE to FCPLayerTile::InstanceOriginUeCm; Yaw is degrees about UE up for the module's local +Y axis (the kit's
+// "toward the carriageway" axis). Module is the sim's content id ("residential_column_6m"); which mesh it is, and
+// whether it is a static or a skinned mesh, is the Render module's module table, never the sim's.
+struct FCPInstance
+{
+	std::string Module;
+	float Location[3] = {0, 0, 0};
+	float YawDeg = 0;
+	float Scale[3] = {1, 1, 1};
+	float Param[2] = {0, 0};  // module specific numbers kept for diagnostics (lights: mounting height m, outreach m)
 };
 
 enum class ECPTileChange : std::uint8_t
@@ -41,6 +55,8 @@ struct FCPLayerTile
 	std::uint64_t Version = 0;            // the world version at which this tile's content last changed
 	ECPTileChange Change = ECPTileChange::Added;
 	std::vector<FCPKeyedSection> Sections;
+	double InstanceOriginUeCm[3] = {0, 0, 0};  // instance layers: where Instances are relative to
+	std::vector<FCPInstance> Instances;        // instance layers (street lights): empty for mesh layers
 };
 
 struct FCPChangeSet

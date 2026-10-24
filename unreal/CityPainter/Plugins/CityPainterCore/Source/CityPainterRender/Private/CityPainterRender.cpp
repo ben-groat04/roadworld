@@ -2,6 +2,7 @@
 
 #include "CPGroundLayer.h"
 #include "CPGroundSkirtLayer.h"
+#include "CPInstanceLayer.h"
 #include "CPMarkingsLayer.h"
 #include "CPRoadSurfaceLayer.h"
 #include "ICPRenderLayer.h"
@@ -44,6 +45,7 @@ void FCityPainterRenderModule::StartupModule()
 	FCPRenderLayerRegistry::Get().Register(FCPGroundSkirtLayer::Name(), [] { return MakeUnique<FCPGroundSkirtLayer>(); });
 	FCPRenderLayerRegistry::Get().Register(FCPRoadSurfaceLayer::Name(), [] { return MakeUnique<FCPRoadSurfaceLayer>(); });
 	FCPRenderLayerRegistry::Get().Register(FCPMarkingsLayer::Name(), [] { return MakeUnique<FCPMarkingsLayer>(); });
+	FCPRenderLayerRegistry::Get().Register(FName(TEXT("StreetLights")), [] { return MakeUnique<FCPInstanceLayer>(FName(TEXT("StreetLights")), CPLayer::StreetLights); });
 }
 
 void FCityPainterRenderModule::ShutdownModule()
@@ -52,4 +54,5 @@ void FCityPainterRenderModule::ShutdownModule()
 	FCPRenderLayerRegistry::Get().Unregister(FCPGroundSkirtLayer::Name());
 	FCPRenderLayerRegistry::Get().Unregister(FCPRoadSurfaceLayer::Name());
 	FCPRenderLayerRegistry::Get().Unregister(FCPMarkingsLayer::Name());
+	FCPRenderLayerRegistry::Get().Unregister(FName(TEXT("StreetLights")));
 }
