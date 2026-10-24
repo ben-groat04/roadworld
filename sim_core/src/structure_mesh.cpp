@@ -1654,9 +1654,9 @@ void build_wall_run(const StructureWallRun& run, const std::vector<WPt>& rs, con
         const int np = std::max(1, static_cast<int>(std::floor(tot / kRailPostGap)));
         for (int k = 0; k <= np; ++k) {
             Vec3 pos;
-            bool need = false;
-            at(tot * k / np, pos, need);
-            if (!need) {
+            bool rail_here = false;
+            at(tot * k / np, pos, rail_here);
+            if (!rail_here) {
                 have_prev = false;
                 continue;
             }

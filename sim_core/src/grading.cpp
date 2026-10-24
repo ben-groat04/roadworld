@@ -958,11 +958,11 @@ std::vector<GradingRoad> prepare_grading_roads(std::vector<SampledRoad>& roads, 
                 const SidePlan& s = t.rs->pl[side];
                 if (!(s.shared || s.type == SectionType::Median) || s.n < 2) continue;
                 const double sg = side == 0 ? 1.0 : -1.0;
-                for (double e = 0; e <= s.e_end + 1e-9; e += 1.0) {
+                for (double le = 0; le <= s.e_end + 1e-9; le += 1.0) {
                     int c = 0;
-                    double lvl = sp_eval(s, e, &c);
+                    double lvl = sp_eval(s, le, &c);
                     if (c == 1) lvl = s.wall_top;
-                    Hf = std::max(Hf, std::abs(ground(t.x + nx * sg * (t.hw + e), t.y + ny * sg * (t.hw + e)) - lvl));
+                    Hf = std::max(Hf, std::abs(ground(t.x + nx * sg * (t.hw + le), t.y + ny * sg * (t.hw + le)) - lvl));
                 }
             }
             const double front = p.verge + p.round_hinge + Hf * p.batter + 2.0 * p.round_daylight;
