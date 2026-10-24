@@ -95,7 +95,7 @@ Introducing commits per file (git log cc4cb24..HEAD):
 
 ## Waiver findings (28 in HANDIN_FAILED.txt; clean-up round)
 
-Commits: 3f-clean-up in git log ("waiver clean-up", "waiver clean-up 2"); gcc ctest after the edits: 100% passed in ctest terms (1 test, 4 known failed assertions: 2 pier, 2 roundabout strip), 473 cases, 3441587 assertions. 5 of 28 fixed with (a) (round3 epsilon and sqrt rows, tjunction4/5 guarded style set, tjunction mouth epsilon, tjunction 4/5/6 triangle and radius epsilons of 1e-3 or tighter), the rest are (b) in WAIVERS.md. Not run again: MSVC.
+Commits: fc3c92f and edc17e0 ("waiver clean-up", "waiver clean-up 2"); gcc ctest after the edits: 100% passed in ctest terms (1 test, 4 known failed assertions: 2 pier, 2 roundabout strip), 473 cases, 3441587 assertions. 5 of 28 findings cleared with (a) (round3 epsilon and sqrt rows, tjunction4/5 guarded style set, tjunction mouth epsilon, tjunction 4/5/6 triangle and radius epsilons of 1e-3 or tighter), the rest are (b) in WAIVERS.md. Not run again: MSVC.
 
 | key | a or b | commit |
 |---|---|---|
