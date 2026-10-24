@@ -1,0 +1,40 @@
+[doctest] doctest version is "2.4.11"
+[doctest] run with "--help" for options
+[edit scaling] 20 roads, centre node move: game thread median 79.3 ms (max 88.3), worker median 399 ms, re-prepared 20 roads, cover tiles 4
+[edit scaling] 20 roads, far-corner node move: game thread median 58.6 ms (max 62.1), worker median 322 ms, re-prepared 20 roads, cover tiles 2
+[edit scaling] 20 roads, road joining two nodes: game thread median 55.3 ms (max 59.4), worker median 340 ms, re-prepared 21 roads, cover tiles 1
+[edit scaling] 20 roads: 12 edits and undos, game thread p95 88.3 ms, max 88.3 ms
+[edit scaling] 228 roads, centre node move: game thread median 33.3 ms (max 70.8), worker median 1112 ms, re-prepared 161 roads, cover tiles 4
+[edit scaling] 228 roads, far-corner node move: game thread median 64.4 ms (max 123.8), worker median 1123 ms, re-prepared 51 roads, cover tiles 0
+[edit scaling] 228 roads, road joining two nodes: game thread median 78.2 ms (max 79.3), worker median 1089 ms, re-prepared 56 roads, cover tiles 0
+[edit scaling] 228 roads: 12 edits and undos, game thread p95 123.8 ms, max 123.8 ms
+[edit scaling] 932 roads, centre node move: game thread median 53.6 ms (max 110.1), worker median 676 ms, re-prepared 156 roads, cover tiles 3
+[edit scaling] 932 roads, far-corner node move: game thread median 51.8 ms (max 101.1), worker median 1542 ms, re-prepared 50 roads, cover tiles 1
+[edit scaling] 932 roads, road joining two nodes: game thread median 72.8 ms (max 90.6), worker median 1496 ms, re-prepared 55 roads, cover tiles 1
+[edit scaling] 932 roads: 12 edits and undos, game thread p95 110.1 ms, max 110.1 ms
+[edit scaling] test wall time 74.0 s
+[edit scaling] all sizes: 36 edits and undos, game thread p95 110.1 ms
+===============================================================================
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/m2fix5c/tests/test_edit_scaling.cpp:245:
+TEST CASE:  edit scaling: the game-thread cost of an edit is bounded and does not grow with the network
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/m2fix5c/tests/test_edit_scaling.cpp:281: ERROR: CHECK( p95 <= 100.0 ) is NOT correct!
+  values: CHECK( 110.075 <= 100 )
+  logged: p95 game-thread cost 110.075 ms over 36 edits
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/m2fix5c/tests/test_edit_scaling.cpp:291: ERROR: CHECK( planned[2][e] <= 9000 ) is NOT correct!
+  values: CHECK( 14358 <= 9000 )
+  logged: 0x7ff689209e72: 14358 wall plans computed in one edit
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/m2fix5c/tests/test_edit_scaling.cpp:291: ERROR: CHECK( planned[2][e] <= 9000 ) is NOT correct!
+  values: CHECK( 40832 <= 9000 )
+  logged: 0x7ff689209e83: 40832 wall plans computed in one edit
+
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/m2fix5c/tests/test_edit_scaling.cpp:291: ERROR: CHECK( planned[2][e] <= 9000 ) is NOT correct!
+  values: CHECK( 41334 <= 9000 )
+  logged: 0x7ff689209e98: 41334 wall plans computed in one edit
+
+===============================================================================
+[doctest] test cases:    1 |    0 passed | 1 failed | 462 skipped
+[doctest] assertions: 1284 | 1280 passed | 4 failed |
+[doctest] Status: FAILURE!
