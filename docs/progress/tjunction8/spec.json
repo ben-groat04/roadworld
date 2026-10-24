@@ -58,10 +58,10 @@
   "kap": 0,
   "main": "b_road_rural_main",
   "minor": "rural_access_9m",
-  "rf": 11,
+  "rf": 13,
   "rb": 11.28,
   "thr": 4,
-  "dl": -0.45,
+  "dl": -0.55,
   "tag": "x",
   "old": {
    "main": "a_road_rural",
@@ -69,7 +69,7 @@
    "rf": 8.5,
    "rb": 8.5
   },
-  "dh": 1,
+  "dh": 1.2,
   "ds": -1.31,
   "fit": {
    "rf": 8.89,
@@ -82,7 +82,7 @@
    "note": "per-corner fit to the hand-read kerb traces (fit2.mjs, old penalty); rf = corner between the minor and the +main direction, rb = with the -main direction; r*r = reach ratio (tangent length along the main edge / along the minor edge)"
   },
   "rfr": 0.71,
-  "rbr": 1.31,
+  "rbr": 1.01,
   "rfl": 6.36,
   "rbl": 6.36,
   "style_minor": {
@@ -107,10 +107,10 @@
   "kap": 0,
   "main": "b_road_rural_main",
   "minor": "rural_apron_9m",
-  "rf": 17,
-  "rb": 13.35,
+  "rf": 16,
+  "rb": 14.35,
   "thr": 4,
-  "dl": 0.35,
+  "dl": 0.25,
   "tag": "x",
   "old": {
    "main": "a_road_rural",
@@ -118,7 +118,7 @@
    "rf": 11,
    "rb": 16
   },
-  "dh": -0.7,
+  "dh": -1,
   "fit": {
    "rf": 16,
    "rb": 10.35,
@@ -129,7 +129,7 @@
    "rms_m": 0.59,
    "note": "per-corner fit to the hand-read kerb traces (fit2.mjs, old penalty); rf = corner between the minor and the +main direction, rb = with the -main direction; r*r = reach ratio (tangent length along the main edge / along the minor edge)"
   },
-  "ds": -1.84,
+  "ds": -1.54,
   "style_main": {
    "markings": "rural_minor",
    "lane_width_m": 3.5,
@@ -137,8 +137,8 @@
    "margin_right_m": 0
   },
   "wear": 2.5,
-  "rfr": 1.1,
-  "rbr": 0.79,
+  "rfr": 0.8,
+  "rbr": 1.09,
   "style_minor": {
    "lane_width_m": 2.95
   },
@@ -353,17 +353,17 @@
   "thr": 6,
   "tag": "x",
   "half": 170,
-  "dl": -2.05,
-  "dh": 0.1,
+  "dl": -2.15,
+  "dh": 0.4,
   "old": {
    "main": "b_road_rural",
    "minor": "country_lane",
    "rf": 9,
    "rb": 9
   },
-  "ds": -0.78,
-  "rfr": 0.99,
-  "rbr": 1.04,
+  "ds": -0.48,
+  "rfr": 1.09,
+  "rbr": 0.94,
   "rfl": 7.8,
   "rbl": 7.8,
   "style_main": {
