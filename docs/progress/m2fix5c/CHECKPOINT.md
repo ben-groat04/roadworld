@@ -1,0 +1,1 @@
+CHECKPOINT: phase 1b done, worker regrade about 200 ms median on quiet runs (was 550), gcc and MSVC suites pass | images: C:\Users\bgbg0\Documents\Programming\roadworld-wt\m2fix5c\docs\progress\m2fix5c\worker_regrade_table.png

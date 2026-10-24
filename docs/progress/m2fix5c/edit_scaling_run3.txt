@@ -1,0 +1,17 @@
+[edit scaling] 20 roads: 18 edits and undos, game thread p95 101.7 ms, max 101.7 ms
+[edit scaling] 20 roads: worker regrade median 219 ms, max 329 ms over 18 edits and undos
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/m2fix5c/tests/test_edit_scaling.cpp:262: ERROR: CHECK( s.game_median() <= 100.0 ) is NOT correct!
+[edit scaling] 228 roads: 18 edits and undos, game thread p95 226.8 ms, max 226.8 ms
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/m2fix5c/tests/test_edit_scaling.cpp:267: ERROR: CHECK( mx <= 150.0 ) is NOT correct!
+[edit scaling] 228 roads: worker regrade median 369 ms, max 871 ms over 18 edits and undos
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/m2fix5c/tests/test_edit_scaling.cpp:272: ERROR: CHECK( wmed <= 300.0 ) is NOT correct!
+  logged: 228 roads: median worker regrade 369.168 ms
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/m2fix5c/tests/test_edit_scaling.cpp:273: ERROR: CHECK( wmax <= 500.0 ) is NOT correct!
+  logged: 228 roads: worst worker regrade 870.932 ms
+[edit scaling] 932 roads: 18 edits and undos, game thread p95 167.2 ms, max 167.2 ms
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/m2fix5c/tests/test_edit_scaling.cpp:267: ERROR: CHECK( mx <= 150.0 ) is NOT correct!
+[edit scaling] 932 roads: worker regrade median 220 ms, max 323 ms over 18 edits and undos
+[edit scaling] test wall time 65.5 s
+[edit scaling] all sizes: 54 edits and undos, game thread p95 181.6 ms
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/m2fix5c/tests/test_edit_scaling.cpp:283: ERROR: CHECK( p95 <= 100.0 ) is NOT correct!
+[doctest] test cases:    2 |    1 passed | 1 failed | 462 skipped
