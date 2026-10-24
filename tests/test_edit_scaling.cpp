@@ -247,7 +247,9 @@ TEST_CASE("edit scaling: the game-thread cost of an edit is bounded and does not
     long planned[3][3] = {};
     std::size_t roads[3] = {};
     for (int ki = 0; ki < 3; ++ki) {
+        const double t_build = now_ms();
         Scale w(ks[ki], true, true);
+        std::printf("[edit scaling] %zu roads: world built in %.1f s (first update %.1f s)\n", w.roads, (now_ms() - t_build) / 1000.0, w.build_ms / 1000.0);
         roads[ki] = w.roads;
         for (int e = 0; e < 3; ++e) {
             const Series s = run_edit(w, kinds[e], std::getenv("EDIT_SCALING_REPS") ? std::atoi(std::getenv("EDIT_SCALING_REPS")) : 3);
