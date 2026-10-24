@@ -270,6 +270,7 @@ struct WallRun {
     double lo = 0, hi = 0;    // lateral solid range from the point: [0, wall_thickness]
     bool shared = false;      // the one wall between two roads
     bool over = false;        // a wall taller than wall_max_height (beside a structure, or shared)
+    bool portal = false;      // a tunnel portal's headwall wing: its top is the retained ground behind it plus wall_parapet (WallPoint::top), not the coping of a cut wall
     std::vector<WallPoint> pts;
 };
 

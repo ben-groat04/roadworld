@@ -1608,7 +1608,7 @@ std::vector<WallRun> wall_runs(const SampledRoad& road, const GroundFn& ground, 
                 wp.nat = true;
                 wp.zTop = top;
                 wp.zBot = bot;
-                wp.top = top + 0.4 + std::max(0.0, 0.5 - (top - bot));
+                wp.top = top + p.wall_parapet;  // the retained ground directly behind the wing plus the parapet (region data wall_parapet, photos 94 and 97: a solid parapet of 1 m)
                 return wp;
             };
             bool open = false;
@@ -1624,7 +1624,7 @@ std::vector<WallRun> wall_runs(const SampledRoad& road, const GroundFn& ground, 
                     pts.push_back(point(e, top, top - h));
                     open = true;
                 } else if (open) {
-                    pts.push_back(point(e, std::max(top, front), std::max(top, front)));  // closes: height 0 at the first point past the daylight
+                    pts.push_back(point(e, top, top));  // closes: retained height 0 at the first point past the daylight; its top is the ground behind plus the same parapet
                     break;
                 }
             }
@@ -1633,6 +1633,7 @@ std::vector<WallRun> wall_runs(const SampledRoad& road, const GroundFn& ground, 
                 WallRun r;
                 r.side = 'L';
                 r.cut = true;
+                r.portal = true;
                 r.lo = 0;
                 r.hi = T;
                 for (const WallPoint& w : pts) r.over = r.over || (w.zTop - w.zBot) > p.wall_max_height + 1e-6;

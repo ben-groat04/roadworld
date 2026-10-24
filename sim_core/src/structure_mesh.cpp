@@ -1496,7 +1496,9 @@ void build_wall_run(const StructureWallRun& run, const std::vector<WPt>& rs, con
         const double ni = ground.natural_height(q.x, q.y), no = ground.natural_height(q.x + un.x * T, q.y + un.y * T);
         zb[i] = std::min({q.zBot, gi, go, ni, no}) - P.wall_foot_bury;
         double t = 0;
-        if (run.cut) {
+        if (run.portal) {
+            t = q.top;  // a portal headwall wing: the retained ground behind it plus the parapet, set in the plan (wall_runs)
+        } else if (run.cut) {
             double gm = -kInf;
             for (const double e : {0.0, T / 3, 2 * T / 3, T}) gm = std::max(gm, ground.height(q.x + un.x * e, q.y + un.y * e));
             t = gm + 0.3;
@@ -1779,7 +1781,7 @@ std::vector<StructureWallRun> close_wall_gaps(const std::vector<StructureWallRun
             StructureWallRun& a = out.back();
             const StructureWallPoint &e = a.pts.back(), &s = r.pts.front();
             const double d = std::hypot(s.x - e.x, s.y - e.y);
-            if (a.side == r.side && a.cut == r.cut && d <= max_gap) {
+            if (a.side == r.side && a.cut == r.cut && a.portal == r.portal && d <= max_gap) {
                 const int n = std::max(1, static_cast<int>(std::ceil(d / 2.0)));
                 for (int k = 1; k < n; ++k) {
                     const double f = static_cast<double>(k) / n;

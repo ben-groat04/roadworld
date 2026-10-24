@@ -89,6 +89,7 @@ struct StructureWallRun {
     char side = 'L';  // 'L' = left of the road direction
     bool cut = false;
     bool shared = false;    // the one wall between two roads: rail on top, foot channel on the lower road
+    bool portal = false;    // a tunnel portal's headwall wing: the top is StructureWallPoint::top (retained ground behind plus parapet), not ground + 0.3
     double lo = 0, hi = 0;  // lateral solid range from the wall line (hi - lo = thickness)
     std::vector<StructureWallPoint> pts;
 };

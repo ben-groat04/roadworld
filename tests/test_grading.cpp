@@ -1456,6 +1456,7 @@ void wall_mesh_totals(const std::vector<WallRun>& runs, const GroundFn& ground, 
         r.side = a.side;
         r.cut = a.cut;
         r.shared = a.shared;
+        r.portal = a.portal;
         r.lo = a.lo;
         r.hi = a.hi;
         for (const WallPoint& q : a.pts) r.pts.push_back({q.x, q.y, q.zTop, q.zBot, q.top, q.h});
@@ -1646,11 +1647,12 @@ TEST_CASE("grading case 3: no wall, headwall or wing runs past a free road end p
     }
 }
 
-TEST_CASE("grading case 2: a portal headwall wing stands in the portal plane wherever the portal meets a cut face; its top is the retained ground behind it, never higher (round 14c)") {
+TEST_CASE("grading case 2: a portal headwall wing stands in the portal plane wherever the portal meets a cut face; its mesh top is the retained ground behind it plus the parapet from region data (round 14d)") {
     // Rule (docs/progress/grade-r14/HANDOFF.md, photos 20, 21, 28, 29: a portal headwall is the retained cut, its top follows the ground behind it plus a parapet).
     // Wing points are the wall points that lie in a portal plane beside the carriageway: |along| < 0.3 m of the portal station, further out than the road's half width.
     int wing_pts = 0, portals_seen = 0;
-    double worst_over = 0, worst_under = 0;
+    double worst_over = 0, worst_under = 0, worst_parapet = 0;
+    int not_flagged = 0;
     for (const char* name : kCases) {
         auto c = make_case(name);
         for (const SampledRoad& r : c->roads) {
@@ -1669,6 +1671,8 @@ TEST_CASE("grading case 2: a portal headwall wing stands in the portal plane whe
                         const double al = (w.x - s.x) * ox + (w.y - s.y) * oy, lat = std::abs((w.x - s.x) * -oy + (w.y - s.y) * ox);
                         if (std::abs(al) > 0.3 || lat <= r.half_width) continue;
                         ++wing_pts;
+                        if (!run.portal) ++not_flagged;
+                        worst_parapet = std::max(worst_parapet, std::abs(w.top - w.zTop - c->params.wall_parapet));  // every wing point, the closing one too: top = retained ground + parapet
                         const double T = c->params.wall_thickness;
                         const double g0 = c->ground(w.x, w.y), g1 = c->ground(w.x - ox * T / 2, w.y - oy * T / 2), g2 = c->ground(w.x - ox * T, w.y - oy * T);
                         const double nat_behind = std::max({g0, g1, g2});
@@ -1679,7 +1683,10 @@ TEST_CASE("grading case 2: a portal headwall wing stands in the portal plane whe
         }
     }
     std::fprintf(stderr, "[count] portals %d wing_pts %d worst_over %.3f worst_under %.3f\n", portals_seen, wing_pts, worst_over, worst_under);
+    std::fprintf(stderr, "[count] wing top - retained ground - parapet: worst %.6f, wing points not in a portal run %d%c", worst_parapet, not_flagged, 10);
     CHECK(wing_pts > 0);
+    CHECK(not_flagged == 0);
+    CHECK(worst_parapet <= 1e-6);
     CHECK(worst_over <= 1e-3);
     CHECK(worst_under <= 1e-3);
 }

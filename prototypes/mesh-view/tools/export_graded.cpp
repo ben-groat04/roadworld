@@ -198,7 +198,7 @@ int main(int argc, char** argv) {
                 std::printf("  wall run side=%c cut=%d shared=%d over=%d pts=%zu retained %.2f..%.2f m x %.1f..%.1f\n", w.side, (int)w.cut, (int)w.shared, (int)w.over, w.pts.size(), hmin, hmax, w.pts.empty() ? 0.0 : w.pts.front().x, w.pts.empty() ? 0.0 : w.pts.back().x);
             }
             StructureWallRun o;
-            o.side = w.side; o.cut = w.cut; o.shared = w.shared; o.lo = w.lo; o.hi = w.hi;
+            o.side = w.side; o.cut = w.cut; o.shared = w.shared; o.portal = w.portal; o.lo = w.lo; o.hi = w.hi;
             for (const WallPoint& q : w.pts) o.pts.push_back({q.x, q.y, q.zTop, q.zBot, q.top, q.h});
             walls.push_back(std::move(o));
         }
@@ -242,9 +242,9 @@ int main(int argc, char** argv) {
         jf << "],\"walls\":[";
         for (std::size_t wi = 0; wi < walls.size(); ++wi) {
             const auto& w = walls[wi];
-            jf << (wi ? "," : "") << "{\"side\":\"" << w.side << "\",\"cut\":" << (w.cut ? 1 : 0) << ",\"pts\":[";
+            jf << (wi ? "," : "") << "{\"side\":\"" << w.side << "\",\"cut\":" << (w.cut ? 1 : 0) << ",\"portal\":" << (w.portal ? 1 : 0) << ",\"pts\":[";
             for (std::size_t k = 0; k < w.pts.size(); ++k)
-                jf << (k ? "," : "") << "[" << w.pts[k].x << "," << w.pts[k].y << "," << w.pts[k].zTop << "," << w.pts[k].zBot << "," << w.pts[k].h << "]";
+                jf << (k ? "," : "") << "[" << w.pts[k].x << "," << w.pts[k].y << "," << w.pts[k].zTop << "," << w.pts[k].zBot << "," << w.pts[k].h << "," << w.pts[k].top << "]";  // [x, y, zTop, zBot, heading, mesh top]
             jf << "]}";
         }
         jf << "]}\n";
