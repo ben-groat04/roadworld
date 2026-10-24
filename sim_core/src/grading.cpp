@@ -1186,6 +1186,11 @@ void grade_tile_into(const std::vector<GradingRoad>& roads, const GradingParams&
                     }
                 }
             }
+            {   // the cap of the last strip of a road that ends at a bridge or portal: a shared platform beside it does not carry on past the end plane (nothing stands there; the facing road's own end is its limit)
+                const bool past_end = (t_raw > 1.0 && k + 2 == ns && (B.br || B.tu)) || (t_raw < 0.0 && k == 0 && (A.br || A.tu));
+                const SidePlan& se = t_raw > 1.0 ? sb : sa;
+                if (past_end && se.shared && se.type == SectionType::WallSlope && se.wall_h >= kWallVisible) return;
+            }
             const bool pa = sa.n >= 2 && e <= sa.e_end, pb = sb.n >= 2 && e <= sb.e_end;  // a section changes nothing beyond its own last point
             const bool xa = A.altw[sd] > 0 && e <= A.alt[sd].e_end, xb = B.altw[sd] > 0 && e <= B.alt[sd].e_end;
             if (!pa && !pb && !xa && !xb) return;
