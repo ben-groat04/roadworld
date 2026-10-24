@@ -24,3 +24,15 @@ Sim metres (east, north); prototype x,y = sim + 1024. Inherited from the stopped
 - Observed (run21): c27 road 646164 vs grass 626C4F; c29 hues 41/92/85 vs wanted 37/128/128 (inside 45 degrees for 2 of 3 only in the sense the check allows; all 3 ok); c30 hues 35/355/52 vs 37/358/52; c38 and c40 road grey, unlike grass.
 - Proof: run22, run23, run24 = 114/114 checks each, three consecutive runs on the final build (commit 0697000), lane released after each.
 - Build note: Find-Unreal now picks D:\UE_5.8 (launcher dat) and the build fails with mixed C:/D: headers; builds here use UE_ROOT=C:/UE_5.8.
+
+## Phase 1b fits (24 Oct, tools/fit_clicks, run against sim_core DrawSession on the ported prototype terrain)
+| case | clicks (sim coords) | hover | HUD from the fitter | prototype screenshot | note |
+|---|---|---|---|---|---|
+| c13 | (111,-725), (131,-725) | (128.82,-714.73) | span 10.8, bearing 332, min R 6, total 34, grade 9.4, z 73.5 | 10.5, 333, 6, 34, 9.9, 73.0 | closest on this terrain; grade 0.5 points and z 0.5 m off, expectations in the playtest are the fitted values |
+| c15, c16, c17, curved site B (c18-c23) | see CPPlaytestM3Ui.cpp | | within tolerance | | |
+| c29/c30 S road | not recoverable (only z 36.7 printed in the prototype record) | | | | a faithful-in-kind S road on the same lake bank was chosen |
+| c40 | not recoverable | | | | placed at the A road design level, bridge/portal/wall meshes BLOCKED on M5 |
+
+## Ground lattice (item 5)
+- Source: M_Ground's 2 m anti-tiled grass tile and the soil blotches stay visible at the game camera distances (fade 120 to 500 m, SoilAmount 0.45), which reads as a fine grid and dark dots.
+- Fix: runtime dynamic instance CPSoftGroundMaterial (DetailFadeStartM 15, DetailFadeEndM 70, SoilAmount 0.1) used for the surface classes grass and island and for the ground layer. Unbuilt at this point; the check is the playtest frames.

@@ -517,13 +517,13 @@ void CaseSiteA(FBuilder& B)
 	B.Shot(TEXT("m3r2_c12_error_min_span"));
 	B.Press(EKeys::Escape);
 	// 13: two points 10 m apart and a hairpin back: radius errors.
-	B.Click(116, -722);
-	B.Click(126, -722);
+	B.Click(111, -725);   // fitted with tools/fit_clicks (mode c13); see docs/progress/m3ui-r3/FITS.md
+	B.Click(131, -725);
 	{
-		const FVector2D End = Off(126, -722, 354, 10.5);   // the HUD bearing is the heading of the fitted curve at the cursor: this chord gives about 333
+		const FVector2D End(128.82, -714.73);   // fitted hover: HUD bearing 332, min R 6, total 34, grade 9.4 %, cursor z 73.5 (prototype 333, 6, 34, 9.9 %, 73.0: the closest fit on this terrain, FITS.md)
 		B.Pointer(End.X, End.Y);
 		B.LogHud(TEXT("c13 error too tight"));
-		FExpect E; E.Span = 10.5; E.Bearing = 333.0; E.Z = 73.0; E.Word(TEXT("R"));
+		FExpect E; E.Span = 10.8; E.Bearing = 332.0; E.Grade = 9.4; E.Total = 34.0; E.Z = 73.5; E.Word(TEXT("radius")); E.Word(TEXT("too tight"));
 		ExpectHud(B, TEXT("c13 too tight"), E);
 		B.Shot(TEXT("m3r2_c13_error_too_tight"));
 	}
