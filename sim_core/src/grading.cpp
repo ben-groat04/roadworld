@@ -693,12 +693,70 @@ void classify_structures(SampledRoad& road, const GroundFn& ground, const Gradin
     }
 }
 
+void WallMemo::reset(std::size_t samples) {
+    n = samples;
+    plans.clear();
+    for (Side& sd : side) {
+        sd.s1.assign(samples, 0);
+        sd.s2.assign(samples, 0);
+        sd.cut2.assign(samples, 0);
+        sd.i1.assign(samples, -1);
+        sd.i2.assign(samples, -1);
+    }
+}
+
+void WallMemo::invalidate_near(const std::vector<RoadSample>& s, double w, const std::vector<Box2>& boxes) {
+    if (s.size() != n) return;   // never filled: classify_walls resets it
+    for (std::size_t i = 0; i < n; ++i) {
+        bool hit = false;
+        for (const Box2& b : boxes)
+            if (!(b.x1 < s[i].x - w || b.x0 > s[i].x + w || b.y1 < s[i].y - w || b.y0 > s[i].y + w)) { hit = true; break; }
+        if (!hit) continue;
+        for (Side& sd : side) sd.s1[i] = sd.s2[i] = 0;
+    }
+    if (plans.size() > 4 * n + 64) reset(n);   // the slots of forgotten answers are garbage: start again rather than grow
+}
+
+double wall_window(double half_width, const GradingParams& p) {
+    return half_width + p.verge + (p.wall_start + p.wall_slack) * p.batter + p.wall_slope_extra + 4.0;
+}
+
+namespace {
+// plan_side through the memory: a remembered answer for the sample is used as is, else computed and remembered.
+bool plan_side_memo(WallMemo* memo, int side, int pass, std::size_t i, const RoadSample& s, double hw, int sg, const GroundFn& ground, const NeighbourGround* ng,
+                    int cut_set, int min_tiers, const GradingParams& p, WallPlan& out) {
+    if (!memo) return plan_side(s, hw, sg, ground, ng, cut_set, min_tiers, p, out);
+    WallMemo::Side& sd = memo->side[side];
+    std::vector<std::uint8_t>& st = pass == 1 ? sd.s1 : sd.s2;
+    std::vector<std::int32_t>& slot = pass == 1 ? sd.i1 : sd.i2;
+    if (st[i] != 0 && (pass == 1 || sd.cut2[i] == cut_set)) {
+        std::lock_guard<std::mutex> lk(memo->mu);
+        ++memo->reused;
+        if (st[i] == 2) { out = memo->plans[static_cast<std::size_t>(slot[i])]; return true; }
+        return false;
+    }
+    WallPlan wp;
+    const bool ret = plan_side(s, hw, sg, ground, ng, cut_set, min_tiers, p, wp);
+    std::lock_guard<std::mutex> lk(memo->mu);
+    ++memo->computed;
+    if (ret) {
+        slot[i] = static_cast<std::int32_t>(memo->plans.size());
+        memo->plans.push_back(wp);
+        out = wp;
+    }
+    st[i] = ret ? 2 : 1;
+    if (pass == 2) sd.cut2[i] = static_cast<std::uint8_t>(cut_set);
+    return ret;
+}
+}  // namespace
+
 void classify_walls(SampledRoad& road, const GroundFn& ground, const GradingParams& p,
-                    const std::vector<const SampledRoad*>& near_roads, const std::vector<Box2>* near_boxes, int threads) {
+                    const std::vector<const SampledRoad*>& near_roads, const std::vector<Box2>* near_boxes, int threads, WallMemo* memo) {
     std::vector<RoadSample>& S = road.samples;
     const std::size_t n = S.size();
     if (n == 0) return;
     const double hw = road.half_width;
+    if (memo && memo->n != n) memo->reset(n);
     NeighbourGround ng;
     ng.terrain = &ground;
     ng.p = &p;
@@ -722,7 +780,7 @@ void classify_walls(SampledRoad& road, const GroundFn& ground, const GradingPara
         const auto plan_one = [&](std::size_t i) {
             if (lock[i]) return;
             WallPlan wp;
-            if (plan_side(S[i], hw, sg, ground, &ng, -1, 0, p, wp)) {
+            if (plan_side_memo(memo, k, 1, i, S[i], hw, sg, ground, &ng, -1, 0, p, wp)) {
                 if (wp.sup) sup[k][i] = 1;
                 else pl[i] = wp;
             }
@@ -802,7 +860,7 @@ void classify_walls(SampledRoad& road, const GroundFn& ground, const GradingPara
                 WallPlan& cur = pl[idx(q)];
                 if (cur.present) continue;
                 WallPlan wp;
-                if (plan_side(S[idx(q)], hw, sg, ground, &ng, t[idx(q)] == 1 ? 1 : 0, 1, p, wp)) {
+                if (plan_side_memo(memo, k, 2, idx(q), S[idx(q)], hw, sg, ground, &ng, t[idx(q)] == 1 ? 1 : 0, 1, p, wp)) {
                     cur = wp;
                 } else {
                     cur = WallPlan{};
@@ -1179,7 +1237,8 @@ double slope_reach(const SampledRoad& road, const GroundFn& ground, const Gradin
 }
 
 std::vector<GradingRoad> prepare_grading_roads(std::vector<SampledRoad>& roads, const GroundFn& ground,
-                                               const GradingParams& p, const std::vector<char>* active, int threads) {
+                                               const GradingParams& p, const std::vector<char>* active, int threads,
+                                               const std::vector<WallMemo*>* memos) {
     auto on = [&](std::size_t i) { return !active || (*active)[i]; };
     // Every neighbour test below (walls, medians, shared structures) pairs roads by the box each road has BEFORE any road is classified
     // with its neighbours. A road's result is then a function of its own samples and its neighbours' sampled geometry only: not of the
@@ -1231,7 +1290,7 @@ std::vector<GradingRoad> prepare_grading_roads(std::vector<SampledRoad>& roads, 
                 near_roads.push_back(rs[b]);
                 near_boxes.push_back(shared_box(orig[a], orig[b]));
             }
-            classify_walls(*rs[a], ground, p, near_roads, &near_boxes, rs[a]->samples.size() >= 256 ? threads : 1);
+            classify_walls(*rs[a], ground, p, near_roads, &near_boxes, rs[a]->samples.size() >= 256 ? threads : 1, memos ? (*memos)[orig[a]] : nullptr);
         };
         const std::size_t nth = std::min<std::size_t>(static_cast<std::size_t>(std::max(1, threads)), todo.size());
         if (nth <= 1) {

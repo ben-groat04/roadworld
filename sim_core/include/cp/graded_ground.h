@@ -70,6 +70,9 @@ struct GradedGroundUpdate {
     int roads_reprepared = 0;       // roads whose prepared form was recomputed (the changed roads' two-hop neighbourhood)
     int roads_in_prepare = 0;       // roads handed to prepare_grading_roads, context included (what the prepare cost follows)
     int tiles_graded = 0;           // tiles graded in this update (some may come out unchanged)
+    // Re-prepare cost (m2fix5c): per-sample wall classifications computed vs taken from the road's memory, over the roads that were prepared.
+    // The count a doctest pins as bounded: it follows the edit's reach, not the length of the roads it touches.
+    long samples_planned = 0, samples_reused = 0;
     double ms_total = 0, ms_sample = 0, ms_prepare = 0, ms_plan = 0, ms_grade = 0, ms_imprint = 0;   // ms_plan: sample + prepare + choosing and copying the tiles (executor)
 };
 
@@ -163,6 +166,7 @@ private:
         double margin = 0;              // how far beyond its samples its earthworks and the smoothing reach (footprint margin)
         bool prepared = false;
         bool has_sup = false;           // some sample leaves its earthworks to a neighbour's shared structure (depends on two hops)
+        std::unique_ptr<WallMemo> memo; // the per-sample wall answers of the last prepare; samples near a changed box are forgotten (plan_tiles)
     };
 
     bool resample(const Edge& e, Rec& out);

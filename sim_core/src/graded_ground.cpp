@@ -286,7 +286,20 @@ void GradedGround::prepare_batch(const std::vector<EdgeId>& members, GradedGroun
             roads.push_back(recs_.at(ids[k]).road);
             mask[k] = act.count(ids[k]) ? 1 : 0;
         }
-        std::vector<GradingRoad> out = prepare_grading_roads(roads, natural_, gp_, &mask, exec_threads_);   // out follows the active roads in order
+        std::vector<WallMemo*> memos(ids.size(), nullptr);
+        for (std::size_t k = 0; k < ids.size(); ++k)
+            if (mask[k]) {
+                Rec& rc = recs_.at(ids[k]);
+                if (!rc.memo) rc.memo = std::make_unique<WallMemo>();
+                memos[k] = rc.memo.get();
+            }
+        std::vector<GradingRoad> out = prepare_grading_roads(roads, natural_, gp_, &mask, exec_threads_, &memos);   // out follows the active roads in order
+        for (WallMemo* m : memos)
+            if (m) {
+                stat.samples_planned += static_cast<long>(m->computed);
+                stat.samples_reused += static_cast<long>(m->reused);
+                m->computed = m->reused = 0;
+            }
         graded.clear();
         sup.clear();
         std::size_t o = 0;
@@ -528,6 +541,14 @@ void GradedGround::plan_tiles(GradingPlan& plan) {
         }
     }
     stat.ms_sample = ms_since(t_sample);
+    {   // A road's remembered wall answers hold only while the roads around its samples are as they were: forget the samples near any changed box.
+        std::set<EdgeId> near;
+        for (const Box2& cb : changed_boxes) query_boxes(cb, 2 * kBoxSlackM + 32.0, near);
+        for (const EdgeId& id : near) {
+            Rec& rc = recs_.at(id);
+            if (rc.memo) rc.memo->invalidate_near(rc.road.samples, wall_window(rc.road.half_width, gp_), changed_boxes);
+        }
+    }
     // Roads whose grading boxes overlap a changed road interact with it (walls, medians): hop 1, re-prepared. A road two hops away is
     // affected only through a shared structure (its `has_sup` samples read hop 1's final walls): re-prepared when it has any.
     // The tiles that can change with them are marked from the difference between their old and new prepared forms (prepare_batch).

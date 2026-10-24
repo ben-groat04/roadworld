@@ -19,6 +19,7 @@
 #include <cstdint>
 #include <functional>
 #include <string>
+#include <mutex>
 #include <vector>
 
 #include "cp/heightfield.h"
@@ -206,6 +207,27 @@ std::vector<StructureRange> required_structures(const SampledRoad& road, const G
 // Fills br / tu / portal and road.portals (structure flags only).
 void classify_structures(SampledRoad& road, const GroundFn& ground, const GradingParams& p, StructureMode mode);
 
+// What one road remembers of its wall classification between prepares: the per-sample answer of plan_side (the expensive part), per
+// side and pass. A sample's answer depends only on the sample and on the neighbours' geometry within wall_window() of it, so after an
+// edit only the samples whose window meets a changed box are forgotten (invalidate_near) and the rest are reused as they are: the result
+// is the same as computing every sample (tests/test_graded_ground.cpp). The owner of the road (one thread at a time) keeps it with the road.
+struct WallMemo {
+    struct Side {
+        std::vector<std::uint8_t> s1, s2;    // per sample: 0 unknown, 1 plan_side said "plain slope", 2 it returned a plan
+        std::vector<std::uint8_t> cut2;      // pass 2: the cut_set it was computed for
+        std::vector<std::int32_t> i1, i2;    // slot in `plans` when the answer is a plan
+    } side[2];
+    std::vector<WallPlan> plans;
+    std::size_t n = 0;                       // samples of the road these answers belong to
+    std::size_t computed = 0, reused = 0;    // plan_side calls made / saved since the counters were last read
+    std::mutex mu;                           // guards `plans` (a long road is classified on several threads)
+    void reset(std::size_t samples);
+    // Forgets the samples whose window (centre +- w) meets one of `boxes`; `s` are the road's samples.
+    void invalidate_near(const std::vector<RoadSample>& s, double w, const std::vector<Box2>& boxes);
+};
+// How far from a sample its wall classification reads neighbouring roads (m): the side's contact search plus the slopes' reach.
+double wall_window(double half_width, const GradingParams& p);
+
 // Fills wL / wR / wL0 / wR0 from the structure flags. Walls only where a batter slope cannot
 // daylight within wall_start (nor meet a neighbouring road's earthworks: `near`, other roads
 // whose boxes overlap, may be empty); runs are bridged, padded and grown to a minimum. The
@@ -215,7 +237,8 @@ void classify_structures(SampledRoad& road, const GroundFn& ground, const Gradin
 // is now). prepare_grading_roads passes boxes taken BEFORE any road is classified with neighbours, so a road's walls do not depend on
 // whether a lower-numbered neighbour was classified before it.
 void classify_walls(SampledRoad& road, const GroundFn& ground, const GradingParams& p,
-                    const std::vector<const SampledRoad*>& near, const std::vector<Box2>* near_boxes = nullptr, int threads = 1);
+                    const std::vector<const SampledRoad*>& near, const std::vector<Box2>* near_boxes = nullptr, int threads = 1,
+                    WallMemo* memo = nullptr);
 
 // classify_structures + classify_walls without neighbours (prepare_grading_roads redoes the
 // walls with the neighbours in place).
@@ -275,7 +298,8 @@ struct GradingRoad {
 // its own, and, for samples that leave their earthworks to a neighbour's shared structure (RoadSample::sL / sR), on the final walls of
 // those neighbours: the caller passes every road such a sample needs as active too (graded_ground.cpp does).
 std::vector<GradingRoad> prepare_grading_roads(std::vector<SampledRoad>& roads, const GroundFn& ground,
-                                               const GradingParams& p, const std::vector<char>* active = nullptr, int threads = 1);
+                                               const GradingParams& p, const std::vector<char>* active = nullptr, int threads = 1,
+                                               const std::vector<WallMemo*>* memos = nullptr);
 // `threads` (> 1): the wall classification of the active roads (the bulk of the cost) runs on that many threads; each reads only its
 // neighbours' sampled geometry (taken before any road is classified) and writes its own road, so the result is the same as with one.
 
