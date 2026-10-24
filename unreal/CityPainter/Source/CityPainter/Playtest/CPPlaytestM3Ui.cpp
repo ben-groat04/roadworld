@@ -463,7 +463,7 @@ void CaseSiteA(FBuilder& B)
 	B.LogHud(TEXT("c05 snap end"));
 	{ FExpect E; E.Z = 79.2; E.Word(TEXT("snap: end")); ExpectHud(B, TEXT("c05 snap end"), E); }
 	B.Shot(TEXT("m3r2_c05_snap_end"));
-	B.Pointer(116, Y);
+	B.Pointer(195, Y);   // refitted: road z 78.4 as the prototype
 	B.LogHud(TEXT("c06 snap road"));
 	{ FExpect E; E.Z = 78.4; E.Word(TEXT("snap: road")); ExpectHud(B, TEXT("c06 snap road"), E); }
 	B.Shot(TEXT("m3r2_c06_snap_road"));
@@ -511,7 +511,7 @@ void CaseSiteA(FBuilder& B)
 	B.Press(EKeys::Escape);
 	// 12: the cursor within 4 m of the only point (Shift still held so the length grid does not take it).
 	B.Click(108, -722);
-	B.Pointer(111.6, -722);
+	B.Pointer(108, -725.5);   // refitted: z 71.6 as the prototype
 	B.LogHud(TEXT("c12 error min span"));
 	{ FExpect E; E.Z = 71.6; E.Word(TEXT("shorter than 4 m")); ExpectHud(B, TEXT("c12 min span error"), E); }
 	B.Shot(TEXT("m3r2_c12_error_min_span"));

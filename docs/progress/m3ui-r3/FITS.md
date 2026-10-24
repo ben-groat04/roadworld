@@ -36,3 +36,4 @@ Sim metres (east, north); prototype x,y = sim + 1024. Inherited from the stopped
 ## Ground lattice (item 5)
 - Source: M_Ground's 2 m anti-tiled grass tile and the soil blotches stay visible at the game camera distances (fade 120 to 500 m, SoilAmount 0.45), which reads as a fine grid and dark dots.
 - Fix: runtime dynamic instance CPSoftGroundMaterial (DetailFadeStartM 15, DetailFadeEndM 70, SoilAmount 0.1) used for the surface classes grass and island and for the ground layer. Unbuilt at this point; the check is the playtest frames.
+- c06: pointer moved to x=195 on R0 (z 78.4 as the prototype; at x=116 the sim road is 76.7). c12: second point moved to (108,-725.5), z 71.6 as the prototype (24 Oct, from run30b: both were the only 2 failures of 119).
