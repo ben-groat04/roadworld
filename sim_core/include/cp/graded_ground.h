@@ -73,6 +73,7 @@ struct GradedGroundUpdate {
     std::vector<TileKey> rebuilt;   // tiles whose graded heights changed (graded again or newly graded)
     std::vector<TileKey> restored;  // tiles that went back to the natural terrain
     int roads_resampled = 0;
+    int roads_unchanged = 0;   // edges the cache reported whose stations were the same as before: skipped
     int roads_reprepared = 0;       // roads whose prepared form was recomputed (the changed roads' two-hop neighbourhood)
     int roads_in_prepare = 0;       // roads handed to prepare_grading_roads, context included (what the prepare cost follows)
     int tiles_graded = 0;           // tiles graded in this update (some may come out unchanged)

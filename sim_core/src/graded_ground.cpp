@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 #include <thread>
 
 #include "cp/lanes.h"
@@ -63,6 +65,16 @@ bool same_plan(const WallPlan& a, const WallPlan& b) {
 bool same_sample(const GradingSample& a, const GradingSample& b) {
     return a.x == b.x && a.y == b.y && a.z == b.z && a.wwL == b.wwL && a.wwR == b.wwR && a.wL == b.wL && a.wR == b.wR && a.br == b.br && a.tu == b.tu && a.supL == b.supL && a.supR == b.supR &&
            a.fwL == b.fwL && a.fwR == b.fwR && same_plan(a.pL, b.pL) && same_plan(a.pR, b.pR);
+}
+
+// Two sampled roads that grade identically: the same type and width and the same stations (the input fields; classification follows from them and the ground).
+bool same_input_road(const SampledRoad& a, const SampledRoad& b) {
+    if (a.type_id != b.type_id || a.half_width != b.half_width || a.dual != b.dual || a.median_gap != b.median_gap || a.samples.size() != b.samples.size()) return false;
+    for (std::size_t k = 0; k < a.samples.size(); ++k) {
+        const RoadSample &p = a.samples[k], &q = b.samples[k];
+        if (p.s != q.s || p.x != q.x || p.y != q.y || p.z != q.z || p.h != q.h || p.br != q.br || p.tu != q.tu) return false;
+    }
+    return true;
 }
 
 bool same_box(const Box2& a, const Box2& b) { return a.x0 == b.x0 && a.y0 == b.y0 && a.x1 == b.x1 && a.y1 == b.y1; }
@@ -543,6 +555,15 @@ void GradedGround::plan_tiles(GradingPlan& plan) {
     const auto t_sample = Clock::now();
     for (const EdgeId& id : dirty) {
         const auto old = recs_.find(id);
+        const auto e = now.find(id);
+        Rec nr;
+        bool have_new = false;
+        if (e != now.end()) have_new = resample(*e->second, nr);
+        // An edge the cache reported (it sits in a rebuilt mesh chunk) whose stations did not change grades as before: nothing of it is redone.
+        if (have_new && old != recs_.end() && old->second.prepared && same_input_road(old->second.road, nr.road)) {
+            ++stat.roads_unchanged;
+            continue;
+        }
         if (old != recs_.end()) {
             for (const TileKey& k : old->second.footprint) {
                 dirty_tiles[k];
@@ -555,19 +576,15 @@ void GradedGround::plan_tiles(GradingPlan& plan) {
             index_remove(id, old->second.chunks);
             recs_.erase(old);
         }
-        const auto e = now.find(id);
-        if (e != now.end()) {
-            Rec r;
-            if (resample(*e->second, r)) {
-                ++stat.roads_resampled;
-                for (const TileKey& k : r.footprint) {
-                    dirty_tiles[k];
-                    ++refs_[k];
-                }
-                changed_boxes.insert(changed_boxes.end(), r.chunks.begin(), r.chunks.end());
-                index_add(id, r.chunks);
-                recs_[id] = std::move(r);
+        if (have_new) {
+            ++stat.roads_resampled;
+            for (const TileKey& k : nr.footprint) {
+                dirty_tiles[k];
+                ++refs_[k];
             }
+            changed_boxes.insert(changed_boxes.end(), nr.chunks.begin(), nr.chunks.end());
+            index_add(id, nr.chunks);
+            recs_[id] = std::move(nr);
         }
     }
     stat.ms_sample = ms_since(t_sample);
@@ -596,6 +613,7 @@ void GradedGround::plan_tiles(GradingPlan& plan) {
         if (recs_.count(id)) redo.insert(id);
     for (const Box2& fb : changed_boxes) query_boxes(fb, kBoxSlackM, hop1);
     redo.insert(hop1.begin(), hop1.end());
+    if (std::getenv("GG_DEBUG")) { std::fprintf(stderr, "GGDBG dirty edges %zu changed boxes %zu hop1 %zu\n", dirty.size(), changed_boxes.size(), hop1.size()); for (const Box2& b : changed_boxes) std::fprintf(stderr, "  box %.0f %.0f %.0f %.0f\n", b.x0, b.y0, b.x1, b.y1); }
     {
         std::set<EdgeId> hop2;
         for (const EdgeId& id : hop1) query_road(id, kBoxSlackM, hop2);
@@ -647,6 +665,7 @@ void GradedGround::execute(GradingPlan& plan) {
         std::vector<std::vector<float>> scratch(nthreads);
         run_parallel(nthreads, blocks.size(), [&](std::size_t i, std::size_t t) { grade_block(jobs[blocks[i].first], jobs[blocks[i].first].blocks[blocks[i].second], ws_pool_[t], scratch[t]); });
         stat.ms_grade += ms_since(t0);
+        if (std::getenv("GG_DEBUG")) { extern std::atomic<long long> g_ev, g_rec, g_p2, g_blk, g_seg, g_fast, g_raw_ns, g_relax_ns, g_nat_ns, g_calls, g_texels; std::fprintf(stderr, "GGPROF calls %lld texels %lld nat %.0f raw %.0f relax %.0f ms cpu | evals %lld recorded %lld pass2 %lld segs %lld strip %lld\n", g_calls.load(), g_texels.load(), g_nat_ns / 1e6, g_raw_ns / 1e6, g_relax_ns / 1e6, g_ev.load(), g_rec.load(), g_p2.load(), g_seg.load(), g_fast.load()); g_ev = 0; g_rec = 0; g_p2 = 0; g_seg = 0; g_fast = 0; g_raw_ns = 0; g_relax_ns = 0; g_nat_ns = 0; g_calls = 0; g_texels = 0; }
     }
     // The grid so far is the graded ground (clean blocks copied from the tile's last result). Keep it for the tile cache, then imprint: the whole grid, or
     // with a previous result only the dirty blocks and a ring around them (the other vertices keep their previous final heights).
