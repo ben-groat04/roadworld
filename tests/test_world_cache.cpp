@@ -520,7 +520,7 @@ static void fuzz_planar(std::uint64_t seed) {
         }
 }
 
-TEST_CASE("world_cache: fuzz, planar roads at least 15 m apart (all layers incl. street lights), several seeds") { fuzz_planar(1ull); }
+TEST_CASE("world_cache: planar fuzz (roads at least 15 m apart; all layers incl. street lights) seed 1") { fuzz_planar(1ull); }
 
 TEST_CASE("world_cache: planar fuzz (roads at least 15 m apart; all layers incl. street lights) seed 2") { fuzz_planar(2ull); }
 
