@@ -589,7 +589,14 @@ void emit_pattern_column(Ctx& c, const Piece& p, const StreetLightRules& r, doub
         if (make_light(c, e, r, s_local, left, LightOrigin::EdgePattern, NodeId{}, l)) out.push_back(l);
     };
 
-    switch (r.arrangement) {
+    // A single_side type with staggered_min_width switches to alternating sides on a wide carriageway.
+    LightArrangement arrangement = r.arrangement;
+    if (arrangement == LightArrangement::SingleSide && r.staggered_min_width > 0) {
+        const Section& sec = c.section(e);
+        if (sec.ok && sec.cw_hi - sec.cw_lo >= r.staggered_min_width - 1e-9) arrangement = LightArrangement::Staggered;
+    }
+
+    switch (arrangement) {
         case LightArrangement::SingleSide: single(near_left, true); break;
         case LightArrangement::Staggered: single(index % 2 == 0 ? near_left : !near_left, false); break;
         case LightArrangement::Opposite:

@@ -5,7 +5,7 @@
     "min_radius": "DMRB CD 109 desirable minimum horizontal radius by design speed; residential uses a Manual for Streets-style tighter value. Advisory only.",
     "widths": "Typical UK practice; tuned by eye.",
     "rural_types": "estimate: a_road_rural (2 x 3.65 m, 1 m hard strips, 2.5 m verges, 60 mph), b_road_rural (2 x 3.2 m, no hard strip, 1.5 m verges), country_lane (3.5 m total, see note) and main_street (3.25 m lanes, 2 m parking bays, 2.5 m footways) are plausible UK practice, not checked against DMRB / Manual for Streets; the rural types are kerbless. The lane model has no single shared two-way lane, so country_lane is the narrowest valid two-lane type: two 1.75 m half lanes, one per direction, which together read as one 3.5 m surface; it has no marking set (markings empty).",
-    "street_lights": "estimate: spacing, setbacks, column heights, outreach and arrangement are plausible UK practice (BS 5489 style values recalled, not checked); the motorway is unlit by default (rural motorways are usually unlit); tuned by eye."
+    "street_lights": "m6lights1, 24 Oct 2026. Set-back by speed limit, lit by speed limit and the outreach caps are region.json tables from BS 5489-1:2020 6.1.3 Table 1 and Bracknell Forest S38 4.9 (see region.json street_lights); a type's own setback_m would override them. Heights: BS 5489-1 6.2.1 Note 2 (5-6 m residential, 8-12 m traffic routes). SPACING is not written in any UK source (photometric result, BS EN 13201-3): residential comes from photo 103 (docs/progress/m6lights1/MEASURE.md); every other spacing is still the earlier by-eye value and is marked 'by eye, later case round' in its own source key. Per-type 'source' keys name the evidence of each block."
   },
   "version": 1,
   "road_types": [
@@ -38,7 +38,7 @@
       "min_radius_m": 20,
       "advisory_max_grade_pct": 10,
       "markings": "urban_single",
-      "street_lights": { "lit": true, "spacing_m": 30, "arrangement": "single_side", "setback_m": 0.8, "footway_inset_m": 0.3, "mounting_height_m": 6, "outreach_m": 0.6, "style": "residential_column_6m" }
+      "street_lights": { "source": "case 1 (m6lights1 MEASURE.md): height 6 m = BS 5489-1 6.2.1 Note 2 and photos 102 (about 5.5-6 m against car length) and 103 (6 m class, hedge scale); outreach 0.6 m under the 0.7 m cap for 6 m (BRK 4.9), photos 102/103 show short curved or post-top arms; spacing 22 m = photo 103 (columns 1-4 of the row fit a cell of about 3.8 column heights, 19-23 m for 5-6 m columns; photos 101, 104 and 102 show 8 m class bracket columns on older streets at 4.2-5.2 heights, a taller-column variant not modelled); back of footway: BS 6.1.3 and photos 101, 103, 104 (column at the back edge of a 1.5-2 m footway, against wall or hedge); staggered_min_width 8 m: photo 103 (carriageway about 6 m, one side) against 101 (about 9-10 m with parked cars, alternating sides); set-back from the speed limit table, lit from the speed limit", "spacing_m": 22, "arrangement": "single_side", "staggered_min_width_m": 8, "footway_inset_m": 0.3, "mounting_height_m": 6, "outreach_m": 0.6, "style": "residential_column_6m" }
     },
     {
       "id": "b_road",
@@ -65,7 +65,7 @@
       "min_radius_m": 180,
       "advisory_max_grade_pct": 8,
       "markings": "rural_single",
-      "street_lights": { "lit": true, "spacing_m": 35, "arrangement": "staggered", "setback_m": 1.0, "footway_inset_m": 0.3, "mounting_height_m": 10, "outreach_m": 1.5, "style": "column_10m" }
+      "street_lights": { "source": "height 10 m: BS 5489-1 6.2.1 Note 2; outreach 1.5 m = BRK 4.9 cap for 10 m; lit explicit true (40 mph traffic route, lit_max_speed would say unlit); spacing 35 m and staggered by eye, later case round (cases 2-3 photos 107, 109)", "lit": true, "spacing_m": 35, "arrangement": "staggered", "footway_inset_m": 0.3, "mounting_height_m": 10, "outreach_m": 1.5, "style": "column_10m" }
     },
     {
       "id": "main_street",
@@ -97,7 +97,7 @@
       "min_radius_m": 60,
       "advisory_max_grade_pct": 8,
       "markings": "urban_single",
-      "street_lights": { "lit": true, "spacing_m": 32, "arrangement": "staggered", "setback_m": 0.8, "footway_inset_m": 0.3, "mounting_height_m": 8, "outreach_m": 1.2, "style": "column_8m" }
+      "street_lights": { "source": "height 8 m: BS 5489-1 6.2.1 Note 2; outreach 1.0 m = BRK 4.9 cap for 8 m (was 1.2 m, over the cap); staggered because the carriageway with parking is 10.5 m (BS 6.2.3 staggered for traffic routes and photo 101); spacing 32 m by eye, later case round", "spacing_m": 32, "arrangement": "staggered", "footway_inset_m": 0.3, "mounting_height_m": 8, "outreach_m": 1.0, "style": "column_8m" }
     },
     {
       "id": "a_road_rural",
@@ -126,7 +126,7 @@
       "min_radius_m": 720,
       "advisory_max_grade_pct": 7,
       "markings": "rural_single",
-      "street_lights": { "lit": false }
+      "street_lights": { "source": "unlit because the speed limit is above region street_lights.lit_max_speed (30 mph), main-session decision 8; no column values until a lit rural case round measures them" }
     },
     {
       "id": "b_road_rural",
@@ -151,7 +151,7 @@
       "min_radius_m": 255,
       "advisory_max_grade_pct": 8,
       "markings": "rural_single",
-      "street_lights": { "lit": false }
+      "street_lights": { "source": "unlit because the speed limit is above region street_lights.lit_max_speed (30 mph), main-session decision 8; no column values until a lit rural case round measures them" }
     },
     {
       "id": "country_lane",
@@ -176,7 +176,7 @@
       "min_radius_m": 30,
       "advisory_max_grade_pct": 12,
       "markings": "",
-      "street_lights": { "lit": false }
+      "street_lights": { "source": "unlit because the speed limit is above region street_lights.lit_max_speed (30 mph), main-session decision 8; no column values until a lit rural case round measures them" }
     },
     {
       "id": "roundabout_ring",
@@ -198,7 +198,7 @@
       "min_radius_m": 12,
       "advisory_max_grade_pct": 5,
       "markings": "urban_single",
-      "street_lights": { "lit": true, "spacing_m": 28, "arrangement": "single_side", "setback_m": 0.8, "footway_inset_m": 0.3, "mounting_height_m": 8, "outreach_m": 1.0, "style": "column_8m", "island_min_radius_m": 10 }
+      "street_lights": { "source": "roundabouts (BS 5489-1 7.5: lit round the outside of the ring; island column when the island radius is 10 m or more): spacing 28 m by eye, later round; height 8 m and outreach 1.0 m = BRK 4.9 cap", "spacing_m": 28, "arrangement": "single_side", "footway_inset_m": 0.3, "mounting_height_m": 8, "outreach_m": 1.0, "style": "column_8m", "island_min_radius_m": 10 }
     },
     {
       "id": "a_road_dual",
@@ -221,7 +221,7 @@
       "min_radius_m": 720,
       "advisory_max_grade_pct": 6,
       "markings": "dual",
-      "street_lights": { "lit": true, "spacing_m": 50, "arrangement": "central_reservation", "setback_m": 1.5, "mounting_height_m": 12, "outreach_m": 1.8, "style": "column_12m_twin" }
+      "street_lights": { "source": "height 12 m: BS 5489-1 6.2.1 Note 2; outreach 1.5 m = BRK 4.9 cap for 10-12 m (was 1.8 m); lit explicit true (70 mph dual carriageway); the central_reservation arrangement and 50 m spacing are by eye: photos 31, 110 and 111 show columns on the OUTER verges (decision 4, case 4 round)", "lit": true, "spacing_m": 50, "arrangement": "central_reservation", "mounting_height_m": 12, "outreach_m": 1.5, "style": "column_12m_twin" }
     },
     {
       "id": "motorway",
@@ -243,7 +243,7 @@
       "min_radius_m": 1020,
       "advisory_max_grade_pct": 4,
       "markings": "motorway",
-      "street_lights": { "lit": false, "spacing_m": 50, "arrangement": "central_reservation", "setback_m": 1.5, "mounting_height_m": 12, "outreach_m": 1.8, "style": "column_12m_twin" }
+      "street_lights": { "source": "unlit because the speed limit is above lit_max_speed (rural motorways are mostly unlit; no lit-motorway photo opened); the values behind it are by eye for a later round, outreach 1.5 m = BRK 4.9 cap", "spacing_m": 50, "arrangement": "central_reservation", "mounting_height_m": 12, "outreach_m": 1.5, "style": "column_12m_twin" }
     }
   ]
 }

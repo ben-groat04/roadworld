@@ -64,6 +64,32 @@ struct StreetLightRules {
     // Roundabout ring types: > 0 adds one column on the central island when the island radius is at
     // least this (m). 0 = never.
     double island_min_radius = 0;
+    // SingleSide only: when the carriageway (every driving and parking strip, kerb to kerb) is at least this
+    // wide the type lays the columns out staggered instead (0 = never). Region data: photos 103 (narrow, one
+    // side) against 101 (wide with parked cars, alternating sides), see data/regions/<region>/road_types.json.
+    double staggered_min_width = 0;
+    // Filled by the region loader:
+    bool lit_explicit = false;       // the object has a "lit" key; otherwise lit follows RegionPack::street_lights
+    bool setback_explicit = false;   // the object has a "setback_m" key; otherwise it follows the speed limit table
+};
+
+// Region-wide street light tables ("street_lights" object of region.json). Speeds are in the region's display unit
+// in the file and m/s here. All optional: with no table a type's own setback_m is used and an omitted "lit" means lit.
+struct SetbackBand {
+    double max_speed = 1e18;   // m/s, applies up to and including this speed limit
+    double clearance = 0.8;    // m, carriageway edge to the FACE of the column
+};
+struct OutreachCap {
+    double max_height = 1e18;  // m, applies to columns up to and including this luminaire height
+    double max_outreach = 1.0; // m
+};
+struct StreetLightRegionRules {
+    std::vector<SetbackBand> setback_bands;  // ascending max_speed; the last band should be open-ended
+    double column_half_base = 0;             // m, added to a band's clearance to get the column CENTRE offset
+    double lit_max_speed = -1;               // m/s; a type whose "lit" is omitted is lit when its speed limit is <= this; < 0 = always lit
+    std::vector<OutreachCap> outreach_caps;  // ascending max_height; empty = no cap (checked by the loader)
+    double setback_for(double speed_limit) const;  // centre offset for a speed limit; -1 when there are no bands
+    double outreach_cap_for(double height) const;  // max outreach for a height; 1e18 when there are no caps
 };
 
 struct RoadType {
@@ -320,6 +346,7 @@ struct RegionPack {
     JunctionRules junction;
     GradingRules grading;
     StructureRules structures;
+    StreetLightRegionRules street_lights;
     std::map<std::string, LaneType> lane_types;
     std::map<std::string, RoadType> road_types;
 

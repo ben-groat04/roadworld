@@ -10,6 +10,9 @@
 //    Between the junction clearances at its two ends the run is divided into n equal cells (n chosen so
 //    the cell is as close to the rule's spacing as a whole number allows) with a column at the middle of
 //    each cell: symmetric about the run, no short remainder.
+//  - Set-back (columns with no footway), lit-or-not and the outreach cap come from region tables keyed by the
+//    speed limit and column height (RegionPack::street_lights), resolved by the region loader.
+//  - A single_side type with staggered_min_width alternates sides once the carriageway is that wide.
 //  - Columns sit at the back of the footway where one exists, else in the verge at the setback from the
 //    carriageway edge. single_side uses the nearside of the run direction, switching to the outside of
 //    the bend where the curve is tight. Dual carriageway edges with a parallel opposite partner get

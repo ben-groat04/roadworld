@@ -15,6 +15,21 @@
     "footway_crossfall": 0.02,
     "verge_crossfall": 0.05
   },
+  "street_lights": {
+    "_comment": "Region tables for road lighting columns. Sources: [BS] BS 5489-1:2020 section 6.1.3 Table 1 (set-back, paraphrased), confirmed by Bracknell Forest S38 lighting specification 4.9 [BRK] (0.8 / 1.0 / 1.5 m at 30 / 40-50 / 60-70 mph) and Shropshire Lighting Design Guide 2020 Table 2.2 [SHR]; Table 1 gives the clearance to the FACE of the column, so column_half_base_m (half the shaft base diameter, 0.1 to 0.19 m across, mid value) is added to get the centre. Outreach caps by height: [BRK] 4.9 (5-6 m post top 0.7 m, 8 m 1.0 m, 10-12 m 1.5 m). lit_max_speed: owner-approved main-session decision 8 (24 Oct 2026): built-up (30 mph and under) is lit by default, faster types are unlit unless the road type says lit explicitly.",
+    "lit_max_speed": 30,
+    "column_half_base_m": 0.075,
+    "setback_by_speed": [
+      { "max_speed": 30, "clearance_m": 0.8 },
+      { "max_speed": 50, "clearance_m": 1.0 },
+      { "clearance_m": 1.5 }
+    ],
+    "outreach_cap_by_height": [
+      { "max_height_m": 6,  "max_outreach_m": 0.7 },
+      { "max_height_m": 8,  "max_outreach_m": 1.0 },
+      { "max_height_m": 15, "max_outreach_m": 1.5 }
+    ]
+  },
   "road_tool": {
     "_comment": "Road tool defaults from the road-draw prototype (its T table and heat-map thresholds): the tuning panel's starting values, the edit tool's road-chain rule, and the curvature / gradient heat-map classes (factors of each road type's comfortable radius and advisory maximum grade).",
     "snap_angle_deg": 15,

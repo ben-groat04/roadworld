@@ -195,7 +195,10 @@ void parse_street_lights(const json& j, RoadType& rt, const std::string& ctx, Er
         return;
     }
     StreetLightRules& r = rt.street_lights;
+    r.lit_explicit = member(j, "lit") != nullptr;
+    r.setback_explicit = member(j, "setback_m") != nullptr;
     r.lit = get_bool(j, "lit", true, ctx, err);
+    r.staggered_min_width = opt_number(j, "staggered_min_width_m", r.staggered_min_width, ctx, err);
     r.spacing = opt_number(j, "spacing_m", r.spacing, ctx, err);
     r.setback = opt_number(j, "setback_m", r.setback, ctx, err);
     r.footway_inset = opt_number(j, "footway_inset_m", r.footway_inset, ctx, err);
@@ -221,6 +224,47 @@ void parse_street_lights(const json& j, RoadType& rt, const std::string& ctx, Er
     if (!(r.mounting_height > 0 && r.mounting_height <= 30)) err.set(ctx + ": mounting_height_m must be between 0 and 30");
     if (!(r.outreach >= 0 && r.outreach <= 6)) err.set(ctx + ": outreach_m must be between 0 and 6");
     if (!(r.island_min_radius >= 0)) err.set(ctx + ": island_min_radius_m must not be negative");
+    if (!(r.staggered_min_width >= 0)) err.set(ctx + ": staggered_min_width_m must not be negative");
+}
+
+void parse_street_light_region(const json& j, double speed_to_mps, StreetLightRegionRules& out, Err& err) {
+    const std::string c = "region.street_lights";
+    if (!j.is_object()) {
+        err.set(c + ": expected an object");
+        return;
+    }
+    out.column_half_base = opt_number(j, "column_half_base_m", out.column_half_base, c, err);
+    if (member(j, "lit_max_speed")) out.lit_max_speed = get_number(j, "lit_max_speed", c, err) * speed_to_mps;
+    if (const json* a = member(j, "setback_by_speed")) {
+        if (!a->is_array()) err.set(c + ".setback_by_speed: expected an array");
+        else
+            for (const json& e : *a) {
+                SetbackBand b;
+                if (member(e, "max_speed")) b.max_speed = get_number(e, "max_speed", c + ".setback_by_speed", err) * speed_to_mps;
+                b.clearance = get_number(e, "clearance_m", c + ".setback_by_speed", err);
+                if (err.failed()) return;
+                if (!(b.clearance >= 0 && b.clearance <= 10)) err.set(c + ".setback_by_speed: clearance_m must be between 0 and 10");
+                if (!out.setback_bands.empty() && !(b.max_speed > out.setback_bands.back().max_speed))
+                    err.set(c + ".setback_by_speed: bands must have ascending max_speed");
+                if (err.failed()) return;
+                out.setback_bands.push_back(b);
+            }
+    }
+    if (const json* a = member(j, "outreach_cap_by_height")) {
+        if (!a->is_array()) err.set(c + ".outreach_cap_by_height: expected an array");
+        else
+            for (const json& e : *a) {
+                OutreachCap k;
+                if (member(e, "max_height_m")) k.max_height = get_number(e, "max_height_m", c + ".outreach_cap_by_height", err);
+                k.max_outreach = get_number(e, "max_outreach_m", c + ".outreach_cap_by_height", err);
+                if (err.failed()) return;
+                if (!(k.max_outreach >= 0) || !(k.max_height > 0)) err.set(c + ".outreach_cap_by_height: a value is out of range");
+                if (!out.outreach_caps.empty() && !(k.max_height > out.outreach_caps.back().max_height))
+                    err.set(c + ".outreach_cap_by_height: bands must have ascending max_height");
+                if (err.failed()) return;
+                out.outreach_caps.push_back(k);
+            }
+    }
 }
 
 RoadType parse_road_type(const json& e, double speed_to_mps, const LaneTypeTable& lane_types, Err& err) {
@@ -492,6 +536,7 @@ RegionPack do_parse_region(const LaneTypeTable& lane_types, const std::string& r
     const double speed_to_mps = err.failed() ? 1.0 : speed_unit_to_mps(unit, err);
     pack.headroom_m = opt_number(rj, "headroom_m", 0, "region", err);
     pack.plan_crossing_junction_dz_m = opt_number(rj, "plan_crossing_junction_dz_m", 0, "region", err);
+    if (const json* sl = member(rj, "street_lights")) parse_street_light_region(*sl, speed_to_mps, pack.street_lights, err);
     if (const json* rb = member(rj, "roundabout")) {
         RoundaboutRules& r = pack.roundabout;
         const std::string c = "region.roundabout";
@@ -621,6 +666,19 @@ RegionPack do_parse_region(const LaneTypeTable& lane_types, const std::string& r
         if (err.failed()) return pack;
         pack.road_types.emplace(rt.id, std::move(rt));
     }
+    // Street light values that follow the region tables: setback from the speed limit, lit from the speed limit,
+    // outreach inside the cap for its height.
+    const StreetLightRegionRules& tab = pack.street_lights;
+    for (auto& [id, rt] : pack.road_types) {
+        StreetLightRules& r = rt.street_lights;
+        const std::string c = "road type \"" + id + "\".street_lights";
+        if (!r.setback_explicit && !tab.setback_bands.empty()) r.setback = tab.setback_for(rt.speed_limit);
+        if (!r.lit_explicit && tab.lit_max_speed >= 0) r.lit = rt.speed_limit <= tab.lit_max_speed + 1e-9;
+        if (r.lit && r.outreach > tab.outreach_cap_for(r.mounting_height) + 1e-9)
+            err.set(c + ": outreach_m " + std::to_string(r.outreach) + " exceeds the region cap " +
+                    std::to_string(tab.outreach_cap_for(r.mounting_height)) + " for a " + std::to_string(r.mounting_height) + " m column");
+        if (err.failed()) return pack;
+    }
     return pack;
 }
 
@@ -633,6 +691,18 @@ Loaded<T> finish(T&& value, const Err& err) {
 }
 
 }  // namespace
+
+double StreetLightRegionRules::setback_for(double speed_limit) const {
+    for (const SetbackBand& b : setback_bands)
+        if (speed_limit <= b.max_speed + 1e-9) return b.clearance + column_half_base;
+    return setback_bands.empty() ? -1.0 : setback_bands.back().clearance + column_half_base;
+}
+
+double StreetLightRegionRules::outreach_cap_for(double height) const {
+    for (const OutreachCap& c : outreach_caps)
+        if (height <= c.max_height + 1e-9) return c.max_outreach;
+    return outreach_caps.empty() ? 1e18 : outreach_caps.back().max_outreach;
+}
 
 const LaneType* RegionPack::lane_type(const std::string& key) const {
     auto it = lane_types.find(key);

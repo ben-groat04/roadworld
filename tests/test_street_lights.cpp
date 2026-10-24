@@ -223,28 +223,32 @@ TEST_CASE("street lights: spacing arithmetic") {
         CHECK(v[i].s == doctest::Approx((static_cast<double>(i) + 0.5) * expect.cell));
         CHECK(v[i].s + v[v.size() - 1 - i].s == doctest::Approx(200));
     }
-    // A very short edge gets none, a mid one gets one.
+    // A very short edge (under half a spacing, the rule in plan_light_pattern) gets none, a mid one (1.1 spacings) gets one.
+    const double sp = n.region->road_type("residential")->street_lights.spacing;
     Net m;
-    const EdgeId tiny = m.road({0, 0, 0}, {12, 0, 0});
+    const EdgeId tiny = m.road({0, 0, 0}, {0.4 * sp, 0, 0});
     CHECK(generate_edge_street_lights(m.g, *m.region, m.junctions(), tiny).empty());
     Net o;
-    const EdgeId mid = o.road({0, 0, 0}, {35, 0, 0});
+    const EdgeId mid = o.road({0, 0, 0}, {1.1 * sp, 0, 0});
     CHECK(generate_edge_street_lights(o.g, *o.region, o.junctions(), mid).size() == 1);
 }
 
 TEST_CASE("street lights: arrangements on a straight road") {
     for (DrivingSide side : {DrivingSide::Left, DrivingSide::Right}) {
         const double ns = side == DrivingSide::Left ? 1.0 : -1.0;
-        {  // single_side: every column on the nearside of the run direction, at the back of the footway
+        {  // single_side: every column on the nearside of the run direction, at the back of the footway.
+           // The one-way residential street (7.25 m kerb to kerb, under the 8 m staggered_min_width: photo 103's
+           // narrow road with one row of columns).
             Net n(side);
-            const EdgeId id = n.road({0, 0, 0}, {240, 0, 0}, "residential");
+            const EdgeId id = n.road({0, 0, 0}, {240, 0, 0}, "residential", true);
             const std::vector<StreetLight> v = all_lights(n, n.junctions());
             REQUIRE(v.size() >= 6);
             const RoadType* rt = n.region->road_type("residential");
             for (const StreetLight& l : v) {
                 CHECK(l.edge == id);
                 CHECK(l.side == (ns > 0 ? LightSide::Left : LightSide::Right));
-                CHECK(lateral_of(n.g, l) == doctest::Approx(ns * (3.0 + 2.0 + 0.15 + 2.0 - rt->street_lights.footway_inset)));
+                // back of the footway: 2.0 parking + 3.25 lane + 2.0 parking on the near half, kerb and footway
+                CHECK(lateral_of(n.g, l) == doctest::Approx(ns * (3.25 / 2 + 2.0 + 0.15 + 2.0 - rt->street_lights.footway_inset)));
                 CHECK(l.mounting_height == doctest::Approx(6));
                 CHECK(l.style == "residential_column_6m");
                 CHECK(l.position.z > -0.01);
@@ -253,6 +257,19 @@ TEST_CASE("street lights: arrangements on a straight road") {
                 CHECK(std::sin(l.heading) * l.position.y < 0);
                 CHECK(std::abs(std::cos(l.heading)) < 1e-9);
                 CHECK(off_traffic_lanes(n, l));
+            }
+        }
+        {  // two-way residential (10 m kerb to kerb with parking, photo 101): staggered through staggered_min_width
+            Net n(side);
+            const EdgeId id = n.road({0, 0, 0}, {240, 0, 0}, "residential");
+            const std::vector<StreetLight> v = all_lights(n, n.junctions());
+            REQUIRE(v.size() >= 6);
+            const RoadType* rt = n.region->road_type("residential");
+            for (std::size_t i = 0; i < v.size(); ++i) {
+                CHECK(v[i].edge == id);
+                const bool near_side = (i % 2 == 0);
+                CHECK(v[i].side == ((near_side == (ns > 0)) ? LightSide::Left : LightSide::Right));
+                CHECK(std::abs(lateral_of(n.g, v[i])) == doctest::Approx(3.0 + 2.0 + 0.15 + 2.0 - rt->street_lights.footway_inset));
             }
         }
         {  // staggered: alternate sides, nearside first, consecutive spacing near the rule
@@ -382,7 +399,7 @@ TEST_CASE("street lights: bends, structures and heights") {
             const double a = k * 12.0 * kDeg;
             via.push_back({60 * std::sin(a), 60 - 60 * std::cos(a), 0});
         }
-        const EdgeId id = n.road({0, 0, 0}, {60 * std::sin(96 * kDeg), 60 - 60 * std::cos(96 * kDeg), 0}, "residential", false, {}, {}, via);
+        const EdgeId id = n.road({0, 0, 0}, {60 * std::sin(96 * kDeg), 60 - 60 * std::cos(96 * kDeg), 0}, "residential", true, {}, {}, via);
         const std::vector<StreetLight> v = all_lights(n, n.junctions());
         REQUIRE(v.size() >= 3);
         const double len = n.g.edge(id)->horizontal.length();
