@@ -37,3 +37,9 @@ Sim metres (east, north); prototype x,y = sim + 1024. Inherited from the stopped
 - Source: M_Ground's 2 m anti-tiled grass tile and the soil blotches stay visible at the game camera distances (fade 120 to 500 m, SoilAmount 0.45), which reads as a fine grid and dark dots.
 - Fix: runtime dynamic instance CPSoftGroundMaterial (DetailFadeStartM 15, DetailFadeEndM 70, SoilAmount 0.1) used for the surface classes grass and island and for the ground layer. Unbuilt at this point; the check is the playtest frames.
 - c06: pointer moved to x=195 on R0 (z 78.4 as the prototype; at x=116 the sim road is 76.7). c12: second point moved to (108,-725.5), z 71.6 as the prototype (24 Oct, from run30b: both were the only 2 failures of 119).
+
+## Phase 1b proof (24 Oct)
+- run30b: 117/119 (c06 z 76.7 vs 78.4; c12 z 72.3 vs 71.6), both refitted (see above). Ground lattice gone in the frames (soft blotches only, c27).
+- run31, run32, run33 (final build, each with the lane taken and released): 119 checks, 0 failed, three consecutive.
+- gcc sim_core suite: 100% passed (505 s). sim_core is untouched in 1b; MSVC compiled it inside the Build-Editor.ps1 build (UBT succeeded, 0 errors).
+- Not done: black road colour (decision 3) not addressed beyond the dark grey road already read in frames; c29/c30/c40 click scripts not recoverable; c13 is approximate; c37-c40 bridge/portal/wall meshes BLOCKED on M5.
