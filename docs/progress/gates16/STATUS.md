@@ -39,7 +39,7 @@ References opened: 10 of 10 listed. Opened: gates9 AUDIT.md and STATUS.md (heads
 
 | Gate | Good input (passes) | Bad input (refused) | Test |
 |---|---|---|---|
-| not-opened rule (STATUS and AUDIT) | `not opened: docs/reference/a.jpg (does not exist)`, `(duplicate of street/b.jpg)` | `(economy)`, `(time)`, `(context budget)`, `(too large)`, empty reason | guards16 D |
+| not-opened rule (STATUS and AUDIT) | `not opened: docs/reference/a.jpg (does not exist)`, `(duplicate of street/b.jpg)` | a reason such as cost-saving, clock, token budget or file size; an empty reason | guards16 D |
 | Unreal frame record | 330x190 noise frame + record with mask and road_px, or `no mask: custom depth is not enabled in this level`, or camera_unavailable with a reason | frame edited after the record, wrong frame_hash, no map, fov 400, camera with 2 numbers, no camera and no reason, no mask field, 200x100 frame, a few-hundred-byte frame, one-colour frame, mask swapped, wrong road_px, empty mask, mask equal to the frame, frame deleted | guards16 E |
 | record_recovery audits | release line + inject line + AUDIT.md of the logged auditor | no inject line, no release line, auditor equals builder, no AUDIT.md, AUDIT.md of another agent, AUDIT.md with an "economy" not-opened line | guards16 F |
 | ensureSecret / migrate | legacy key present, home empty, a signing event first | legacy file unreadable or empty | guards16 G |
@@ -89,4 +89,4 @@ Fail-first: `fail_first_test_guards16.txt`: guards16 against the code of b9e2427
 2. Item 31: "Unreal frames carry a record written by `tools/unreal_frame_record.mjs` (source unreal, map, FOV, camera or a reason it is unavailable, size, frame hash, and a mask or `no mask: <reason>`). The picture gate counts it for Unreal frames; Run-Playtest.ps1 and screenshot_views.py write it."
 3. Item 32: "In STATUS.md and AUDIT.md a `not opened` line is accepted only with the reason `does not exist` or `duplicate of <entry>`. Economy, time, context, size and `already saw the others` are not reasons."
 4. CLAUDE.md hooks paragraph: add "git_guard refuses `git checkout|restore|reset <rev> -- .claude/settings.json` in the main checkout for every agent; time_guard decides the second-copy check from run markers (`<state>/running`, written by run_suite.mjs) before any process listing."
-5. docs/QUEUE.md: gates16 reported; follow-ups: Unreal round to add real masks and camera to the records; re-run the gates15 audit probe with its exact failing command for item 2 (4b).
+5. docs/QUEUE.md: add "gates16 reported" and two follow-ups for the next Unreal round (real masks and camera in the Unreal frame records) and for the auditor of item 4b (the exact failing command).
