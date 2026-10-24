@@ -3,8 +3,6 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
-#include <cstdio>
-#include <cstdlib>
 #include <thread>
 
 #include "cp/lanes.h"
@@ -613,7 +611,6 @@ void GradedGround::plan_tiles(GradingPlan& plan) {
         if (recs_.count(id)) redo.insert(id);
     for (const Box2& fb : changed_boxes) query_boxes(fb, kBoxSlackM, hop1);
     redo.insert(hop1.begin(), hop1.end());
-    if (std::getenv("GG_DEBUG")) { std::fprintf(stderr, "GGDBG dirty edges %zu changed boxes %zu hop1 %zu\n", dirty.size(), changed_boxes.size(), hop1.size()); for (const Box2& b : changed_boxes) std::fprintf(stderr, "  box %.0f %.0f %.0f %.0f\n", b.x0, b.y0, b.x1, b.y1); }
     {
         std::set<EdgeId> hop2;
         for (const EdgeId& id : hop1) query_road(id, kBoxSlackM, hop2);
@@ -665,7 +662,6 @@ void GradedGround::execute(GradingPlan& plan) {
         std::vector<std::vector<float>> scratch(nthreads);
         run_parallel(nthreads, blocks.size(), [&](std::size_t i, std::size_t t) { grade_block(jobs[blocks[i].first], jobs[blocks[i].first].blocks[blocks[i].second], ws_pool_[t], scratch[t]); });
         stat.ms_grade += ms_since(t0);
-        if (std::getenv("GG_DEBUG")) { extern std::atomic<long long> g_ev, g_rec, g_p2, g_blk, g_seg, g_fast, g_raw_ns, g_relax_ns, g_nat_ns, g_calls, g_texels; std::fprintf(stderr, "GGPROF calls %lld texels %lld nat %.0f raw %.0f relax %.0f ms cpu | evals %lld recorded %lld pass2 %lld segs %lld strip %lld\n", g_calls.load(), g_texels.load(), g_nat_ns / 1e6, g_raw_ns / 1e6, g_relax_ns / 1e6, g_ev.load(), g_rec.load(), g_p2.load(), g_seg.load(), g_fast.load()); g_ev = 0; g_rec = 0; g_p2 = 0; g_seg = 0; g_fast = 0; g_raw_ns = 0; g_relax_ns = 0; g_nat_ns = 0; g_calls = 0; g_texels = 0; }
     }
     // The grid so far is the graded ground (clean blocks copied from the tile's last result). Keep it for the tile cache, then imprint: the whole grid, or
     // with a previous result only the dirty blocks and a ring around them (the other vertices keep their previous final heights).

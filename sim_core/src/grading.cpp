@@ -33,10 +33,7 @@
 
 #include "cp/lanes.h"
 
-extern "C" void* __stdcall GetCurrentThread(); extern "C" int __stdcall GetThreadTimes(void*, void*, void*, void*, void*);
 namespace cp {
-std::atomic<long long> g_ev{0}, g_rec{0}, g_p2{0}, g_blk{0}, g_seg{0}, g_fast{0}, g_raw_ns{0}, g_relax_ns{0}, g_nat_ns{0}, g_calls{0}, g_texels{0};
-static long long thr_ns(){ unsigned long long c,e,k,u; GetThreadTimes(GetCurrentThread(),&c,&e,&k,&u); return (long long)u*100LL; }
 
 GradingParams GradingParams::from_rules(const GradingRules& r) {
     GradingParams p;
@@ -1474,13 +1471,25 @@ bool path_hits_footprint(double qx, double qy, double tx, double ty, const std::
     const bool cap_first = !Sb.front().br && !Sb.front().tu, cap_last = !Sb.back().br && !Sb.back().tu;
     const double L = std::hypot(tx - qx, ty - qy);
     const int n = std::max(1, static_cast<int>(std::ceil(L / 0.5)));
+    // Only segments within the strip's reach of the path can be the nearest one that is closer than the strip half-width (a farther nearest means no hit either way).
+    thread_local std::vector<std::size_t> cand;
+    cand.clear();
+    {
+        const double r = std::sqrt(l2) + 1e-6, bx0 = std::min(qx, tx) - r, bx1 = std::max(qx, tx) + r, by0 = std::min(qy, ty) - r, by1 = std::max(qy, ty) + r;
+        for (std::size_t k = 0; k + 1 < Sb.size(); ++k) {
+            const GradingSample &A = Sb[k], &B = Sb[k + 1];
+            if ((A.br || A.tu) && (B.br || B.tu)) continue;
+            if (std::max(A.x, B.x) < bx0 || std::min(A.x, B.x) > bx1 || std::max(A.y, B.y) < by0 || std::min(A.y, B.y) > by1) continue;
+            cand.push_back(k);
+        }
+    }
+    if (cand.empty()) return false;
     for (int i = 0; i <= n; ++i) {
         const double x = qx + (tx - qx) * i / n, y = qy + (ty - qy) * i / n;
         double bd = 1e30, bu = 0;  // the nearest point of the centreline decides: beyond a free end it is the end vertex itself (the cap)
         std::size_t bk = 0;
-        for (std::size_t k = 0; k + 1 < Sb.size(); ++k) {
+        for (const std::size_t k : cand) {
             const GradingSample &A = Sb[k], &B = Sb[k + 1];
-            if ((A.br || A.tu) && (B.br || B.tu)) continue;
             const double dx = B.x - A.x, dy = B.y - A.y, L2 = dx * dx + dy * dy;
             double u = L2 > 1e-12 ? ((x - A.x) * dx + (y - A.y) * dy) / L2 : 0.0;
             const double ur = u;
@@ -1641,8 +1650,6 @@ void grade_tile_into(const std::vector<GradingRoad>& roads, const GradingParams&
     std::vector<std::uint8_t>& rq_by = ws.rq_by;
     std::vector<const WallPlan*>& rq_p = ws.rq_p;
     std::vector<const PortalPlane*> ap;
-    long long le = 0, lseg = 0, lfast = 0, lp2 = 0, lrec = 0;
-    struct Flush { long long &a, &b, &c, &d; ~Flush() {} };
     int ri0 = 0, ri1 = -1, rj0 = 0, rj1 = -1;  // texel rectangle the current road touched
     for (const GradingRoad& rd : roads) {
         const Box2& bb = rd.bbox;
@@ -1714,7 +1721,6 @@ void grade_tile_into(const std::vector<GradingRoad>& roads, const GradingParams&
                 L2n = nx2 * nx2 + ny2 * ny2;
             }
             const bool strip = fast && L2p >= 1e-12 && L2n >= 1e-12;
-            ++lseg; if (strip) ++lfast;
             for (int j = j0; j <= j1; ++j) {
                 const double ry = y0 + j * res - A.y;
                 int spans[2][2] = {{i0, i1}, {1, 0}};
@@ -1743,7 +1749,6 @@ void grade_tile_into(const std::vector<GradingRoad>& roads, const GradingParams&
                 }
                 for (int sp = 0; sp < 2; ++sp)
                 for (int i = spans[sp][0]; i <= spans[sp][1]; ++i) {
-                    ++le;
                     const double rx = x0 + i * res - A.x;
                     if (!ap.empty()) {  // past a tunnel portal plane: natural ground (the headwall hides the one-texel step)
                         const double px = rx + A.x, py = ry + A.y;
@@ -1788,7 +1793,6 @@ void grade_tile_into(const std::vector<GradingRoad>& roads, const GradingParams&
                     const double dd = std::sqrt(d2);
                     const std::size_t o = static_cast<std::size_t>(j) * static_cast<std::size_t>(nx) + static_cast<std::size_t>(i);
                     if (dd >= rq_d[o]) continue;  // nearest station of this road decides (one zf, one wall flag per texel)
-                    ++lrec;
                     rq_al[o] = static_cast<float>(along_v);
                     rq_fl[o] = pro == 2 ? 1 : 0;
                     rq_fs[o] = static_cast<float>(fs);
@@ -1830,7 +1834,6 @@ void grade_tile_into(const std::vector<GradingRoad>& roads, const GradingParams&
         }
         for (int jj = rj0; jj <= rj1; ++jj)
         for (int ii = ri0; ii <= ri1; ++ii) {
-            ++lp2;
             const std::size_t o = static_cast<std::size_t>(jj) * static_cast<std::size_t>(nx) + static_cast<std::size_t>(ii);
             const double dd = rq_d[o];
             if (dd > 1e8) continue;
@@ -1983,7 +1986,6 @@ void grade_tile_into(const std::vector<GradingRoad>& roads, const GradingParams&
         for (int jj = rj0; jj <= rj1; ++jj)  // reset the touched rectangle for the next road
             std::fill_n(rq_d.begin() + static_cast<std::ptrdiff_t>(jj) * nx + ri0, ri1 - ri0 + 1, 1e9f);
     }
-    g_ev += le; g_seg += lseg; g_fast += lfast; g_p2 += lp2; g_rec += lrec;
     for (std::size_t o = 0; o < N; ++o) {
         double g;
         if (fp_d[o] < 9) {
@@ -2110,17 +2112,13 @@ void grade_tile_smooth_into(const std::vector<GradingRoad>& roads, const Grading
     e.nx = t.nx + 2 * H;
     e.ny = t.ny + 2 * H;
     const std::size_t NE = static_cast<std::size_t>(e.nx) * static_cast<std::size_t>(e.ny);
-    const long long T0 = thr_ns();
     const std::vector<float> nat = sample_natural_tile(natural, e);
-    const long long T1 = thr_ns();
     std::vector<float> g0(NE);
     std::vector<std::uint8_t> fp(NE);
     grade_tile_into(roads, p, e, nat.data(), g0.data(), fp.data(), ws);
     std::vector<std::uint8_t> fix(NE);
     for (std::size_t o = 0; o < NE; ++o) fix[o] = fp[o] || (ws.fix[o] & (4 | 8)) ? 1 : 0;
-    const long long T2 = thr_ns();
     const std::vector<double> r = relax_tile(g0.data(), nat.data(), fix, e.nx, e.ny, p.relax_iters, p.relax_strength, m_tex, p.relax_max_delta);
-    { const long long T3 = thr_ns(); g_nat_ns += T1 - T0; g_raw_ns += T2 - T1; g_relax_ns += T3 - T2; ++g_calls; g_texels += NE; }
     for (int j = 0; j < t.ny; ++j)
         for (int i = 0; i < t.nx; ++i) {
             const std::size_t o = static_cast<std::size_t>(j) * t.nx + i, oe = static_cast<std::size_t>(j + H) * e.nx + i + H;
