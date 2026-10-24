@@ -174,6 +174,10 @@ struct RibbonStation {
     bool br = false, tu = false;
     double ngx = 0, ngy = 0;       // natural ground gradient at the centreline (the free-end roll-over is sized from it)
     SidePlan side[2];
+    // Beside a switch between a soil slope and a rock face the ground displacement eases from one section to the other over several stations (a 2 m strip alone
+    // would leave a kink of (difference) / 2 m): the displacement here is (1 - altw) of this station's section plus altw of `alt`, the section across the switch.
+    SidePlan alt[2];
+    float altw[2] = {0, 0};
 };
 
 struct PortalPlane {

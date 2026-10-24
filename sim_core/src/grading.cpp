@@ -994,6 +994,33 @@ std::vector<GradingRoad> prepare_grading_roads(std::vector<SampledRoad>& roads, 
             g.bbox.y1 = std::max(g.bbox.y1, t.y + m);
             g.stations.push_back(std::move(q));
         }
+        {   // ease the displacement over kEase stations either side of a soil slope / rock face switch (cut sides only; each station has one partner section)
+            constexpr int kEase = 5;
+            std::vector<RibbonStation>& gs = g.stations;
+            const int ns = static_cast<int>(gs.size());
+            auto kind = [](const SidePlan& sp) { return sp.n < 2 || sp.shared || !sp.cut ? 0 : sp.type == SectionType::Slope ? 1 : sp.type == SectionType::RockFace ? 2 : 0; };
+            for (int sd = 0; sd < 2; ++sd)
+                for (int i = 0; i + 1 < ns; ++i) {
+                    RibbonStation &a = gs[static_cast<std::size_t>(i)], &b = gs[static_cast<std::size_t>(i + 1)];
+                    const int ka = a.br || a.tu ? 0 : kind(a.side[sd]), kb = b.br || b.tu ? 0 : kind(b.side[sd]);
+                    if (ka == 0 || kb == 0 || ka == kb) continue;
+                    for (int dir = 0; dir < 2; ++dir) {  // dir 0: stations i, i-1, .. take the section of i + 1; dir 1: stations i + 1, i + 2, .. take that of i
+                        const int src = dir == 0 ? i + 1 : i, kk = dir == 0 ? ka : kb;
+                        for (int m = 0; m < kEase; ++m) {
+                            const int j = dir == 0 ? i - m : i + 1 + m;
+                            if (j < 0 || j >= ns) break;
+                            RibbonStation& q = gs[static_cast<std::size_t>(j)];
+                            if (q.br || q.tu || kind(q.side[sd]) != kk || q.altw[sd] > 0) break;
+                            q.alt[sd] = gs[static_cast<std::size_t>(src)].side[sd];
+                            q.altw[sd] = static_cast<float>(0.5 * (1.0 - static_cast<double>(m) / kEase));
+                            reach = std::max(reach, q.hw + q.alt[sd].e_end + 1.0);
+                            // the published reach of the station covers the partner section's displacement (the section polyline itself is unchanged)
+                            RoadSample* rsj = rp.st[static_cast<std::size_t>(j)].rs;
+                            rsj->pl[sd].e_end = std::max(rsj->pl[sd].e_end, q.alt[sd].e_end);
+                        }
+                    }
+                }
+        }
         g.reach = reach;
         for (const int e : {0, 1}) {  // the decay window of a free end (computed above for all roads together)
             const Stn& t = e == 0 ? rp.st.front() : rp.st.back();
@@ -1142,7 +1169,8 @@ void grade_tile_into(const std::vector<GradingRoad>& roads, const GradingParams&
             const int sd = left ? 0 : 1;
             const SidePlan &sa = A.side[sd], &sb = B.side[sd];
             const bool pa = sa.n >= 2 && e <= sa.e_end, pb = sb.n >= 2 && e <= sb.e_end;  // a section changes nothing beyond its own last point
-            if (!pa && !pb) return;
+            const bool xa = A.altw[sd] > 0 && e <= A.alt[sd].e_end, xb = B.altw[sd] > 0 && e <= B.alt[sd].e_end;
+            if (!pa && !pb && !xa && !xb) return;
             // each station's section gives a displacement of the ground (zero beyond its reach); the strip between two stations blends the two displacements
             // linearly (the plan has one section per station, the ribbon is the strip between them). The nearer station decides the class (solid wall, rock).
             double cut_d = 0, fill_d = 0;
@@ -1170,8 +1198,10 @@ void grade_tile_into(const std::vector<GradingRoad>& roads, const GradingParams&
             if (pa && sb.n < 2 && (B.br || B.tu)) one(sa, 1.0, true);  // graded up to the abutment / portal: the station beside a structure decides the whole strip
             else if (pb && sa.n < 2 && (A.br || A.tu)) one(sb, 1.0, true);
             else {
-                if (pa) one(sa, 1 - tt, tt < 0.5);
-                if (pb) one(sb, tt, tt >= 0.5);
+                if (pa) one(sa, (1 - tt) * (1.0 - A.altw[sd]), tt < 0.5);
+                if (xa) one(A.alt[sd], (1 - tt) * A.altw[sd], false);
+                if (pb) one(sb, tt * (1.0 - B.altw[sd]), tt >= 0.5);
+                if (xb) one(B.alt[sd], tt * B.altw[sd], false);
             }
             if (cls == 1) {
                 if (solid_v < ws.fp_z[o]) ws.fp_z[o] = static_cast<float>(solid_v);
