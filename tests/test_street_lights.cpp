@@ -815,9 +815,11 @@ TEST_CASE("street lights case 1: residential T junction and the driving-side mir
     // No two columns of one edge and side closer than half the rule's spacing (11 m): photos 101-104 show none; a
     // corner column and the first pattern column of its arm were 10.6 m apart before corner_pattern_gap.
     const double half_spacing = 0.5 * l->region->road_type("residential")->street_lights.spacing;
+    double min_same_side_gap = 1e9;
     for (std::size_t i = 0; i < a.size(); ++i)
         for (std::size_t k = i + 1; k < a.size(); ++k)
-            if (a[i].edge == a[k].edge && a[i].side == a[k].side) CHECK(std::abs(a[i].s - a[k].s) >= half_spacing - 1e-9);
+            min_same_side_gap = std::min(min_same_side_gap, (a[i].edge == a[k].edge && a[i].side == a[k].side) ? std::abs(a[i].s - a[k].s) : 1e9);
+    CHECK(min_same_side_gap >= half_spacing);
     for (const StreetLight& p : a) {
         int found = 0;
         for (const StreetLight& q : b) {
@@ -827,7 +829,7 @@ TEST_CASE("street lights case 1: residential T junction and the driving-side mir
             CHECK(p.style == q.style);
             CHECK(p.mounting_height == doctest::Approx(q.mounting_height));
             CHECK(p.outreach == doctest::Approx(q.outreach));
-            CHECK(wrap_angle(p.heading + q.heading) == doctest::Approx(0).epsilon(1e-6));
+            CHECK(std::abs(wrap_angle(p.heading + q.heading)) < 1e-6);  // heading mirrors too
         }
         CHECK(found == 1);
     }

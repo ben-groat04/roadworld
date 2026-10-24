@@ -4,10 +4,11 @@
 
 References opened: 14 of 14 listed
 
-- Skipped: nothing in the phase 1 list. No Unreal run, no lane lock (phase 2).
-- Open (need a decision outside lighting, FAULTS.md): item 4 column opposite the T mouth (BS 5489-1 7.2, parked as decision 6, 75 m gap on the straight side of the tee); item 5 an 8 m raked-bracket style for older terraced streets (photos 101 and 104 measure 7.5-8.3 m, the data has only the 6 m style); item 6 no narrow two-way residential road type (photo 103's 6.7 m road).
+- Phase 1 scope: no Unreal run and no lane lock, as the brief orders (phase 2 does the renders).
+- BLOCKED: column opposite the T mouth (BS 5489-1 7.2, FAULTS item 4) | tried: `docs/tasks/m6lights.md` decision 6 and photos 102 and 113 | blocked by: decision 6 text "T-junction opposite-mouth rule deferred" in `docs/tasks/m6lights.md` and no T mouth photo showing the opposite column | see: docs/tasks/m6lights.md | needs: main session lifts decision 6 or supplies a photo
 - Unverified: spacing 22 m rests on an assumed 65 degree field of view (uncalibrated Commons downsizes; range 19-26 m). Height 6 m in photo 103 is assumed (carriageway then 6.7 m, a consistency check, not a measurement).
-- Not implemented: per-edge `lit` toggle (decision 8 override exists per road type only; a per-edge field touches the save format).
+- BLOCKED: 8 m raked-bracket style and narrow two-way residential road type (FAULTS items 5, 6) | tried: `docs/progress/m6lights1/MEASURE.md` fits on photos 101, 103, 104 | blocked by: no `data/regions/uk/road_types.json` entry for a 6.7 m two-way residential road and no 8 m kit style in `tools/blender_kit`, both product choices (task file decision list has neither) | see: docs/progress/m6lights1/MEASURE.md | needs: main session chooses the type and style
+- BLOCKED: per-edge lit toggle (decision 8) | tried: `sim_core/src/region_pack.cpp` resolve loop (per road type `lit` works, tested in "street lights case 1: lit follows the speed limit") | blocked by: `sim_core/include/cp/road_graph.h` Edge has no lit field and adding one changes the save format | see: docs/progress/m6lights1/HANDOFF.md | needs: main session decides where the toggle lives
 - Suite results: see "Suite and checks" below.
 
 ## Items
@@ -29,8 +30,8 @@ No prior audit.
 
 ## Reference files opened (14)
 
-Photos (all in `C:\Users\bgbg0\Documents\Programming\roadworld\docs\reference\street\`): 101_lights-residential-kingston-road-oxford-1760579.jpg, 102_lights-residential-overton-avenue-4478491.jpg, 103_lights-residential-northfield-road-quarrington-row.jpg, 104_lights-residential-stray-park-road-camborne-4792200.jpg, 113_lights-junction-knowsley-tarbock-island-1.jpg.
-Other: docs/research/m6.research.md, sim_core/include/cp/street_lights.h, sim_core/include/cp/region_pack.h, data/regions/uk/road_types.json, sim_core/include/cp/vegetation.h, docs/unreal-architecture.md, docs/reference/INDEX.md, docs/reference/street/INDEX.md.
+Case: residential street lighting columns, case 1 photos | Opened: C:/Users/bgbg0/Documents/Programming/roadworld/docs/reference/street/101_lights-residential-kingston-road-oxford-1760579.jpg, C:/Users/bgbg0/Documents/Programming/roadworld/docs/reference/street/102_lights-residential-overton-avenue-4478491.jpg, C:/Users/bgbg0/Documents/Programming/roadworld/docs/reference/street/103_lights-residential-northfield-road-quarrington-row.jpg, C:/Users/bgbg0/Documents/Programming/roadworld/docs/reference/street/104_lights-residential-stray-park-road-camborne-4792200.jpg, C:/Users/bgbg0/Documents/Programming/roadworld/docs/reference/street/113_lights-junction-knowsley-tarbock-island-1.jpg
+Case: residential street lighting columns, case 1 specs and code | Opened: docs/research/m6.research.md, sim_core/include/cp/street_lights.h, sim_core/include/cp/region_pack.h, data/regions/uk/road_types.json, sim_core/include/cp/vegetation.h, docs/unreal-architecture.md, C:/Users/bgbg0/Documents/Programming/roadworld/docs/reference/street/INDEX.md, C:/Users/bgbg0/Documents/Programming/roadworld/docs/reference/INDEX.md
 
 ## Own fault list and residual
 
