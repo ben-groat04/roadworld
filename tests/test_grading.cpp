@@ -1271,7 +1271,7 @@ TEST_CASE("grading: region pack carries and validates the round 10 grading rules
     CHECK(g.wall_thickness == doctest::Approx(1.5));
     CHECK(g.wall_max_height == doctest::Approx(3.0));  // photos 46, 05, 03, 53: 2 to 3 m
     CHECK(g.wall_min_height == doctest::Approx(1.0));
-    CHECK(g.wall_end_rate == doctest::Approx(0.5));
+    CHECK(g.wall_end_rate == doctest::Approx(0.45));
     CHECK(g.rock_face_max == doctest::Approx(12.0));  // owner answer B: photos 04, 98, 100 show 9 to 12 m
     CHECK(g.toe_ditch_depth == doctest::Approx(0.4));
     const GradingParams p = GradingParams::from_rules(g);

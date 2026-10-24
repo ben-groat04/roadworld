@@ -47,7 +47,7 @@
     "wall_min_height_m": 1.0,
     "wall_parapet_m": 1.0,
     "drop_barrier_m": 1.0,
-    "wall_end_rate": 0.5,
+    "wall_end_rate": 0.45,
     "wall_cap_m": 12,
     "slope_max_ratio": 4.0,
     "rock_cut_batter": 0.5,
