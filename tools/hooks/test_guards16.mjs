@@ -321,6 +321,75 @@ console.log('gates16 F: record_recovery records old releases and audits only fro
   }
 }
 
+// ================================================================ H  item 7 time_guard: run marker, no FAIL-OPEN under a slow process listing
+console.log('gates16 H: the second-copy check decides from a run marker (pid liveness) and does not depend on a slow process listing');
+{
+  const { spawn } = await import('node:child_process');
+  const wtA = path.join(tmp, 'h_wtA'); mk(path.join(wtA, '.git')); const wtB = path.join(tmp, 'h_wtB'); mk(path.join(wtB, '.git'));
+  const logOf = (st) => { try { return fs.readFileSync(path.join(st, 'gate.log'), 'utf8').split(String.fromCharCode(10)).filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
+  const HANG = JSON.stringify([process.execPath, '-e', 'setTimeout(function(){}, 30000)']);
+  let n = 0;
+  const mkState = () => { const st = path.join(tmp, 'h_st' + (++n)); mk(st); return st; };
+  const tg = (st, command, { cwd = wtA, e = {} } = {}) => {
+    const ev = baseEnv({ CP_GATE_STATE_DIR: st }); delete ev.CP_TIME_GUARD_PROC_CMD; delete ev.CP_TIME_GUARD_PATHS;
+    for (const [k, v] of Object.entries(e)) { if (v === null) delete ev[k]; else ev[k] = v; }
+    return spawnSync(process.execPath, [path.join(src, 'tools', 'hooks', 'time_guard.mjs')], { input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', session_id: 's16', cwd, agent_id: 'a1', tool_input: { command } }), cwd: tmp, encoding: 'utf8', timeout: 60000, env: ev });
+  };
+  const refused = (r) => r.status === 2 && /REFUSED by the time-limit guard/.test(r.stderr) && /second copy|still running/.test(r.stderr);
+  const allowed = (r) => r.status === 0 && r.stderr === '';
+  const CMD = 'timeout 900 build/tests/sim_core_tests.exe > suite.log 2>&1';
+  const marker = (st, o = {}) => { const d = path.join(st, 'running'); mk(d); const f = path.join(d, (o.file || 'm1') + '.json'); fs.writeFileSync(f, JSON.stringify({ pid: process.pid, child_pid: process.pid, name: 'sim_core_tests', worktree: wtA, started: new Date().toISOString(), secs: 900, round: 'x', ...o })); return f; };
+  const deadPid = (() => { const r = spawnSync(process.execPath, ['-e', 'process.stdout.write(String(process.pid))'], { encoding: 'utf8' }); return Number(r.stdout); })();
+
+  { const st = mkState(); marker(st); const t0 = Date.now();
+    const r = tg(st, CMD, { e: { CP_TIME_GUARD_PROCS: null, CP_TIME_GUARD_PROC_CMD: HANG } }); const took = Date.now() - t0;
+    t('H a live run marker refuses the second copy', refused(r), `status ${r.status} ${r.stderr.slice(0, 300)}`);
+    t('H ... without any process listing: a hung listing command costs nothing (well under the 300 ms + 3000 ms bounds) and logs no FAIL-OPEN', took < 3000 && !logOf(st).some((l) => /FAIL-OPEN/.test(l.reason || '')), `took ${took} ms ${JSON.stringify(logOf(st).slice(-2))}`);
+    t('H the refusal text names the marker (pid, start time, worktree)', /run_suite marker: pid \d+/.test(r.stderr) && /started 20\d\d-/.test(r.stderr), r.stderr.slice(0, 300));
+    t('H the refusal is on record in gate.log (time_guard deny)', logOf(st).some((l) => l.gate === 'time_guard' && l.decision === 'deny'));
+  }
+  { const st = mkState(); marker(st, { pid: deadPid, child_pid: deadPid }); const r = tg(st, CMD, { e: { CP_TIME_GUARD_PROCS: '' } });
+    t('H a marker whose pids are both dead (killed run, stale file) does not refuse', allowed(r), `status ${r.status} ${r.stderr.slice(0, 200)}`); }
+  { const st = mkState(); marker(st, { pid: process.pid, child_pid: deadPid }); const r = tg(st, CMD, { e: { CP_TIME_GUARD_PROCS: '' } });
+    t('H a marker whose run_suite pid is alive refuses even when the child pid is gone', refused(r), `status ${r.status} ${r.stderr.slice(0, 200)}`); }
+  { const st = mkState(); marker(st, { pid: deadPid, child_pid: process.pid }); const r = tg(st, CMD, { e: { CP_TIME_GUARD_PROCS: '' } });
+    t('H a marker whose child pid is alive refuses even when the run_suite pid is gone', refused(r), `status ${r.status} ${r.stderr.slice(0, 200)}`); }
+  { const st = mkState(); marker(st, { started: new Date(Date.now() - 3 * 3600 * 1000).toISOString() }); const r = tg(st, CMD, { e: { CP_TIME_GUARD_PROCS: '' } });
+    t('H a marker far past its own time limit (+60 s) is ignored even if the pid was reused by something else', allowed(r), `status ${r.status} ${r.stderr.slice(0, 200)}`); }
+  { const st = mkState(); marker(st, { worktree: wtB }); const r = tg(st, CMD, { e: { CP_TIME_GUARD_PROCS: '' } });
+    t('H a marker of ANOTHER worktree does not refuse (two worktrees may run the same suite)', allowed(r), `status ${r.status} ${r.stderr.slice(0, 200)}`); }
+  { const st = mkState(); marker(st, { name: 'other_tests' }); const r = tg(st, CMD, { e: { CP_TIME_GUARD_PROCS: '' } });
+    t('H a marker of a different program is not a second copy', allowed(r), `status ${r.status} ${r.stderr.slice(0, 200)}`); }
+  { const st = mkState(); fs.mkdirSync(path.join(st, 'running'), { recursive: true }); fs.writeFileSync(path.join(st, 'running', 'junk.json'), 'not json'); const r = tg(st, CMD, { e: { CP_TIME_GUARD_PROCS: '' } });
+    t('H an unreadable marker file is skipped (no crash, the command is allowed)', allowed(r), `status ${r.status} ${r.stderr.slice(0, 200)}`); }
+  // the old path still works and now retries once before it fails open
+  { const st = mkState(); const paths = { CP_TIME_GUARD_PATHS: path.join(wtA, 'build', 'tests', 'sim_core_tests.exe') };
+    tg(st, CMD, { e: { CP_TIME_GUARD_PROCS: '' } });   // records an unfinished run
+    const slow = JSON.stringify([process.execPath, '-e', "setTimeout(function(){console.log('sim_core_tests.exe')}, 900)"]);
+    const t0 = Date.now(); const r = tg(st, CMD, { e: { CP_TIME_GUARD_PROCS: null, CP_TIME_GUARD_PROC_CMD: slow, ...paths } }); const took = Date.now() - t0;
+    t('H no marker: a listing that needs 0.9 s (over the 300 ms bound) is retried with the longer bound and then DECIDES (refuses), no FAIL-OPEN', refused(r) && !logOf(st).some((l) => /FAIL-OPEN/.test(l.reason || '')), `status ${r.status} took ${took} ${r.stderr.slice(0, 200)} ${JSON.stringify(logOf(st).slice(-2))}`);
+    const r2 = tg(st, CMD, { e: { CP_TIME_GUARD_PROCS: null, CP_TIME_GUARD_PROC_CMD: HANG, ...paths } });
+    t('H no marker and a listing that never answers: still a bounded FAIL-OPEN line (names both bounds and the missing marker)', allowed(r2) && logOf(st).some((l) => /FAIL-OPEN/.test(l.reason || '') && /3000 ms/.test(l.reason || '') && /no live run marker/.test(l.reason || '')), `status ${r2.status} ${JSON.stringify(logOf(st).slice(-2))}`);
+    const r3 = (() => { marker(st); return tg(st, CMD, { e: { CP_TIME_GUARD_PROCS: null, CP_TIME_GUARD_PROC_CMD: HANG } }); })();
+    t('H the same hung listing with a live marker present refuses instead of failing open', refused(r3), `status ${r3.status} ${r3.stderr.slice(0, 200)}`); }
+  // run_suite.mjs writes the marker while the program runs and removes it when the run ends
+  { const wt = path.join(tmp, 'h_suite'); mk(path.join(wt, 'tests')); gitq(wt, 'init', '-q');
+    const slowF = path.join(wt, 'tests', 'test_slow.mjs'); fs.writeFileSync(slowF, "setTimeout(function () { console.log('1 passed, 0 failed'); }, 2500);"); gitq(wt, 'add', 'tests/test_slow.mjs'); gitq(wt, 'commit', '-q', '-m', 'script');
+    const st = mkState();
+    const ev = baseEnv({ CP_GATE_STATE_DIR: st, CP_SUITE_BASE: String(gitq(wt, 'rev-parse', 'HEAD').stdout).trim() }); delete ev.NODE_OPTIONS;
+    const child = spawn(process.execPath, [path.join(src, 'tools', 'run_suite.mjs'), wt, '--script', slowF, '--timeout', '30', '--round', 'h16'], { env: ev, cwd: tmp, stdio: ['ignore', 'pipe', 'pipe'] });
+    const closed = new Promise((res) => child.on('close', res));
+    let out = ''; child.stdout.on('data', (d) => { out += d; }); child.stderr.on('data', (d) => { out += d; });
+    const rd = () => { try { return fs.readdirSync(path.join(st, 'running')).filter((x) => x.endsWith('.json')); } catch { return []; } };
+    let seen = null; const t0 = Date.now();
+    while (Date.now() - t0 < 2200 && !seen) { const f = rd(); if (f.length) { try { seen = JSON.parse(fs.readFileSync(path.join(st, 'running', f[0]), 'utf8')); } catch { /* being written */ } } await new Promise((r) => setTimeout(r, 50)); }
+    const code = await closed;
+    t('H run_suite wrote a run marker while the program ran (pid = run_suite, worktree, started, secs)', !!seen && seen.pid === child.pid && seen.worktree && Date.parse(seen.started) > 0 && seen.secs === 30, JSON.stringify(seen) + out.slice(0, 300));
+    t('H the marker was a LIVE marker for the time guard while it ran', !!seen && Number(seen.pid) > 0, JSON.stringify(seen));
+    t('H run_suite removed the marker when the run ended', code === 0 && rd().length === 0, `exit ${code} left ${rd().join(',')} ${out.slice(0, 300)}`);
+  }
+}
+
 // ---------------------------------------------------------------- end
 t('no line of this run reached the real gate.log', isolation.leaks().length === 0, isolation.leaks().join('\n'));
 console.log(`\n${pass} passed, ${fail} failed`);
