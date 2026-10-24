@@ -1320,7 +1320,16 @@ void grade_tile_into(const std::vector<GradingRoad>& roads, const GradingParams&
             }
             const SidePlan& s = E.side[q > 0 ? 0 : 1];
             const double ec = std::hypot(a, aq - hw);
-            if (usable(s)) sect(s, ec, 1.0);
+            if (usable(s)) {
+                // a rock face at the corner carries on the front's cut weight (the cut design where the ground is above the formation, the plain fill design below it): the
+                // front zone (aq <= hw) weights it, and a full-weight face beside a part-weight one is a 1 m step along the line aq = hw (over_height_cliff at (-3.0, 5.25))
+                if (s.cut && s.type == SectionType::RockFace) {
+                    const double wcc = cut_weight(b - zf);
+                    const double hvc = hinge(std::max(0.0, ec - p.verge), p.round_hinge) / p.batter, kbc = kk + (kfront - kk) * mixa;
+                    sect(s, ec, wcc);
+                    if (wcc < 1) add_fill(o, (1.0 - wcc) * smax((zf - hvc) - b, kbc), ec);
+                } else sect(s, ec, 1.0);
+            }
             else if (s.shared && s.type == SectionType::WallSlope && s.wall_h >= kWallVisible) { /* the platform is retained by the return wall in the plane (wall_runs): the ground past the plane is natural */ }
             else if (s.shared || s.type == SectionType::Median) {  // a median / the shared platform: the facing road's end carries on at the level of the strip between the two roads; it ends at the plane at the end batter
                 const double el = aq - hw;
