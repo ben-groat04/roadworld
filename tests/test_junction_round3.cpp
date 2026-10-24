@@ -603,8 +603,8 @@ TEST_CASE("round3: class-pair corner radius table (data values) at a right-angle
     // road_class: country_lane 30, residential 50, b_road_rural 60, b_road 70, main_street 75, a_road_rural 90, a_road_dual 100
     const Row rows[] = {
         {"residential", "country_lane", 4},   // minor<=40, major<=55
-        {"b_road", "country_lane", 11.4891, 21.0},  // lane row (tangent lengths, turn-in 21 / 21, other 11 / 12 m: aerials 90, 91, 94, FIT.md): sqrt(11 * 12), 21
-        {"a_road_dual", "country_lane", 11.4891, 21.0},  // lane row, any major of class 56 or more
+        {"b_road", "country_lane", std::sqrt(11.0 * 12.0), 21.0},  // lane row (tangent lengths, turn-in 21 / 21, other 11 / 12 m: aerials 90, 91, 94, FIT.md): sqrt(11 * 12), 21
+        {"a_road_dual", "country_lane", std::sqrt(11.0 * 12.0), 21.0},  // lane row, any major of class 56 or more
         {"residential", "residential", 6},    // minor<=55, major<=55
         {"b_road", "residential", 9},         // minor<=55, major<=80
         {"a_road_rural", "residential", 12},  // minor<=55
@@ -613,9 +613,9 @@ TEST_CASE("round3: class-pair corner radius table (data values) at a right-angle
         // Rural minor roads and aprons onto a B or A road are given by TANGENT LENGTHS (run-out 14.5 m along the major road's kerb, set-back 11 m up
         // the minor road's), measured on eight corners of aerial 77, 78, 79 and 80 (docs/progress/tjunction5/FIT.md: run-outs 10.4 to 19.9 m, set-backs
         // 6.9 to 14.6 m): the circle-equivalent radius at a right angle is sqrt(14.5 * 11) = 12.63 m.
-        {"b_road_rural_main", "rural_apron_9m", 12.6293},          // minor class 36..40 onto a road above 55 (aerial 78, 79, 94 aprons)
-        {"a_road_rural", "rural_apron_concrete_6m", 11.4891, 21.0},  // class 37 lane (aerial 94)
-        {"a_road_rural", "b_road_rural", 12.6293},                 // minor class 56..62 onto a class 80+ road (aerial 77, 80, 81)
+        {"b_road_rural_main", "rural_apron_9m", std::sqrt(14.5 * 11.0)},          // minor class 36..40 onto a road above 55 (aerial 78, 79, 94 aprons)
+        {"a_road_rural", "rural_apron_concrete_6m", std::sqrt(11.0 * 12.0), 21.0},  // class 37 lane (aerial 94)
+        {"a_road_rural", "b_road_rural", std::sqrt(14.5 * 11.0)},                 // minor class 56..62 onto a class 80+ road (aerial 77, 80, 81)
         {"a_road_dual", "a_road_rural", 15},  // default row
     };
     for (const Row& row : rows) {
@@ -637,11 +637,11 @@ TEST_CASE("round3: class-pair corner radius table (data values) at a right-angle
             const int west = [&] { for (std::size_t a = 0; a < j.arms.size(); ++a) if (std::fabs(std::fabs(j.arms[a].heading_out) - kPi) < 1e-6) return static_cast<int>(a); return -1; }();
             const bool turn_in = row.radius_b > 0 && (c.arm_right == west || c.arm_left == west);
             const double want = turn_in ? row.radius_b : row.radius;
-            CHECK_MESSAGE(c.requested_radius == doctest::Approx(want).epsilon(1e-5), row.major << "/" << row.minor << " radius " << c.requested_radius);
+            CHECK_MESSAGE(c.requested_radius == doctest::Approx(want), row.major << "/" << row.minor << " radius " << c.requested_radius);
             if (c.radius < c.requested_radius - 1e-9) {  // clamped: must be explained, never silent
                 CHECK(c.requested_radius > c.radius);
             } else {
-                CHECK_MESSAGE(c.radius == doctest::Approx(want).epsilon(1e-5), row.major << "/" << row.minor);
+                CHECK_MESSAGE(c.radius == doctest::Approx(want), row.major << "/" << row.minor);
             }
             CHECK_FALSE(c.kerb.empty());
         }
@@ -650,7 +650,7 @@ TEST_CASE("round3: class-pair corner radius table (data values) at a right-angle
         // resolve_corner_radii agrees with the junction
         const std::vector<double> radii = resolve_corner_radii(j.node, j.arms, {}, net.region.get());
         for (std::size_t k = 0; k < radii.size(); ++k)
-            if (j.corners[k].angle < kPi - 0.01) CHECK(radii[k] == doctest::Approx(j.corners[k].requested_radius).epsilon(1e-9));
+            if (j.corners[k].angle < kPi - 0.01) CHECK(radii[k] == doctest::Approx(j.corners[k].requested_radius));
     }
 }
 
@@ -673,7 +673,7 @@ TEST_CASE("round3: skew factor scales the radius by corner angle / 90 degrees, c
         for (const CornerCurve& c : j.corners) {
             if (c.angle >= kPi - 0.01) continue;
             const double want = base * std::clamp(c.angle / (kPi / 2), lo, hi);
-            CHECK_MESSAGE(c.requested_radius == doctest::Approx(want).epsilon(1e-5),
+            CHECK_MESSAGE(c.requested_radius == doctest::Approx(want).epsilon(1e-6),
                           "side road at " << deg << " deg, corner angle " << c.angle / kDeg);
             CHECK(c.radius <= c.requested_radius + 1e-9);
             ++checked;

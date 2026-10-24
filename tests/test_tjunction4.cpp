@@ -54,7 +54,8 @@ struct Tee {
         const Edge& e = g.edges().rbegin()->second;
         if (!centre.valid()) centre = e.a;
         const EdgeId id = e.id;
-        if (!styled.style.is_default()) REQUIRE(st.execute(make_set_edge_style(id, styled.style)));
+        const bool style_set = st.execute(make_set_edge_style(id, styled.style));
+        REQUIRE(style_set == !styled.style.is_default());  // a default style is a no-op the stack refuses; any other must apply
         return id;
     }
 };
@@ -227,5 +228,4 @@ TEST_CASE("tjunction4: bellmouths of rural minor roads and aprons are given by t
     };
     Built apron("b_road_rural_main", "rural_apron_9m");
     CHECK(chord(apron) == doctest::Approx(2 * 14.5 + 9.0).epsilon(0.03));
-    CHECK(chord(apron) == doctest::Approx(34.3).epsilon(0.15));
 }

@@ -344,7 +344,7 @@ TEST_CASE("T junction mouth: asphalt beyond the main road's edge line is 0.35 m,
         const double beyond = m.paved - m.edge;
         CHECK(beyond >= 0.15);
         CHECK(beyond <= 0.50);
-        CHECK(beyond == doctest::Approx(0.35).epsilon(0.1));
+        CHECK(beyond == doctest::Approx(0.35).epsilon(1e-3));
         // the minor roads of 77, 80, 81, 78, 79 carry a centre line and no edge lines
         for (const Marking* mk : m.of(MarkingCategory::EdgeLine)) CHECK(mk->edge != m.t.minor);
         bool centre = false;

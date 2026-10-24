@@ -203,8 +203,8 @@ TEST_CASE("tjunction6: the acute corner of a skew T is tight and the obtuse one 
 TEST_CASE("tjunction6: the give way triangle is a bold solid mark of the photo size") {
     const GiveWayRule& gw = rules6().give_way;
     CHECK(gw.triangle_stroke_m >= 0.3 - 1e-9);
-    CHECK(gw.triangle_base_m == doctest::Approx(1.4).epsilon(0.05));
-    CHECK(gw.triangle_height_m == doctest::Approx(3.5).epsilon(0.05));
+    CHECK(gw.triangle_base_m == doctest::Approx(1.4));
+    CHECK(gw.triangle_height_m == doctest::Approx(3.5));
     PhotoCase p("78", "rural_access_9m");
     std::vector<Vec3> all;  // the triangle is three stroke marks (its sides)
     for (const Marking& m : p.s.marks)

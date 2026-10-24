@@ -53,7 +53,8 @@ struct Tee5 {
         const Edge& e = g.edges().rbegin()->second;
         if (!centre.valid()) centre = e.a;
         const EdgeId id = e.id;
-        if (!styled.style.is_default()) REQUIRE(st.execute(make_set_edge_style(id, styled.style)));
+        const bool style_set = st.execute(make_set_edge_style(id, styled.style));
+        REQUIRE(style_set == !styled.style.is_default());  // a default style is a no-op the stack refuses; any other must apply
         return id;
     }
 };
@@ -283,8 +284,8 @@ TEST_CASE("tjunction5: the single-track lane row sweeps the turn-in corner and m
             if (r > big) big = r, big_x = mx;
             small = std::min(small, r);
         }
-        CHECK(big == doctest::Approx(21.0).epsilon(0.02));
-        CHECK(small == doctest::Approx(std::sqrt(11.0 * 12.0)).epsilon(0.02));
+        CHECK(big == doctest::Approx(21.0).epsilon(1e-3));
+        CHECK(small == doctest::Approx(std::sqrt(11.0 * 12.0)).epsilon(1e-3));
         // turn-in corner: left-hand traffic turns left off the major road, so the minor road's corner on the side the traffic comes from
         // (west, x < 0, for a road heading east); mirrored with right-hand traffic.
         CHECK((right ? big_x > 0 : big_x < 0));
