@@ -2,14 +2,31 @@
 
 Updated by the main session whenever an agent starts, reports, or the owner changes direction; finished items are deleted (git history keeps them). Last rewritten 11 Oct 2026, 21:01, by the clerk agent (T-junction and gradelayer audits, tjunction2 started, plan change for grading, roadtool3 auditor result). UPDATED 22 Oct 2026, 21:11 (clerk agent, times from `date`): gates2 and tjunction2 AUDITED send back; gates3 and tjunction3 added (tjunction3 HELD); roadtool3 merge blocked by missing Unreal wrappers, fix agent WORKING; grade-r10 WORKING; rows marked 22 Oct 21:11 carry the new state. UPDATED 23 Oct 2026, 02:05 UTC (clerk, times from `date`, git, gate.log): see the section "23 Oct 2026, 02:05 UTC state" below; it supersedes every row it names. Earlier 22 Oct state follows (second session of that day; times from `date`, git and gate.log): roundabout2, tjunction2 and gates2 builders restarted (fresh agents) in their existing worktrees, a roadtool3 merger is running, pvetrees has NO agent and no commits, and the task files `docs/tasks/grade-r10.md`, `docs/tasks/m2fix.md` and the roadtool3 items in `docs/tasks/m3ui.md` now exist. Rows below marked 22 Oct carry the new state. Live truth for branches: run `powershell -NoProfile -ExecutionPolicy Bypass -File tools\worktree_status.ps1` first. Milestone state table: `docs/HANDOFF.md` (single copy). Owner's standing instruction, 11 Oct: "as opus, why are you doing so much work. you are the orchestrator" and "sonnet agents, if not clear": all agents are Sonnet, clerks included; Haiku only for a single trivial edit where a wrong result is obvious, never for rule files or multi-step bookkeeping (owner, 11 Oct: "haiku agent.... concerning" and "well if its super simple yes fine but its dumb"); bookkeeping, commits, hand-in checks and doc edits are done by a clerk agent, not the main session. Pipeline: worker -> auditor (different, fresh) -> merger (third); send-back to a fresh worker; main session only decides.
 
-## 23 Oct 2026, 14:15 local state (main session)
-Supersedes the older sections where they differ.
-- **gates9:** SEND BACK, 11 faults, in `docs/progress/gates9/AUDIT.md` (now in main). gates7 and gates9 are MERGED to main (00b17e0, 2b010fe), and the contract and CLAUDE.md text is in d763801. The worktrees gates7, gates8 and gates9 are removed. A gates10 builder is owed for the 11 faults: H3 depth bound; H7 bulk formatters, astyle, ed and sort -o; truncated PNG; A6 limit measurement; test temp prefix; test_backup_reference with CP_GATE_STATE_DIR set; patch, git apply and fs.rm write routes; the LOCK-LIST-BAD warning channel; and the delete_guard false positive on the text "Remove-Item -Recurse" inside a heredoc. Low priority, behind the milestone work.
-- **grade-r12 (M5):** SEND BACK, 12 faults. Its AUDIT.md and FIRSTLOOK_OPUS.md are on agent/grade-r12. grade-r13 is owed, and its brief decisions are written. It waits for a builder slot; look rounds are capped at 2 builders.
-- **roundabout5 (M7), tjunction6 (M7) and m2fix5b (M2/M4):** WORKING. tjunction6 got a mid-round decision: no photo-named road types, the centre line and margins become per-segment case data, and a default T junction has no solid centre.
-- **m3ui-r1 (M3, draw tool UI):** WORKING, in worktree `..\roadworld-wt\m3ui-r1`. The edit tool is round m3ui-r2.
-- **Next, by priority:** 1. m3ui-r2 (edit tool). 2. M6 world cover and lights (pvetrees task). 3. M7 edit mode and bulldoze. 4. grade-r13. 5. the remaining look rounds. 6. gates10.
-- **Rule (main session, 23 Oct):** at most 2 of the live builders are look rounds; a near-miss look round is merged and its leftovers queued, not chased.
+## 24 Oct 2026 state (main session, written by the clerk at about 14:20 local): supersedes the 23 Oct 21:40 section wherever they differ
+Truth for branches: `tools\worktree_status.ps1`. Tips from each worktree's `git log -1`.
+- **gates13-15:** MERGED and pushed (merge d0f8714: secret outside the repo, lane by gate.log, run_suite import tree and clean env, home guards, glob fail-closed).
+- **suitespeed (`agent/suitespeed`, tip c732ba0):** AUDITED ACCEPT (MSVC sharded suite 8/8 in 108 s). Fix round **suitespeed2** started 14:15.
+- **gates16 (`agent/gates16`, tip bf558f3):** STARTED: Unreal render records, record recovery, secret migration, guard fixes.
+- **pvetrees2:** STARTED (PVE exports). Owner approved UI driving on 24 Oct: "Yes, and I'm away now". **pvetrees1** (tip a478edc): AUDIT SEND BACK; main session first look in `docs/ACCEPTANCE.md` (gappy hedges, upright dark crown, stand-in scene).
+- **m3ui-r3 (tip 204639f):** AUDIT SEND BACK. Fix round **m3ui-r3b** queued; it needs the Unreal lane.
+- **grade-r14 (tip 3349761):** phase 1c done, phase 1d STARTED (portal wing top only 0.13 m above retained ground; R3 no_bare_steps back to 1.001, D1 short_run_between_bridges). Accepted waiver keys written in `docs/tasks/grade-r10.md`.
+- **m2fix5c (tip c4424f3):** phase 1b done (worker regrade about 200 ms median when quiet, from about 550). Phase 2 waits for the Unreal lane. Five waiver keys accepted in `docs/tasks/m2fix.md`.
+- **tjunction8 (tip b754373):** phase 1 done, phase 2 STARTED. Photo aerial/90 has NO ghost island: the main session's earlier decision was wrong; the south mouth corner is off by several metres.
+- **m6lights1 (tip 9cacec7):** phase 2 in Unreal (lights playtest, street-light column meshes).
+- **Follow-ups:** a perf round after the m2fix5c and grade-r14 merge, changes in order 2, 4, 3, 5, then 6 road-first (owner approved road-first and kept 0.5 m texels). Megaplants on Fab: declined for now by the owner.
+- **roundabout5:** see the 23 Oct 21:40 section (audit SEND BACK, roundabout6 owed, holds until tjunction6 or its successor hands in).
+
+## 23 Oct 2026, 21:40 local state (main session)
+Supersedes the older sections where they differ. Times from the clock.
+- **Running builders:** tjunction6, m2fix5b, gates11, grade-r13 (phase 1), m3ui-r3 (phase 1).
+- **roundabout5 (M7):** builder handed in 20:42 (branch agent/roundabout5, tip ca71c7f); auditor AUDIT.md 9dd02ac: SEND BACK. roundabout6 is owed; it HOLDS until tjunction6 hands in (same files: junction_geometry.cpp, markings.cpp, render_mesh.cpp).
+- **m3ui-r2 (M3):** phase 2 handed in 21:23; AUDIT.md on agent/m3ui-r2: SEND BACK. m3ui-r3 phase 1 started 21:40 (worktree roadworld-wt\m3ui-r3, branch agent/m3ui-r3): r2 audit fixes, prototype state and terrain, mouse-input loss root cause. The edit tool moves to m3ui-r4.
+- **grade-r13 (M5):** phase 1 started 21:40 (worktree roadworld-wt\grade-r13, branch agent/grade-r13, merges agent/grade-r12).
+- **gates10:** SEND BACK (12 faults); the gates11 builder is running in the gates10 worktree on agent/gates11.
+- **tjunction6, m2fix5b:** WORKING (unchanged).
+- **Usage limit:** 21:15 all agents stopped at the plan usage limit; resumed 21:22 after the 21:20 reset.
+- **New follow-ups:** (1) the full sim_core suite does not finish in 900 s under load (slowest case "vegetation: incremental update equals a full rebuild after scripted edits", 70 s; world_cache cases 10-12 s): a speed item for the suite. (2) Two files in docs/reference/gsv ("Screenshot 2026-10-10 175143.png" and "...180326.png") are sim renders, not photos, since 10 Oct (backup identical): remove them from every reference list. (3) Opus first looks for roundabout5 and m3ui-r2 wait for gates11's --first-look tool.
+- **Next, by priority:** 1. m3ui-r3. 2. m3ui-r4 (edit tool). 3. M6 world cover and lights (incl. the sandbox ground look). 4. M7 edit and bulldoze. 5. roundabout6. 6. m2fix4b/4c. 7. the remaining look rounds.
 
 ## 23 Oct 2026, 02:05 UTC (03:05 local) state: supersedes the rows and First actions below wherever they differ
 Times from `date`, git and gate.log. Truth for branches: `tools\worktree_status.ps1`. Tips are from each worktree's `git log -1` at 02:03 UTC.
