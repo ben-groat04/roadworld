@@ -371,6 +371,7 @@ TEST_CASE("grading plan: a wall retains ground at its back face, ends buried or 
         CHECK_MESSAGE(rate_bad == 0, name << ": " << rate_bad << " wall height jumps above the end rate: " << where);
         CHECK_MESSAGE(short_runs == 0, name << ": " << short_runs << " wall runs lower than wall_min_height");
     }
+    std::fprintf(stderr, "[count] runs_total %d pts_total %d\n", runs_total, pts_total);
     CHECK(runs_total > 5);
     CHECK(pts_total > 100);
 }
@@ -535,6 +536,7 @@ TEST_CASE("grading invariants: ground under road, slopes daylight, median flat")
         slopes_total += slopes.total;
         median_total += median.total;
     }
+    std::fprintf(stderr, "[count] under %d slopes %d median %d\n", under_total, slopes_total, median_total);
     CHECK(under_total > 1000);
     CHECK(slopes_total > 100);
     CHECK(median_total > 100);
@@ -655,6 +657,7 @@ TEST_CASE("grading invariants: wall height cap, ground hidden by walls, no bare 
         CHECK_MESSAGE(hidden.count == 0, std::string(name) << " ground_hidden_by_walls: " << hidden.count << "/" << hidden.total << " bad, worst " << hidden.worst_v << " " << hidden.worst);
         CHECK_MESSAGE(bare.count == 0, std::string(name) << " no_bare_steps: " << bare.count << "/" << bare.total << " bad, worst " << bare.worst_v << " " << bare.worst);
     }
+    std::fprintf(stderr, "[count] wall_pts %d hidden_samples %d steps_checked %d\n", wall_pts, hidden_samples, steps_checked);
     CHECK(wall_pts > 100);
     CHECK(hidden_samples > 3000);
 }
@@ -759,10 +762,32 @@ TEST_CASE("grading case 2: the 0.85 stress hill (40 degrees) is a tunnel: no roc
     REQUIRE(req.size() == 1);
     CHECK(req[0].kind == StructureKind::Tunnel);
     CHECK(c->roads[0].portals.size() >= 2);
-    // the 40 degree hill is cut: a rock face that does exist anywhere is at most rock_face_max
+    // the tallest rock face of the 40 degree hill (0 when the plan has none) is at most rock_face_max: an unconditional check on a value, not one that runs only if a face exists
+    double tallest_rock = 0;
     for (const RoadSample& q : c->roads[0].samples)
         for (const SidePlan& pl : q.pl)
-            if (pl.type == SectionType::RockFace) CHECK(pl.height <= c->params.rock_face_max + 1e-3);
+            tallest_rock = std::max(tallest_rock, pl.type == SectionType::RockFace ? static_cast<double>(pl.height) : 0.0);
+    CHECK(tallest_rock <= c->params.rock_face_max + 1e-3);
+}
+
+TEST_CASE("grading: no rock face of any case is taller than rock_face_max (photos 04, 98: 9 to 12 m), and the cases between them contain rock faces") {
+    double tallest_all = 0;
+    int rock_sections = 0;
+    for (const char* name : kCases) {
+        auto c = make_case(name);
+        double tallest = 0;
+        for (const SampledRoad& r : c->roads)
+            for (const RoadSample& q : r.samples)
+                for (const SidePlan& pl : q.pl)
+                    if (pl.type == SectionType::RockFace) {
+                        ++rock_sections;
+                        tallest = std::max(tallest, static_cast<double>(pl.height));
+                    }
+        CHECK_MESSAGE(tallest <= c->params.rock_face_max + 1e-3, name << ": rock face " << tallest << " m over rock_face_max " << c->params.rock_face_max);
+        tallest_all = std::max(tallest_all, tallest);
+    }
+    std::fprintf(stderr, "[count] rock_sections %d tallest %.2f\n", rock_sections, tallest_all);
+    CHECK(rock_sections > 0);
 }
 
 TEST_CASE("grading case 2: a cliff (gradient 1.6, 58 degrees) becomes a tunnel with portals, never stacked walls or a bare cliff") {
@@ -1604,4 +1629,42 @@ TEST_CASE("grading case 3: no wall, headwall or wing runs past a free road end p
         if (std::getenv("CP_DUMP_RUNS")) std::fprintf(stderr, "PAST %s worst %.2f\n", name, worst);
         CHECK_MESSAGE(worst <= 0.0, name << ": " << where);
     }
+}
+
+TEST_CASE("grading case 2: a portal headwall wing stands in the portal plane wherever the portal meets a cut face; its top is the retained ground behind it, never higher (round 14c)") {
+    // Rule (docs/progress/grade-r14/HANDOFF.md, photos 20, 21, 28, 29: a portal headwall is the retained cut, its top follows the ground behind it plus a parapet).
+    // Wing points are the wall points that lie in a portal plane beside the carriageway: |along| < 0.3 m of the portal station, further out than the road's half width.
+    int wing_pts = 0, portals_seen = 0;
+    double worst_over = 0, worst_under = 0;
+    for (const char* name : kCases) {
+        auto c = make_case(name);
+        for (const SampledRoad& r : c->roads) {
+            const auto runs = wall_runs(r, c->ground, c->params);
+            for (const int pi : r.portals) {
+                const RoadSample& s = r.samples[static_cast<std::size_t>(pi)];
+                const std::size_t nb = static_cast<std::size_t>(pi > 0 && r.samples[static_cast<std::size_t>(pi - 1)].tu ? pi - 1 : pi + 1);
+                if (nb >= r.samples.size()) continue;
+                const RoadSample& b = r.samples[nb];
+                const double ol = std::hypot(s.x - b.x, s.y - b.y);
+                if (ol < 1e-6) continue;
+                const double ox = (s.x - b.x) / ol, oy = (s.y - b.y) / ol;
+                ++portals_seen;
+                for (const WallRun& run : runs)
+                    for (const WallPoint& w : run.pts) {
+                        const double al = (w.x - s.x) * ox + (w.y - s.y) * oy, lat = std::abs((w.x - s.x) * -oy + (w.y - s.y) * ox);
+                        if (std::abs(al) > 0.3 || lat <= r.half_width) continue;
+                        ++wing_pts;
+                        const double T = c->params.wall_thickness;
+                        const double g0 = c->ground(w.x, w.y), g1 = c->ground(w.x - ox * T / 2, w.y - oy * T / 2), g2 = c->ground(w.x - ox * T, w.y - oy * T);
+                        const double nat_behind = std::max({g0, g1, g2});
+                        if (w.zTop - w.zBot > 0.05) worst_over = std::max(worst_over, w.zTop - nat_behind);   // top above the retained ground behind it (a zero-height closing point is the wall end tying into the graded ground, not a standing wall)
+                        worst_under = std::max(worst_under, g1 - w.zTop - 0.3);   // top below the ground behind it (retain_bad's 0.3 m)
+                    }
+            }
+        }
+    }
+    std::fprintf(stderr, "[count] portals %d wing_pts %d worst_over %.3f worst_under %.3f\n", portals_seen, wing_pts, worst_over, worst_under);
+    CHECK(wing_pts > 0);
+    CHECK(worst_over <= 1e-3);
+    CHECK(worst_under <= 1e-3);
 }
