@@ -8,35 +8,14 @@
 #include "clipper2/clipper.h"
 #include "cp/geom.h"
 #include "cp/junction.h"
+#include "cp/kerb_path.h"
 
 namespace cp {
-
-std::vector<double> compute_trims(const std::vector<JunctionArm>& arms, const std::vector<double>& radii) {
-    const std::size_t n = arms.size();
-    if (radii.size() != n) return {};
-    std::vector<double> trims(n, 0.0);
-    for (std::size_t k = 0; k < n; ++k) {
-        const std::size_t j = (k + 1) % n;
-        double theta = arms[j].heading_out - arms[k].heading_out;
-        if (theta <= 0) theta += 2 * kPi;
-        if (theta >= kPi - 0.01) continue;  // straight or reflex: no corner
-        const double a = arms[k].kerb_left + arms[k].flare.spread_left, b = arms[j].kerb_right + arms[j].flare.spread_right;
-        const double sn = std::sin(theta), cot = std::cos(theta) / sn;
-        const double fillet = radii[k] / std::tan(theta / 2);
-        trims[k] = std::max(trims[k], a * cot + b / sn + fillet);
-        trims[j] = std::max(trims[j], a / sn + b * cot + fillet);
-    }
-    for (std::size_t i = 0; i < n; ++i)
-        trims[i] = std::clamp(trims[i], 0.0, std::min(arms[i].edge_length / 2, kArmSampleLength));
-    return trims;
-}
-
 namespace {
 
 constexpr double kFilletStep = 0.1;       // rad, max angle per arc segment
 constexpr double kNoCornerAngle = kPi - 0.01;
 constexpr double kCrossingGap = 2.0;      // m from the trim line to the crossing centre
-constexpr double kSolveTol = 1e-5;        // m, fillet centre mismatch accepted by the solver
 constexpr double kMinArea = 1e-3;         // m^2, smaller polygons (and holes) are dropped
 
 Vec2 left_normal(double h) { return {-std::sin(h), std::cos(h)}; }
@@ -75,92 +54,6 @@ Vec3 arc_point(const Corner& c, double r, int i, int n) {
     const double t = static_cast<double>(i) / n;
     const double a = c.a0 + c.sweep * t;
     return {c.centre.x + r * std::cos(a), c.centre.y + r * std::sin(a), c.p.z + (c.q.z - c.p.z) * t};
-}
-
-enum class Newton { Diverged, Converged, Stalled };
-
-// One damped-Newton run from (sp, sq) on F(sp, sq) = c1(sp) - c2(sq), where c1 / c2 are the circle
-// centres offset r from the left kerb of ak (lateral a) and the right kerb of aj (lateral -b).
-// arm_point is piecewise linear, so the Jacobian is a central difference over a step that
-// straddles at most one kink, and every step is backtracked until the residual shrinks.
-// Stalled: stopped within 1 mm of a root without reaching kSolveTol.
-Newton newton_fillet(const JunctionArm& ak, const JunctionArm& aj, double a, double b, double r, double& sp,
-                     double& sq) {
-    const auto f = [&](double s, double t) {
-        const ArmPoint p = arm_point(ak, s, a), q = arm_point(aj, t, -b);
-        const Vec2 c1 = p.pos.xy() + left_normal(p.heading_out) * r;
-        const Vec2 c2 = q.pos.xy() - left_normal(q.heading_out) * r;
-        return c1 - c2;
-    };
-    constexpr double h = 0.02;
-    Vec2 f0 = f(sp, sq);
-    double n0 = f0.length();
-    const auto verdict = [&] { return n0 < 1e-3 ? Newton::Stalled : Newton::Diverged; };
-    for (int it = 0; it < 60; ++it) {
-        if (n0 < kSolveTol) return Newton::Converged;
-        const double s_lo = std::max(0.0, sp - h), t_lo = std::max(0.0, sq - h);
-        const Vec2 ds = (f(sp + h, sq) - f(s_lo, sq)) * (1.0 / (sp + h - s_lo));
-        const Vec2 dt = (f(sp, sq + h) - f(sp, t_lo)) * (1.0 / (sq + h - t_lo));
-        const double det = ds.cross(dt);
-        if (std::fabs(det) < 1e-12) return verdict();
-        // Solve [ds dt] [x y]^T = -f0.
-        const Vec2 rhs{-f0.x, -f0.y};
-        const double x = std::clamp(rhs.cross(dt) / det, -20.0, 20.0);
-        const double y = std::clamp(ds.cross(rhs) / det, -20.0, 20.0);
-        double lam = 1.0;
-        bool moved = false;
-        for (int bt = 0; bt < 14; ++bt, lam *= 0.5) {
-            const double ns = std::max(0.0, sp + lam * x), nt = std::max(0.0, sq + lam * y);
-            const Vec2 fn = f(ns, nt);
-            const double nn = fn.length();
-            if (nn < n0 * (1.0 - 1e-4 * lam) || nn < kSolveTol) {
-                sp = ns, sq = nt, f0 = fn, n0 = nn;
-                moved = true;
-                break;
-            }
-        }
-        if (!moved) return verdict();
-    }
-    return n0 < kSolveTol ? Newton::Converged : verdict();
-}
-
-enum class Solve { Found, Outside, Unsolved };
-
-// Fillet of radius r between the left kerb of `ak` (offset a) and the right kerb of `aj` (offset b),
-// found on the real (possibly curved) kerb lines: the arm parameters sp, sq where the circle
-// centres coincide. r = 0 gives the kerb intersection. (sp, sq) is the straight-kerb estimate on
-// entry. Found: a root with sp <= smax_k and sq <= smax_j (the one nearest the node when several).
-// Outside: roots exist only beyond the trims, or the kerbs never meet there (acute fork, arms
-// curving apart). Unsolved: the iteration stalled next to a root it could not reach.
-Solve solve_fillet(const JunctionArm& ak, const JunctionArm& aj, double a, double b, double r, double smax_k,
-                   double smax_j, double& sp, double& sq) {
-    constexpr int kGrid = 6;
-    const double est_s = sp, est_t = sq;
-    bool stalled = false, outside = false;
-    double best = 1e18, bs = 0, bt = 0;
-    const auto run_from = [&](double s0, double t0) {
-        double s = s0, t = t0;
-        const Newton v = newton_fillet(ak, aj, a, b, r, s, t);
-        if (v == Newton::Stalled) stalled = true;
-        if (v != Newton::Converged) return;
-        if (s <= smax_k + 1e-6 && t <= smax_j + 1e-6) {
-            if (s + t < best) best = s + t, bs = s, bt = t;
-        } else {
-            outside = true;
-        }
-    };
-    run_from(est_s, est_t);
-    if (best < 1e17) {  // the straight-kerb estimate converges to a root inside the trims
-        sp = bs, sq = bt;
-        return Solve::Found;
-    }
-    for (int i = 1; i <= kGrid; ++i)
-        for (int k = 1; k <= kGrid; ++k) run_from(smax_k * i / (kGrid + 1), smax_j * k / (kGrid + 1));
-    if (best < 1e17) {
-        sp = bs, sq = bt;
-        return Solve::Found;
-    }
-    return outside || !stalled ? Solve::Outside : Solve::Unsolved;
 }
 
 int arc_segments(double sweep) { return std::max(2, static_cast<int>(std::ceil(std::fabs(sweep) / kFilletStep))); }
@@ -235,7 +128,100 @@ void flag_degraded(Junction& j, const std::string& why) {
     j.degraded = true;
 }
 
+
+// ---- corner fitting: the arc of the requested radius tangent to two kerbs, closed form (cp::tangent_arc).
+// Each kerb is replaced by its local primitive (a straight, or the circle of the offset curve's curvature) at the
+// station where the arc touches it; the touching station is moved until the tangent point sits at the station
+// the primitive was taken at (a few fixed-point steps; one for a straight kerb, so exact there).
+
+// Curvature of the arm centreline at station s (1/m, + = left of heading_out).
+double arm_curvature(const JunctionArm& arm, double s) {
+    const auto& c = arm.centreline;
+    if (c.empty()) return 0;
+    std::size_t i = 0;
+    while (i + 1 < c.size() && c[i + 1].s < s) ++i;
+    if (i + 1 >= c.size()) return c[i].curvature;
+    const double span = c[i + 1].s - c[i].s, t = span > 0 ? std::clamp((s - c[i].s) / span, 0.0, 1.0) : 0.0;
+    return c[i].curvature + (c[i + 1].curvature - c[i].curvature) * t;
+}
+
+// The kerb of `arm` at lateral `lat` (+ left), as the curve through its point at station s.
+LocalCurve local_kerb(const JunctionArm& arm, double s, double lat) {
+    const ArmPoint p = arm_point(arm, s, lat);
+    const double k = arm_curvature(arm, s), f = 1 - lat * k;
+    return {p.pos.xy(), p.heading_out, f > 0.05 ? k / f : 0.0};
+}
+
+// Metres along the curve c from its anchor to p (p on the curve).
+double advance(const LocalCurve& c, Vec2 p) {
+    if (std::fabs(c.k) < 1e-12) return (p - c.p).dot({std::cos(c.h), std::sin(c.h)});
+    const Vec2 cc = c.p + left_normal(c.h) * (1.0 / c.k);
+    return wrap_angle(std::atan2(p.y - cc.y, p.x - cc.x) - std::atan2(c.p.y - cc.y, c.p.x - cc.x)) / c.k;
+}
+
+struct Fit {
+    TangentArc arc;
+    double sp = 0, sq = 0;  // arm stations of the tangent points (left kerb of arm k, right kerb of arm j)
+};
+
+// Arc of radius r between the left kerb of `ak` (lateral a) and the right kerb of `aj` (lateral -b), from the
+// straight-kerb estimate (sp, sq). false (and `why`) when the arc does not exist or a tangent point lies behind the node.
+bool fit_corner(const JunctionArm& ak, const JunctionArm& aj, double a, double b, double r, double sp, double sq, Fit& out,
+                std::string* why) {
+    const Vec2 hint = arm_point(ak, sp, a + r).pos.xy();
+    for (int it = 0; it < 12; ++it) {
+        const LocalCurve ca = local_kerb(ak, sp, a), cb = local_kerb(aj, sq, -b);
+        out.arc = tangent_arc(ca, +1, cb, -1, std::max(r, 1e-6), hint);
+        if (!out.arc.ok) {
+            if (why) *why = out.arc.reason;
+            return false;
+        }
+        const double nsp = sp + advance(ca, out.arc.p0) / (1 - a * arm_curvature(ak, sp));
+        const double nsq = sq + advance(cb, out.arc.p1) / (1 + b * arm_curvature(aj, sq));
+        const bool done = std::fabs(nsp - sp) < 1e-9 && std::fabs(nsq - sq) < 1e-9;
+        sp = nsp;
+        sq = nsq;
+        if (done) break;
+    }
+    out.sp = sp;
+    out.sq = sq;
+    if (sp < -1e-6 || sq < -1e-6) {
+        if (why) *why = "a tangent point lies behind the node";
+        return false;
+    }
+    return true;
+}
+
+// Straight-kerb estimate of the tangent stations (kerb offsets a, b, corner angle theta, radius r).
+void estimate_stations(double a, double b, double theta, double r, double& sp, double& sq) {
+    const double sn = std::sin(theta), cot = std::cos(theta) / sn, fillet = r / std::tan(theta / 2);
+    sp = a * cot + b / sn + fillet;
+    sq = a / sn + b * cot + fillet;
+}
+
 }  // namespace
+
+std::vector<double> compute_trims(const std::vector<JunctionArm>& arms, const std::vector<double>& radii) {
+    const std::size_t n = arms.size();
+    if (radii.size() != n) return {};
+    std::vector<double> trims(n, 0.0);
+    for (std::size_t k = 0; k < n; ++k) {
+        const std::size_t j = (k + 1) % n;
+        double theta = arms[j].heading_out - arms[k].heading_out;
+        if (theta <= 0) theta += 2 * kPi;
+        if (theta >= kNoCornerAngle) continue;  // straight or reflex: no corner
+        const double a = arms[k].kerb_left + arms[k].flare.spread_left, b = arms[j].kerb_right + arms[j].flare.spread_right;
+        double sp, sq;
+        estimate_stations(a, b, theta, radii[k], sp, sq);
+        Fit f;
+        if (fit_corner(arms[k], arms[j], a, b, radii[k], sp, sq, f, nullptr)) sp = f.sp, sq = f.sq;
+        trims[k] = std::max(trims[k], sp);
+        trims[j] = std::max(trims[j], sq);
+    }
+    for (std::size_t i = 0; i < n; ++i)
+        trims[i] = std::clamp(trims[i], 0.0, std::min(arms[i].edge_length / 2, kArmSampleLength));
+    return trims;
+}
 
 void generate_geometry(Junction& junction, const RoadGraph&, const RegionPack&, const JunctionOverrides& overrides) {
     junction.corners.clear();
@@ -249,7 +235,8 @@ void generate_geometry(Junction& junction, const RoadGraph&, const RegionPack&, 
     if (junction.trims.size() != n) junction.trims = compute_trims(arms, junction.corner_radii);
     const std::vector<double>& trims = junction.trims;
 
-    // ---- corners
+    // ---- corners: one closed-form arc of the requested radius per corner, or a sharp corner and a degraded reason
+    // when it does not fit (the radius is never silently made smaller)
     std::vector<Corner> corners(n);
     for (std::size_t k = 0; k < n; ++k) {
         const std::size_t j = (k + 1) % n;
@@ -261,75 +248,45 @@ void generate_geometry(Junction& junction, const RoadGraph&, const RegionPack&, 
         const double a = ak.kerb_left + ak.flare.spread_left, b = aj.kerb_right + aj.flare.spread_right;
         c.fillet = theta < kNoCornerAngle;
         const double requested = std::max(0.0, junction.corner_radii[k]);
+        Fit fit;
         if (c.fillet) {
-            const double sn = std::sin(theta), cot = std::cos(theta) / sn, th = std::tan(theta / 2);
-            const double base_k = a * cot + b / sn, base_j = a / sn + b * cot;
-            enum class Fit { Unsolved, Outside, Ok };
-            // Solve for radius r on the real kerb lines; Outside = a tangent point lies beyond a trim.
-            const auto attempt = [&](double r, double& sp, double& sq) {
-                sp = base_k + r / th;
-                sq = base_j + r / th;
-                switch (solve_fillet(ak, aj, a, b, r, trims[k], trims[j], sp, sq)) {
-                    case Solve::Found: return Fit::Ok;
-                    case Solve::Outside: return Fit::Outside;
-                    case Solve::Unsolved: break;
-                }
-                return Fit::Unsolved;
+            const std::string name = "corner " + std::to_string(k);
+            const auto fits = [&](double r, std::string* why) {
+                double sp, sq;
+                estimate_stations(a, b, theta, r, sp, sq);
+                if (!fit_corner(ak, aj, a, b, r, sp, sq, fit, why)) return false;
+                if (fit.sp <= trims[k] + 1e-6 && fit.sq <= trims[j] + 1e-6) return true;
+                if (why) *why = "the tangent points lie beyond the trim lines";
+                return false;
             };
-            // The requested radius is used whenever it fits. When it does not (trims clamp to half
-            // the edge / 40 m) the largest radius that does is found by bisection: an ordinary
-            // clamp, visible as radius < requested_radius, not a degraded junction.
-            double sp = 0, sq = 0;
-            bool unsolved = false;
-            Fit fit = attempt(requested, sp, sq);
+            std::string why;
             c.radius = requested;
-            if (fit != Fit::Ok) {
-                unsolved = fit == Fit::Unsolved;
-                double lo_sp = 0, lo_sq = 0;
-                const Fit zero = attempt(0.0, lo_sp, lo_sq);
-                if (zero != Fit::Ok) {
-                    // Even the sharp kerb intersection is not between the trim lines (acute angle or
-                    // strongly curving arms): chord between the trim-line kerb points instead.
-                    c.radius = 0;
-                    sp = std::min(zero == Fit::Unsolved ? base_k : lo_sp, trims[k]);
-                    sq = std::min(zero == Fit::Unsolved ? base_j : lo_sq, trims[j]);
-                    flag_degraded(junction, zero == Fit::Unsolved
-                                                ? "corner " + std::to_string(k) + ": fillet solver did not converge"
-                                                : "corner " + std::to_string(k) + ": kerb intersection lies beyond the trim line");
-                } else {
-                    double lo = 0, hi = requested;
-                    sp = lo_sp;
-                    sq = lo_sq;
-                    for (int i = 0; i < 30 && hi - lo > 1e-6; ++i) {
-                        const double mid = 0.5 * (lo + hi);
-                        double ms = 0, mq = 0;
-                        const Fit f = attempt(mid, ms, mq);
-                        if (f == Fit::Ok) lo = mid, sp = ms, sq = mq;
-                        else {
-                            hi = mid;
-                            unsolved = unsolved || f == Fit::Unsolved;
-                        }
-                    }
-                    c.radius = lo;
-                    if (unsolved)
-                        flag_degraded(junction, "corner " + std::to_string(k) +
-                                                    ": fillet solver did not converge, radius may be smaller than needed");
-                }
+            bool ok = fits(requested, &why);
+            if (!ok && requested > 1e-9) {
+                flag_degraded(junction, name + ": kerb radius " + std::to_string(requested) + " m does not fit (" + why + ")");
+                c.radius = 0;
+                ok = fits(0.0, &why);
             }
-            c.sp = sp;
-            c.sq = sq;
-        } else {
-            c.radius = 0;
+            if (!ok) {  // not even the sharp kerb meeting lies between the trims: a chord between the trim-line kerb points
+                c.radius = 0;
+                fit.arc = TangentArc{};
+                double sp, sq;
+                estimate_stations(a, b, theta, 0.0, sp, sq);
+                fit.sp = std::min(sp, trims[k]);
+                fit.sq = std::min(sq, trims[j]);
+                flag_degraded(junction, name + ": kerb intersection lies beyond the trim line");
+            }
+            c.sp = fit.sp;
+            c.sq = fit.sq;
         }
         c.p = arm_point(ak, c.sp, a).pos;
         c.q = arm_point(aj, c.sq, -b).pos;
-        if (c.fillet) {
-            const double hp = arm_point(ak, c.sp, a).heading_out, hq = arm_point(aj, c.sq, -b).heading_out;
-            const Vec2 c1 = c.p.xy() + left_normal(hp) * c.radius;
-            const Vec2 c2 = c.q.xy() - left_normal(hq) * c.radius;
-            c.centre = (c1 + c2) * 0.5;
-            c.a0 = hp - kPi / 2;
-            c.sweep = wrap_angle(hq + kPi / 2 - c.a0);
+        if (c.fillet && fit.arc.ok) {
+            c.p = {fit.arc.p0.x, fit.arc.p0.y, c.p.z};
+            c.q = {fit.arc.p1.x, fit.arc.p1.y, c.q.z};
+            c.centre = fit.arc.centre;
+            c.a0 = fit.arc.a0;
+            c.sweep = fit.arc.sweep;
             if (c.radius > 1e-9) {
                 const int segs = arc_segments(c.sweep);
                 for (int i = 0; i <= segs; ++i) c.kerb.push_back(arc_point(c, c.radius, i, segs));
@@ -347,6 +304,15 @@ void generate_geometry(Junction& junction, const RoadGraph&, const RegionPack&, 
         cc.requested_radius = requested;
         cc.overridden = overrides.corner_radius.count(CornerKey{junction.node, aj.edge, ak.edge}) > 0;
         cc.kerb = c.kerb;
+        if (c.radius > 1e-9 && fit.arc.ok) {
+            // The kerb as one KerbPath, travelling in from arm k: straight tail, the arc, straight tail out along arm j.
+            // Straight tails are exact for straight arms (the shaped approaches).
+            const double hk = arm_point(ak, c.sp, 0).heading_out;
+            const double tk = std::max(trims[k] - c.sp, 0.0), tj = std::max(trims[j] - c.sq, 0.0);
+            KerbPath path(c.p.xy() + Vec2{std::cos(hk), std::sin(hk)} * tk, hk + kPi);
+            path.line(tk).arc(c.sweep < 0 ? -1.0 / c.radius : 1.0 / c.radius, std::fabs(c.sweep) * c.radius).line(tj);
+            cc.path = std::move(path);
+        }
         junction.corners.push_back(std::move(cc));
     }
 

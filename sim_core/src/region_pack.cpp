@@ -497,7 +497,6 @@ RegionPack do_parse_region(const LaneTypeTable& lane_types, const std::string& r
         const std::string c = "region.roundabout";
         r.entry_corner_radius = opt_number(*rb, "entry_corner_radius_m", r.entry_corner_radius, c, err);
         r.exit_corner_radius = opt_number(*rb, "exit_corner_radius_m", r.exit_corner_radius, c, err);
-        r.ring_corner_radius_factor = opt_number(*rb, "ring_corner_radius_factor", r.ring_corner_radius_factor, c, err);
         r.max_arc = opt_number(*rb, "max_arc_rad", r.max_arc, c, err);
         r.max_ring_edges = static_cast<int>(opt_number(*rb, "max_ring_edges", r.max_ring_edges, c, err));
         r.min_island_radius = opt_number(*rb, "min_island_radius_m", r.min_island_radius, c, err);
@@ -512,7 +511,7 @@ RegionPack do_parse_region(const LaneTypeTable& lane_types, const std::string& r
         if (r.island_kerb_upstand < 0) err.set(c + ": island_kerb_upstand_m must not be negative");
         if (!err.failed() && (!(r.max_arc > 0.1) || !(r.min_tool_radius > 0) || r.max_tool_radius < r.min_tool_radius ||
                               r.max_ring_edges < 4 || r.min_edge_length < 0 || r.min_island_radius < 0 ||
-                              r.entry_corner_radius < 0 || r.exit_corner_radius < 0 || r.ring_corner_radius_factor < 0))
+                              r.entry_corner_radius < 0 || r.exit_corner_radius < 0))
             err.set(c + ": a value is out of range");
         if (!err.failed()) parse_roundabout_extras(*rb, r, err);
     }

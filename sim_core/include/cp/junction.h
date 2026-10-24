@@ -27,6 +27,7 @@
 #include <vector>
 
 #include "cp/edge_sampling.h"
+#include "cp/kerb_path.h"
 #include "cp/lanes.h"
 #include "cp/region_pack.h"
 #include "cp/road_graph.h"
@@ -164,6 +165,9 @@ struct CornerCurve {
                                        // (edge length / 40 m cap) left no room: an ordinary clamp, NOT degraded
     bool overridden = false;
     std::vector<Vec3> kerb;            // empty if there is no corner (angle >= pi: straight kerb)
+    // The kerb as one exact KerbPath, travelling in from arm_right: straight tail (to the trim line), the arc, straight
+    // tail out along arm_left. Edge lines and island edges are offsets of this path. Meaningful only when kerb is non-empty.
+    KerbPath path{{0, 0}, 0};
 };
 
 // Where a pedestrian crossing sits on an arm (v0: positions only, no signals/priority).
@@ -283,15 +287,8 @@ struct LaneKey {
     friend auto operator<=>(const LaneKey&, const LaneKey&) = default;
 };
 
-// Identifies one arm of a node (at_a only matters for a loop edge, which has two arms with one edge id).
-struct ArmKey {
-    NodeId node;
-    EdgeId edge;
-    bool at_a = true;
-    friend auto operator<=>(const ArmKey&, const ArmKey&) = default;
-};
 
-// Wanted approach shaping for one arm. DERIVED data: roundabout splitter flares and turn pockets fill it in
+// Wanted approach shaping for one arm. DERIVED data: turn pockets fill it in
 // before building the junction; the player does not author it. The generator turns it into JunctionArm::flare:
 // the spread holds for max(hold, corner trim + a margin) metres, then falls to 0 over `taper` metres; both
 // are cut back so the whole shape fits inside half the edge (the arm's trim becomes its end). When even
@@ -320,8 +317,6 @@ struct JunctionOverrides {
     // Turn pockets: true forces a pocket on that major arm (when the geometry allows one), false suppresses
     // the default one. Absent = the region rule decides. Edited through make_set_turn_pocket_override().
     std::map<PocketKey, bool> turn_pockets;
-    // Derived, not authored (see ArmShape): filled by apply_roundabouts() for the ring nodes.
-    std::map<ArmKey, ArmShape> arm_shapes;
 };
 
 // ---------------------------------------------------------------- functions

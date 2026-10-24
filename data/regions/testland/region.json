@@ -35,7 +35,6 @@
   "roundabout": {
     "entry_corner_radius_m": 7.5,
     "exit_corner_radius_m": 14,
-    "ring_corner_radius_factor": 0.8,
     "max_arc_rad": 1.4,
     "max_ring_edges": 12,
     "min_island_radius_m": 4.5,

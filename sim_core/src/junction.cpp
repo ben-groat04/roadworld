@@ -66,6 +66,7 @@ JunctionArm make_arm(const RoadGraph& graph, const Edge& e, bool at_a, const Reg
         if (!at_a) {
             o.s = length - s.s;
             o.heading = wrap_angle(s.heading + kPi);
+            o.curvature = -s.curvature;
         }
         arm.centreline.push_back(o);
     }
@@ -331,12 +332,8 @@ JunctionSet build_plain_junctions(const RoadGraph& graph, const RegionPack& regi
         if (j.cls == NodeClass::Merge || j.cls == NodeClass::Diverge) {
             generate_merge_diverge(j, graph, region, overrides);
         } else {
-            // ---- approach shaping: roundabout flares (requested through the overrides) and turn pockets
+            // ---- approach shaping: turn pockets
             std::map<std::size_t, ArmShape> shapes;  // arm index -> wanted shape
-            for (std::size_t a = 0; a < j.arms.size(); ++a) {
-                const auto it = overrides.arm_shapes.find({id, j.arms[a].edge, j.arms[a].at_a});
-                if (it != overrides.arm_shapes.end()) shapes[a] = it->second;
-            }
             if (region.junction.turn_pockets.enabled || !overrides.turn_pockets.empty()) {
                 const TurnPocketRules& R = region.junction.turn_pockets;
                 for (const PocketPlan& pp : plan_pockets(j, region, overrides)) {

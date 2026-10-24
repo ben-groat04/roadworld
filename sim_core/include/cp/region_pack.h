@@ -123,7 +123,6 @@ struct SpeedFactor {
 struct RoundaboutRules {
     double entry_corner_radius = 8.0;        // m, kerb fillet between an approach and the ring-out edge
     double exit_corner_radius = 12.0;        // m, between the ring-in edge and an approach
-    double ring_corner_radius_factor = 1.0;  // island-side fillet = factor * ring radius
     double max_arc = 1.62;                   // rad, longest ring edge the tool makes (about 93 degrees)
     int max_ring_edges = 16;                 // tool: most edges in the ring it draws
     double min_island_radius = 3.0;          // m, smallest central island (layout and tool)

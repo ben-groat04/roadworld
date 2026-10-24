@@ -259,7 +259,6 @@ TEST_CASE("testland: the pack loads without errors and every field round-trips t
     const RoundaboutRules& r = p.roundabout;
     CHECK(r.entry_corner_radius == doctest::Approx(rb["entry_corner_radius_m"].get<double>()));
     CHECK(r.exit_corner_radius == doctest::Approx(rb["exit_corner_radius_m"].get<double>()));
-    CHECK(r.ring_corner_radius_factor == doctest::Approx(rb["ring_corner_radius_factor"].get<double>()));
     CHECK(r.max_arc == doctest::Approx(rb["max_arc_rad"].get<double>()));
     CHECK(r.max_ring_edges == rb["max_ring_edges"].get<int>());
     CHECK(r.min_island_radius == doctest::Approx(rb["min_island_radius_m"].get<double>()));

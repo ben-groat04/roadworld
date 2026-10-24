@@ -31,7 +31,6 @@ std::string default_ring_road_type(const RegionPack& region) {
 
 namespace {
 
-constexpr double kIslandShape = 0.6;  // splitter island plan: half width ~ ((s_nose - s) / length)^kIslandShape (teardrop; 1 = straight triangle)
 
 using Ring = std::vector<Vec2>;
 
@@ -651,28 +650,10 @@ RoundaboutLayout build_roundabout(const JunctionGroup& group, const RoadGraph& g
             if (r_ring != l_ring) {
                 const EdgeId rng = r_ring ? r.edge : l.edge;
                 radius = rng == ring_out(i) ? cls.entry_corner_radius : cls.exit_corner_radius;
-            } else if (r_ring && l_ring && r.edge != l.edge) {
-                radius = prm.ring_corner_radius_factor * group.radius;
             }
             if (radius >= 0) ov.corner_radius[key] = radius;
         }
     }
-    // Two-way approaches get a splitter island: both kerbs spread out by half its width (the flare) so no lane
-    // gets narrower, falling to nothing at the nose (docs/junctions.md section 7).
-    if (!bad_type && cls.splitter_width > 0 && cls.splitter_length > 0)
-        for (const RoundaboutArm& arm : group.arms) {
-            if (!(arm.entry && arm.exit)) continue;
-            const Edge* e = graph.edge(arm.edge);
-            const RoadType* t = e ? region.road_type(e->road_type) : nullptr;
-            if (!t || t->dual) continue;
-            const NodeId nd = group.nodes[static_cast<std::size_t>(arm.ring_index)];
-            ArmShape sh;
-            sh.spread_left = sh.spread_right = cls.splitter_width / 2;
-            sh.length = out_ext + cls.splitter_length * prm.splitter_speed_factor(t->speed_limit);
-            sh.min_taper = std::max(prm.splitter_min_taper, 0.3 * (sh.length - out_ext));
-            sh.what = "splitter island";
-            ov.arm_shapes[{nd, arm.edge, e->a == nd}] = sh;
-        }
     JunctionSet built = build_plain_junctions(graph, region, ov, group.nodes);
     lay.ring_junctions = std::move(built.junctions);
 
@@ -758,73 +739,38 @@ RoundaboutLayout build_roundabout(const JunctionGroup& group, const RoadGraph& g
         if (!(arm.entry && arm.exit)) continue;
         const Junction* j = nullptr;
         const JunctionArm* ja = ring_junction_arm(arm, &j);
-        if (!ja || !ja->flare.active()) continue;
-        const double s0 = std::min(out_ext, ja->flare.length - 2.0), s1 = ja->flare.length;
-        const double h0 = std::max(ja->flare.spread_left, ja->flare.spread_right);
-        const Edge* ge = graph.edge(arm.edge);
-        const RoadType* gt = ge ? region.road_type(ge->road_type) : nullptr;
-        // The kerbed island is a short teardrop: its length comes from the data (class length x approach speed
-        // factor), never from the flare. The flare gap beyond it (corner fillets need it) is paint.
-        const double want = cls.splitter_length * prm.splitter_speed_factor(gt ? gt->speed_limit : 0.0);
-        const double s_nose = std::max(std::min(s0 + want, s1 - 0.5), s0 + 3.0);
+        if (!ja) continue;
+        // The island: a triangle with straight sides from the base width at the ring's outer circle to a small rounded
+        // nose, all from class data (splitter_width, splitter_length). Straight sides are exact offsets of the arm.
+        const double s0 = out_ext;
+        const double r_nose = std::min(0.45, 0.5 * cls.splitter_width / 2);
+        const double base = cls.splitter_width / 2;
+        const double len = std::min(cls.splitter_length, ja->edge_length / 2 - 1.0 - s0);
+        if (len < 3.0 || base <= r_nose) continue;
+        const double s_c = s0 + len - r_nose;
+        double alpha = std::asin((base - r_nose) / (s_c - s0));  // side direction against the arm axis
+        for (int it = 0; it < 4; ++it) alpha = std::atan((base - r_nose * std::cos(alpha)) / (s_c + r_nose * std::sin(alpha) - s0));
         SplitterIsland sp;
         sp.arm = static_cast<int>(gi);
-        sp.length = s_nose - s0;
-        sp.width = 2 * h0;  // the gap between the flared lanes (the island is 0.75 of it: base_half)
+        sp.length = len;
+        sp.width = 2 * base;
         sp.ring_s = s0;
-        sp.nose_s = s_nose;
-        const double h_edge = 0.75 * h0;  // the island leaves a painted flank strip (a quarter of the gap half width) beside each lane edge line
-        sp.base_half = h_edge;
-        const auto ring_end = [&](std::vector<Vec2>& poly, Vec2 r0, Vec2 l0) {
-            poly.push_back(project(r0));
-            for (int q = 1; q < 5; ++q) poly.push_back(project(r0 + (l0 - r0) * (q / 5.0)));
-        };
-        const auto fix_ccw = [&](std::vector<Vec2>& poly) {
-            if (signed_area(poly) < 0) std::reverse(poly.begin(), poly.end());
-        };
-        // ---- the whole gap between the flared lanes (paint area): ring end to the end of the flare
-        {
-            std::vector<Vec2> left, right;
-            for (double s = s0; s < s1; s += 1.0) {
-                left.push_back(arm_point(*ja, s, flare_spread(*ja, s, true)).pos.xy());
-                right.push_back(arm_point(*ja, s, -flare_spread(*ja, s, false)).pos.xy());
-            }
-            left.push_back(arm_point(*ja, s1, 0).pos.xy());
-            sp.paint = left;
-            for (std::size_t q = right.size(); q-- > 1;) sp.paint.push_back(right[q]);
-            ring_end(sp.paint, right.front(), left.front());
-            sp.paint.front() = project(sp.paint.front());
-            fix_ccw(sp.paint);
+        sp.nose_s = s0 + len;
+        sp.nose_r = r_nose;
+        sp.base_half = base;
+        const auto pt = [&](double s, double lat) { return arm_point(*ja, s, lat).pos.xy(); };
+        sp.polygon.push_back(project(pt(s0, base)));
+        sp.polygon.push_back(pt(s_c + r_nose * std::sin(alpha), r_nose * std::cos(alpha)));
+        const int nose_segs = std::max(2, static_cast<int>(std::ceil((kPi - 2 * alpha) / 0.3)));
+        for (int q = 1; q < nose_segs; ++q) {  // the nose arc, from the left tangent point round the tip to the right one
+            const double phi = alpha + (kPi - 2 * alpha) * q / nose_segs;
+            sp.polygon.push_back(pt(s_c + r_nose * std::sin(phi), r_nose * std::cos(phi)));
         }
-        // ---- the kerbed island: a triangle from the full gap width at the ring to a small rounded nose
-        {
-            const double r_nose = std::min(0.45, 0.5 * h0);
-            sp.nose_r = r_nose;
-            const double s_c = s_nose - r_nose;
-            const auto half = [&](double s) {
-                // A teardrop: widest at the ring, rounding to the nose (exponent < 1 keeps it full for most of its length)
-                const double line = r_nose + (h_edge - r_nose) * std::pow(std::max(0.0, (s_c - s) / (s_c - s0)), kIslandShape);
-                return std::max(0.05, std::min(line, flare_spread(*ja, s, true) - 0.25 * h0));  // never wider than the gap less its flank strip
-            };
-            std::vector<Vec2> left, right;
-            for (double s = s0; s < s_c - 1e-6; s += 1.0) {
-                const double h = half(s);
-                left.push_back(arm_point(*ja, s, h).pos.xy());
-                right.push_back(arm_point(*ja, s, -h).pos.xy());
-            }
-            const double hc = half(s_c);
-            left.push_back(arm_point(*ja, s_c, hc).pos.xy());
-            right.push_back(arm_point(*ja, s_c, -hc).pos.xy());
-            sp.polygon = left;
-            for (int q = 1; q < 6; ++q) {  // the rounded nose: half circle of radius hc about (s_c, 0)
-                const double phi = kPi * q / 6.0;
-                sp.polygon.push_back(arm_point(*ja, s_c + hc * std::sin(phi), hc * std::cos(phi)).pos.xy());
-            }
-            for (std::size_t q = right.size(); q-- > 0;) sp.polygon.push_back(right[q]);
-            ring_end(sp.polygon, right.front(), left.front());
-            sp.polygon.front() = project(sp.polygon.front());
-            fix_ccw(sp.polygon);
-        }
+        sp.polygon.push_back(pt(s_c + r_nose * std::sin(alpha), -r_nose * std::cos(alpha)));
+        sp.polygon.push_back(project(pt(s0, -base)));
+        const Vec2 rl = sp.polygon.back(), ll = sp.polygon.front();
+        for (int q = 1; q < 5; ++q) sp.polygon.push_back(project(rl + (ll - rl) * (q / 5.0)));
+        if (signed_area(sp.polygon) < 0) std::reverse(sp.polygon.begin(), sp.polygon.end());
         lay.splitters.push_back(std::move(sp));
     }
     // Dual-carriageway approach: two one-way arms (one in, one out) on adjacent ring nodes, roughly parallel.

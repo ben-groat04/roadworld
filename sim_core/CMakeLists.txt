@@ -14,6 +14,7 @@ add_library(sim_core
   src/grading.cpp
   src/junction.cpp
   src/junction_connectors.cpp
+  src/kerb_path.cpp
   src/junction_geometry.cpp
   src/junction_merge.cpp
   src/junction_roundabout.cpp
