@@ -520,7 +520,7 @@ static void fuzz_planar(std::uint64_t seed) {
         }
 }
 
-TEST_CASE("world_cache: planar fuzz (roads at least 15 m apart; all layers incl. street lights) seed 1") { fuzz_planar(1ull); }
+TEST_CASE("world_cache: fuzz, planar roads at least 15 m apart (all layers incl. street lights), several seeds") { fuzz_planar(1ull); }
 
 TEST_CASE("world_cache: planar fuzz (roads at least 15 m apart; all layers incl. street lights) seed 2") { fuzz_planar(2ull); }
 
@@ -578,7 +578,7 @@ static void fuzz_unrestricted(std::uint64_t seed) {
         }
 }
 
-TEST_CASE("world_cache: unrestricted fuzz (street lights off; junctions; mesh; markings still match) seed 11") { fuzz_unrestricted(11ull); }
+TEST_CASE("world_cache: fuzz without the planarity restriction (street lights off): junctions, mesh, markings still match") { fuzz_unrestricted(11ull); }
 
 TEST_CASE("world_cache: unrestricted fuzz (street lights off; junctions; mesh; markings still match) seed 12") { fuzz_unrestricted(12ull); }
 

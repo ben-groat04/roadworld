@@ -10,7 +10,7 @@ References opened: 6 of 6 listed (root CMakeLists.txt and tests/CMakeLists.txt r
 
 | Item | Status | Proof |
 |---|---|---|
-| 1 | done | `ctest -j 8` in build: 8 of 8 passed, 108 s wall (was 391 s serial); 7 shards plus `sim_core_tests.coverage` (`tests/check_shards.cmake`: every case in exactly one shard, none empty; shown to fail on a gap and on a duplicate). Option `-DCP_TEST_SHARDS=OFF` gives the old single test. |
+| 1 | done | `ctest -j 8` in build: 8 of 8 passed, 116 s wall under load from 2 other test runs (was 391 s serial); 7 shards plus `sim_core_tests.coverage` (`tests/check_shards.cmake`: every case in exactly one shard, none empty; shown to fail on a gap and on a duplicate). Option `-DCP_TEST_SHARDS=OFF` gives the old single test. |
 | 2 | done | `docs/progress/suitespeed/SLOW_CASES.md` (per case seconds and causes) |
 
 ## Prior audit items
@@ -19,7 +19,7 @@ No prior audit.
 
 ## Reference files opened
 
-Case: engine and tooling | Opened: the 6 files named in the brief (see above); no photos apply.
+Case: engine and tooling | Opened: C:SERSBGBG0DOCUMENTSPROGRAMMINGOADWORLDCMAKELISTS.TXT, C:SERSBGBG0DOCUMENTSPROGRAMMINGOADWORLD	ESTSCMAKELISTS.TXT, C:SERSBGBG0DOCUMENTSPROGRAMMINGOADWORLDDOCSAGENT_CONTRACT.MD, C:SERSBGBG0DOCUMENTSPROGRAMMINGOADWORLD	OOLSECK_HANDIN.MJS, C:SERSBGBG0DOCUMENTSPROGRAMMINGOADWORLDDOCSQUEUE.MD, C:SERSBGBG0DOCUMENTSPROGRAMMINGOADWORLD	HIRD_PARTYDOCTESTDOCTEST.H
 
 ## Own fault list and residual
 

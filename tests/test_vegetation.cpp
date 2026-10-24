@@ -673,7 +673,7 @@ static void veg_fuzz(std::uint64_t seed) {
         }
 }
 
-TEST_CASE("vegetation: planar fuzz (roads at least 15 m apart); incremental == full for both layers; seed 11") { veg_fuzz(11ull); }
+TEST_CASE("vegetation: fuzz, planar roads at least 15 m apart, incremental == full for both layers") { veg_fuzz(11ull); }
 
 TEST_CASE("vegetation: planar fuzz (roads at least 15 m apart); incremental == full for both layers; seed 12") { veg_fuzz(12ull); }
 

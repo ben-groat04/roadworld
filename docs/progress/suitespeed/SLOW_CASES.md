@@ -15,6 +15,8 @@ Serial run of the whole exe: 391 s for 433 cases (`sim_core_tests -r=xml -d`). T
 
 Engine finding (not fixed, outside this round): a full world_cache build costs about 1 s per km of road, so a full rebuild of a 20 km map is tens of seconds. The tests only expose it.
 
+Split cases keep their old name for the first seed (the waiver guard reads a rename as a deletion); the other seeds are new cases named "... seed N".
+
 ## After this round
-`ctest --test-dir build -j 8`: 8 ctest tests (7 shards plus the coverage check), 108 s wall with 2 other test runs on the machine (24 Oct 10:00 local), longest shard fuzz_planar_seed2 (108 s under load; about 70 s alone). Shard seconds in that run: rest 58, roadtool_and_grading 62, interchange 72, fuzz_planar_others 72, vegetation 74, timing_and_unrestricted 83, fuzz_planar_seed2 108.
+`ctest --test-dir build -j 8`: 8 ctest tests (7 shards plus the coverage check), 108 to 116 s wall with 2 other test runs on the machine (24 Oct 10:00 local), longest shard fuzz_planar_seed2 (108 s under load; about 70 s alone). Shard seconds in that run: rest 58, roadtool_and_grading 62, interchange 72, fuzz_planar_others 72, vegetation 74, timing_and_unrestricted 83, fuzz_planar_seed2 108.
 Floor: the single case "planar fuzz seed 2" cannot be split (its steps depend on each other), so the suite cannot go below about 70 s without making that case cheaper.

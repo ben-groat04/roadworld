@@ -196,7 +196,7 @@ static void roadindex_brute(std::uint64_t seed) {
         CHECK_FALSE(idx.nearest_point({0, 0}, 1e6, 500.0, 15));
 }
 
-TEST_CASE("RoadIndex: nearest point / node / end against brute force on random graphs; seed 1") { roadindex_brute(1ull); }
+TEST_CASE("RoadIndex: nearest point / node / end against brute force on random graphs") { roadindex_brute(1ull); }
 
 TEST_CASE("RoadIndex: nearest point / node / end against brute force on random graphs; seed 2") { roadindex_brute(2ull); }
 

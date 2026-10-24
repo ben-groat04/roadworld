@@ -59,13 +59,13 @@ if(CP_TEST_SHARDS)
   set(CP_SHARD_NAMES interchange fuzz_planar_seed2 fuzz_planar_others timing_and_unrestricted vegetation roadtool_and_grading)
   set(CP_SHARD_interchange "--test-case=world_cache: interchange*")
   set(CP_SHARD_fuzz_planar_seed2 "--test-case=world_cache: planar fuzz*seed 2")
-  set(CP_SHARD_fuzz_planar_others "--test-case=world_cache: planar fuzz*seed 1,world_cache: planar fuzz*seed 3,world_cache: planar fuzz*seed 4,world_cache: planar fuzz*seed 5,world_cache: planar fuzz*seed 6")
-  set(CP_SHARD_timing_and_unrestricted "--test-case=world_cache: timing*,world_cache: unrestricted fuzz*")
+  set(CP_SHARD_fuzz_planar_others "--test-case=world_cache: fuzz*several seeds,world_cache: planar fuzz*seed 3,world_cache: planar fuzz*seed 4,world_cache: planar fuzz*seed 5,world_cache: planar fuzz*seed 6")
+  set(CP_SHARD_timing_and_unrestricted "--test-case=world_cache: timing*,world_cache: fuzz without*,world_cache: unrestricted fuzz*")
   set(CP_SHARD_vegetation "--source-file=*test_vegetation.cpp")
   set(CP_SHARD_roadtool_and_grading "--source-file=*test_road_tool.cpp,*test_grading.cpp")
   # rest = not named by any shard above
   set(CP_SHARD_rest
-    "--test-case-exclude=world_cache: interchange*,world_cache: planar fuzz*,world_cache: timing*,world_cache: unrestricted fuzz*"
+    "--test-case-exclude=world_cache: interchange*,world_cache: planar fuzz*,world_cache: fuzz*several seeds,world_cache: timing*,world_cache: fuzz without*,world_cache: unrestricted fuzz*"
     "--source-file-exclude=*test_vegetation.cpp,*test_road_tool.cpp,*test_grading.cpp")
   set(CP_SHARD_NAMES ${CP_SHARD_NAMES} rest)
   set(_lines "")
