@@ -717,6 +717,12 @@ TEST_CASE("grading invariants: no crease (slope change between adjacent free tex
             if (std::sscanf(dbg, "%63[^:]:%lf:%lf:%lf", cs, &ry, &rx0, &rx1) == 4 && std::string(cs) == name)
                 for (double x = rx0; x <= rx1; x += 0.5) std::fprintf(stderr, "ROW %s y=%.1f x=%.1f g=%.3f n=%.3f\n", name, ry, x, g.at(x, ry), c->ground(x, ry));
         }
+        if (const char* dbg = std::getenv("CP_DUMP_COL")) {  // CP_DUMP_COL=case:x:y0:y1 prints heights along y at fixed x (natural too)
+            char cs[64];
+            double cx = 0, cy0 = 0, cy1 = 0;
+            if (std::sscanf(dbg, "%63[^:]:%lf:%lf:%lf", cs, &cx, &cy0, &cy1) == 4 && std::string(cs) == name)
+                for (double y = cy0; y <= cy1; y += 0.5) std::fprintf(stderr, "COL %s x=%.1f y=%.1f g=%.3f n=%.3f\n", name, cx, y, g.at(cx, y), c->ground(cx, y));
+        }
         MESSAGE(std::string(name) << " max slope change per texel: " << worst << " (" << where << ")");
         CHECK_MESSAGE(worst <= kCreaseMax, std::string(name) << " " << worst << " at " << where);
     }
