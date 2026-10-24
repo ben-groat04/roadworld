@@ -152,10 +152,14 @@ const fd = fs.openSync(logFile, 'w');
 const KEEP_ENV = /^(?:PATH|Path|PATHEXT|SystemRoot|SYSTEMROOT|SystemDrive|windir|ComSpec|TEMP|TMP|TMPDIR|HOME|USERPROFILE|HOMEDRIVE|HOMEPATH|APPDATA|LOCALAPPDATA|ProgramData|ProgramFiles|ProgramFiles\(x86\)|ProgramW6432|NUMBER_OF_PROCESSORS|PROCESSOR_ARCHITECTURE|OS|LANG|LC_ALL|TZ|CP_[A-Z0-9_]+)$/;
 const cleanEnv = {}; for (const [k, v] of Object.entries(process.env)) if (KEEP_ENV.test(k)) cleanEnv[k] = v;
 const child = spawn(bin, args, { cwd: wt, stdio: ['ignore', fd, fd], windowsHide: true, env: cleanEnv });
+// gates16 (item 7): a run marker the time-limit guard checks for liveness (process.kill(pid, 0)) instead of a slow process listing; removed when the run ends.
+const markerFile = path.join(STATE_DIR, 'running', `${process.pid}-${Date.now()}.json`);
+try { fs.mkdirSync(path.dirname(markerFile), { recursive: true }); fs.writeFileSync(markerFile, JSON.stringify({ pid: process.pid, child_pid: child.pid || null, name: path.basename(bin).replace(/.exe$/i, ''), worktree: wt, started: new Date(start).toISOString(), secs: timeout, round })); } catch { /* the guard falls back to the process listing */ }
 let timedOut = false;
 const timer = setTimeout(() => { timedOut = true; try { if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true }); else child.kill('SIGKILL'); } catch { /* gone */ } }, timeout * 1000);
 const finish = (code, err) => {
   clearTimeout(timer);
+  try { fs.rmSync(markerFile, { force: true }); } catch { /* stale markers die with their pid */ }
   let exit = timedOut ? 124 : (typeof code === 'number' ? code : 1);
   try { fs.writeSync(fd, timedOut ? `\nexit=124 timed out after ${timeout} s\n` : err ? `\nrun_suite: could not run ${bin}: ${err.message}\n` : ''); fs.closeSync(fd); } catch { /* closed */ }
   const rec = { v: 1, id: crypto.randomBytes(8).toString('hex'), worktree: wt, binary: target, binarySha: targetSha, exeMtime: new Date(targetMtime).toISOString(), args, filter: filter || null, compiler: label, round,

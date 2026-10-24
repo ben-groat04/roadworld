@@ -21,6 +21,7 @@ param(
     [int]$ResX = 1600,
     [int]$ResY = 900,
     [string]$Map = '/Game/CityPainter/Maps/L_Sandbox',
+    [double]$Fov = 50,   # the playtest camera (CPCameraPawn) has a 50 degree VERTICAL FOV; written into each frame record as fov with fov_axis vertical
     [string]$EngineRoot,
     [int]$TimeoutMinutes = 25,
     [int]$TimeoutSec = 0,   # same limit in seconds (rounded up to whole minutes); the time-limit guard (tools/hooks/time_guard.mjs) looks for this or a GNU timeout / Wait-Process -Timeout
@@ -78,6 +79,12 @@ foreach ($c in $r.checks) {
     Write-Host ("  [{0}] {1}: {2}" -f $tag, $c.control, $c.observed)
 }
 foreach ($m in $r.metrics.PSObject.Properties) { Write-Host ("  metric {0} = {1:N2}" -f $m.Name, $m.Value) }
+# gates16: every frame of the run gets a picture-gate record (source unreal) so a hand-in can cite the frames. The driver reports no camera transform and no class mask, and the record says so.
+$recTool = Join-Path $PSScriptRoot '..\..\tools\unreal_frame_record.mjs'
+if (Test-Path -LiteralPath $recTool) {
+    & node $recTool --dir $Out --map $Map --fov $Fov --fov-axis vertical --camera-unavailable 'the playtest driver writes no camera transform to results.json' --no-mask 'no mask: the playtest captures the viewport only, no custom-depth or ID-buffer pass'
+    if ($LASTEXITCODE -ne 0) { Write-Host 'WARNING: frame records were not written (tools\unreal_frame_record.mjs failed); the picture gate will refuse these frames' }
+}
 Write-Host "Results: $resultsPath ; screenshots: $($r.screenshots.Count) in $Out"
 if ($r.checks_failed -gt 0) { exit 1 }
 exit 0

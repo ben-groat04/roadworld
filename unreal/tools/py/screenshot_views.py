@@ -486,6 +486,7 @@ def step(s):
     if phase == "wait_file":
         if os.path.exists(s["path"]) and os.path.getsize(s["path"]) > 0:
             cp.log("got %s (%d bytes)" % (s["path"], os.path.getsize(s["path"])))
+            write_frame_record(VIEWS[s["i"]], s["path"])
             s["i"] += 1
             s["wait"] = WARMUP_NEXT
             s["phase"] = "place"
@@ -494,6 +495,26 @@ def step(s):
                 "no screenshot file after %d frames: %s. Is this a rendering run (-Render), and does the editor "
                 "write absolute HighResShot paths? Check Saved/Screenshots/WindowsEditor/ for stray output." % (SHOT_TIMEOUT, s["path"])
             )
+
+
+def write_frame_record(view, path):
+    """gates16: write <frame>.stats.json (source unreal) beside the frame with tools/unreal_frame_record.mjs so the picture gate can accept it.
+    This capture path has no custom-depth or ID-buffer pass, so the record carries a flat 'no mask: <reason>' field, which the gate accepts for Unreal frames."""
+    import subprocess
+    root = os.path.abspath(os.path.join(cp.project_dir(), "..", ".."))
+    roll, pitch, yaw = look_at(view[1], view[2])
+    cam = ",".join("%.3f" % v for v in (view[1][0], view[1][1], view[1][2], pitch, yaw, roll))
+    cmd = ["node", os.path.join(root, "tools", "unreal_frame_record.mjs"), "--frame", path, "--map", LEVEL,
+           "--fov", "%.4f" % focal_to_hfov(view[3]), "--fov-axis", "horizontal", "--camera", cam,
+           "--no-mask", "no mask: screenshot_views.py captures with take_high_res_screenshot, which has no custom-depth or ID-buffer pass"]
+    try:
+        r = subprocess.run(cmd, cwd=root, capture_output=True, text=True, timeout=60)
+        if r.returncode != 0:
+            cp.err("frame record failed for %s: %s" % (path, (r.stderr or r.stdout).strip()))
+        else:
+            cp.log("frame record: %s" % r.stdout.strip())
+    except Exception as e:
+        cp.err("frame record failed for %s: %s" % (path, e))
 
 
 def main():

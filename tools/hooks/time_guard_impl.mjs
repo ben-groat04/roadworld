@@ -193,14 +193,31 @@ export function findRoot(cwd) {
 // one spelling for a path: forward slashes, lower case, no trailing slash, an MSYS "/c/x" read as "c:/x"
 export const normP = (p) => String(p).replace(/\\/g, '/').replace(/^\/([a-zA-Z])\//, '$1:/').replace(/\/+/g, '/').toLowerCase().replace(/\/+$/, '');
 const LOOKUP_MS = 300;       // the image-name lookup (tasklist), run whenever an unfinished run of this worktree is on record
+const RETRY_LOOKUP_MS = 3000; // second try of the image-name lookup when the first 300 ms bound was missed
 const PATH_LOOKUP_MS = 4000; // the executable-path lookup, run only when that image IS running: PowerShell needs 0.6 to 1.3 s to start on this machine, so it cannot fit 300 ms
-export function processRunning(name) {
-  // returns true / false / null (null = could not tell within 300 ms)
+// gates16 (item 7): run_suite.mjs writes a RUN MARKER <state>/running/<id>.json { pid, child_pid, name, worktree, started, secs } while its test program runs and removes it when the run ends. A marker is
+// LIVE when its run_suite pid (or the child's) answers process.kill(pid, 0) and it is still inside its limit (+60 s): a signal-0 probe takes microseconds, so the second-copy check decides under any load.
+// The process listing (tasklist, 300 ms) was the part that timed out at 0.4 GB free RAM (12:32-12:34 UTC 24 Oct) and logged FAIL-OPEN.
+export const runningDir = () => path.join(STATE_DIR, 'running');
+export const pidAlive = (pid) => { if (!(Number(pid) > 0)) return false; try { process.kill(Number(pid), 0); return true; } catch (e) { return !!(e && e.code === 'EPERM'); } };
+export function liveMarkers(root, name, now = Date.now()) {
+  let names = []; try { names = fs.readdirSync(runningDir()).filter((n) => n.endsWith('.json')); } catch { return []; }
+  const out = [];
+  for (const n of names) {
+    let m; try { m = JSON.parse(fs.readFileSync(path.join(runningDir(), n), 'utf8')); } catch { continue; }
+    if (!m || m.name !== name || normP(m.worktree || '') !== normP(root)) continue;
+    if (now - Date.parse(m.started) > ((m.secs || MAX_SECS) + 60) * 1000) continue;
+    if (pidAlive(m.child_pid) || pidAlive(m.pid)) out.push(m);
+  }
+  return out;
+}
+export function processRunning(name, ms = LOOKUP_MS) {
+  // returns true / false / null (null = could not tell within `ms`)
   const forced = process.env.CP_TIME_GUARD_PROCS;
   if (forced !== undefined) return forced.split(',').map((x) => x.trim().toLowerCase().replace(/\.exe$/, '')).includes(name);
   let cmd;
   try { cmd = process.env.CP_TIME_GUARD_PROC_CMD ? JSON.parse(process.env.CP_TIME_GUARD_PROC_CMD) : (process.platform === 'win32' ? ['tasklist', '/FI', `IMAGENAME eq ${name}.exe`, '/FO', 'CSV', '/NH'] : ['pgrep', '-x', name]); } catch { return null; }
-  const r = spawnSync(cmd[0], cmd.slice(1), { timeout: LOOKUP_MS, encoding: 'utf8', windowsHide: true });
+  const r = spawnSync(cmd[0], cmd.slice(1), { timeout: ms, encoding: 'utf8', windowsHide: true });
   if (r.error || r.signal) return null;
   if (process.platform === 'win32' || process.env.CP_TIME_GUARD_PROC_CMD) return String(r.stdout).toLowerCase().includes(name);
   return r.status === 0;
@@ -265,9 +282,12 @@ export async function main() {
     const tests = [...new Map(jobs.filter((j) => j.kind === 'test').map((j) => [j.name + '|' + normP(rootOfJob(j, input.cwd)), j])).values()];
     for (const j of tests) {
       const root = rootOfJob(j, input.cwd);
+      const live = liveMarkers(root, j.name);   // gates16: a run marker with a live pid decides at once, no process listing
+      if (live.length) { dup.push(`a copy of \`${j.name}\` from this worktree is still running (run_suite marker: pid ${live[0].child_pid || live[0].pid}, started ${live[0].started}, worktree ${root}). Never start a second copy. Wait for it (its own time limit ends it), or read its log.`); continue; }
       if (!openRuns(root, j.name).length) continue;       // no unfinished run of this image from this worktree: nothing to compare (a finished run, or one of another worktree, is no reason)
-      const up = processRunning(j.name);
-      if (up === null) { log({ gate: 'time_guard', decision: 'allow', reason: 'FAIL-OPEN: process lookup for ' + j.name + ' timed out or failed (300 ms bound); second-copy check skipped', cwd: input.cwd }); continue; }
+      let up = processRunning(j.name);
+      if (up === null) up = processRunning(j.name, RETRY_LOOKUP_MS);   // gates16: one retry with a longer bound before giving up
+      if (up === null) { log({ gate: 'time_guard', decision: 'allow', reason: 'FAIL-OPEN: process lookup for ' + j.name + ' timed out or failed (' + LOOKUP_MS + ' ms, then ' + RETRY_LOOKUP_MS + ' ms bound) and no live run marker; second-copy check skipped', cwd: input.cwd }); continue; }
       if (!up) continue;
       const procs = processPaths(j.name);
       if (procs === null) { log({ gate: 'time_guard', decision: 'allow', reason: 'FAIL-OPEN: executable-path lookup for ' + j.name + ' timed out or failed (' + PATH_LOOKUP_MS + ' ms bound); second-copy check skipped', cwd: input.cwd }); continue; }
