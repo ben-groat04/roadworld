@@ -1,0 +1,6 @@
+fail-first: tests/test_edit_scaling.cpp "incremental ground equals a full regrade ... regrades few blocks" run against graded_ground.cpp of 72fa2ad (wide dirty boxes); the same test passes at HEAD with 41 blocks.
+[edit scaling] 7x7 lattice: most blocks graded by one edit 121
+C:/Users/bgbg0/Documents/Programming/roadworld-wt/m2fix5c/tests/test_edit_scaling.cpp:343: ERROR: CHECK( worst_blocks <= 60 ) is NOT correct!
+  values: CHECK( 121 <= 60 )
+  logged: 121 blocks graded by one edit
+[doctest] test cases:   1 |   0 passed | 1 failed | 463 skipped

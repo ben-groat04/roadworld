@@ -295,3 +295,50 @@ TEST_CASE("edit scaling: the game-thread cost of an edit is bounded and does not
         CHECK_MESSAGE(cover[2][e] <= cover[1][e] + 8, names[e], ": cover tiles ", cover[1][e], " -> ", cover[2][e]);
     }
 }
+
+namespace {
+// Every tile of `a` equals the same tile of `b` bit for bit (the heights), and neither has a tile the other lacks.
+bool same_ground(const GradedGround& a, const GradedGround& b) {
+    if (a.tiles().size() != b.tiles().size()) return false;
+    for (const auto& [k, t] : a.tiles()) {
+        const GroundTile* o = b.tile(k);
+        if (!o || o->grid.h != t.grid.h) return false;
+    }
+    return true;
+}
+}  // namespace
+
+// m2fix5c decision 1: the regrade is restricted to what an edit can change (tight dirty boxes from each road's real reach, unchanged edges skipped), and
+// the result is exactly what a full regrade of the edited network gives, after each kind of edit and after its undo. The edit's graded blocks stay few.
+TEST_CASE("edit scaling: the incremental ground equals a full regrade after every edit kind, and regrades few blocks") {
+    Scale w(7, false, false);
+    const NodeId centre = w.node_at(w.lat(3, 3)), corner = w.node_at(w.lat(0, 0));
+    REQUIRE(centre.value != 0);
+    REQUIRE(corner.value != 0);
+    auto fresh_matches = [&]() {
+        GradedGround f(*w.bundle.terrain, w.g, GradedGroundParams{});
+        f.update(*w.cache, ChangeList{});
+        return same_ground(*w.gg, f);
+    };
+    CHECK(fresh_matches());
+    int worst_blocks = 0;
+    for (int kind = 0; kind < 3; ++kind) {
+        if (kind == 2) {
+            REQUIRE(w.road(w.lat(0, 0), w.lat(1, 1)));
+        } else {
+            const NodeId n = kind == 0 ? centre : corner;
+            const Vec3 q = w.g.node(n)->pos;
+            REQUIRE(w.st.execute(make_move_node(n, w.on(q.x + 4, q.y + 3))));
+        }
+        const EditCost c = w.sync();
+        worst_blocks = std::max(worst_blocks, c.stat.blocks_graded);
+        CHECK_MESSAGE(fresh_matches(), "edit kind ", kind, " differs from a full regrade");
+        REQUIRE(w.st.undo());
+        const EditCost u = w.sync();
+        worst_blocks = std::max(worst_blocks, u.stat.blocks_graded);
+        CHECK_MESSAGE(fresh_matches(), "undo of edit kind ", kind, " differs from a full regrade");
+    }
+    std::printf("[edit scaling] 7x7 lattice: most blocks graded by one edit %d\n", worst_blocks);
+    // An edit at a lattice node moves about 4 arms of 90 m; its ground reaches about 25 m beyond them: some tens of 64 m blocks, not hundreds
+    CHECK_MESSAGE(worst_blocks <= 60, worst_blocks, " blocks graded by one edit");
+}
