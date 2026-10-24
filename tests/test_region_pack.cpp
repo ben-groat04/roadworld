@@ -382,3 +382,31 @@ TEST_CASE("render, merge, default corner radius, turn-pocket defaults and splitt
     CHECK(uk->junction.turn_pockets.default_taper_ratio == doctest::Approx(15));
     CHECK(uk->roundabout.splitter_min_taper == doctest::Approx(14));
 }
+
+TEST_CASE("ground_look: defaults are the prototype palette, the UK pack carries it, bad values are refused") {
+    // Expected values: prototypes/road-draw/src/terrain.js (GRASS_LO .27 .43 .17 -> #456e2b, GRASS_HI, ROCK, water shallow/deep in the water shader).
+    auto uk = load_region_pack_by_id(CP_DATA_DIR, "uk");
+    REQUIRE_MESSAGE(uk, uk.error);
+    CHECK(uk->ground_look.grass_low == 0x456e2b);
+    CHECK(uk->ground_look.grass_high == 0x807842);
+    CHECK(uk->ground_look.rock == 0x78736b);
+    CHECK(uk->ground_look.water_shallow == 0x4d8c80);
+    CHECK(uk->ground_look.water_deep == 0x0d3857);
+    CHECK(uk->ground_look.height_span == doctest::Approx(150));
+    CHECK(uk->ground_look.steep_slope_lo == doctest::Approx(0.62));
+
+    auto lt = parse_lane_types(R"({"lane_types":[{"id":"driving","surface":"asphalt","connects_at_junctions":true,"users":["car"]}]})");
+    REQUIRE_MESSAGE(lt, lt.error);
+    const std::string rt = road_types(R"({"lane":"driving","width_m":3.0})");
+    auto none = parse_region_pack(*lt, kRegion, rt);
+    REQUIRE_MESSAGE(none, none.error);
+    CHECK(none->ground_look.grass_low == 0x456e2b);   // absent block: the defaults
+    const std::string region = R"({"id":"t","driving_side":"right","speed_unit":"kph","ground_look":{"grass_low":"#102030","height_span_m":80}})";
+    auto set = parse_region_pack(*lt, region, rt);
+    REQUIRE_MESSAGE(set, set.error);
+    CHECK(set->ground_look.grass_low == 0x102030);
+    CHECK(set->ground_look.height_span == doctest::Approx(80));
+    CHECK(set->ground_look.grass_high == 0x807842);
+    CHECK_FALSE(parse_region_pack(*lt, R"({"id":"t","driving_side":"right","speed_unit":"kph","ground_look":{"grass_low":"green"}})", rt));
+    CHECK_FALSE(parse_region_pack(*lt, R"({"id":"t","driving_side":"right","speed_unit":"kph","ground_look":{"height_span_m":0}})", rt));
+}

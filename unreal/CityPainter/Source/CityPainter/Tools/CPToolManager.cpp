@@ -1,4 +1,5 @@
 #include "Tools/CPToolManager.h"
+#include <cctype>
 
 #include "CPCameraPawn.h"
 #include "Tools/CPRoadDrawTool.h"
@@ -108,7 +109,15 @@ void UCPToolManager::Begin()
 								std::string Short = T.Name.substr(0, T.Name.find(" / "));
 								const size_t StreetAt = Short.rfind(" street");
 								if (StreetAt != std::string::npos) { Short.erase(StreetAt); }
-								Names.push_back(T.bDual ? std::string("Dual carriageway") : Short);
+								// A dual type named "A road / dual carriageway" reads "Dual carriageway"; a dual type with its own name ("Motorway") keeps it (prototype key 4).
+								const size_t SlashAt = T.Name.find(" / ");
+								if (T.bDual && SlashAt != std::string::npos)
+								{
+									std::string After = T.Name.substr(SlashAt + 3);
+									if (!After.empty()) { After[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(After[0]))); }
+									Short = After;
+								}
+								Names.push_back(Short);
 							}
 						}
 					}

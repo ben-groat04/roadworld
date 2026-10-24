@@ -20,6 +20,7 @@ FLinearColor Srgb(uint32 Rgb, float Alpha = 1.f)
 }
 
 constexpr float GhostBrightness = 9000.f;  // M_Ghost default 20000 (rings); the area film is dimmer so the ground shows through at 55 % opacity
+constexpr float HeatBrightness = 16000.f;  // M_Heat default 6000
 constexpr float GhostLiftCm = 35.f;     // ribbon 0.35 m above the centreline samples (DrawParams::ghost_lift)
 constexpr float RingLiftCm = 50.f;      // ring 0.5 m above the ground
 constexpr float DotLiftCm = 40.f;
@@ -241,6 +242,12 @@ void UCPOverlayComponent::SetHeat(const TArray<FCPUEHeatStrip>& Strips)
 		{
 			UE_LOG(LogCPRender, Error, TEXT("Heat material %s not found (run unreal/tools/py/make_heat_material.py): the colour modes cannot draw"), *GetDefault<UCPRenderSettings>()->HeatMaterial.ToString());
 			return;
+		}
+		// The level's fixed EV100 14 exposure plus the tone map halve an emissive of 6000 (the heat colours read dull maroon, m3ui-r3 audit); the prototype's are bright.
+		if (UMaterialInstanceDynamic* Mid = UMaterialInstanceDynamic::Create(HeatMaterial, this))
+		{
+			Mid->SetScalarParameterValue(TEXT("Brightness"), HeatBrightness);
+			HeatMaterial = Mid;
 		}
 	}
 	if (!Heat)

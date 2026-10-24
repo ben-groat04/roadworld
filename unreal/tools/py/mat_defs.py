@@ -83,6 +83,16 @@ def build_ground():
     soil_mask = mb.sat(mb.add(mb.mul(soil_noise, soil_amount), mb.mul(mb.smooth(0.0, 0.6, g_vc), vdirt)))
     albedo = mb.lerp(grass_col, mb.mul(mb.desat((soil, "RGB"), mb.sp("SoilDesaturate", 0.75, G)), 0.85), soil_mask)  # grey-brown dirt, not orange
 
+    # Vertex tint (terrain and skirt meshes): the vertex colour is the displayed ground colour in linear RGB (height, slope, cut and fill, water bank:
+    # cp::GroundLookRules through the host, prototype terrain.js). The texture only adds near detail as a brightness ratio that fades with distance;
+    # VertexTintWeight 0 (every other mesh using this master) keeps the textured look above.
+    vtw = mb.sp("VertexTintWeight", 0.0, G)
+    luma_w = mb.vp("LumaWeights", (0.30, 0.59, 0.11), G)
+    luma_ratio = mb.clamp(mb.div(mb.dot(detail, luma_w), 0.0524), 0.4, 2.2)
+    detail_k = mb.lerp(1.0, luma_ratio, mb.mul(mb.sub(1.0, far), 0.55))
+    tinted = mb.mul(mb.vcol("rgb"), detail_k)
+    albedo = mb.lerp(albedo, tinted, vtw)
+
     nstr = mb.sp("NormalStrength", 1.0, G)
     normal = mb.flatten((nor, ""), mb.maxx(mb.sub(1.0, nstr), far))
     rough = mb.clamp(mb.mask(arm, "g"), 0.75, 1.0)

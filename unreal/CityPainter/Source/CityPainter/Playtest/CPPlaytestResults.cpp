@@ -6,6 +6,13 @@
 #include "Serialization/JsonSerializer.h"
 #include "Serialization/JsonWriter.h"
 #include "UnrealClient.h"
+#include "AssetCompilingManager.h"
+#include "ShaderCompiler.h"
+
+bool CPPlaytestShadersIdle()
+{
+	return !(GShaderCompilingManager && GShaderCompilingManager->IsCompiling()) && FAssetCompilingManager::Get().GetNumRemainingAssets() == 0;
+}
 
 void FCPPlaytestResults::AddCheck(const FString& Control, const FString& Expected, const FString& Observed, bool bPass, const FString& Image)
 {

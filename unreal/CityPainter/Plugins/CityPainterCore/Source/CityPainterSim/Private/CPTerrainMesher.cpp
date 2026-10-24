@@ -1,6 +1,8 @@
 #include "CPTerrainMesher.h"
 
 #include "CPFrame.h"
+#include "CPGroundColour.h"
+#include "cp/region_pack.h"
 
 #include "cp/heightfield.h"
 
@@ -24,7 +26,7 @@ CPFrame::FD3 SimNormal(const cp::Heightfield& F, int I, int J)
 }
 }  // namespace
 
-void BuildTile(const cp::Heightfield& F, int CellI0, int CellJ0, int Cells, FCPMeshSection& Out)
+void BuildTile(const cp::Heightfield& F, int CellI0, int CellJ0, int Cells, FCPMeshSection& Out, const FGroundStyle* Style)
 {
 	Out = FCPMeshSection();
 	const int I0 = std::clamp(CellI0, 0, F.nx() - 1), J0 = std::clamp(CellJ0, 0, F.ny() - 1);
@@ -62,6 +64,14 @@ void BuildTile(const cp::Heightfield& F, int CellI0, int CellJ0, int Cells, FCPM
 			const CPFrame::FD3 Tu = CPFrame::SimDirToUE(T);
 			Out.TangentX.push_back({static_cast<float>(Tu.X), static_cast<float>(Tu.Y), static_cast<float>(Tu.Z)});
 			Out.UV0.push_back({static_cast<float>(X), static_cast<float>(Y)});
+			if (Style && Style->Look && Style->Base)
+			{
+				const double Slope = std::sqrt(N.X * N.X + N.Y * N.Y) / std::max(N.Z, 0.05);   // rise over run from the unit normal
+				const double HBase = Style->Base->height(X, Y);
+				const CPGroundColour::FRgb C = CPGroundColour::At(*Style->Look, X, Y, HBase, Slope, Z - HBase, Style->WaterLevel);
+				const auto B = [](float V) { return static_cast<std::uint8_t>(std::clamp(V, 0.f, 1.f) * 255.f + 0.5f); };
+				Out.Colour.push_back({B(C.R), B(C.G), B(C.B), 255});
+			}
 		}
 	}
 	// Two triangles per cell, counter-clockwise seen from above in the sim frame (east right, north up).

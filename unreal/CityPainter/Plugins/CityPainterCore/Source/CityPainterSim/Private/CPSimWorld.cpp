@@ -3,6 +3,7 @@
 
 #include "CPCommandImpl.h"
 #include "CPSimCore.h"
+#include "CPGroundColour.h"
 #include "CPTerrainMesher.h"
 #include "CPTileConvert.h"
 #include "CPToolSessionImpl.h"
@@ -235,6 +236,15 @@ bool FCPSimWorld::PickGround(CPFrame::FD3 OriginSim, CPFrame::FD3 DirSim, FCPGro
 void FCPSimWorld::BuildTerrainTile(int CellI0, int CellJ0, int Cells, FCPMeshSection& Out) const
 {
 	const cp::Heightfield& Nat = *Impl->Bundle.terrain;
+	CPTerrain::FGroundStyle StyleValue;
+	const CPTerrain::FGroundStyle* Style = nullptr;
+	if (const cp::RegionPack* Rp = Impl->Graph.region())
+	{
+		StyleValue.Look = &Rp->ground_look;
+		StyleValue.Base = &Nat;
+		StyleValue.WaterLevel = Rp->road_tool.water_level;
+		Style = &StyleValue;
+	}
 	if (Impl->bGradeGround && !Impl->Prepared.empty())
 	{
 		const int I0 = std::clamp(CellI0, 0, Nat.nx() - 1), J0 = std::clamp(CellJ0, 0, Nat.ny() - 1);
@@ -270,11 +280,11 @@ void FCPSimWorld::BuildTerrainTile(int CellI0, int CellJ0, int Cells, FCPMeshSec
 					F.set(I, J, Graded[static_cast<std::size_t>(J) * Ts.nx + I]);
 				}
 			}
-			CPTerrain::BuildTile(F, 1, 1, std::max(Nx, Ny), Out);
+			CPTerrain::BuildTile(F, 1, 1, std::max(Nx, Ny), Out, Style);
 			return;
 		}
 	}
-	CPTerrain::BuildTile(Nat, CellI0, CellJ0, Cells, Out);
+	CPTerrain::BuildTile(Nat, CellI0, CellJ0, Cells, Out, Style);
 }
 
 bool FCPSimWorld::HasRoads() const
@@ -358,6 +368,39 @@ FCPEditResult FCPSimWorld::ApplyRegionTuning()
 	Impl->TunedRegion = cp::tuned_region(*Impl->Region, Impl->Session->Impl->Tuning);
 	Impl->Graph.set_region(Impl->TunedRegion);
 	return RunCacheUpdate(NowMs() - T0);
+}
+
+void FCPSimWorld::GroundColourAt(double SimX, double SimY, std::uint8_t& R, std::uint8_t& G, std::uint8_t& B) const
+{
+	R = G = B = 255;
+	const cp::RegionPack* Rp = Impl->Graph.region();
+	const cp::Heightfield* Nat = Impl->Bundle.terrain.get();
+	if (!Rp || !Nat)
+	{
+		return;
+	}
+	constexpr double E = 2.0;
+	const double Gx = (Nat->height(SimX + E, SimY) - Nat->height(SimX - E, SimY)) / (2 * E), Gy = (Nat->height(SimX, SimY + E) - Nat->height(SimX, SimY - E)) / (2 * E);
+	const double H = Nat->height(SimX, SimY);
+	const CPGroundColour::FRgb C = CPGroundColour::At(Rp->ground_look, SimX, SimY, H, std::sqrt(Gx * Gx + Gy * Gy), 0.0, Rp->road_tool.water_level);
+	const auto Byte = [](float V) { return static_cast<std::uint8_t>(std::clamp(V, 0.f, 1.f) * 255.f + 0.5f); };
+	R = Byte(C.R);
+	G = Byte(C.G);
+	B = Byte(C.B);
+}
+
+double FCPSimWorld::WaterLevelM() const
+{
+	const cp::RegionPack* Rp = Impl->Graph.region();
+	return Rp ? Rp->road_tool.water_level : 14.0;
+}
+
+void FCPSimWorld::WaterColours(std::uint32_t& Shallow, std::uint32_t& Deep) const
+{
+	const cp::GroundLookRules Defaults;
+	const cp::RegionPack* Rp = Impl->Graph.region();
+	Shallow = Rp ? Rp->ground_look.water_shallow : Defaults.water_shallow;
+	Deep = Rp ? Rp->ground_look.water_deep : Defaults.water_deep;
 }
 
 double FCPSimWorld::RoadWidthM(const std::string& TypeId, bool bOneWay) const

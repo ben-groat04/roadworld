@@ -125,6 +125,14 @@ public:
 	/** Total width in metres of one carriageway set of a road type (what a stroke of that type occupies); 0 for an unknown type. */
 	double RoadWidthM(const std::string& TypeId, bool bOneWay) const;
 
+	// ---- water and ground look (region.json road_tool.water_level_m and ground_look) ----
+	/** The displayed ground's linear colour (bytes) at a sim position, as the terrain vertices carry it (for meshes that extend the terrain). */
+	void GroundColourAt(double SimX, double SimY, std::uint8_t& R, std::uint8_t& G, std::uint8_t& B) const;
+	/** Height of the water plane in metres (the tuning panel's "Water level m" while tuned). */
+	double WaterLevelM() const;
+	/** Display colours 0xRRGGBB of the water plane: shallow and deep tint (the water shader squares them). */
+	void WaterColours(std::uint32_t& Shallow, std::uint32_t& Deep) const;
+
 	// ---- pointer help ----
 	/** Nearest hit of a ray with a road surface that stands more than 1 m above the ground (a bridge deck); false when none. */
 	bool PickRoadSurface(CPFrame::FD3 OriginSim, CPFrame::FD3 DirSim, double MaxDistanceM, CPFrame::FD3& Out) const;

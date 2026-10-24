@@ -411,6 +411,33 @@ void parse_road_tool_rules(const json& tr, RoadToolRules& r, Err& err) {
         err.set(c + ": a value is out of range");
 }
 
+void parse_ground_look_rules(const json& gj, GroundLookRules& r, Err& err) {
+    const std::string c = "region.ground_look";
+    r.grass_low = get_colour(gj, "grass_low", r.grass_low, c, err);
+    r.grass_high = get_colour(gj, "grass_high", r.grass_high, c, err);
+    r.dry = get_colour(gj, "dry", r.dry, c, err);
+    r.rock = get_colour(gj, "rock", r.rock, c, err);
+    r.bank = get_colour(gj, "bank", r.bank, c, err);
+    r.soil = get_colour(gj, "soil", r.soil, c, err);
+    r.soil_light = get_colour(gj, "soil_light", r.soil_light, c, err);
+    r.fresh_fill = get_colour(gj, "fresh_fill", r.fresh_fill, c, err);
+    r.water_shallow = get_colour(gj, "water_shallow", r.water_shallow, c, err);
+    r.water_deep = get_colour(gj, "water_deep", r.water_deep, c, err);
+    r.height_low = opt_number(gj, "height_low_m", r.height_low, c, err);
+    r.height_span = opt_number(gj, "height_span_m", r.height_span, c, err);
+    r.steep_slope_lo = opt_number(gj, "steep_slope_lo", r.steep_slope_lo, c, err);
+    r.steep_slope_hi = opt_number(gj, "steep_slope_hi", r.steep_slope_hi, c, err);
+    r.cut_depth_lo = opt_number(gj, "cut_depth_lo_m", r.cut_depth_lo, c, err);
+    r.cut_depth_hi = opt_number(gj, "cut_depth_hi_m", r.cut_depth_hi, c, err);
+    r.bank_band = opt_number(gj, "bank_band_m", r.bank_band, c, err);
+    r.bank_fade = opt_number(gj, "bank_fade_m", r.bank_fade, c, err);
+    r.macro_strength = opt_number(gj, "macro_strength", r.macro_strength, c, err);
+    r.macro_wavelength = opt_number(gj, "macro_wavelength_m", r.macro_wavelength, c, err);
+    if (!err.failed() && !(r.height_span > 0 && r.steep_slope_hi > r.steep_slope_lo && r.cut_depth_hi > r.cut_depth_lo && r.bank_fade > 0 &&
+                           r.macro_wavelength > 0 && r.macro_strength >= 0 && r.macro_strength < 1))
+        err.set(c + ": a value is out of range (spans and the wavelength must be positive, the high thresholds above the low ones)");
+}
+
 void parse_junction_rules(const json& jr, JunctionRules& r, Err& err) {
     const std::string c = "region.junction";
     if (const json* tab = member(jr, "corner_radius_by_class")) {
@@ -529,6 +556,7 @@ RegionPack do_parse_region(const LaneTypeTable& lane_types, const std::string& r
             err.set(c + ": a value is out of range");
     }
     if (const json* tr = member(rj, "road_tool")) parse_road_tool_rules(*tr, pack.road_tool, err);
+    if (const json* gl = member(rj, "ground_look")) parse_ground_look_rules(*gl, pack.ground_look, err);
     if (const json* jr = member(rj, "junction")) parse_junction_rules(*jr, pack.junction, err);
     if (const json* gr = member(rj, "grading")) {
         GradingRules& g = pack.grading;

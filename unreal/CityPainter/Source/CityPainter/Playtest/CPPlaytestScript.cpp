@@ -110,6 +110,11 @@ struct FBuilder
 	void Wait(int32 Frames = 3) { Add(TEXT("wait"), Frames, nullptr); }
 	void Shot(const FString& Name)
 	{
+		// A material whose shaders are still compiling draws as the engine's grey checker (WorldGridMaterial): the "checker slab" road of c05, c07, c27 (m3ui-r3 audit item 1).
+		// Let the frame draw so every material has queued its compile, then wait until none is pending.
+		Wait(3);
+		Add(TEXT("wait for shaders before the shot"), 1800, nullptr, nullptr, [](FC&) { return CPPlaytestShadersIdle(); });
+		Wait(3);
 		Do(TEXT("screenshot"), [Name](FC& C) { C.Results->RequestShot(Name); });
 		Wait(5);
 	}

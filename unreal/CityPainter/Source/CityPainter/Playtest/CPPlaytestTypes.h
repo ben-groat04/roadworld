@@ -25,6 +25,9 @@ struct FCPPlaytestContext
 	int32 FrameIndex = 0;
 };
 
+/** True when no shader or asset compile is pending (a material still compiling draws as the engine grey checker). */
+bool CPPlaytestShadersIdle();
+
 struct FCPPlaytestStep
 {
 	FString Label;

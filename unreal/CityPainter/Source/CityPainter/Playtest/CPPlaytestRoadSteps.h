@@ -56,6 +56,16 @@ struct FBuilder
 		S.OnFrame = MoveTemp(OnFrame);
 		Steps.Add(MoveTemp(S));
 	}
+	void Add(const TCHAR* Label, int32 Frames, TFunction<void(FC&, int32)> OnFrame, TFunction<void(FC&)> OnEnd, TFunction<bool(FC&)> Until)
+	{
+		FCPPlaytestStep S;
+		S.Label = Label;
+		S.Frames = Frames;
+		S.OnFrame = MoveTemp(OnFrame);
+		S.OnEnd = MoveTemp(OnEnd);
+		S.Until = MoveTemp(Until);
+		Steps.Add(MoveTemp(S));
+	}
 	void Do(const TCHAR* Label, TFunction<void(FC&)> Fn)
 	{
 		Add(Label, 1, [Fn](FC& C, int32) { Fn(C); });
@@ -63,6 +73,11 @@ struct FBuilder
 	void Wait(int32 Frames = 3) { Add(TEXT("wait"), Frames, nullptr); }
 	void Shot(const FString& Name)
 	{
+		// A material whose shaders are still compiling draws as the engine's grey checker (WorldGridMaterial): the "checker slab" road of c05, c07, c27 (m3ui-r3 audit item 1).
+		// Let the frame draw so every material has queued its compile, then wait until none is pending.
+		Wait(3);
+		Add(TEXT("wait for shaders before the shot"), 1800, nullptr, nullptr, [](FC&) { return CPPlaytestShadersIdle(); });
+		Wait(3);
 		Do(TEXT("screenshot"), [Name](FC& C) { C.Results->RequestShot(Name); });
 		Wait(5);
 	}

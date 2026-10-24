@@ -8,9 +8,18 @@
 namespace cp
 {
 class Heightfield;
+struct GroundLookRules;
 }
 
 namespace CPTerrain
 {
-void BuildTile(const cp::Heightfield& Field, int CellI0, int CellJ0, int Cells, FCPMeshSection& Out);
+/** What colours the ground: the region's look, the BASE (natural) heightfield (the shown field may be graded) and the water level. */
+struct FGroundStyle
+{
+	const cp::GroundLookRules* Look = nullptr;
+	const cp::Heightfield* Base = nullptr;
+	double WaterLevel = 14.0;
+};
+/** Style null: no vertex colours (white). With a style every vertex carries its linear ground colour (the ground material reads it). */
+void BuildTile(const cp::Heightfield& Field, int CellI0, int CellJ0, int Cells, FCPMeshSection& Out, const FGroundStyle* Style = nullptr);
 }

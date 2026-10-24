@@ -35,7 +35,7 @@ void FCPGroundLayer::Build(const FCPRenderContext& Context)
 	}
 	Ctx = Context;
 	const UCPRenderSettings* Settings = GetDefault<UCPRenderSettings>();
-	Material.Reset(CPSoftGroundMaterial(Settings->GroundMaterial.LoadSynchronous()));
+	Material.Reset(CPSoftGroundMaterial(Settings->GroundMaterial.LoadSynchronous(), /*bVertexTint*/ true));
 	if (!Material.IsValid())
 	{
 		UE_LOG(LogCPRender, Warning, TEXT("Ground material %s not found; tiles use the default material"), *Settings->GroundMaterial.ToString());

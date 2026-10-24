@@ -305,6 +305,26 @@ struct RoadToolRules {
     HeatMapRules heat;
 };
 
+// How the displayed ground and water are coloured (region.json "ground_look"; host rendering data, nothing in the sim reads it).
+// Colours are 0xRRGGBB in display (gamma) space as the road-draw prototype's terrain shader writes them (it squares them to linear);
+// heights and slopes are metres and rise over run. The host colours terrain vertices from base height, slope, how far the graded
+// ground moved from the base (cut / fill) and the water level.
+struct GroundLookRules {
+    std::uint32_t grass_low = 0x456e2b, grass_high = 0x807842, dry = 0x6b6b33, rock = 0x78736b, bank = 0x5c543d, soil = 0x5e4f33,
+                  soil_light = 0x6e5e40, fresh_fill = 0x4d8029;
+    std::uint32_t water_shallow = 0x4d8c80, water_deep = 0x0d3857;   // water plane: shallow tint and deep tint
+    double height_low = 5;            // m: grass_low at and below this height
+    double height_span = 150;         // m: grass_high this far above height_low
+    double steep_slope_lo = 0.62;     // rise over run where exposed soil / rock starts
+    double steep_slope_hi = 0.85;     // ... and where it is full rock
+    double cut_depth_lo = 0.3;        // m cut below the base ground where soil starts to show
+    double cut_depth_hi = 0.9;        // ... and where it is full soil
+    double bank_band = 1.2;           // m above the water level where the ground turns to wet bank
+    double bank_fade = 3.0;           // m over which that bank colour builds up
+    double macro_strength = 0.22;     // brightness variation of the large soft patches
+    double macro_wavelength = 220;    // m
+};
+
 struct RegionPack {
     std::string id;
     int version = 0;
@@ -315,6 +335,7 @@ struct RegionPack {
     double headroom_m = 0;
     RenderRules render;
     RoadToolRules road_tool;
+    GroundLookRules ground_look;
     double plan_crossing_junction_dz_m = 0;
     RoundaboutRules roundabout;
     JunctionRules junction;

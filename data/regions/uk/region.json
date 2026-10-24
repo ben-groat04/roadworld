@@ -33,6 +33,29 @@
       "gradient_caution_above": 0.5
     }
   },
+  "ground_look": {
+    "_comment": "Displayed ground and water colours (host rendering data; the sim does not read them). Hex values are display colours as the road-draw prototype's terrain shader (terrain.js) writes them; heights in metres, slopes rise over run.",
+    "grass_low": "#456e2b",
+    "grass_high": "#807842",
+    "dry": "#6b6b33",
+    "rock": "#78736b",
+    "bank": "#5c543d",
+    "soil": "#5e4f33",
+    "soil_light": "#6e5e40",
+    "fresh_fill": "#4d8029",
+    "water_shallow": "#4d8c80",
+    "water_deep": "#0d3857",
+    "height_low_m": 5,
+    "height_span_m": 150,
+    "steep_slope_lo": 0.62,
+    "steep_slope_hi": 0.85,
+    "cut_depth_lo_m": 0.3,
+    "cut_depth_hi_m": 0.9,
+    "bank_band_m": 1.2,
+    "bank_fade_m": 3.0,
+    "macro_strength": 0.22,
+    "macro_wavelength_m": 220
+  },
   "grading": {
     "_comment": "Ground grading and earthwork limits (cp::GradingRules); tuned by eye in the road-draw prototype. wall_cap_m is also the height above which the road must be a bridge or tunnel.",
     "formation_drop_m": 0.15,

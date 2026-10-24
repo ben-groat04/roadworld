@@ -26,7 +26,7 @@ constexpr FSurfaceRow SurfaceTable[] = {
 // Markings: MI_Marking_<colour id> (white, yellow); a colour without an asset falls back to the default material.
 }  // namespace
 
-UMaterialInterface* CPSoftGroundMaterial(UMaterialInterface* Base)
+UMaterialInterface* CPSoftGroundMaterial(UMaterialInterface* Base, bool bVertexTint)
 {
 	if (!Base)
 	{
@@ -38,6 +38,12 @@ UMaterialInterface* CPSoftGroundMaterial(UMaterialInterface* Base)
 		Mid->SetScalarParameterValue(TEXT("DetailFadeStartM"), 15.f);   // the texture detail is gone by 70 m (it was 120 to 500 m: the lattice showed at the game's 230 m camera)
 		Mid->SetScalarParameterValue(TEXT("DetailFadeEndM"), 70.f);
 		Mid->SetScalarParameterValue(TEXT("SoilAmount"), 0.1f);          // the dark blotches (was 0.45)
+		if (bVertexTint)
+		{
+			Mid->SetScalarParameterValue(TEXT("VertexTintWeight"), 1.f);
+			Mid->SetScalarParameterValue(TEXT("VertexDirtWeight"), 0.f);
+			Mid->SetScalarParameterValue(TEXT("SoilAmount"), 0.f);
+		}
 		return Mid;
 	}
 	return Base;

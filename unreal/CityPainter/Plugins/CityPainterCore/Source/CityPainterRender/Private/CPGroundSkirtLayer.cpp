@@ -3,6 +3,7 @@
 #include "CPFrame.h"
 #include "CPRenderSettings.h"
 #include "CPSimWorld.h"
+#include "CPMaterialTable.h"
 #include "CityPainterRender.h"
 
 #include "Materials/MaterialInterface.h"
@@ -55,6 +56,10 @@ private:
 		const FD3 T = CPFrame::SimDirToUE({1.0, 0.0, 0.0});
 		Out.TangentX.push_back({static_cast<float>(T.X), static_cast<float>(T.Y), static_cast<float>(T.Z)});
 		Out.UV0.push_back({static_cast<float>(X), static_cast<float>(Y)});
+		// The skirt carries the ground colour of the edge sample it extends (the ground material reads vertex colour).
+		std::uint8_t R, G, Bl;
+		Sim.GroundColourAt(Hx, Hy, R, G, Bl);
+		Out.Colour.push_back({R, G, Bl, 255});
 	}
 
 	FCPSimWorld& Sim;
@@ -96,7 +101,7 @@ void FCPGroundSkirtLayer::Build(const FCPRenderContext& Context)
 
 	FCPMeshSection& Section = B.Section();
 	Section.bTangentFlipY = true;
-	UMaterialInterface* Material = Settings->GroundMaterial.LoadSynchronous();
+	UMaterialInterface* Material = CPSoftGroundMaterial(Settings->GroundMaterial.LoadSynchronous(), /*bVertexTint*/ true);
 	Mesh = ICPTileMesh::Create(*Context.Root, FName(TEXT("GroundSkirt")));
 	Mesh->SetSection(0, Section, Material);
 	UE_LOG(LogCPRender, Log, TEXT("Ground skirt: %.0f m beyond the world edge, %llu triangles"), R, static_cast<unsigned long long>(Section.TriangleCount()));
