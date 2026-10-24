@@ -1,0 +1,23 @@
+browser: msedge 156.0.4314.42
+PASS road_surface_clear       5883 points, first hit always a road surface, ground >= 5 cm below
+PASS ground_under_road        48268 footprint points, ground 3..60 cm below road ; KNOWN junction_zone: 25 points within (other road half-width + 6 m) of another road (pending sim_core junction generator)
+PASS slopes_daylight          1103 unwalled side profiles reach base ground, max overshoot <= 0.3 m
+PASS median_flat              30600 texel pairs over 982 dual stations, max step <= 0.5 m
+PASS wall_height_cap          233 wall stations, max height 12.45 m <= 12.5
+PASS piers_grounded           126 pier/abutment base corners all at or below base terrain
+PASS water_below_ground       202590 water fragments / road stations, none over ground or road above water+0.2
+PASS crossing_heights_match   6 plan crossings, all dz < 0.05 m or >= 5.3 m
+PASS no_floating_faces        0 outer vertices within surface + 0.6 m; 2110 face columns meet ground within 0.3 m
+PASS ground_hidden_by_walls   5126 ground samples across wall faces, all hidden or natural
+FAIL no_bare_steps            749/2207 bad; worst bare ground step at (1681.5,1847.8) road#0 6.869m
+PASS no_footway_on_crossing   19380 footway/kerb/marking triangles, none lie on another road's carriageway
+PASS tunnel_bore_clear        3 tunnels: 1023 ground samples inside bore volumes all discarded (1023), volume gap-free along curves, none above the crown / in front of the plane; render probe 0 terrain pixels in the openings (17840px, 16534px, 16403px tested; control with discard off: 17482 magenta)
+PASS tunnel_step_at_portal    6 portal planes: ground in front is at formation, back at natural ground by 1.51 m behind the plane (planeC 0.75 + one 0.5 m texel diagonal) and 2 m headwall hides the ramp
+PASS tunnel_lining_closed     3 tunnels: 9284 lining triangles all face the bore (winding + normals); 554 boundary edges all on a portal plane (vertex-matched to the headwall opening / approach) or on the road edge line
+PASS terrain_covers_view      all 14 fixed views: every screen ray that lands on the world shows rendered ground/structure, never void
+PASS no_console_errors        0 errors
+PASS perf                     draw calls 96 (max 300), triangles 885140, JS 0.65 ms/frame over 120 orbit frames
+PASS perf_js_mouse            1.55 ms JS/frame (target < 4, excl. render): pick 0.10 | snap 0.50 | preview 0.94 | shadow 0.01 | clip 0.01 | render 1.58 | shadow maps redrawn 0/60
+PASS perf_js_camera           1.56 ms JS/frame (target < 4, excl. render): pick 0.12 | snap 0.37 | preview 1.06 | shadow 0.01 | clip 0.00 | render 1.50 | shadow maps redrawn 0/60
+PASS perf_gpu                 renderer: ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 Laptop GPU (0x000028A0) Direct3D11 vs_5_0 ps_5_0, D3D11)
+20/21 passed in 21.9s

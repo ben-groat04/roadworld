@@ -1,0 +1,116 @@
+cmd : 'vswhere.exe' is not recognized as an internal or external command,
+At C:\Users\bgbg0\Documents\Programming\roadworld-scratch\m2fix5c\msvc.ps1:5 char:1
++ cmd /c "`"$vc`" && cmake -S $src -B $bld -G Ninja -DCMAKE_BUILD_TYPE= ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ('vswhere.exe' i...ternal command,:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+operable program or batch file.
+**********************************************************************
+** Visual Studio 2026 Developer Command Prompt v18.0
+** Copyright (c) 2026 Microsoft Corporation
+**********************************************************************
+[vcvarsall.bat] Environment initialized for: 'x64'
+-- The CXX compiler identification is MSVC 19.51.36260.0
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: C:/Program Files/Microsoft Visual Studio/18/Community/VC/Tools/MSVC/14.51.36231/bin/Hostx64/x64/cl.exe - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- Configuring done (5.7s)
+-- Generating done (0.2s)
+-- Build files have been written to: C:/Users/bgbg0/Documents/Programming/roadworld-scratch/m2fix5c/msvc
+[1/86] Building CXX object sim_core\CMakeFiles\sim_core.dir\src\heightfield.cpp.obj
+[2/86] Building CXX object sim_core\CMakeFiles\sim_core.dir\src\clothoid.cpp.obj
+[3/86] Building CXX object sim_core\CMakeFiles\sim_core.dir\src\vertical_profile.cpp.obj
+[4/86] Building CXX object sim_core\CMakeFiles\sim_core.dir\src\command.cpp.obj
+[5/86] Building CXX object sim_core\CMakeFiles\sim_core.dir\src\clothoid_chain.cpp.obj
+[6/86] Building CXX object clipper2\CMakeFiles\clipper2.dir\src\clipper.rectclip.cpp.obj
+[7/86] Building CXX object clipper2\CMakeFiles\clipper2.dir\src\clipper.offset.cpp.obj
+[8/86] Building CXX object sim_core\CMakeFiles\sim_core.dir\src\edge_sampling.cpp.obj
+[9/86] Building CXX object sim_core\CMakeFiles\sim_core.dir\src\earthworks.cpp.obj
+[10/86] Building CXX object clipper2\CMakeFiles\clipper2.dir\src\clipper.engine.cpp.obj
+[11/86] Building CXX object sim_core\CMakeFiles\sim_core.dir\src\lanes.cpp.obj
+[12/86] Building CXX object sim_core\CMakeFiles\sim_core.dir\src\road_commands.cpp.obj
+[13/86] Building CXX object sim_core\CMakeFiles\sim_core.dir\src\triangulate.cpp.obj
+[14/86] Building CXX object sim_core\CMakeFiles\sim_core.dir\src\road_graph.cpp.obj
+[15/86] Building CXX object sim_core\CMakeFiles\sim_core.dir\src\ground_pick.cpp.obj
+[16/86] Building CXX object sim_core\CMakeFiles\sim_core.dir\src\junction_connectors.cpp.obj
+[17/86] Building CXX object sim_core\CMakeFiles\sim_core.dir\src\junction_geometry.cpp.obj
+[18/86] Building CXX object sim_core\CMakeFiles\sim_core.dir\src\junction.cpp.obj
+[19/86] Building CXX object sim_core\CMakeFiles\sim_core.dir\src\test_layouts.cpp.obj
+[20/86] Building CXX object sim_core\CMakeFiles\sim_core.dir\src\grading.cpp.obj
+C:\Users\bgbg0\Documents\Programming\roadworld-wt\m2fix5c\sim_core\src\grading.cpp(2038): warning C4189: 'g': local variable is initialized but not referenced
+[21/86] Building CXX object sim_core\CMakeFiles\sim_core.dir\src\junction_merge.cpp.obj
+[22/86] Building CXX object sim_core\CMakeFiles\sim_core.dir\src\region_pack.cpp.obj
+[23/86] Building CXX object sim_core\CMakeFiles\sim_core.dir\src\test_world.cpp.obj
+[24/86] Building CXX object sim_core\CMakeFiles\sim_core.dir\src\road_index.cpp.obj
+[25/86] Linking CXX static library clipper2\clipper2.lib
+[26/86] Building CXX object sim_core\CMakeFiles\sim_core.dir\src\street_lights.cpp.obj
+C:\Users\bgbg0\Documents\Programming\roadworld-wt\m2fix5c\sim_core\src\street_lights.cpp(124): warning C4100: 'P': unreferenced parameter
+[27/86] Building CXX object sim_core\CMakeFiles\sim_core.dir\src\road_heat.cpp.obj
+[28/86] Building CXX object sim_core\CMakeFiles\sim_core.dir\src\junction_roundabout.cpp.obj
+C:\Users\bgbg0\Documents\Programming\roadworld-wt\m2fix5c\sim_core\src\junction_roundabout.cpp(871): warning C4456: declaration of 'pa' hides previous local declaration
+C:\Users\bgbg0\Documents\Programming\roadworld-wt\m2fix5c\sim_core\src\junction_roundabout.cpp(851): note: see declaration of 'pa'
+C:\Users\bgbg0\Documents\Programming\roadworld-wt\m2fix5c\sim_core\src\junction_roundabout.cpp(871): warning C4456: declaration of 'pb' hides previous local declaration
+C:\Users\bgbg0\Documents\Programming\roadworld-wt\m2fix5c\sim_core\src\junction_roundabout.cpp(851): note: see declaration of 'pb'
+[29/86] Building CXX object sim_core\CMakeFiles\sim_core.dir\src\render_mesh.cpp.obj
+C:\Users\bgbg0\Documents\Programming\roadworld-wt\m2fix5c\sim_core\src\render_mesh.cpp(1208): warning C4456: declaration of 'l' hides previous local declaration
+C:\Users\bgbg0\Documents\Programming\roadworld-wt\m2fix5c\sim_core\src\render_mesh.cpp(1196): note: see declaration of 'l'
+[30/86] Building CXX object sim_core\CMakeFiles\sim_core.dir\src\layout_io.cpp.obj
+[31/86] Building CXX object tests\CMakeFiles\sim_core_tests.dir\test_ids.cpp.obj
+[32/86] Building CXX object sim_core\CMakeFiles\sim_core.dir\src\structure_mesh.cpp.obj
+[33/86] Building CXX object sim_core\CMakeFiles\sim_core.dir\src\edit_tool.cpp.obj
+[34/86] Building CXX object sim_core\CMakeFiles\sim_core.dir\src\stroke.cpp.obj
+[35/86] Building CXX object sim_core\CMakeFiles\sim_core.dir\src\tool_tuning.cpp.obj
+[36/86] Building CXX object sim_core\CMakeFiles\sim_core.dir\src\road_tool.cpp.obj
+[37/86] Building CXX object sim_core\CMakeFiles\sim_core.dir\src\ground_imprint.cpp.obj
+[38/86] Building CXX object tests\CMakeFiles\sim_core_tests.dir\test_clothoid.cpp.obj
+[39/86] Building CXX object tests\CMakeFiles\sim_core_tests.dir\test_clothoid_chain.cpp.obj
+[40/86] Building CXX object tests\CMakeFiles\sim_core_tests.dir\test_command.cpp.obj
+[41/86] Building CXX object sim_core\CMakeFiles\sim_core.dir\src\markings.cpp.obj
+[42/86] Building CXX object sim_core\tools\CMakeFiles\scene_tools.dir\scene_roundabout.cpp.obj
+[43/86] Building CXX object tests\CMakeFiles\sim_core_tests.dir\test_vertical_profile.cpp.obj
+[44/86] Building CXX object sim_core\CMakeFiles\sim_core.dir\src\tool_hud.cpp.obj
+[45/86] Building CXX object tests\CMakeFiles\sim_core_tests.dir\test_heightfield.cpp.obj
+[46/86] Building CXX object tests\CMakeFiles\sim_core_tests.dir\main.cpp.obj
+[47/86] Building CXX object sim_core\CMakeFiles\sim_core.dir\src\world_cache.cpp.obj
+[48/86] Building CXX object sim_core\tools\CMakeFiles\scene_tools.dir\scene_fixture.cpp.obj
+[49/86] Building CXX object sim_core\tools\CMakeFiles\scene_tools.dir\scene_json.cpp.obj
+[50/86] Building CXX object sim_core\CMakeFiles\sim_core.dir\src\graded_ground.cpp.obj
+[51/86] Building CXX object tests\CMakeFiles\sim_core_tests.dir\test_earthworks.cpp.obj
+[52/86] Building CXX object tests\CMakeFiles\sim_core_tests.dir\test_junction_interface.cpp.obj
+[53/86] Building CXX object tests\CMakeFiles\sim_core_tests.dir\test_lanes.cpp.obj
+[54/86] Building CXX object tests\CMakeFiles\sim_core_tests.dir\test_edge_sampling.cpp.obj
+[55/86] Building CXX object tests\CMakeFiles\sim_core_tests.dir\test_road_graph.cpp.obj
+[56/86] Building CXX object tests\CMakeFiles\sim_core_tests.dir\test_region_pack.cpp.obj
+[57/86] Building CXX object sim_core\CMakeFiles\sim_core.dir\src\vegetation.cpp.obj
+[58/86] Building CXX object tests\CMakeFiles\sim_core_tests.dir\test_junction_geometry.cpp.obj
+[59/86] Building CXX object tests\CMakeFiles\sim_core_tests.dir\test_junction_connectors.cpp.obj
+[60/86] Building CXX object tests\CMakeFiles\sim_core_tests.dir\test_geom.cpp.obj
+[61/86] Building CXX object tests\CMakeFiles\sim_core_tests.dir\test_junction_merge.cpp.obj
+[62/86] Building CXX object tests\CMakeFiles\sim_core_tests.dir\test_junction_connectors_fuzz.cpp.obj
+[63/86] Linking CXX static library sim_core\sim_core.lib
+[64/86] Building CXX object tests\CMakeFiles\sim_core_tests.dir\test_junction_round3.cpp.obj
+[65/86] Linking CXX static library sim_core\tools\scene_tools.lib
+[66/86] Building CXX object tests\CMakeFiles\sim_core_tests.dir\test_layout_io.cpp.obj
+[67/86] Building CXX object tests\CMakeFiles\sim_core_tests.dir\test_junction_roundabout.cpp.obj
+[68/86] Building CXX object tests\CMakeFiles\sim_core_tests.dir\test_edit_loop.cpp.obj
+[69/86] Building CXX object tests\CMakeFiles\sim_core_tests.dir\test_street_lights.cpp.obj
+[70/86] Building CXX object tests\CMakeFiles\sim_core_tests.dir\test_test_layouts.cpp.obj
+[71/86] Building CXX object tests\CMakeFiles\sim_core_tests.dir\test_markings.cpp.obj
+[72/86] Building CXX object tests\CMakeFiles\sim_core_tests.dir\test_world.cpp.obj
+[73/86] Building CXX object tests\CMakeFiles\sim_core_tests.dir\test_structure_mesh.cpp.obj
+[74/86] Building CXX object tests\CMakeFiles\sim_core_tests.dir\test_render_mesh.cpp.obj
+[75/86] Building CXX object tests\CMakeFiles\sim_core_tests.dir\test_export_scene.cpp.obj
+[76/86] Building CXX object tests\CMakeFiles\sim_core_tests.dir\test_grading.cpp.obj
+[77/86] Building CXX object tests\CMakeFiles\sim_core_tests.dir\test_graded_ground.cpp.obj
+[78/86] Building CXX object tests\CMakeFiles\sim_core_tests.dir\test_edit_tool.cpp.obj
+[79/86] Building CXX object tests\CMakeFiles\sim_core_tests.dir\test_ground_imprint.cpp.obj
+[80/86] Building CXX object tests\CMakeFiles\sim_core_tests.dir\test_vegetation.cpp.obj
+[81/86] Building CXX object tests\CMakeFiles\sim_core_tests.dir\test_edit_scaling.cpp.obj
+[82/86] Building CXX object tests\CMakeFiles\sim_core_tests.dir\test_road_tool.cpp.obj
+[83/86] Building CXX object tests\CMakeFiles\sim_core_tests.dir\test_tool_ui.cpp.obj
+[84/86] Building CXX object tests\CMakeFiles\sim_core_tests.dir\test_world_cache.cpp.obj
+[85/86] Building CXX object tests\CMakeFiles\sim_core_tests.dir\test_region_neutrality.cpp.obj
+[86/86] Linking CXX executable tests\sim_core_tests.exe
