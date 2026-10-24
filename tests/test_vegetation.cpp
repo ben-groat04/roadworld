@@ -598,7 +598,7 @@ TEST_CASE("vegetation: incremental update equals a full rebuild after scripted e
     CHECK(matches_fresh(m));
 }
 
-TEST_CASE("vegetation: fuzz, planar roads at least 15 m apart, incremental == full for both layers") {
+static void veg_fuzz(std::uint64_t seed) {
     const auto tweak = [](VegetationRules& r) {
         r.road_types["residential"].street_trees = test_trees(14, 3.0);
         r.road_types["residential"].verge.width = 1.5;
@@ -606,7 +606,6 @@ TEST_CASE("vegetation: fuzz, planar roads at least 15 m apart, incremental == fu
         r.road_types["main_street"].scrub = {true, "shrub_scrub", 10, 0.5, 0.5, 1.0, 0.8, 1.3};
         r.road_types["main_street"].verge.width = 2.0;
     };
-    for (std::uint64_t seed : {11ull, 12ull, 13ull}) {
         INFO("seed " << seed);
         PortableRng rng{seed};
         Net n("uk", {}, tweak);
@@ -672,5 +671,10 @@ TEST_CASE("vegetation: fuzz, planar roads at least 15 m apart, incremental == fu
             INFO("step " << step);
             REQUIRE(matches_fresh(n));
         }
-    }
 }
+
+TEST_CASE("vegetation: planar fuzz (roads at least 15 m apart); incremental == full for both layers; seed 11") { veg_fuzz(11ull); }
+
+TEST_CASE("vegetation: planar fuzz (roads at least 15 m apart); incremental == full for both layers; seed 12") { veg_fuzz(12ull); }
+
+TEST_CASE("vegetation: planar fuzz (roads at least 15 m apart); incremental == full for both layers; seed 13") { veg_fuzz(13ull); }

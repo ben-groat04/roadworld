@@ -148,8 +148,7 @@ TEST_CASE("pick_ground: slope, miss, under the ground, grazing, cliff") {
 
 // ---------------------------------------------------------------- road index
 
-TEST_CASE("RoadIndex: nearest point / node / end against brute force on random graphs") {
-    for (std::uint64_t seed = 1; seed <= 4; ++seed) {
+static void roadindex_brute(std::uint64_t seed) {
         Rig rig;
         PortableRng rng{seed * 7919};
         for (int i = 0; i < 12; ++i) {
@@ -195,8 +194,15 @@ TEST_CASE("RoadIndex: nearest point / node / end against brute force on random g
         }
         // level filter: a query far above every road finds nothing
         CHECK_FALSE(idx.nearest_point({0, 0}, 1e6, 500.0, 15));
-    }
 }
+
+TEST_CASE("RoadIndex: nearest point / node / end against brute force on random graphs; seed 1") { roadindex_brute(1ull); }
+
+TEST_CASE("RoadIndex: nearest point / node / end against brute force on random graphs; seed 2") { roadindex_brute(2ull); }
+
+TEST_CASE("RoadIndex: nearest point / node / end against brute force on random graphs; seed 3") { roadindex_brute(3ull); }
+
+TEST_CASE("RoadIndex: nearest point / node / end against brute force on random graphs; seed 4") { roadindex_brute(4ull); }
 
 TEST_CASE("RoadIndex: signed lateral distance and free end heading") {
     Rig rig;

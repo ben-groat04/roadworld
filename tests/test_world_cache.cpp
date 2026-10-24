@@ -472,8 +472,7 @@ TEST_CASE("world_cache: interchange layout with merges, bridge and roundabout; r
     CHECK(matches_fresh(n));
 }
 
-TEST_CASE("world_cache: fuzz, planar roads at least 15 m apart (all layers incl. street lights), several seeds") {
-    for (std::uint64_t seed : {1ull, 2ull, 3ull, 4ull, 5ull, 6ull}) {
+static void fuzz_planar(std::uint64_t seed) {
         INFO("seed " << seed);
         PortableRng rng{seed};
         Net n;
@@ -519,11 +518,21 @@ TEST_CASE("world_cache: fuzz, planar roads at least 15 m apart (all layers incl.
             INFO("step " << step);
             REQUIRE(matches_fresh(n));
         }
-    }
 }
 
-TEST_CASE("world_cache: fuzz without the planarity restriction (street lights off): junctions, mesh, markings still match") {
-    for (std::uint64_t seed : {11ull, 12ull, 13ull, 14ull}) {
+TEST_CASE("world_cache: planar fuzz (roads at least 15 m apart; all layers incl. street lights) seed 1") { fuzz_planar(1ull); }
+
+TEST_CASE("world_cache: planar fuzz (roads at least 15 m apart; all layers incl. street lights) seed 2") { fuzz_planar(2ull); }
+
+TEST_CASE("world_cache: planar fuzz (roads at least 15 m apart; all layers incl. street lights) seed 3") { fuzz_planar(3ull); }
+
+TEST_CASE("world_cache: planar fuzz (roads at least 15 m apart; all layers incl. street lights) seed 4") { fuzz_planar(4ull); }
+
+TEST_CASE("world_cache: planar fuzz (roads at least 15 m apart; all layers incl. street lights) seed 5") { fuzz_planar(5ull); }
+
+TEST_CASE("world_cache: planar fuzz (roads at least 15 m apart; all layers incl. street lights) seed 6") { fuzz_planar(6ull); }
+
+static void fuzz_unrestricted(std::uint64_t seed) {
         INFO("seed " << seed);
         PortableRng rng{seed};
         WorldCacheParams P;
@@ -567,8 +576,15 @@ TEST_CASE("world_cache: fuzz without the planarity restriction (street lights of
             INFO("step " << step);
             REQUIRE(matches_fresh(n));
         }
-    }
 }
+
+TEST_CASE("world_cache: unrestricted fuzz (street lights off; junctions; mesh; markings still match) seed 11") { fuzz_unrestricted(11ull); }
+
+TEST_CASE("world_cache: unrestricted fuzz (street lights off; junctions; mesh; markings still match) seed 12") { fuzz_unrestricted(12ull); }
+
+TEST_CASE("world_cache: unrestricted fuzz (street lights off; junctions; mesh; markings still match) seed 13") { fuzz_unrestricted(13ull); }
+
+TEST_CASE("world_cache: unrestricted fuzz (street lights off; junctions; mesh; markings still match) seed 14") { fuzz_unrestricted(14ull); }
 
 TEST_CASE("world_cache: change lists are minimal-ish (corner edit on a large grid) and complete") {
     Net n;
