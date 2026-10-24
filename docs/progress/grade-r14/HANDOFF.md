@@ -16,4 +16,4 @@ See STATUS.md (same list, authoritative) and FAULTS.md. Summary: steep_pair no_b
 ## Suites
 gcc: full 435 cases, 434 pass, 1 fails (steep_pair no_bare_steps); grading* 31 cases, 30 pass. Interchange pier case is should_fail (expected).
 scene_cpp.mjs: only s4_retaining_wall_run fails (above). scene.mjs --check 20/21.
-MSVC: MSVC_RESULT_PLACEHOLDER
+MSVC: clean build + run of the final state started 10:02, not finished when I stopped; results will be in roadworld-scratch/grade-r14/build-msvc.test.log (the existing file there before it finishes is the OLD 23 Oct run: 431 of 435 pass).

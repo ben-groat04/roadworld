@@ -22,7 +22,7 @@ BLOCKED: item 7 over-height hillsides | tried: answer B (tunnel for the 0.85 hil
 | 8 | done | strict end-plane test and free-end invariants pass on adjacent_levels; sheets/s7_adjacent_levels_endsections.png |
 | 9 | done | wall_end_rate pin 0.45, wall end tests pass; s4b_side_hill_realistic_end.png |
 BLOCKED: item 10 references | tried: all 30 listed files opened (References opened: 30 of 30 listed) | blocked by: no third wall-end photo fetched | see: HANDOFF.md | needs: a fetch
-| 11 | done | MSVC clean build, see HANDOFF.md for warnings count |
+BLOCKED: item 11 MSVC warnings | tried: clean MSVC build started | blocked by: still running when I stopped | see: roadworld-scratch/grade-r14/build-msvc.build.log | needs: read its warning count
 | 12 | done | no wall mesh parts touched this phase (earlier phase removed the fill-wall foot strip) |
 BLOCKED: item 13 process | tried: self-audit by fault list only | blocked by: composites not made | see: COMPARE.md | needs: a fresh builder
 
