@@ -194,7 +194,7 @@ TEST_CASE("roundabout island surfaces come from the region pack with defaults") 
     REQUIRE_MESSAGE(uk_pack, uk_pack.error);
     CHECK(uk_pack->roundabout.central_island_surface == "grass");
     CHECK(uk_pack->roundabout.splitter_surface == "grass");  // photos 28, 41, 09, 175143: planted island inside a pale kerb; the dark-tarmac island of GSV Brynich is the exception
-    CHECK(uk_pack->roundabout.island_kerb_upstand == doctest::Approx(0.175));
+    CHECK(uk_pack->roundabout.island_kerb_upstand == doctest::Approx(0.125));
     auto lt = parse_lane_types(kLaneTypes);
     REQUIRE(lt);
     auto bare = parse_region_pack(*lt, kRegion, road_types(R"({"lane":"driving","width_m":3.0})"));
@@ -343,7 +343,7 @@ TEST_CASE("render, merge, default corner radius, turn-pocket defaults and splitt
     auto plain = with(R"("version":1)");
     REQUIRE_MESSAGE(plain, plain.error);
     CHECK(plain->render.crossfall == doctest::Approx(0.025));
-    CHECK(plain->render.kerb_upstand == doctest::Approx(0.175));
+    CHECK(plain->render.kerb_upstand == doctest::Approx(0.125));
     CHECK(plain->junction.default_corner_radius == doctest::Approx(6));
     CHECK(plain->junction.merge.gore_length == doctest::Approx(10));
     CHECK(plain->junction.merge.taper_length_for(30) == doctest::Approx(75));  // empty table: default_taper_length

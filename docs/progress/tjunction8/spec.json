@@ -39,7 +39,8 @@
   "rbr": 1.95,
   "dl": 0,
   "style_minor": {
-   "lane_width_m": 2.45
+   "lane_width_m": 2.45,
+   "markings": "rural_narrow_dashed"
   }
  },
  "78": {

@@ -2,19 +2,27 @@
 #include "tjunction_photo.h"
 using namespace tj8;
 
-TEST_CASE("tjunction8 probe: minor centre line") {
-    const char* only = std::getenv("CP_PROBE_CASE");
-    struct C { const char* n; const char* minor; };
-    for (const C& c : {C{"77", "rural_minor_5m5"}, C{"81", "rural_minor_5m5"}, C{"78", "rural_access_9m"}}) {
-        if (only && *only && std::string(only) != c.n) continue;
+// PHOTO + RULE: the side road's centre line is dashed all the way up to the give-way triangle (aerials 77, 78, 81: the dashes begin at the main
+// road's edge and run to the mouth). 77 measured marks about 6.0 m, gaps about 3.1 m (rural_narrow_dashed, 4.9 m wide road, below the 5.5 m a
+// solid-set centre line needs); 81 is the 6 m / 3 m warning_high style, 78 the 4 m / 2 m warning_low style (docs/road-marking-rules.md, Centre lines).
+TEST_CASE("tjunction8: the side road centre line is dashed to the mouth on 77, 78 and 81 (marks and gaps as in the photos)") {
+    struct C { const char* n; const char* minor; double mark, gap; };
+    for (const C& c : {C{"77", "rural_minor_5m5", 6.0, 3.1}, C{"81", "rural_minor_5m5", 6.0, 3.0}, C{"78", "rural_access_9m", 4.0, 2.0}}) {
+        INFO("aerial " << std::string(c.n));
         Photo p(c.n, c.minor);
-        std::cout << "PROBE " << c.n << " trim " << p.j->trims[static_cast<std::size_t>(p.minor_arm)] << " centre line marks:";
-        for (const auto& r : p.runs(MarkingCategory::CentreLine)) std::cout << " [" << r.lo << "," << r.hi << "]";
-        std::cout << "\n  give-way line:";
-        for (const auto& r : p.runs(MarkingCategory::GiveWayLine)) std::cout << " [" << r.lo << "," << r.hi << "]";
-        std::cout << "\n  triangle:";
-        for (const auto& r : p.runs(MarkingCategory::GiveWayTriangle)) std::cout << " [" << r.lo << "," << r.hi << "]";
-        std::cout << std::endl;
+        const auto runs = p.runs(MarkingCategory::CentreLine);
+        REQUIRE(runs.size() >= 4);
+        const double trim = p.j->trims[static_cast<std::size_t>(p.minor_arm)];
+        CHECK(runs.front().lo < 6.5);  // starts at the main road's edge (81 has the widest main carriageway, edge at 5.9 m)
+        // the dash row reaches the triangle: some mark ends at the trim (within 0.3 m) and the triangle starts beyond it... or inside the last gap
+        bool reaches = false;
+        for (const auto& r : runs) reaches = reaches || std::fabs(r.hi - trim) < 0.3;
+        CHECK(reaches);
+        // interior marks (between the first and the last two) have the photo's length and gap, within 0.5 m
+        for (std::size_t i = 2; i + 3 < runs.size() && runs[i + 1].hi < 90.0; ++i) {  // within the photo frame (the style changes further out)
+            CHECK(std::fabs((runs[i].hi - runs[i].lo) - c.mark) < 0.5);
+            CHECK(std::fabs((runs[i + 1].lo - runs[i].hi) - c.gap) < 0.5);
+        }
     }
 }
 

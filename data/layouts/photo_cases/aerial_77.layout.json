@@ -269,7 +269,8 @@
   {
    "type": "rural_minor_5m5",
    "style": {
-    "lane_width_m": 2.45
+    "lane_width_m": 2.45,
+    "markings": "rural_narrow_dashed"
    },
    "points": [
     [

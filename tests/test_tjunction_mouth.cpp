@@ -340,11 +340,11 @@ TEST_CASE("T junction mouth: asphalt beyond the main road's edge line is 0.35 m,
     for (const Case& c : cases()) {
         INFO(label(c));
         Mouth m("a_road_rural", "b_road_rural", c);
-        // measured edge line centre to asphalt edge: 77 0.48 m, 80 0.40 m, 81 0.15 m (docs/progress/tjunction3/STATUS.md); round 1 had 1.2 m
+        // asphalt beyond the edge line centre: median 0.40 m of aerials 77, 78, 79, 80, 81, 94 (docs/progress/tjunction8/hardstrip.mjs; hand reads 0.48, 0.40, 0.15); round 1 had 1.2 m
         const double beyond = m.paved - m.edge;
         CHECK(beyond >= 0.15);
         CHECK(beyond <= 0.50);
-        CHECK(beyond == doctest::Approx(0.35));
+        CHECK(beyond == doctest::Approx(0.40));
         // the minor roads of 77, 80, 81, 78, 79 carry a centre line and no edge lines
         for (const Marking* mk : m.of(MarkingCategory::EdgeLine)) CHECK(mk->edge != m.t.minor);
         bool centre = false;
