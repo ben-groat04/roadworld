@@ -331,7 +331,8 @@
   "rbr": 0.64,
   "rfl": 19.19,
   "rbl": 22,
-  "kapm": -0.25
+  "kapm": -0.25,
+  "kapm2": -0.25
  },
  "91": {
   "photo": "aerial/91_oxon_ortho_lane_tjunction_single_track_c9_12cm.png",

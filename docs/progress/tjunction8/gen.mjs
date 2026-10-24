@@ -13,10 +13,10 @@ const md = +o('main_dir', 0), rel = +o('minor_rel', 90), hand = o('hand', 'left'
 const rad_o = o('radius', ''), rf_o = o('rf', ''), rb_o = o('rb', ''), mpp = +o('mpp', 8), px = +o('px', 560), out = resolve(o('out', '.'));
 const rad = Math.PI / 180, L = 250;
 const kap = +o('kap', 0); // minor road heading change in degrees per 10 m going out from the node (CCW +)
-const kapm = +o('kapm', 0); // main road heading change in degrees per 10 m along +main (CCW +): a constant-curvature arc through the node, heading md there
+const kapm = +o('kapm', 0), kapm2 = +o('kapm2', kapm); // kapm2: the +main side's curvature when it differs from the -main side's // main road heading change in degrees per 10 m along +main (CCW +): a constant-curvature arc through the node, heading md there
 function mainPts(sign) { // from the node outwards (sign +1 along +main, -1 along -main), 10 m steps to L
   const pts = [[0, 0, 0]]; let x = 0, y = 0;
-  for (let s = 0; s < L; s += 10) { const h = (md + kapm * (sign * (s + 5)) / 10) * rad; x += sign * Math.cos(h) * 10; y += sign * Math.sin(h) * 10; pts.push([x, y, 0]); }
+  for (let s = 0; s < L; s += 10) { const h = (md + (sign > 0 ? kapm2 : kapm) * (sign * (s + 5)) / 10) * rad; x += sign * Math.cos(h) * 10; y += sign * Math.sin(h) * 10; pts.push([x, y, 0]); }
   return pts;
 }
 const dirv = d => [Math.cos(d * rad), Math.sin(d * rad)];

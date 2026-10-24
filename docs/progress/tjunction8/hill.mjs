@@ -7,7 +7,7 @@ const a = process.argv.slice(2), c = a[0], opt = (k, d) => { const i = a.indexOf
 const skip = (opt('--skip', '') || '').split(',').filter(Boolean), keys = opt('--params', 'rf,rb,rfr,rbr,ds,dl,dh').split(','), rounds = +opt('--rounds', 3);
 const STYLE = { lw: 'lane_width_m', ml: 'margin_left_m', mr: 'margin_right_m' };
 const STYLE1 = { ml1: ['style_main', 'margin_left_m'], ml2: ['style_main2', 'margin_left_m'], mr1: ['style_main', 'margin_right_m'], mr2: ['style_main2', 'margin_right_m'], lw1: ['style_main', 'lane_width_m'], lw2: ['style_main2', 'lane_width_m'] };
-const STEP = { ml1: 0.2, ml2: 0.2, mr1: 0.2, mr2: 0.2, lw1: 0.1, lw2: 0.1, kapm: 0.05, lwm: 0.1, lw: 0.1, ml: 0.2, mr: 0.2, rf: 1, rb: 1, rfr: 0.1, rbr: 0.1, ds: 0.1, dl: 0.1, dh: 0.1, minor_h: 0.3 }, LIM = { ml1: [0, 5], ml2: [0, 5], mr1: [0, 5], mr2: [0, 5], lw1: [2, 5], lw2: [2, 5], lwm: [1.5, 5], lw: [2, 5], ml: [0, 4], mr: [0, 4], rf: [4, 25], rb: [4, 25], rfr: [0.2, 4], rbr: [0.2, 4] };
+const STEP = { kapm2: 0.05, rfl: 1, rbl: 1, ml1: 0.2, ml2: 0.2, mr1: 0.2, mr2: 0.2, lw1: 0.1, lw2: 0.1, kapm: 0.05, lwm: 0.1, lw: 0.1, ml: 0.2, mr: 0.2, rf: 1, rb: 1, rfr: 0.1, rbr: 0.1, ds: 0.1, dl: 0.1, dh: 0.1, minor_h: 0.3 }, LIM = { rfl: [0, 40], rbl: [0, 40], ml1: [0, 5], ml2: [0, 5], mr1: [0, 5], mr2: [0, 5], lw1: [2, 5], lw2: [2, 5], lwm: [1.5, 5], lw: [2, 5], ml: [0, 4], mr: [0, 4], rf: [4, 80], rb: [4, 80], rfr: [0.2, 4], rbr: [0.2, 4] };
 const base = specs()[c], cur = {};
 const mapOv = t => { const o = {}; for (const [k, v] of Object.entries(t)) { if (k === 'lwm') { o.style_minor = { ...(base.style_minor || {}), lane_width_m: v }; continue; }
   if (STYLE1[k]) { const [sk, f] = STYLE1[k]; (o[sk] ??= { ...(base[sk] || {}) })[f] = v; continue; }
