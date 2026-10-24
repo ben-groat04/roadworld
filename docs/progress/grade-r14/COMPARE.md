@@ -1,0 +1,2 @@
+# grade-r14 COMPARE
+BLOCKED: photo composites for s4b, s4 and s7 | tried: opened and measured from the photos, rendered at the photo cameras (sim renders in this folder) | blocked by: no composite built this phase, the renders still show open faults (FAULTS.md 1 to 5) so a composite would only score them low | see: docs/progress/grade-r14/FAULTS.md | needs: a builder to fix FAULTS 3 and 4 first, then composite

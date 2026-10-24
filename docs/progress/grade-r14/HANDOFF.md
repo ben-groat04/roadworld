@@ -1,26 +1,19 @@
-# grade-r14 PHASE 1 HANDOFF (builder, Sonnet 5.5)
+# grade-r14 PHASE 1b HANDOFF (builder, Sonnet 5.5)
 
 ## Skipped, refused, failed or BLOCKED (first)
-- NOT DONE, answer A (walls rake, splayed wing, flush ends): tried twice, both reverted. Patch of attempt 1: attempt_endwall_A.patch. Strict end-plane test still FAILS for adjacent_levels (wing wall point 14 m past the plane at -14,5.4).
-  - Attempt 1: delete the shared-wall wing run in wall_runs and the raster wing in apply_end (c==1 && s.shared). Result: 6.3 m step and 0.44 m pit past the plane at (-4.5,4.9), crease 1.59 at (213.5,5.5). Reason: the platform (z 28) and the lower road end batter (z 20) face each other 8 m apart; with no wing a vertical face remains.
-  - Attempt 2: switch the sharing off within 2H/wall_end_rate (53 m) of a free end so the bench taper rakes it, plus a free-end cap on wall height 0.75*rate*distance. Result: side_hill_realistic got Structure/Refuse stations (a 0.4 hill has no daylight without the wall, so a capped wall cannot become a batter), adjacent_levels upper road grew its own 26-32 wall stations, steps of 2.4 to 3.1 m remained at the plane. Reason: an 8 m retained height dies at 1:2 end batters only after H*batter/2 = 8 m past the plane (the old wing) or 27 to 53 m of raking before it (rate 0.3), which takes the shared wall away. A splay is lateral, and on a cut side ground rises outward so a splay does not lower the retained height. No section sheet was made (renders only: s7_adjacent_levels_end.png).
-- NOT DONE: 3 creases (wall_steep_side 0.319 at 208,10; bench_side_hill 0.338 at 226,10 and 0.32 at 40,10). over_height_cliff 0.3095 is gone after the cap change. Measured: heights along y=10 drop 0.7 m within 2 m (31.86 to 31.15) where the plan switches Slope to WallSlope between two 2 m stations: one slope change of 0.35 at the second station. Tried: fade length 10 to 14 and wall roll window x1.2 in apply_end, kCreaseK 1.4 to 1.7: no change in these three numbers (not the end code; it is the strip blend between stations of different type).
-- NOT DONE (no attempt, no time): case 1 grass strip; case 3 items (tall rock wall outside the upper road, gabion height and setback, drainage channel, photo curve); lakeside parapet; road-edge barrier; verge size from the street photo; scene check is still 20/21 (JS no_bare_steps, worst 6.87 m at 1681.5,1847.8); LAYER_HANDOVER.md and gradelayer_comparer.patch (GradeLayer structs unchanged: no change to hand over); tunable count; reference fetches (technical drawings, third wall-end photo, 3 side-hill viaduct photos); References opened N of M and the Prior audit items table (not written; phase 2 or next builder); fail_first evidence.
-- References: opened only photos 46, 47, 05 (3 files). Not N of M.
+See STATUS.md (same list, authoritative) and FAULTS.md. Summary: steep_pair no_bare_steps 1/197 (1.099 m) fails in gcc; scene_cpp s4_retaining_wall_run no_bare_steps 5/355662 (6.96 m at x=83, y 7.5..9.5, tunnel portal facing a RockFace, no headwall); scene.mjs 20/21 (JS twin, 6.87 m); bridge-end 4.4 m face in s7; case 3 items, case 1 grass strip, lakeside parapet, road-edge barrier, verge size, fail_first files, prior audit table, reference fetches, LAYER_HANDOVER.md / comparer patch, tunable count all NOT done.
 
-## Done (committed, gcc suite)
-1. structure_mesh.cpp build_wall_run: a fill wall now stands from its foot to the road edge plus kerb (no detached 0.55 m strip at the foot; photos 46, 47, 94). Render: s4b_side_hill_realistic_end.png.
-2. Answer B, grading.cpp: make_cand loses `tall_wall` and its branch (a fill wall taller than wall_max_height 3 m is no longer allowed up to wall_cap); structure_needs loses tall_ok; structure_flags loses `tall`. rock_face_max 36.6 to 12 (grading.h, region_pack.h, data/regions/uk/region.json). pick_cost: a Structure pick on a cut side that a slope, wall or rock face can hold costs kInf (it left a cliff beside a deck on steep_pair: crease 1.94 m).
-3. Tests (tests/test_grading.cpp): stress_gradient_085 now asserts a tunnel (no wall, no rock, portals); structure rule test expects one Tunnel; wall height cap test lost short_tall and the +0.5 m (shared and structure wings still up to wall_cap); region pack test expects 12; steep_pair neighbour test counts only stretches with no structure within 8 stations and outer0 > 15 (was 30: fill walls are 3 m at most now); short_run_between_bridges case, its json and its prototype golden entry deleted (is_rough was already gone).
-4. Tile gate extended: test "a plan made only from the roads near a block" now also builds the wall MESH (build_retaining_walls) per road from the block plan and from the whole plan and compares triangle count and area (interchange, Watton roundabout): passes (the invariance already held, so there is no old code that fails it).
+## Next builder: start here
+1. Portal facing a rock face (fixes steep_pair 1.099 and s4 6.96 together): in grading.cpp wall_runs, a portal station only joins a neighbouring WallSlope (w_flag). Tried: join a neighbouring cut RockFace too (rock_nb) and end the run at the first rock station. Result: s4 steps 5 -> 2 but retain_bad broke on steep_pair (x=126,y=20.4: ground behind 29.45, top 39.4) and over_height_cliff (x=144,y=5.4): the headwall height (ground at the plane + 0.2, cap wall_cap) tops above the ground behind the wall. Needs the headwall top clamped to the ground behind, or the rock face's own dl pulled in near the plane. Reverted.
+2. Case 3 (s7 upper road left side: 8 m RockFace, photo shows a wooded slope), gabion height/setback, drainage channel, case 1 grass strip, parapet/barrier, verge size: see the brief's NOT DONE list.
+3. Return-wall and ease code are in place and tested; debug env vars in tests/test_grading.cpp (CP_DUMP_PLAN, CP_DUMP_RUNS, CP_DUMP_ROW, CP_DUMP_COL, CP_DUMP_STEPS, CP_DUMP_CREASE).
 
-## Cases and how to drive them
-- Case 1 (photo 46/47 gabion wall) and case 3 end: `bash docs/progress/grade-r14/regen.sh s4b_side_hill_realistic` or `s7_adjacent_levels` (scratch helper: C:\Users\bgbg0\Documents\Programming\roadworld-scratch\rg.sh <scenario>, needs npm install in prototypes/road-draw).
-- Case 2 (0.85 hill): `-tc="grading case 2*"`.
-- Tests: `build\tests\sim_core_tests.exe -tc="grading*"`; crease dump: set CP_DUMP_CREASE=1 and CP_DUMP_ROW=case:y:x0:x1.
+## Done (committed)
+- Ease at slope/rock switches (3 creases gone, limit 0.3 unchanged); wall_end_rate 0.45.
+- Return wall in the end plane (strict end-plane test passes on adjacent_levels), wing skip beside same-level road, bridge/portal-end cap skip. End section sheet: sheets/s7_adjacent_levels_endsections.png via prototypes/mesh-view/tools/endsheet.mjs.
+- Renders: s4, s4b, s7 sim renders in this folder (regen.sh <scenario>, scratch helper roadworld-scratch/rg.sh).
 
 ## Suites
-gcc: grading* = 31 cases, failures: crease (3 numbers above), strict end-plane (adjacent_levels). Whole suite: 435 cases; the other failure is the known should_fail pier case. MSVC: see bottom.
-scene.mjs --check: 20/21 (unchanged).
-
-MSVC (Release, VS 2026, build-msvc in scratch): 435 cases, 431 pass, 4 fail, 10 assertions fail (same failures as gcc: 3 creases, strict end-plane, known should_fail pier case counted as expected), 6 C warnings in the build log (not checked against baseline).
+gcc: full 435 cases, 434 pass, 1 fails (steep_pair no_bare_steps); grading* 31 cases, 30 pass. Interchange pier case is should_fail (expected).
+scene_cpp.mjs: only s4_retaining_wall_run fails (above). scene.mjs --check 20/21.
+MSVC: MSVC_RESULT_PLACEHOLDER
